@@ -186,6 +186,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
   container.innerHTML = `
     <div class="ds-page" style="display:flex;flex-direction:column;gap:18px;">
       <style>
+        .bc-top-tabs .bc-lbl-short { display: none; }
         @media (max-width: 768px) {
           .bc-top-tabs {
             display: flex !important;
@@ -197,12 +198,14 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           }
           .bc-top-tabs .ds-tab {
             flex: 1 1 auto !important;
-            padding: 6px 8px !important;
-            font-size: 11px !important;
+            padding: 6px 6px !important;
+            font-size: 10.5px !important;
             gap: 4px !important;
             justify-content: center !important;
             min-width: 0 !important;
           }
+          .bc-top-tabs .bc-lbl-short { display: inline !important; }
+          .bc-top-tabs .bc-lbl-full { display: none !important; }
           .bc-top-tabs .ds-tab svg {
             width: 12px !important;
             height: 12px !important;
@@ -217,9 +220,9 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         breadcrumbs: ['Main', 'Branches, Coaches & Tables'],
         actionsHtml: `
           <div class="ds-tabs bc-top-tabs">
-            <button type="button" class="ds-tab ${activeSubTab === 'attendance' ? 'is-active' : ''}" id="bc-tab-attendance">${Icon('chess-board', { size: 14 })}<span>Table &amp; Attendance</span></button>
+            <button type="button" class="ds-tab ${activeSubTab === 'attendance' ? 'is-active' : ''}" id="bc-tab-attendance">${Icon('chess-board', { size: 14 })}<span class="bc-lbl-full">Table &amp; Attendance</span><span class="bc-lbl-short">Attendance</span></button>
             <button type="button" class="ds-tab ${activeSubTab === 'branches' ? 'is-active' : ''}" id="bc-tab-branches">${Icon('building', { size: 14 })}<span>Branches (${branches.length})</span></button>
-            <button type="button" class="ds-tab ${activeSubTab === 'coaches' ? 'is-active' : ''}" id="bc-tab-coaches">${Icon('users', { size: 14 })}<span>Coaches &amp; Leadership (${coaches.length})</span></button>
+            <button type="button" class="ds-tab ${activeSubTab === 'coaches' ? 'is-active' : ''}" id="bc-tab-coaches">${Icon('users', { size: 14 })}<span class="bc-lbl-full">Coaches &amp; Leadership (${coaches.length})</span><span class="bc-lbl-short">Coaches (${coaches.length})</span></button>
           </div>
         `
       })}
@@ -242,6 +245,17 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             font-size: 17px !important;
             font-weight: 800 !important;
             margin-top: 2px !important;
+          }
+          @media (max-width: 768px) {
+            .pk-branch-kpi-compact .ds-stat-card > div:nth-child(2) {
+              flex-direction: row !important;
+              flex-wrap: wrap !important;
+              align-items: baseline !important;
+              gap: 6px !important;
+            }
+            .pk-branch-kpi-compact .ds-stat-val {
+              font-size: 14px !important;
+            }
           }
           .pk-att-table {
             width: 100% !important;

@@ -1376,7 +1376,10 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
   }
 
   .erp-viewport,
+  .erp-viewport > div:not(#stu-drawer-backdrop):not([role="dialog"]):not([id$="-modal"]):not([id$="-backdrop"]),
+  .erp-viewport > div:not(#stu-drawer-backdrop):not([role="dialog"]):not([id$="-modal"]):not([id$="-backdrop"]) > div,
   .ds-page,
+  .ds-page > *,
   .ds-card,
   .erp-card,
   .tts-card,
@@ -1511,7 +1514,7 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
     white-space: nowrap !important;
   }
 
-  /* 3. ALL KPI / Stat Grids: crisp 2-column responsive grid on mobile (zero horizontal overflow) */
+  /* 3. ALL KPI / Stat Grids: crisp equal-height 2-column responsive grid on mobile */
   .ds-kpi-grid,
   .analytics-kpi-grid,
   .quotations-kpi-grid,
@@ -1525,6 +1528,7 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
     grid-auto-flow: row !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     grid-auto-columns: unset !important;
+    align-items: stretch !important;
     gap: 8px !important;
     overflow-x: visible !important;
     width: 100% !important;
@@ -1544,13 +1548,21 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
 
   .ds-stat-card,
   .analytics-kpi-card,
+  .kpi-card-creative,
   .ds-kpi-grid>*,
   .suppliers-kpi-grid>*,
   .quotations-kpi-grid>* {
-    padding: 7px 7px !important;
-    gap: 3px !important;
-    border-radius: 9px !important;
+    padding: 9px 10px !important;
+    gap: 4px !important;
+    border-radius: 10px !important;
     min-width: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 76px !important;
+    box-sizing: border-box !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
     overflow: hidden !important;
   }
 
@@ -1568,7 +1580,7 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
 
   .ds-stat-label,
   .ds-kpi-grid .ds-caption {
-    font-size: 9px !important;
+    font-size: 10px !important;
     white-space: nowrap !important;
     overflow: hidden !important;
     text-overflow: ellipsis !important;
@@ -1580,16 +1592,10 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
   .kpi-card-creative .card-kpi-amount,
   .kpi-card-creative [style*="font-size: 2rem"],
   .kpi-card-creative [style*="font-size: 1.85rem"] {
-    font-size: 12px !important;
+    font-size: 14px !important;
     line-height: 1.2 !important;
     white-space: nowrap !important;
     word-break: normal !important;
-  }
-
-  .kpi-card-creative {
-    min-height: 0 !important;
-    padding: 7px 7px !important;
-    overflow: hidden !important;
   }
 
   .kpi-card-creative>div:first-child>div:first-child {
@@ -2604,8 +2610,20 @@ html[data-theme="dark"] #att-remind-all-btn * {
     min-width: 0 !important;
   }
 
-  .erp-viewport > .NCU-bento-scope #NCU-class-calendar-root {
+  .erp-viewport > .NCU-bento-scope .NCU-hero-right-col {
     order: 3 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .erp-viewport > .NCU-bento-scope .NCU-row2-grid {
+    order: 4 !important;
+    align-items: stretch !important;
+  }
+
+  .erp-viewport > .NCU-bento-scope #NCU-class-calendar-root {
+    order: 5 !important;
     width: 100% !important;
     max-width: 100% !important;
   }
@@ -2618,23 +2636,19 @@ html[data-theme="dark"] #att-remind-all-btn * {
     line-height: 1.25 !important;
   }
 
-  .erp-viewport > .NCU-bento-scope .NCU-hero-right-col {
-    order: 4 !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    min-width: 0 !important;
-  }
-
-  .erp-viewport > .NCU-bento-scope .NCU-row2-grid {
-    order: 5 !important;
-  }
-
   .erp-viewport > .NCU-bento-scope .NCU-row3-grid {
     order: 6 !important;
   }
 
   .erp-viewport > .NCU-bento-scope .NCU-row4-grid {
     order: 7 !important;
+  }
+
+  .erp-viewport > .NCU-bento-scope .NCU-row2-grid > .NCU-bento-card,
+  .erp-viewport > .NCU-bento-scope .NCU-hero-sub-split > .NCU-bento-card {
+    height: 100% !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
   }
 
   .erp-viewport > .NCU-bento-scope .NCU-dash-footer {
@@ -2803,8 +2817,11 @@ html[data-theme="dark"] #att-remind-all-btn * {
   }
 
   .ds-page {
-    padding: 6px 8px 72px !important;
+    padding: 0 0 72px !important;
+    width: 100% !important;
     max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
     overflow-x: hidden !important;
   }
 

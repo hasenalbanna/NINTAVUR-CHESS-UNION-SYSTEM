@@ -67,7 +67,14 @@ export function renderStudentPortalView(container, store) {
   const isPaid = String(student?.feeStatus || '').toLowerCase() === 'paid';
 
   container.innerHTML = `
-    <div style="padding:20px 24px 48px;max-width:1280px;margin:0 auto;">
+    <style>
+      @media (max-width: 768px) {
+        .ncu-student-portal-root { padding: 0 0 72px !important; width: 100% !important; box-sizing: border-box !important; }
+        .sp-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; margin-bottom: 12px !important; }
+        .sp-main-grid { grid-template-columns: 1fr !important; gap: 10px !important; }
+      }
+    </style>
+    <div class="ncu-student-portal-root" style="padding:20px 24px 48px;max-width:1280px;margin:0 auto;">
       ${renderPageHeader({
         title: student ? `Welcome, ${escapeHtml(student.name)}` : 'Student Portal',
         description: student
@@ -91,7 +98,7 @@ export function renderStudentPortalView(container, store) {
           })}
         </div>
       ` : `
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-bottom:20px;">
+        <div class="ds-kpi-grid sp-stats-grid" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:20px;">
           ${renderStatCard({
             label: 'Classical / Rapid Rating',
             value: `${Number(student.rating) || 1200} ELO`,
@@ -126,7 +133,6 @@ export function renderStudentPortalView(container, store) {
           })}
         </div>
 
-        <style>@media (max-width: 768px) { .sp-main-grid { grid-template-columns: 1fr !important; } }</style>
         <div class="sp-main-grid" style="display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;align-items:start;">
           <div style="display:flex;flex-direction:column;gap:18px;">
             <section class="ds-card" style="padding:20px;">

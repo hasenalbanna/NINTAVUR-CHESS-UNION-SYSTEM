@@ -568,10 +568,10 @@ export function renderAnalytics(container, store) {
                 <line x1="6" y1="20" x2="6" y2="14"></line>
               </svg>
             </div>
-            <div>
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <h2 style="font-size: 1.45rem; font-weight: 800; color: var(--text, #0f172a); margin: 0; font-family: 'Cinzel', serif;">Business Analytics &amp; Intelligence</h2>
-                <span style="font-size: 0.70rem; font-weight: 800; background: rgba(37, 99, 235, 0.1); color: #2563eb; border: 1px solid rgba(37, 99, 235, 0.25); padding: 2px 8px; border-radius: 6px;">Executive Audit</span>
+            <div style="min-width: 0;">
+              <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0;">
+                <h2 style="font-size: 1.45rem; font-weight: 800; color: var(--text, #0f172a); margin: 0; font-family: 'Cinzel', serif; min-width: 0;">Business Analytics &amp; Intelligence</h2>
+                <span style="font-size: 0.70rem; font-weight: 800; background: rgba(37, 99, 235, 0.1); color: #2563eb; border: 1px solid rgba(37, 99, 235, 0.25); padding: 2px 8px; border-radius: 6px; flex-shrink: 0;">Executive Audit</span>
               </div>
               <p style="font-size: 0.82rem; color: var(--text-muted, #64748b); margin: 2px 0 0 0;">Real-time sales velocity, product margins, inventory valuation &amp; revenue performance.</p>
             </div>

@@ -672,20 +672,20 @@ export function renderDashboard(container, store, onNavigate) {
         .NCU-above-fold { display: flex !important; flex-direction: column !important; gap: 8px !important; min-height: auto !important; order: 1 !important; width: 100% !important; }
         .NCU-greeting-bar { order: 1 !important; padding: 7px 9px !important; gap: 5px !important; width: 100% !important; }
         .NCU-row1-grid { order: 2 !important; display: flex !important; flex-direction: column !important; gap: 8px !important; width: 100% !important; }
-        .NCU-campus-wrap { padding: 6px !important; width: 100% !important; max-width: 100% !important; }
+        .NCU-campus-wrap { order: 1 !important; padding: 6px !important; width: 100% !important; max-width: 100% !important; }
         .NCU-campus-wrap #campus3d-root,
-        .NCU-campus-wrap .c3 { height: 240px !important; min-height: 240px !important; max-height: 240px !important; width: 100% !important; }
-        #NCU-class-calendar-root { order: 2 !important; width: 100% !important; }
-        .NCU-hero-right-col { width: 100% !important; gap: 7px !important; }
-        .NCU-row2-grid { order: 3 !important; display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 7px !important; }
+        .NCU-campus-wrap .c3 { height: 220px !important; min-height: 220px !important; max-height: 220px !important; width: 100% !important; }
+        .NCU-hero-right-col { order: 2 !important; width: 100% !important; gap: 7px !important; }
+        .NCU-row2-grid { order: 2 !important; display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; align-items: stretch !important; gap: 7px !important; }
+        #NCU-class-calendar-root { order: 3 !important; width: 100% !important; }
         .NCU-row3-grid { order: 4 !important; display: grid !important; grid-template-columns: 1fr !important; gap: 7px !important; }
         .NCU-row4-grid { order: 5 !important; display: grid !important; grid-template-columns: 1fr !important; gap: 7px !important; }
         .NCU-dash-footer { order: 99 !important; }
-        .NCU-campus-strip { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 4px !important; padding-top: 5px !important; }
-        .NCU-strip-cell { padding: 4px 3px !important; text-align: center !important; }
-        .NCU-strip-cell > div:first-child { font-size: 8.5px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .NCU-strip-cell > div:last-child { font-size: 12px !important; }
-        .NCU-strip-cell > div:last-child span { display: none !important; }
+        .NCU-campus-strip { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 5px !important; padding-top: 5px !important; }
+        .NCU-strip-cell { padding: 5px 7px !important; text-align: left !important; }
+        .NCU-strip-cell > div:first-child { font-size: 9.5px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .NCU-strip-cell > div:last-child { font-size: 13px !important; }
+        .NCU-strip-cell > div:last-child span { display: inline !important; font-size: 9.5px !important; }
         #NCU-vel-kpis { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 5px !important; }
         #NCU-vel-kpis > div > div:first-child { font-size: 12.5px !important; }
         #NCU-vel-kpis > div > div:last-child { font-size: 8.5px !important; }

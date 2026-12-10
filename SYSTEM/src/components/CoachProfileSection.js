@@ -11,6 +11,10 @@ export const COACH_SECTION_STYLES = `
     grid-template-columns: minmax(0, 1.35fr) minmax(112px, 0.92fr);
     gap: 12px;
     padding: 16px 16px 14px 20px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
     border-radius: 14px;
     background: linear-gradient(135deg, #090c12 0%, #101520 65%, #161d2b 100%);
     border: 1px solid rgba(181, 148, 91, 0.42);
@@ -250,6 +254,10 @@ export const COACH_SECTION_STYLES = `
     grid-template-columns: minmax(0, 1.5fr) 210px;
     gap: 20px;
     padding: 22px 24px 22px 28px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
     border-radius: 16px;
     background: linear-gradient(135deg, #080b11 0%, #101622 62%, #182030 100%);
     border: 1px solid rgba(212, 175, 99, 0.45);
@@ -269,20 +277,62 @@ export const COACH_SECTION_STYLES = `
   @media (max-width: 768px) {
     .ncu-coa-grid { grid-template-columns: 1fr !important; }
     .ncu-coa-lux-card {
-      grid-template-columns: minmax(0, 1.25fr) 98px !important;
+      grid-template-columns: minmax(0, 1.35fr) 100px !important;
       padding: 12px 12px 12px 16px !important;
       gap: 10px !important;
     }
     .ncu-coa-lux-name { font-size: 16px !important; }
     .ncu-coa-lux-photo { min-height: 126px !important; }
-    .ncu-glow-grid { grid-template-columns: 1fr !important; }
+    .ncu-glow-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      gap: 8px !important;
+    }
+    .ncu-glow-grid .ncu-glow-teaches {
+      grid-column: 1 / -1 !important;
+    }
+    .ncu-glow-box {
+      padding: 8px 9px !important;
+      min-width: 0 !important;
+    }
+    .ncu-glow-box input {
+      min-width: 0 !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      box-sizing: border-box !important;
+      font-size: 11px !important;
+      padding: 4px 6px !important;
+    }
     .ncu-coa-prof-hero {
-      grid-template-columns: 1fr !important;
-      padding: 16px 16px 16px 20px !important;
+      grid-template-columns: minmax(0, 1.45fr) 104px !important;
+      gap: 10px !important;
+      padding: 12px 12px 12px 16px !important;
+      align-items: start !important;
+    }
+    .ncu-coa-prof-hero h2 {
+      font-size: 18px !important;
+      margin-top: 3px !important;
+    }
+    .ncu-coa-prof-hero .ncu-coa-lux-brand {
+      font-size: 9px !important;
+      letter-spacing: 0.08em !important;
+      line-height: 1.25 !important;
+    }
+    .ncu-coa-prof-hero .ncu-coa-lux-meta {
+      font-size: 10.5px !important;
+      gap: 6px !important;
+      margin-top: 5px !important;
+    }
+    .ncu-coa-prof-hero-fields {
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      gap: 7px 8px !important;
+      padding-top: 8px !important;
+      font-size: 10.5px !important;
     }
     .ncu-coa-prof-hero-photo {
-      height: 220px !important;
-      max-width: 190px !important;
+      height: 150px !important;
+      min-height: 150px !important;
+      width: 104px !important;
+      max-width: 104px !important;
     }
   }
 `;
@@ -380,7 +430,7 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
   const presentLogs = myLogs.filter(x => x.status !== 'Absent');
 
   return `
-    <div style="display:flex;flex-direction:column;gap:16px;">
+    <div style="display:flex;flex-direction:column;gap:14px;width:100%;max-width:100%;min-width:0;box-sizing:border-box;">
       <!-- Top Back & Actions Bar -->
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -420,13 +470,13 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
             </div>
           </div>
 
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;padding-top:10px;border-top:1px solid rgba(212,175,99,0.22);font-size:12px;">
-            <div><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">Branch Assignment</div><div style="font-weight:700;color:#ffffff;margin-top:2px;">${escapeHtml(branchLabel)}</div></div>
-            <div><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">Teaches / Specialization</div><div style="font-weight:700;color:#fcd34d;margin-top:2px;">${escapeHtml(coach.specialization || 'Chess Coaching')}</div></div>
-            <div><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">FIDE Title &amp; ID</div><div style="font-weight:700;color:#ffffff;margin-top:2px;">${escapeHtml(coach.fideTitle || 'FI')}${coach.fideId ? ` · #${escapeHtml(coach.fideId)}` : ''}</div></div>
-            <div><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">Contact &amp; Email</div><div style="font-weight:700;color:#ffffff;margin-top:2px;">${escapeHtml(coach.phone || '—')}${coach.email ? `<div style="font-size:11px;color:#93c5fd;">${escapeHtml(coach.email)}</div>` : ''}</div></div>
-            <div><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">Compensation</div><div style="font-weight:700;color:#6ee7b7;margin-top:2px;">Rs. ${estPay.toLocaleString()} (${Number(coach.commissionPct) || 0}% comm.)</div></div>
-            <div><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">Sessions Attended</div><div style="font-weight:700;color:#7dd3fc;margin-top:2px;">${presentLogs.length} Present · ${myLogs.length} Total Logs</div></div>
+          <div class="ncu-coa-prof-hero-fields" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;padding-top:10px;border-top:1px solid rgba(212,175,99,0.22);font-size:12px;">
+            <div style="min-width:0;word-break:break-word;"><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">Branch Assignment</div><div style="font-weight:700;color:#ffffff;margin-top:2px;">${escapeHtml(branchLabel)}</div></div>
+            <div style="min-width:0;word-break:break-word;"><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">Teaches / Specialization</div><div style="font-weight:700;color:#fcd34d;margin-top:2px;">${escapeHtml(coach.specialization || 'Chess Coaching')}</div></div>
+            <div style="min-width:0;word-break:break-word;"><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">FIDE Title &amp; ID</div><div style="font-weight:700;color:#ffffff;margin-top:2px;">${escapeHtml(coach.fideTitle || 'FI')}${coach.fideId ? ` · #${escapeHtml(coach.fideId)}` : ''}</div></div>
+            <div style="min-width:0;word-break:break-word;"><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">Contact &amp; Email</div><div style="font-weight:700;color:#ffffff;margin-top:2px;">${escapeHtml(coach.phone || '—')}${coach.email ? `<div style="font-size:11px;color:#93c5fd;">${escapeHtml(coach.email)}</div>` : ''}</div></div>
+            <div style="min-width:0;word-break:break-word;"><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">Compensation</div><div style="font-weight:700;color:#6ee7b7;margin-top:2px;">Rs. ${estPay.toLocaleString()} (${Number(coach.commissionPct) || 0}% comm.)</div></div>
+            <div style="min-width:0;word-break:break-word;"><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">Sessions Attended</div><div style="font-weight:700;color:#7dd3fc;margin-top:2px;">${presentLogs.length} Present · ${myLogs.length} Total Logs</div></div>
           </div>
         </div>
 
@@ -465,10 +515,10 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
           <!-- Field 2: Time From - To (Emerald Glow) -->
           <div class="ncu-glow-box ncu-glow-time">
             <label class="ncu-glow-lbl">${Icon('clock', { size: 13 })}<span>Time From – To *</span></label>
-            <div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px;">
-              <input id="coa-att-from" type="time" class="ds-input ds-num" value="16:00" style="border-color:rgba(16,185,129,0.55);font-weight:700;" />
+            <div style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:4px;">
+              <input id="coa-att-from" type="time" class="ds-input ds-num" value="16:00" style="border-color:rgba(16,185,129,0.55);font-weight:700;min-width:0;width:100%;" />
               <span style="font-size:12px;font-weight:800;color:#10b981;">→</span>
-              <input id="coa-att-to" type="time" class="ds-input ds-num" value="18:00" style="border-color:rgba(16,185,129,0.55);font-weight:700;" />
+              <input id="coa-att-to" type="time" class="ds-input ds-num" value="18:00" style="border-color:rgba(16,185,129,0.55);font-weight:700;min-width:0;width:100%;" />
             </div>
           </div>
 
@@ -480,18 +530,18 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
         </div>
 
         <div style="display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--ds-border);">
-          <div style="display:flex;gap:10px;flex-wrap:wrap;flex:1;min-width:240px;">
-            <div style="min-width:140px;">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;flex:1 1 200px;min-width:0;width:100%;">
+            <div style="min-width:0;">
               <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Status</label>
-              <select id="coa-att-status" class="ds-select" style="font-weight:700;">
+              <select id="coa-att-status" class="ds-select" style="font-weight:700;width:100%;">
                 <option value="Present" selected>Present (Full Session)</option>
                 <option value="Late">Late Arrival</option>
                 <option value="Absent">Absent</option>
               </select>
             </div>
-            <div style="flex:1;min-width:170px;">
+            <div style="min-width:0;">
               <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Branch Location</label>
-              <select id="coa-att-branch" class="ds-select">
+              <select id="coa-att-branch" class="ds-select" style="width:100%;">
                 ${branches.map(b => `<option value="${escapeHtml(b.id)}" ${coach.branchId === b.id ? 'selected' : ''}>${escapeHtml(b.name)}</option>`).join('')}
                 <option value="">Nintavur Chess Union HQ</option>
               </select>
@@ -562,7 +612,7 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
     .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
 
   return `
-    <div class="ds-card" style="padding:14px 16px;margin:0;display:flex;flex-direction:column;gap:14px;">
+    <div class="ds-card" style="padding:14px 16px;margin:0;width:100%;max-width:100%;min-width:0;box-sizing:border-box;display:flex;flex-direction:column;gap:14px;">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
         <div>
           <h3 class="ds-section-title" style="margin:0;">Coach Attendance Marking — ${escapeHtml(activeBranch?.name || 'Academy')} (${escapeHtml(dateStr)})</h3>
@@ -621,10 +671,10 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
                   </div>
                   <div class="ncu-glow-box ncu-glow-time" style="padding:7px 10px;">
                     <label class="ncu-glow-lbl">${Icon('clock', { size: 12 })}<span>From – To</span></label>
-                    <div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:4px;">
-                      <input type="time" class="ds-input ds-num br-coa-from-inp" value="${escapeHtml(curFrom)}" style="height:32px;font-size:12px;font-weight:700;" />
+                    <div style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:4px;">
+                      <input type="time" class="ds-input ds-num br-coa-from-inp" value="${escapeHtml(curFrom)}" style="height:32px;font-size:12px;font-weight:700;min-width:0;width:100%;" />
                       <span style="font-size:11px;font-weight:800;color:#10b981;">→</span>
-                      <input type="time" class="ds-input ds-num br-coa-to-inp" value="${escapeHtml(curTo)}" style="height:32px;font-size:12px;font-weight:700;" />
+                      <input type="time" class="ds-input ds-num br-coa-to-inp" value="${escapeHtml(curTo)}" style="height:32px;font-size:12px;font-weight:700;min-width:0;width:100%;" />
                     </div>
                   </div>
                   <div class="ncu-glow-box ncu-glow-teaches" style="padding:7px 10px;">
