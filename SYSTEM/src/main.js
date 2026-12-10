@@ -215,7 +215,7 @@ if (typeof window !== 'undefined') {
     }
   }, true);
   window.__restoreOct18Backup = async () => {
-    return { success: false, reason: 'disabled-for-pro-knights-chess-academy' };
+    return { success: false, reason: 'disabled-for-nintavur-chess-union' };
   };
 }
 

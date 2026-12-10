@@ -168,7 +168,7 @@ const DEFAULT_USERS = [
     active: true,
     allow_google: true,
     allowedPages: ['dashboard', 'shop_pos', 'branches_coaches', 'tournaments', 'add_purchase', 'inventory', 'customers', 'payments', 'purchase_history', 'reports', 'market_planner', 'settings', 'invoice_customizer_beta'],
-    avatar: 'PK',
+    avatar: 'NC',
     createdAt: '2026-01-01T00:00:00.000Z'
   }
 ];
@@ -232,10 +232,10 @@ const DEFAULT_SETTINGS = {
     elementRegistry: {}, // Canva-style element default position overrides
     uploadsLibrary: [
       {
-        id: 'upl-group-logo-lightmood',
-        name: 'group of company logo LIGHTMOOD.jpeg',
-        url: '/assets/group_of_company_logo_lightmood.jpeg',
-        uploadedAt: '2026-10-20T07:00:00.000Z',
+        id: 'upl-ncu-official-logo',
+        name: 'Nintavur Chess Union Logo.png',
+        url: '/assets/nintavur_chess_union_logo.png',
+        uploadedAt: '2026-12-10T07:00:00.000Z',
         size: 97685
       }
     ],
@@ -248,7 +248,7 @@ const DEFAULT_SETTINGS = {
     showWatermark: false,
     enableAiRobot: true,
     enable3DWarehouse: true,
-    watermarkUrl: '/assets/watermark.jpeg',
+    watermarkUrl: '/assets/nintavur_chess_union_logo.png',
     watermarkOpacity: 0.08,
     watermarkSize: 420,
     watermarkRotation: -20,
@@ -1702,6 +1702,29 @@ class Store {
       }
       if (Array.isArray(this.settings.primaryAdmins)) {
         this.settings.primaryAdmins = this.primaryAdmins;
+      }
+      // Upgrade any legacy Pro Knights logo, watermark, or brand references to Nintavur Chess Union
+      if (/pro[\s_-]*knight/i.test(String(this.settings.companyName || ''))) {
+        this.settings.companyName = 'NINTAVUR CHESS UNION';
+      }
+      if (/pro[\s_-]*knight/i.test(String(this.settings.compName || ''))) {
+        this.settings.compName = 'NINTAVUR CHESS UNION';
+      }
+      ['logoUrl', 'companyLogoLeftUrl', 'watermarkUrl'].forEach(k => {
+        if (/pro_knights_logo|group_of_company_logo|watermark\.jpeg/i.test(String(this.settings[k] || ''))) {
+          this.settings[k] = '/assets/nintavur_chess_union_logo.png';
+        }
+      });
+      if (this.settings.invoiceCustomizer && typeof this.settings.invoiceCustomizer === 'object') {
+        ['logoUrl', 'watermarkUrl'].forEach(k => {
+          if (/pro_knights_logo|group_of_company_logo|watermark\.jpeg/i.test(String(this.settings.invoiceCustomizer[k] || ''))) {
+            this.settings.invoiceCustomizer[k] = '/assets/nintavur_chess_union_logo.png';
+          }
+        });
+      }
+      if (this.currentUser && (this.currentUser.avatar === 'PK' || /pro\s*knights/i.test(String(this.currentUser.name || '')))) {
+        if (this.currentUser.avatar === 'PK') this.currentUser.avatar = 'NC';
+        if (/pro\s*knights/i.test(String(this.currentUser.name || ''))) this.currentUser.name = 'Nintavur Chess Admin';
       }
       // Keep only the single Official Authentic A4 Print template
       this.settings.defaultInvoiceTemplate = 'tpl-official-authentic-a4';
@@ -4855,7 +4878,7 @@ class Store {
       saved = {
         id: trnInput.id || ('trn-' + Date.now()),
         code: trnInput.code || `NCU-TRN-${new Date().getFullYear()}-${String(nextNum).padStart(2, '0')}`,
-        name: String(trnInput.name || 'Pro Knights Chess Championship').trim(),
+        name: String(trnInput.name || 'Nintavur Chess Union Championship').trim(),
         branchId: branchObj ? branchObj.id : (trnInput.branchId || (this.branches?.[0]?.id || 'br-colombo-hq')),
         branchName: branchObj ? branchObj.name : (trnInput.branchName || 'All Academy Branches'),
         date: trnInput.date || nowIso.slice(0, 10),
@@ -6427,7 +6450,7 @@ class Store {
           allow_google: Number(u.allow_google) !== 0 && u.allow_google !== false,
           allowedPages: Array.isArray(perms.allowedPages) && perms.allowedPages.length > 0 ? perms.allowedPages : preset.pages,
           allowedActions: Array.isArray(perms.allowedActions) ? perms.allowedActions : preset.actions,
-          avatar: u.avatar || (u.name || 'PK').substring(0, 2).toUpperCase(),
+          avatar: (u.avatar && u.avatar !== 'PK') ? u.avatar : (u.name || 'NC').substring(0, 2).toUpperCase(),
           createdAt: u.created_at || new Date().toISOString(),
           updatedAt: u.updated_at || new Date().toISOString()
         };
@@ -6598,7 +6621,7 @@ class Store {
         active: true,
         allowedPages: existing.allowedPages || getRolePreset('admin').pages,
         allowedActions: existing.allowedActions || getRolePreset('admin').actions,
-        avatar: existing.avatar || 'PK'
+        avatar: (existing.avatar && existing.avatar !== 'PK') ? existing.avatar : 'NC'
       });
     }
 

@@ -175,14 +175,14 @@ export function renderTemplateEngine(container, store) {
           </div>
 
           <!-- Card 4: Official Authentic A4 Fee Receipt -->
-          <div id="test-print-invoice-btn" class="pk-minimal-sheet-card" title="Preview official Pro Knights authentic A4 fee receipt">
+          <div id="test-print-invoice-btn" class="pk-minimal-sheet-card" title="Preview official Nintavur Chess Union authentic A4 fee receipt">
             <div>
               <div class="pk-card-top">
                 <span class="pk-card-brand">${esc(brandName)} · RECEIPT</span>
                 <span class="pk-card-pill">A4 Standard</span>
               </div>
               <div class="pk-card-sub">Official Fee Receipt</div>
-              <div class="pk-card-val">Pro Knights A4</div>
+              <div class="pk-card-val">Nintavur Chess Union A4</div>
               <div class="pk-card-note">Standard Flow · Bank &amp; Stamp</div>
             </div>
             <div class="pk-card-footer">

@@ -1503,7 +1503,7 @@ export function renderBetaInvoiceHtml(order, store, activeTemplate, options = {}
     } else if (e.type === 'img') {
       if (e.isWatermark || e.src?.includes('watermark')) {
         if (!e.src?.startsWith('data:')) {
-          e.src = store?.settings?.watermarkUrl || e.src || '/assets/watermark.jpeg';
+          e.src = store?.settings?.watermarkUrl || e.src || '/assets/nintavur_chess_union_logo.png';
         }
       } else if (e.isFooter || e.src?.includes('footer') || e.src?.includes('brands')) {
         if (!e.src?.startsWith('data:')) {
@@ -1511,8 +1511,8 @@ export function renderBetaInvoiceHtml(order, store, activeTemplate, options = {}
         }
       } else if (e.x < 100 && e.y < 100) {
         if (!e.src?.startsWith('data:')) {
-          e.src = store?.settings?.companyLogoLeftUrl || store?.settings?.logoUrl || '/assets/pro_knights_logo.jpg';
-          if (e.src.includes('group_of_company_logo')) e.src = '/assets/pro_knights_logo.jpg';
+          e.src = store?.settings?.companyLogoLeftUrl || store?.settings?.logoUrl || '/assets/nintavur_chess_union_logo.png';
+          if (e.src.includes('group_of_company_logo') || e.src.includes('pro_knights_logo')) e.src = '/assets/nintavur_chess_union_logo.png';
         }
       } else if (e.x > 500 && e.y < 100) {
         if (!e.src?.startsWith('data:')) {
@@ -2408,7 +2408,7 @@ export function renderExactExcelInvoice(order, store, options = {}) {
           <div style="display: flex; justify-content: flex-end; width: 100%; margin-bottom: 3px;">
             ${ic.showLogo ? `
               <div id="invoice-draggable-logo${pageIdx > 0 ? '-' + pageIdx : ''}" class="canva-draggable-asset" data-asset="logo" style="transform: translate(${ic.logoOffsetX || 0}px, ${ic.logoOffsetY || 0}px) rotate(${ic.logoRotation || 0}deg); cursor: ${isInteractiveDrag ? 'grab' : 'default'}; position: relative; z-index: 10; display: inline-block; touch-action: none; user-select: none; ${isInteractiveDrag && options.selectedAssetKey === 'logo' ? 'outline: 2px solid #2563eb; outline-offset: 3px; box-shadow: 0 0 0 4px rgba(37,99,235,0.2);' : (isInteractiveDrag ? 'outline: 1.5px dashed rgba(37,99,235,0.45); outline-offset: 2px;' : '')}">
-                <img src="${ic.logoUrl || s.companyLogoLeftUrl || s.logoUrl || '/assets/group_of_company_logo_lightmood.jpeg'}" alt="Logo" style="width: ${ic.logoWidth || 64}px; height: auto; object-fit: contain; pointer-events: none; user-select: none; display: block;" />
+                <img src="${ic.logoUrl || s.companyLogoLeftUrl || s.logoUrl || '/assets/nintavur_chess_union_logo.png'}" alt="Logo" style="width: ${ic.logoWidth || 64}px; height: auto; object-fit: contain; pointer-events: none; user-select: none; display: block;" />
                 ${isInteractiveDrag && pageIdx === 0 ? `
                   <div class="canva-drag-handle-pill" style="position: absolute; top: -14px; left: -6px; background: #1d68f0; color: #ffffff; border-radius: 4px; padding: 2px 6px; font-size: 9px; font-weight: 800; white-space: nowrap; box-shadow: 0 1px 4px rgba(0,0,0,0.35); z-index: 30; cursor: grab; user-select: none; pointer-events: auto;">
                     LOGO
@@ -3255,7 +3255,7 @@ export function renderLiveInvoiceCanvas(cfg, sampleData, storeSettings, selected
       const isLogoSel = selectedSet.has('logo');
     elems.push(`
       <div class="canva-invoice-elem canva-elem-hoverable" data-elem-id="logo" style="${elemWrapperCss(lPos, isLogoSel, true)}">
-        <img src="${ic.logoUrl || s.companyLogoLeftUrl || s.logoUrl || '/assets/group_of_company_logo_lightmood.jpeg'}" style="width:${lPos.width || 72}px;height:auto;display:block;pointer-events:none;user-select:none;" />
+        <img src="${ic.logoUrl || s.companyLogoLeftUrl || s.logoUrl || '/assets/nintavur_chess_union_logo.png'}" style="width:${lPos.width || 72}px;height:auto;display:block;pointer-events:none;user-select:none;" />
         ${isLogoSel ? renderCanvaSelectionOverlay({ id: 'logo', allSelectedIds: [...selectedSet], accentColor: '#6366f1' }) : ''}
       </div>
     `);

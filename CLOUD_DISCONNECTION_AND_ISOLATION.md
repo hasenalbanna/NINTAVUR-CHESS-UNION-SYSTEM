@@ -1,6 +1,6 @@
-# Pro Knights Chess Academy — Cloud Disconnection, Isolation & Backup Audit
+# Nintavur Chess Union — Cloud Disconnection, Isolation & Backup Audit
 
-This document summarizes how **Pro Knights Chess Academy** (`SYSTEM/`) is isolated from external cloud services (Firebase and legacy GitHub repositories) and how local storage and backups operate.
+This document summarizes how **Nintavur Chess Union** (`SYSTEM/`) is isolated from external cloud services (Firebase and legacy GitHub repositories) and how local storage and backups operate.
 
 ---
 
@@ -13,7 +13,7 @@ All Firebase connectivity has been replaced with an offline stub so the applicat
   - `initFirebase()` returns `{ app: null, db: null, rtdb: null, auth: null, isConnected: false, lastCloudSyncAt }`.
   - `waitForAuth()` and `checkGoogleRedirectResult()` return `null`.
   - `subscribeToAuth(callback)` immediately invokes `callback(null)` and returns a no-op unsubscribe function.
-  - `signInWithGoogleAuth()` throws `'Firebase is currently disconnected. Connect the new Pro Knights Chess Academy Firebase project first.'`.
+  - `signInWithGoogleAuth()` throws `'Firebase is currently disconnected. Connect the new Nintavur Chess Union Firebase project first.'`.
 - **Firestore / RTDB / Storage Stubs:**
   - `syncToFirestore()` returns `{ ok: false, skipped: true, reason: 'firebase-disconnected' }`.
   - `fetchFromFirestore()` and `uploadProductImage()` return `null`.
@@ -26,7 +26,7 @@ All Firebase connectivity has been replaced with an offline stub so the applicat
 
 ## 2. GitHub Repository Isolation
 
-- **Git Remote (`origin`):** Pointed exclusively to `https://github.com/hasenalbanna/pro-knights-chess-accademy.git` (branch `main`).
+- **Git Remote (`origin`):** Pointed exclusively to `https://github.com/hasenalbanna/NINTAVUR-CHESS-UNION-SYSTEM.git` (branch `main`).
 - **CI/CD Workflows:** No `.github/` workflow directory exists in the workspace.
 
 ---
@@ -35,7 +35,7 @@ All Firebase connectivity has been replaced with an offline stub so the applicat
 
 The **Data & Backup** tab (`Settings → Data & Backup`) runs a **100% local** 3-tier recovery architecture while Firebase Cloud shows **Disconnected (Local Mode)**:
 
-1. **Tier 1 — Main DB:** Browser **IndexedDB** (`pkca_enterprise_db_v1`, store `erp_documents`), plus `pkca_creators_media_v1` for Creators Creation media and `pkca_local_v1__` prefix for `localStorage`.
+1. **Tier 1 — Main DB:** Browser **IndexedDB** (`nintavur_chess_union_v1_db`, store `erp_documents`), plus `ncu_creators_media_v1` for Creators Creation media and `ncu__` prefix for `localStorage`.
 2. **Tier 2 — Backup 1 (Continuous Local Replica):** Auto-mirrored locally in browser storage on every change; restorable via `store.restoreFromReplica()`.
 3. **Tier 3 — Backup 2 (Snapshot Vault Archive):** Local point-in-time snapshot archive; restorable via `store.restoreFromSnapshot()`.
 4. **Manual File Backup & Restore:** **Download Full Database Backup (.json)** (`store.downloadBackup()`) and **Upload & Restore Backup File** (`store.importBackup()`) export and import `.json` files directly on the user's computer.
@@ -45,7 +45,7 @@ The **Data & Backup** tab (`Settings → Data & Backup`) runs a **100% local** 3
 ## 4. Legacy Account & Branding Sanitization
 
 - `sanitizeLegacyAccountsAndSettings()` in `SYSTEM/src/store/state.js` filters out legacy blocked emails, `Tech Tribe` admin/presence entries, and legacy company registration numbers, addresses, phone numbers, taglines, and bank details if present in cached/imported data.
-- Default root admin account is `admin@proknightschess.lk` (`Pro Knights Admin`).
+- Default root admin account is `admin@nintavurchess.lk` (`Nintavur Chess Admin`).
 
 ---
 

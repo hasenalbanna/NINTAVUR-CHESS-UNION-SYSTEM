@@ -1529,7 +1529,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `pro-knights-students-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `nintavur-chess-union-students-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     showToast(`Exported ${pluralize(rows.length, 'student')}.`, 'success');
   };

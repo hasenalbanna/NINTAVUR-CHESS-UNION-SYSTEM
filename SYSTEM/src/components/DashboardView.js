@@ -37,8 +37,8 @@ function formatAxisNumber(num, isCurr) {
 export function renderDashboard(container, store, onNavigate) {
   const settings = store.settings || {};
   const academyName = settings.companyName || 'NINTAVUR CHESS UNION';
-  const hubBadge = settings.companyHubBadge || 'PRO KNIGHTS HUB';
-  const logoUrl = getCompanyLogoUrl(store) || '/assets/pro_knights_logo.jpg';
+  const hubBadge = settings.companyHubBadge || 'NINTAVUR CHESS UNION HUB';
+  const logoUrl = getCompanyLogoUrl(store) || '/assets/nintavur_chess_union_logo.png';
 
   const currentUser = store.currentUser || {
     name: 'Nintavur Chess Admin',
@@ -46,12 +46,12 @@ export function renderDashboard(container, store, onNavigate) {
     role: 'admin'
   };
   const isViewer = currentUser.role === 'viewer';
-  const userInitials = (currentUser.name || 'PK')
+  const userInitials = (currentUser.name || 'NC')
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
     .map(w => w[0].toUpperCase())
-    .join('') || 'PK';
+    .join('') || 'NC';
 
   const now = new Date();
   const dateLabel = now.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -675,7 +675,7 @@ export function renderDashboard(container, store, onNavigate) {
       <!-- TOP HERO GREETING STRIP -->
       <div class="NCU-bento-card NCU-greeting-bar">
         <div class="NCU-greeting-left">
-          <img src="${esc(logoUrl)}" alt="${esc(academyName)}" class="NCU-greeting-logo" onerror="this.src='/assets/pro_knights_logo.jpg'"/>
+          <img src="${esc(logoUrl)}" alt="${esc(academyName)}" class="NCU-greeting-logo" style="object-fit:contain;padding:2px;" onerror="this.src='/assets/nintavur_chess_union_logo.png'"/>
           <div style="min-width:0;">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <h1 style="font-size:17px;font-weight:800;margin:0;color:var(--ds-text);letter-spacing:-0.01em;">
@@ -952,11 +952,11 @@ export function renderDashboard(container, store, onNavigate) {
           </div>
         </div>
 
-        <!-- Card 4: Pro Knights Activity -->
+        <!-- Card 4: Nintavur Chess Union Activity -->
         <div class="NCU-bento-card" style="display:flex;flex-direction:column;justify-content:space-between;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
             <div>
-              <h3 class="NCU-card-kicker">PRO KNIGHTS ACTIVITY</h3>
+              <h3 class="NCU-card-kicker">NINTAVUR CHESS UNION ACTIVITY</h3>
               <div class="NCU-card-sub">Live receipts &amp; academy feed</div>
             </div>
             <span style="width:8px;height:8px;border-radius:50%;background:#10b981;display:inline-block;"></span>

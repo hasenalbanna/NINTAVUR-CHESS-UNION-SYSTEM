@@ -158,7 +158,7 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
                   <span style="font-size: 0.68rem; color: #10b981; font-weight: 800;">● Live Real-Time</span>
                 </div>
                 <div style="display: flex; flex-direction: column; gap: 0.45rem; max-height: 180px; overflow-y: auto;">
-                  ${(onlineUsers.length > 0 ? onlineUsers : [{ name: currentU.name || 'Nintavur Chess Admin', email: currentU.email || 'admin@nintavurchess.lk', role: currentU.role || 'admin', timeLabel: 'Online Now', onlineStatus: 'online', sessionDurationLabel: '< 1 min', todayDurationLabel: '< 1 min', startedAtFormatted: 'Just now', device: 'Windows PC', avatar: 'PK' }]).map(u => `
+                  ${(onlineUsers.length > 0 ? onlineUsers : [{ name: currentU.name || 'Nintavur Chess Admin', email: currentU.email || 'admin@nintavurchess.lk', role: currentU.role || 'admin', timeLabel: 'Online Now', onlineStatus: 'online', sessionDurationLabel: '< 1 min', todayDurationLabel: '< 1 min', startedAtFormatted: 'Just now', device: 'Windows PC', avatar: 'NC' }]).map(u => `
                     <div class="header-online-user-item" data-user-email="${u.email || ''}" title="Click to view online session timeline & time spent" style="display: flex; flex-direction: column; gap: 5px; padding: 7px 10px; border-radius: 8px; background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 1px 4px rgba(0,0,0,0.03); cursor: pointer; transition: transform 0.15s ease, border-color 0.15s ease;">
                       <div style="display: flex; align-items: center; justify-content: space-between;">
                         <div style="display: flex; align-items: center; gap: 8px;">
@@ -307,7 +307,7 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
 
         <!-- User Area: Avatar Only with Dropdown -->
         ${(() => {
-          const currentUser = store && store.currentUser ? store.currentUser : { name: 'Pro Knights User', role: 'admin', avatar: 'PK' };
+          const currentUser = store && store.currentUser ? store.currentUser : { name: 'Nintavur Chess User', role: 'admin', avatar: 'NC' };
           const roleTitle = currentUser.role === 'super_admin' ? 'Super Admin' : (currentUser.role === 'admin' ? 'Admin' : (currentUser.role === 'cashier' ? 'Cashier' : 'Manager'));
           const roleBg = currentUser.role === 'super_admin' ? '#f59e0b' : (currentUser.role === 'admin' ? '#2563eb' : (currentUser.role === 'cashier' ? '#10b981' : '#8b5cf6'));
           

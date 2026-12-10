@@ -209,7 +209,7 @@ export function buildBetaTemplateDefinitions(store, customMk) {
     }).join('') +
     '</tbody></table>';
 
-  const proKnightsAcademyBill = () => [
+  const nintavurChessUnionBill = () => [
     // 1. Deep Slate Top Header Banner
     R_(0, 0, 794, 172, '#0f172a', 0),
 
@@ -217,11 +217,11 @@ export function buildBetaTemplateDefinitions(store, customMk) {
     R_(36, 0, 232, 172, '#39ff14', 0),
 
     // 3. NINTAVUR CHESS UNION Logo inside Green Block
-    mk('img', { src: store?.settings?.companyLogoLeftUrl || store?.settings?.logoUrl || '/assets/pro_knights_logo.jpg', x: 96, y: 16, w: 112, h: 80 }),
+    mk('img', { src: store?.settings?.companyLogoLeftUrl || store?.settings?.logoUrl || '/assets/nintavur_chess_union_logo.png', x: 96, y: 14, w: 112, h: 84 }),
 
     // 4. Academy Brand Name inside Green Block
-    T_(42, 102, 220, 26, 'PRO KNIGHTS', 20, '#0f172a', 1, { al: 'center', font: 'Helvetica, Arial, sans-serif' }),
-    T_(42, 130, 220, 20, 'CHESS ACADEMY', 11.5, '#0f172a', 1, { al: 'center', font: 'Helvetica, Arial, sans-serif' }),
+    T_(42, 102, 220, 26, 'NINTAVUR', 19, '#0f172a', 1, { al: 'center', font: 'Helvetica, Arial, sans-serif' }),
+    T_(42, 130, 220, 20, 'CHESS UNION', 11.5, '#0f172a', 1, { al: 'center', font: 'Helvetica, Arial, sans-serif' }),
 
     // 5. Right-Aligned Academy Contact Details on Dark Header
     T_(440, 32, 314, 108, [
@@ -264,8 +264,8 @@ export function buildBetaTemplateDefinitions(store, customMk) {
   ];
 
   return {
-    'Nintavur Chess Union Bill': () => proKnightsAcademyBill(),
-    'Official Authentic A4 Print': () => proKnightsAcademyBill()
+    'Nintavur Chess Union Bill': () => nintavurChessUnionBill(),
+    'Official Authentic A4 Print': () => nintavurChessUnionBill()
   };
 }
 

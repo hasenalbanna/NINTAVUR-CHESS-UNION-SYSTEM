@@ -60,7 +60,7 @@ export const DEFAULT_CHESS_PRODUCTS = [
   },
   {
     id: 'prod-chess-trn-entry',
-    name: 'Pro Knights Rapid & Blitz Championship — Tournament Entry Fee',
+    name: 'Nintavur Chess Union Rapid & Blitz Championship — Tournament Entry Fee',
     sku: 'NCU-TRN-001',
     category: 'Chess Tournament Entry Fees',
     brand: 'Nintavur Chess Union',
@@ -76,7 +76,7 @@ export const DEFAULT_CHESS_PRODUCTS = [
     name: 'Weighted Staunton Tournament Chess Set (Roll-up Vinyl Mat + 34 Pieces)',
     sku: 'NCU-EQP-001',
     category: 'DGT Clocks, Boards & Books',
-    brand: 'Pro Knights Official',
+    brand: 'Nintavur Chess Union Official',
     costPrice: 2200,
     sellingPrice: 3800,
     stock: 45,
@@ -277,7 +277,7 @@ export const DEFAULT_STUDENTS = [
     tournamentsPlayed: [
       {
         tournamentId: 'trn-2026-01',
-        tournamentName: 'Pro Knights Grand Prix Rapid Championship 2026',
+        tournamentName: 'Nintavur Chess Union Grand Prix Rapid Championship 2026',
         date: '2026-09-14',
         category: 'U12',
         points: 6.5,
@@ -299,7 +299,7 @@ export const DEFAULT_STUDENTS = [
       }
     ],
     achievements: [
-      'Champion — Pro Knights Grand Prix Rapid 2026 (U12)',
+      'Champion — Nintavur Chess Union Grand Prix Rapid 2026 (U12)',
       '1st Runner-Up — All-Island Inter-Branch Classical Open 2026',
       'Best Tactical Combination Award — Colombo HQ',
       '1600+ FIDE Rating Milestone Badge'
@@ -345,7 +345,7 @@ export const DEFAULT_STUDENTS = [
     tournamentsPlayed: [
       {
         tournamentId: 'trn-2026-01',
-        tournamentName: 'Pro Knights Grand Prix Rapid Championship 2026',
+        tournamentName: 'Nintavur Chess Union Grand Prix Rapid Championship 2026',
         date: '2026-09-14',
         category: 'U14',
         points: 5.5,
@@ -367,7 +367,7 @@ export const DEFAULT_STUDENTS = [
       }
     ],
     achievements: [
-      'Best Girls Player — Pro Knights Grand Prix Rapid 2026',
+      'Best Girls Player — Nintavur Chess Union Grand Prix Rapid 2026',
       'Best Female Player Award — Inter-Branch Classical Open',
       '90%+ Attendance Excellence Star'
     ],
@@ -412,7 +412,7 @@ export const DEFAULT_STUDENTS = [
     tournamentsPlayed: [
       {
         tournamentId: 'trn-2026-01',
-        tournamentName: 'Pro Knights Grand Prix Rapid Championship 2026',
+        tournamentName: 'Nintavur Chess Union Grand Prix Rapid Championship 2026',
         date: '2026-09-14',
         category: 'U10',
         points: 5.0,
@@ -423,7 +423,7 @@ export const DEFAULT_STUDENTS = [
       }
     ],
     achievements: [
-      '2nd Runner-Up — Pro Knights Grand Prix Rapid 2026 (U10)',
+      '2nd Runner-Up — Nintavur Chess Union Grand Prix Rapid 2026 (U10)',
       'Fastest Checkmate Award (12 Moves)'
     ],
     status: 'Active',
@@ -467,7 +467,7 @@ export const DEFAULT_STUDENTS = [
     tournamentsPlayed: [
       {
         tournamentId: 'trn-2026-01',
-        tournamentName: 'Pro Knights Grand Prix Rapid Championship 2026',
+        tournamentName: 'Nintavur Chess Union Grand Prix Rapid Championship 2026',
         date: '2026-09-14',
         category: 'U10',
         points: 4.5,
@@ -478,7 +478,7 @@ export const DEFAULT_STUDENTS = [
       }
     ],
     achievements: [
-      'Merit Medal — Pro Knights Grand Prix Rapid 2026 (U10 Girls)'
+      'Merit Medal — Nintavur Chess Union Grand Prix Rapid 2026 (U10 Girls)'
     ],
     status: 'Active',
     createdAt: '2026-01-22T09:00:00.000Z',
@@ -521,7 +521,7 @@ export const DEFAULT_STUDENTS = [
     tournamentsPlayed: [
       {
         tournamentId: 'trn-2026-01',
-        tournamentName: 'Pro Knights Grand Prix Rapid Championship 2026',
+        tournamentName: 'Nintavur Chess Union Grand Prix Rapid Championship 2026',
         date: '2026-09-14',
         category: 'U15',
         points: 6.5,
@@ -544,7 +544,7 @@ export const DEFAULT_STUDENTS = [
     ],
     achievements: [
       'Overall Grand Champion — Inter-Branch Classical Open 2026',
-      'U15 Champion — Pro Knights Grand Prix Rapid 2026',
+      'U15 Champion — Nintavur Chess Union Grand Prix Rapid 2026',
       '100% Perfect Attendance Honor Roll '
     ],
     status: 'Active',
@@ -698,7 +698,7 @@ export const DEFAULT_STUDENTS = [
     tournamentsPlayed: [
       {
         tournamentId: 'trn-2026-01',
-        tournamentName: 'Pro Knights Grand Prix Rapid Championship 2026',
+        tournamentName: 'Nintavur Chess Union Grand Prix Rapid Championship 2026',
         date: '2026-09-14',
         category: 'U8',
         points: 4.0,
@@ -709,7 +709,7 @@ export const DEFAULT_STUDENTS = [
       }
     ],
     achievements: [
-      'U8 Girls Silver Medalist — Pro Knights Grand Prix Rapid 2026',
+      'U8 Girls Silver Medalist — Nintavur Chess Union Grand Prix Rapid 2026',
       'Rising Young Prodigy Badge '
     ],
     status: 'Active',
@@ -722,7 +722,7 @@ export const DEFAULT_TOURNAMENTS = [
   {
     id: 'trn-2026-01',
     code: 'NCU-TRN-2026-01',
-    name: 'Pro Knights Grand Prix Rapid Championship 2026',
+    name: 'Nintavur Chess Union Grand Prix Rapid Championship 2026',
     branchId: 'br-colombo-hq',
     branchName: 'Colombo Grandmaster HQ Branch',
     date: '2026-09-14',

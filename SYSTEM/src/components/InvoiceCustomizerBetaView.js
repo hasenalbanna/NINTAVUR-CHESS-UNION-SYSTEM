@@ -169,9 +169,9 @@ export function generateOfficialA4Html(store, d = {}) {
   const bankPayee = d.bank_payee || ls.bankHolder || '-';
   const thanks = d.thanks || 'Thank you for your business !';
 
-  const logoLeft = d.images?.logo_left || s.companyLogoLeftUrl || s.logoUrl || '/assets/pro_knights_logo.jpg';
+  const logoLeft = d.images?.logo_left || s.companyLogoLeftUrl || s.logoUrl || '/assets/nintavur_chess_union_logo.png';
   const logoRight = d.images?.logo_right || s.companyLogoRightUrl || s.logoRightUrl || '';
-  const watermark = d.images?.watermark || s.watermarkUrl || '/assets/pro_knights_logo.jpg';
+  const watermark = d.images?.watermark || s.watermarkUrl || '/assets/nintavur_chess_union_logo.png';
   const stamp = d.images?.stamp || s.stampUrl || '';
   const signature = d.images?.signature || s.signatureUrl || '';
   const brands = d.images?.brands || s.footerUrl || s.invoiceFooterUrl || '';
@@ -7032,13 +7032,13 @@ export function renderInvoiceCustomizerBeta(container, store, switchTab) {
 
     if (n === 'up') {
       const userAssets = (store?.settings?.invoiceCustomizer?.uploadsLibrary || []).filter(a => a && a.src);
-        const isLegacy = (u) => /\/assets\/(stamp\.png|signature\.png|invoice_footer\.png|watermark\.jpeg)/i.test(String(u || ''));
+        const isLegacy = (u) => /\/assets\/(stamp\.png|signature\.png|invoice_footer\.png|watermark\.jpeg|pro_knights_logo\.jpg)/i.test(String(u || ''));
         const systemAssets = [
-          { name: 'Pro Knights Logo', src: store?.settings?.logoUrl || store?.settings?.logo || '/assets/pro_knights_logo.jpg', icon: ICONS.image },
+          { name: 'Nintavur Chess Union Logo', src: (!isLegacy(store?.settings?.logoUrl || store?.settings?.logo) && (store?.settings?.logoUrl || store?.settings?.logo)) || '/assets/nintavur_chess_union_logo.png', icon: ICONS.image },
           { name: 'Official Stamp', src: !isLegacy(store?.settings?.stampUrl) ? store?.settings?.stampUrl : '', icon: ICONS.stamp },
           { name: 'Authorized Signature', src: !isLegacy(store?.settings?.signatureUrl) ? store?.settings?.signatureUrl : '', icon: ICONS.signature },
           { name: 'Footer Banner', src: !isLegacy(store?.settings?.footerUrl || store?.settings?.invoiceFooterUrl) ? (store?.settings?.footerUrl || store?.settings?.invoiceFooterUrl) : '', icon: ICONS.image },
-          { name: 'Watermark', src: !isLegacy(store?.settings?.watermarkUrl) ? (store?.settings?.watermarkUrl || '/assets/pro_knights_logo.jpg') : '/assets/pro_knights_logo.jpg', icon: ICONS.watermark }
+          { name: 'Watermark', src: !isLegacy(store?.settings?.watermarkUrl) ? (store?.settings?.watermarkUrl || '/assets/nintavur_chess_union_logo.png') : '/assets/nintavur_chess_union_logo.png', icon: ICONS.watermark }
         ].filter(a => !!a.src);
 
       p.innerHTML = `
@@ -7154,7 +7154,7 @@ export function renderInvoiceCustomizerBeta(container, store, switchTab) {
 
     const wmEl = findWatermarkElement();
     const rawWmSrc = wmEl ? wmEl.src : (store?.settings?.watermarkUrl || '');
-    const activeWatermarkSrc = (!rawWmSrc || /watermark\.jpeg/i.test(rawWmSrc)) ? '/assets/pro_knights_logo.jpg' : rawWmSrc;
+    const activeWatermarkSrc = (!rawWmSrc || /(watermark\.jpeg|pro_knights_logo\.jpg)/i.test(rawWmSrc)) ? '/assets/nintavur_chess_union_logo.png' : rawWmSrc;
     const isCustomUpload = activeWatermarkSrc && activeWatermarkSrc.startsWith('data:');
     const wmOpacity = wmEl ? Math.round((wmEl.op !== undefined ? wmEl.op : 0.08) * 100) : 8;
     const wmSize = wmEl ? (wmEl.w || 420) : 420;
@@ -7279,8 +7279,8 @@ export function renderInvoiceCustomizerBeta(container, store, switchTab) {
             const dim = PAPER_DIMENSIONS[currentPaperSize] || { w: 794, h: 1123 };
             const w = 420;
             const h = 420;
-          const activeSrc = (!store?.settings?.watermarkUrl || /watermark\.jpeg/i.test(store.settings.watermarkUrl))
-            ? '/assets/pro_knights_logo.jpg'
+          const activeSrc = (!store?.settings?.watermarkUrl || /(watermark\.jpeg|pro_knights_logo\.jpg)/i.test(store.settings.watermarkUrl))
+            ? '/assets/nintavur_chess_union_logo.png'
             : store.settings.watermarkUrl;
             wm = mk('img', {
               id: uid++,
@@ -7367,7 +7367,7 @@ export function renderInvoiceCustomizerBeta(container, store, switchTab) {
           wm = mk('img', {
             id: uid++,
             isWatermark: true,
-            src: '/assets/pro_knights_logo.jpg',
+            src: '/assets/nintavur_chess_union_logo.png',
             x: Math.round((dim.w - 420) / 2),
             y: Math.round((dim.h - 420) / 2),
             w: 420,
@@ -7378,13 +7378,13 @@ export function renderInvoiceCustomizerBeta(container, store, switchTab) {
           });
           els.push(wm);
         } else {
-          wm.src = '/assets/pro_knights_logo.jpg';
+          wm.src = '/assets/nintavur_chess_union_logo.png';
           wm.isWatermark = true;
         }
         if (store?.settings) {
-          store.settings.watermarkUrl = '/assets/pro_knights_logo.jpg';
+          store.settings.watermarkUrl = '/assets/nintavur_chess_union_logo.png';
           if (!store.settings.invoiceCustomizer) store.settings.invoiceCustomizer = {};
-          store.settings.invoiceCustomizer.watermarkUrl = '/assets/pro_knights_logo.jpg';
+          store.settings.invoiceCustomizer.watermarkUrl = '/assets/nintavur_chess_union_logo.png';
           store.settings.invoiceCustomizer.showWatermark = true;
           if (typeof store.persist === 'function') store.persist(false);
         }

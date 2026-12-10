@@ -463,7 +463,7 @@ export function generateStockValuationReportHtml(store) {
       <!-- Top Header -->
       <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1rem; border-bottom: 2px solid #0b1428; padding-bottom: 0.65rem;">
         <div style="display: flex; gap: 0.85rem; align-items: flex-start;">
-          <img src="/assets/excel_invoice_img_0.jpeg" alt="Logo" style="width: 58px; height: auto; object-fit: contain; flex-shrink: 0;" />
+          <img src="${s.companyLogoLeftUrl || s.logoUrl || '/assets/nintavur_chess_union_logo.png'}" alt="Logo" style="width: 58px; height: auto; object-fit: contain; flex-shrink: 0;" />
           <div>
             <div style="font-size: 18px; font-weight: 900; color: #0b1428; letter-spacing: -0.02em;">
               ${s.companyName || s.compName || 'NINTAVUR CHESS UNION'}
@@ -563,13 +563,13 @@ export function generateStockValuationReportHtml(store) {
       <!-- Sign off & Stamp -->
       <div style="display: flex; justify-content: space-between; align-items: flex-end; padding-top: 0.75rem; border-top: 1px solid #cbd5e1;">
         <div style="font-size: 8px; color: #475569; max-width: 400px;">
-          <b>AUDIT STATEMENT:</b> This inventory valuation is generated from real-time stock balances recorded in TECH TRIBE SOLUTIONS ERP. All active SKUs reflect verified on-premise hardware count.
+          <b>AUDIT STATEMENT:</b> This inventory valuation is generated from real-time stock balances recorded in NINTAVUR CHESS UNION ERP. All active SKUs reflect verified on-premise hardware count.
         </div>
         <div style="text-align: center; position: relative; width: 150px;">
           <div style="height: 38px;"></div>
           <div style="border-top: 1px dashed #334155; font-size: 8px; color: #334155; margin-top: 2px;">
             <b>Authorized Inventory Auditor</b><br/>
-            Tech Tribe Solutions
+            Nintavur Chess Union
           </div>
         </div>
       </div>
@@ -604,7 +604,7 @@ export function generateSupplierReorderReportHtml(store) {
       <!-- Top Header -->
       <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1rem; border-bottom: 2px solid #b91c1c; padding-bottom: 0.65rem;">
         <div style="display: flex; gap: 0.85rem; align-items: flex-start;">
-          <img src="/assets/excel_invoice_img_0.jpeg" alt="Logo" style="width: 58px; height: auto; object-fit: contain; flex-shrink: 0;" />
+          <img src="${s.companyLogoLeftUrl || s.logoUrl || '/assets/nintavur_chess_union_logo.png'}" alt="Logo" style="width: 58px; height: auto; object-fit: contain; flex-shrink: 0;" />
           <div>
             <div style="font-size: 18px; font-weight: 900; color: #0b1428; letter-spacing: -0.02em;">
               ${s.companyName || s.compName || 'NINTAVUR CHESS UNION'}
@@ -709,7 +709,7 @@ export function generateSupplierReorderReportHtml(store) {
           <div style="height: 38px;"></div>
           <div style="border-top: 1px dashed #334155; font-size: 8px; color: #334155; margin-top: 2px;">
             <b>Procurement Officer</b><br/>
-            Tech Tribe Solutions
+            Nintavur Chess Union
           </div>
         </div>
       </div>
@@ -740,7 +740,7 @@ export function generateSalesAuditReportHtml(store) {
       <!-- Top Header -->
       <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1rem; border-bottom: 2px solid #0b1428; padding-bottom: 0.65rem;">
         <div style="display: flex; gap: 0.85rem; align-items: flex-start;">
-          <img src="/assets/excel_invoice_img_0.jpeg" alt="Logo" style="width: 58px; height: auto; object-fit: contain; flex-shrink: 0;" />
+          <img src="${s.companyLogoLeftUrl || s.logoUrl || '/assets/nintavur_chess_union_logo.png'}" alt="Logo" style="width: 58px; height: auto; object-fit: contain; flex-shrink: 0;" />
           <div>
             <div style="font-size: 18px; font-weight: 900; color: #0b1428; letter-spacing: -0.02em;">
               ${s.companyName || s.compName || 'NINTAVUR CHESS UNION'}
@@ -839,13 +839,13 @@ export function generateSalesAuditReportHtml(store) {
       <!-- Sign off & Stamp -->
       <div style="display: flex; justify-content: space-between; align-items: flex-end; padding-top: 0.75rem; border-top: 1px solid #cbd5e1;">
         <div style="font-size: 8px; color: #475569; max-width: 400px;">
-          <b>CERTIFIED TRUE AUDIT:</b> This summary reconciles all invoices, customer advances, and balance dues recorded in TECH TRIBE SOLUTIONS ERP.
+          <b>CERTIFIED TRUE AUDIT:</b> This summary reconciles all invoices, customer advances, and balance dues recorded in NINTAVUR CHESS UNION ERP.
         </div>
         <div style="text-align: center; position: relative; width: 150px;">
           <div style="height: 38px;"></div>
           <div style="border-top: 1px dashed #334155; font-size: 8px; color: #334155; margin-top: 2px;">
             <b>Accounts & Audit Officer</b><br/>
-            Tech Tribe Solutions
+            Nintavur Chess Union
           </div>
         </div>
       </div>
@@ -904,7 +904,7 @@ export function generateExecutiveAnalyticsReportHtml(store) {
       <!-- Top Header -->
       <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1rem; border-bottom: 2px solid #0b1428; padding-bottom: 0.65rem;">
         <div style="display: flex; gap: 0.85rem; align-items: flex-start;">
-          <img src="/assets/excel_invoice_img_0.jpeg" alt="Logo" style="width: 58px; height: auto; object-fit: contain; flex-shrink: 0;" />
+          <img src="${s.companyLogoLeftUrl || s.logoUrl || '/assets/nintavur_chess_union_logo.png'}" alt="Logo" style="width: 58px; height: auto; object-fit: contain; flex-shrink: 0;" />
           <div>
             <div style="font-size: 18px; font-weight: 900; color: #0b1428; letter-spacing: -0.02em;">
               ${s.companyName || s.compName || 'NINTAVUR CHESS UNION'}

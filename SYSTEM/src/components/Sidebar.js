@@ -221,7 +221,7 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
     email: 'admin@nintavurchess.lk',
     role: 'admin'
   };
-  const avatarInitials = creatorsCfg.brand?.avatarInitials || currentUser.avatar || 'PK';
+  const avatarInitials = (creatorsCfg.brand?.avatarInitials && creatorsCfg.brand.avatarInitials !== 'PK' ? creatorsCfg.brand.avatarInitials : '') || (currentUser.avatar && currentUser.avatar !== 'PK' ? currentUser.avatar : '') || 'NC';
 
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
 
@@ -234,7 +234,7 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
           <div class="sidebar-brand-wrap" id="sidebar-brand-btn" role="button" tabindex="0" title="${brandTitle} — ${brandSubtitle}">
             <div class="sidebar-brand-logo" style="width: 36px; height: 36px; border-radius: 10px; background: var(--ds-accent-soft); border: 1px solid var(--ds-accent-border); color: var(--ds-accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden; position: relative;">
               <span class="NCU-logo-fallback" style="display: flex; align-items: center; justify-content: center;">${LUCIDE_ICONS['chess-knight']}</span>
-              ${brandLogoUrl ? `<img src="${brandLogoUrl}" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none;" onload="this.style.display='block'; this.previousElementSibling.style.display='none';" onerror="this.style.display='none';" />` : ''}
+              ${brandLogoUrl ? `<img src="${brandLogoUrl}" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 1px; box-sizing: border-box; display: none;" onload="this.style.display='block'; this.previousElementSibling.style.display='none';" onerror="this.style.display='none';" />` : ''}
             </div>
             <div class="sidebar-brand-info" style="min-width: 0;">
               <h1 class="sidebar-brand-title" style="font-family: var(--ds-font); font-size: 13px; font-weight: 600; line-height: 1.25; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${brandTitle}">${brandTitle}</h1>

@@ -205,7 +205,7 @@ export function renderTournamentsView(container, tabOptions = {}) {
             <div class="tts-grid-2" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">
               <div>
                 <label style="font-size:10.5px;font-weight:700;color:var(--ds-text-muted);">Tournament Name *</label>
-                <input id="trn-new-name" class="input" placeholder="e.g., Pro Knights Winter Open" style="width:100%;padding:6px 8px;border-radius:7px;font-size:12px;" />
+                <input id="trn-new-name" class="input" placeholder="e.g., Nintavur Chess Union Open" style="width:100%;padding:6px 8px;border-radius:7px;font-size:12px;" />
               </div>
               <div>
                 <label style="font-size:10.5px;font-weight:700;color:var(--ds-text-muted);">Host Branch</label>
@@ -713,7 +713,7 @@ export function renderTournamentsView(container, tabOptions = {}) {
         const stu = students.find(s => s.id === btn.dataset.stu);
         const p = participants.find(x => x.studentId === btn.dataset.stu);
         if (!stu || !p) return;
-        const msg = `PRO KNIGHTS CHESS: ${stu.name} scored ${p.points} pts (Rank #${p.rank}) in ${activeTrn.name}. Award: ${p.achievement || 'Participant'}.`;
+        const msg = `NINTAVUR CHESS UNION: ${stu.name} scored ${p.points} pts (Rank #${p.rank}) in ${activeTrn.name}. Award: ${p.achievement || 'Participant'}.`;
         sendSmsToStudent(stu, msg);
       });
     });

@@ -31,13 +31,16 @@ export function renderLoginView(container, store, onLoginSuccess, onBackToHub) {
           overflow-x: hidden;
           overflow-y: auto;
         }
-        .pk-login-left {
-          background: #f8fafc !important;
-          border-right: 1px solid #e2e8f0;
+        .pk-login-left,
+        html[data-theme="dark"] .erp-login-overlay .pk-login-left,
+        body.dark-theme .erp-login-overlay .pk-login-left {
+          background: linear-gradient(155deg, #061229 0%, #0b1f47 52%, #102c63 100%) !important;
+          border-right: 1px solid rgba(148, 163, 184, 0.22);
           padding: 40px 44px;
           display: flex;
           flex-direction: column;
           justify-content: space-between;
+          color: #f8fafc !important;
         }
         .pk-login-right {
           background: #ffffff !important;
@@ -131,30 +134,46 @@ export function renderLoginView(container, store, onLoginSuccess, onBackToHub) {
           opacity: 0.65;
           cursor: not-allowed;
         }
-        .erp-login-overlay h1,
-        .erp-login-overlay h2,
-        .erp-login-overlay h3,
-        .erp-login-overlay b,
-        .erp-login-overlay strong,
-        html[data-theme="dark"] .erp-login-overlay h1,
-        html[data-theme="dark"] .erp-login-overlay h2,
-        html[data-theme="dark"] .erp-login-overlay h3,
-        html[data-theme="dark"] .erp-login-overlay b,
-        html[data-theme="dark"] .erp-login-overlay strong,
-        body.dark-theme .erp-login-overlay h1,
-        body.dark-theme .erp-login-overlay h2,
-        body.dark-theme .erp-login-overlay h3,
-        body.dark-theme .erp-login-overlay b,
-        body.dark-theme .erp-login-overlay strong {
+        .erp-login-overlay .pk-login-right h1,
+        .erp-login-overlay .pk-login-right h2,
+        .erp-login-overlay .pk-login-right h3,
+        .erp-login-overlay .pk-login-right b,
+        .erp-login-overlay .pk-login-right strong,
+        html[data-theme="dark"] .erp-login-overlay .pk-login-right h1,
+        html[data-theme="dark"] .erp-login-overlay .pk-login-right h2,
+        html[data-theme="dark"] .erp-login-overlay .pk-login-right h3,
+        html[data-theme="dark"] .erp-login-overlay .pk-login-right b,
+        html[data-theme="dark"] .erp-login-overlay .pk-login-right strong,
+        body.dark-theme .erp-login-overlay .pk-login-right h1,
+        body.dark-theme .erp-login-overlay .pk-login-right h2,
+        body.dark-theme .erp-login-overlay .pk-login-right h3,
+        body.dark-theme .erp-login-overlay .pk-login-right b,
+        body.dark-theme .erp-login-overlay .pk-login-right strong {
           color: #0f172a !important;
         }
-        .erp-login-overlay p,
-        .erp-login-overlay label,
-        html[data-theme="dark"] .erp-login-overlay p,
-        html[data-theme="dark"] .erp-login-overlay label,
-        body.dark-theme .erp-login-overlay p,
-        body.dark-theme .erp-login-overlay label {
+        .erp-login-overlay .pk-login-right p,
+        .erp-login-overlay .pk-login-right label,
+        html[data-theme="dark"] .erp-login-overlay .pk-login-right p,
+        html[data-theme="dark"] .erp-login-overlay .pk-login-right label,
+        body.dark-theme .erp-login-overlay .pk-login-right p,
+        body.dark-theme .erp-login-overlay .pk-login-right label {
           color: #475569 !important;
+        }
+        .erp-login-overlay .pk-login-left h1,
+        .erp-login-overlay .pk-login-left h2,
+        .erp-login-overlay .pk-login-left h3,
+        html[data-theme="dark"] .erp-login-overlay .pk-login-left h1,
+        html[data-theme="dark"] .erp-login-overlay .pk-login-left h2,
+        html[data-theme="dark"] .erp-login-overlay .pk-login-left h3,
+        body.dark-theme .erp-login-overlay .pk-login-left h1,
+        body.dark-theme .erp-login-overlay .pk-login-left h2,
+        body.dark-theme .erp-login-overlay .pk-login-left h3 {
+          color: #ffffff !important;
+        }
+        .erp-login-overlay .pk-login-left p,
+        html[data-theme="dark"] .erp-login-overlay .pk-login-left p,
+        body.dark-theme .erp-login-overlay .pk-login-left p {
+          color: #cbd5e1 !important;
         }
         .pk-login-google-btn,
         .pk-login-google-btn span,
@@ -191,34 +210,36 @@ export function renderLoginView(container, store, onLoginSuccess, onBackToHub) {
         }
       </style>
 
-      <!-- Left Showcase Panel (Desktop) -->
+      <!-- Left Showcase Panel (Desktop — Full Royal Dark Blue) -->
       <div class="pk-login-left">
-        <div style="display:flex;align-items:center;gap:12px;">
-          <img src="/assets/pro_knights_logo.jpg" alt="NINTAVUR CHESS UNION" style="width:46px;height:46px;border-radius:12px;object-fit:cover;border:1px solid #cbd5e1;" />
+        <div style="display:flex;align-items:center;gap:14px;">
+          <div style="width:52px;height:52px;border-radius:13px;background:rgba(255,255,255,0.08);border:1px solid rgba(212,175,55,0.45);padding:3px;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 6px 18px rgba(0,0,0,0.28);">
+            <img src="/assets/nintavur_chess_union_logo.png" alt="NINTAVUR CHESS UNION" style="width:100%;height:100%;object-fit:contain;display:block;" />
+          </div>
           <div>
-            <div style="font-size:15px;font-weight:800;color:#0f172a;letter-spacing:0.02em;">NINTAVUR CHESS UNION</div>
-            <div style="font-size:12px;color:#64748b;font-weight:500;">Management, 3D Campus &amp; Fee Billing Suite</div>
+            <div style="font-size:15.5px;font-weight:800;color:#ffffff;letter-spacing:0.03em;">NINTAVUR CHESS UNION</div>
+            <div style="font-size:12px;color:#93c5fd;font-weight:500;">Management, 3D Campus &amp; Fee Billing Suite</div>
           </div>
         </div>
 
         <div style="margin:24px 0;">
-          <h2 style="font-size:28px;font-weight:800;line-height:1.2;color:#0f172a;margin:0 0 10px;">
+          <h2 style="font-size:28px;font-weight:800;line-height:1.22;color:#ffffff;margin:0 0 10px;">
             Manage branches, students, tournaments &amp; fees in one place.
           </h2>
-          <p style="font-size:14px;color:#475569;margin:0 0 20px;line-height:1.55;">
+          <p style="font-size:14px;color:#cbd5e1;margin:0 0 20px;line-height:1.58;">
             Real-time 3D Academy Campus, monthly fee tracking with instant A4 bills, FIDE Swiss pairings, and Cloudflare D1 cloud sync.
           </p>
-          <div style="border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;background:#ffffff;box-shadow:0 12px 28px -8px rgba(15,23,42,0.10);">
-            <img src="/og-preview.jpg" alt="Pro Knights Dashboard Preview" style="width:100%;height:auto;display:block;max-height:240px;object-fit:cover;" onerror="this.style.display='none'" />
+          <div style="border-radius:16px;overflow:hidden;border:1px solid rgba(212,175,55,0.38);background:#081838;box-shadow:0 18px 36px -10px rgba(2,6,23,0.6);">
+            <img src="/og-preview.jpg?v=2" alt="Nintavur Chess Union Dashboard Preview" style="width:100%;height:auto;display:block;max-height:240px;object-fit:cover;" onerror="this.style.display='none'" />
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;">
-            <span style="padding:6px 12px;border-radius:999px;background:#ffffff;border:1px solid #e2e8f0;font-size:12px;font-weight:600;color:#0f172a;">3D Academy Campus</span>
-            <span style="padding:6px 12px;border-radius:999px;background:#ffffff;border:1px solid #e2e8f0;font-size:12px;font-weight:600;color:#0f172a;">Branch Fees &amp; Receipts</span>
-            <span style="padding:6px 12px;border-radius:999px;background:#ffffff;border:1px solid #e2e8f0;font-size:12px;font-weight:600;color:#0f172a;">Cloudflare D1 Sync</span>
+            <span style="padding:6px 13px;border-radius:999px;background:rgba(255,255,255,0.09);border:1px solid rgba(148,163,184,0.28);font-size:12px;font-weight:600;color:#f8fafc;">3D Academy Campus</span>
+            <span style="padding:6px 13px;border-radius:999px;background:rgba(255,255,255,0.09);border:1px solid rgba(148,163,184,0.28);font-size:12px;font-weight:600;color:#f8fafc;">Branch Fees &amp; Receipts</span>
+            <span style="padding:6px 13px;border-radius:999px;background:rgba(255,255,255,0.09);border:1px solid rgba(148,163,184,0.28);font-size:12px;font-weight:600;color:#f8fafc;">Cloudflare D1 Sync</span>
           </div>
         </div>
 
-        <div style="font-size:12px;color:#64748b;">
+        <div style="font-size:12px;color:#94a3b8;">
           NINTAVUR CHESS UNION © 2026 • Sri Lanka
         </div>
       </div>
@@ -227,7 +248,7 @@ export function renderLoginView(container, store, onLoginSuccess, onBackToHub) {
       <div class="pk-login-right">
         <div class="pk-login-form-wrap">
           <div class="pk-login-mobile-hdr">
-            <img src="/assets/pro_knights_logo.jpg" alt="Pro Knights" style="width:40px;height:40px;border-radius:10px;object-fit:cover;border:1px solid #cbd5e1;" />
+            <img src="/assets/nintavur_chess_union_logo.png" alt="Nintavur Chess Union" style="width:42px;height:42px;border-radius:10px;object-fit:contain;padding:2px;background:#0b1f47;border:1px solid #cbd5e1;" />
             <div>
               <div style="font-size:14px;font-weight:800;color:#0f172a;">NINTAVUR CHESS UNION</div>
               <div style="font-size:11.5px;color:#64748b;">Management &amp; Billing Terminal</div>

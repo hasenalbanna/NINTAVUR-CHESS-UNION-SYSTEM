@@ -522,7 +522,7 @@ export function renderQuotationsView(container, store) {
 
               <!-- Executive Card Brand Badge -->
               <div style="text-align: right;">
-                <span class="card-brand-title" style="font-family: 'Cinzel', 'Times New Roman', Georgia, serif; font-size: 0.95rem; font-weight: 900; letter-spacing: 2px; text-transform: uppercase; color: #fffdf0; display: block; line-height: 1.1;">PRO KNIGHTS</span>
+                <span class="card-brand-title" style="font-family: 'Cinzel', 'Times New Roman', Georgia, serif; font-size: 0.88rem; font-weight: 900; letter-spacing: 1.5px; text-transform: uppercase; color: #fffdf0; display: block; line-height: 1.1;">NINTAVUR CHESS UNION</span>
                 <span class="card-brand-subtitle" style="font-size: 0.52rem; font-weight: 800; letter-spacing: 4px; color: #fae17d; text-transform: uppercase; display: block; margin-top: 2px;">PLATINUM PIPELINE</span>
               </div>
             </div>

@@ -1,8 +1,8 @@
-# Pro Knights Chess Academy — Security Architecture & Hardening Guide
+# Nintavur Chess Union — Security Architecture & Hardening Guide
 
-This document records the security, access-control, data-integrity, and disaster-recovery protections implemented across the **Pro Knights Chess Academy** frontend (`SYSTEM/`), Cloudflare Pages edge headers (`SYSTEM/public/_headers`), Cloudflare Worker API (`SYSTEM/cloudflare-api/src/index.js`), and Cloudflare D1 SQLite schema (`SYSTEM/cloudflare-api/schema.sql`).
+This document records the security, access-control, data-integrity, and disaster-recovery protections implemented across the **Nintavur Chess Union** frontend (`SYSTEM/`), Cloudflare Workers static assets edge headers (`SYSTEM/public/_headers`), Cloudflare Worker API (`SYSTEM/cloudflare-api/src/index.js`), and Cloudflare D1 SQLite schema (`SYSTEM/cloudflare-api/schema.sql`).
 
-> **Offline-First Mode Ready:** The application continues to run 100% locally via IndexedDB (`pkca_enterprise_db_v1`) + `localStorage` until you connect your Cloudflare Pages / Worker / D1 instance.
+> **Offline-First Mode Ready:** The application continues to run 100% locally via IndexedDB (`nintavur_chess_union_v1_db`) + `localStorage` (`ncu__`) until you connect your Cloudflare Worker / D1 instance.
 
 ---
 
@@ -57,8 +57,8 @@ Configured for Cloudflare Pages:
 ---
 
 ## 5. Connecting Cloudflare Later (Quick Setup)
-1. Create D1 database `pro-knights-chess-academy-db` and put its `database_id` in `SYSTEM/cloudflare-api/wrangler.toml`.
-2. Apply schema: `npx wrangler d1 execute pro-knights-chess-academy-db --remote --file=schema.sql`.
+1. Create D1 database `nintavur-chess-union-db` and put its `database_id` in `SYSTEM/cloudflare-api/wrangler.toml`.
+2. Apply schema: `npx wrangler d1 execute nintavur-chess-union-db --remote --file=schema.sql`.
 3. Set secrets in `SYSTEM/cloudflare-api`:
    - `npx wrangler secret put JWT_SECRET`
    - `npx wrangler secret put INITIAL_ADMIN_PASSWORD`

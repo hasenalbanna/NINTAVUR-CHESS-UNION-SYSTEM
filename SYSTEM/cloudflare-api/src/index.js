@@ -447,7 +447,7 @@ export default {
 
         await env.DB.prepare(
           'INSERT INTO users (id, email, name, role, password_hash, allow_google, active, permissions_json, avatar, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(email) DO UPDATE SET name=excluded.name, role=excluded.role, password_hash=excluded.password_hash, allow_google=excluded.allow_google, active=excluded.active, permissions_json=excluded.permissions_json, updated_at=excluded.updated_at'
-        ).bind(id, cleanEmail, body.name || 'Staff', nextRole, pwHash, body.allow_google === false ? 0 : 1, nextActive, permsJson, body.avatar || 'PK', existing?.created_at || now, now).run();
+        ).bind(id, cleanEmail, body.name || 'Staff', nextRole, pwHash, body.allow_google === false ? 0 : 1, nextActive, permsJson, body.avatar || 'NC', existing?.created_at || now, now).run();
         return json({ ok: true, id }, 200, secHeaders);
       }
 

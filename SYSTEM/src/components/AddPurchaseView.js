@@ -1162,7 +1162,7 @@ export function renderAddPurchase(container, store, onSave) {
         const name = modalBox.querySelector('#new-item-name').value.trim();
         const cat = modalBox.querySelector('#new-item-category').value;
         const sku = modalBox.querySelector('#new-item-code').value.trim() || 'SKU-AUTO';
-        const brand = modalBox.querySelector('#new-item-brand').value.trim() || 'Pro Knights';
+        const brand = modalBox.querySelector('#new-item-brand').value.trim() || 'Nintavur Chess Union';
         const warranty = modalBox.querySelector('#new-item-warranty').value.trim() || '2 Years Company Warranty';
         const sellPrice = parseFloat(sellingInput.value) || Math.round(cost * 1.25);
 

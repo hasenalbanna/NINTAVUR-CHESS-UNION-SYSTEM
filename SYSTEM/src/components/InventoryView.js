@@ -175,7 +175,7 @@ export function renderInventory(container, store, options = {}) {
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
               </div>
               <span style="font-size: 0.65rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; padding: 3px 8px; border-radius: 20px; background: var(--ds-surface-2, #f1f5f9); color: var(--ds-text, #0f172a); border: 1px solid var(--ds-border, #e2e8f0);">
-                Pro Knights
+                Nintavur Chess Union
               </span>
             </div>
             <div style="margin-top: 0.6rem;">

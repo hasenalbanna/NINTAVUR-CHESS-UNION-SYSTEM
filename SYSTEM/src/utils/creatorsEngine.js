@@ -138,8 +138,8 @@ export function getCompanyLogoUrl(store) {
     store?.settings?.logoUrl ||
     store?.settings?.companyLogoLeftUrl ||
     '';
-  if (!raw || raw.includes('group_of_company_logo') || raw === '/favicon.svg') {
-    return '/assets/pro_knights_logo.jpg';
+  if (!raw || raw.includes('group_of_company_logo') || raw.includes('pro_knights_logo') || raw === '/favicon.svg') {
+    return '/assets/nintavur_chess_union_logo.png';
   }
   return raw;
 }
@@ -175,7 +175,7 @@ export function getCreatorsConfig(store) {
       hubBadge: activeSource?.brand?.hubBadge || store?.settings?.brandHubBadge || 'ACADEMY HUB',
       welcomeTagline: activeSource?.brand?.welcomeTagline || store?.settings?.brandWelcomeTagline || 'Live Academy, Inventory & Billing Management System',
       adminName: activeSource?.brand?.adminName || store?.currentUser?.name || 'Nintavur Chess Admin',
-      avatarInitials: activeSource?.brand?.avatarInitials || store?.currentUser?.avatar || 'PK',
+      avatarInitials: (activeSource?.brand?.avatarInitials && activeSource.brand.avatarInitials !== 'PK' ? activeSource.brand.avatarInitials : '') || (store?.currentUser?.avatar && store.currentUser.avatar !== 'PK' ? store.currentUser.avatar : '') || 'NC',
       whatsappNumber: activeSource?.brand?.whatsappNumber || store?.settings?.whatsappNumber || store?.settings?.phone || '',
       whatsappRouteMode: activeSource?.brand?.whatsappRouteMode || store?.settings?.whatsappRouteMode || 'recipient_or_default',
       logoUrl: MEDIA_CACHE.logoUrl || activeSource?.brand?.logoUrl || store?.settings?.logoUrl || '',
@@ -263,8 +263,8 @@ export function saveCreatorsConfig(store, config) {
       }
       const effectiveLogo = MEDIA_CACHE.logoUrl || (config.brand.logoUrl !== '__IDB_LOGO__' ? config.brand.logoUrl : '');
       if (effectiveLogo !== undefined) {
-        store.settings.logoUrl = effectiveLogo || '/assets/pro_knights_logo.jpg';
-        store.settings.companyLogoLeftUrl = effectiveLogo || '/assets/pro_knights_logo.jpg';
+        store.settings.logoUrl = effectiveLogo || '/assets/nintavur_chess_union_logo.png';
+        store.settings.companyLogoLeftUrl = effectiveLogo || '/assets/nintavur_chess_union_logo.png';
       }
       if (config.brand.adminName && store.currentUser) {
         store.currentUser.name = config.brand.adminName;
@@ -532,7 +532,7 @@ export function applyCreatorsBrandAndPageStyle(store, activeTab = null) {
   const subtitle = brand.subtitle || store?.settings?.brandSubtitle || 'ACADEMY MANAGEMENT';
   const hubBadge = brand.hubBadge || store?.settings?.brandHubBadge || 'ACADEMY HUB';
   const welcomeTagline = brand.welcomeTagline || store?.settings?.brandWelcomeTagline || 'Live Academy, Inventory & Billing Management System';
-  const avatarInitials = brand.avatarInitials || store?.currentUser?.avatar || 'PK';
+  const avatarInitials = (brand.avatarInitials && brand.avatarInitials !== 'PK' ? brand.avatarInitials : '') || (store?.currentUser?.avatar && store.currentUser.avatar !== 'PK' ? store.currentUser.avatar : '') || 'NC';
   const adminName = brand.adminName || store?.currentUser?.name || 'Nintavur Chess Admin';
   const logoUrl = getCompanyLogoUrl(store);
   const videoCfg = getDashboardVideoConfig(store);

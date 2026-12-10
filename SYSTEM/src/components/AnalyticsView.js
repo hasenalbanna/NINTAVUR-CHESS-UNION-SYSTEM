@@ -592,7 +592,7 @@ export function renderAnalytics(container, store) {
                     <rect width="34" height="26" rx="3" fill="#eab308" stroke="#a16207" stroke-width="0.8"/>
                     <path d="M0 9 H11 M0 17 H11 M23 9 H34 M23 17 H34 M11 4 V22 M23 4 V22 M11 13 H23" stroke="#854d0e" stroke-width="0.9"/>
                   </svg>
-                  <span class="analytics-card-brand">PRO KNIGHTS REVENUE</span>
+                  <span class="analytics-card-brand">NINTAVUR CHESS UNION REVENUE</span>
                 </div>
                 <span class="analytics-card-badge">Sales Ledger</span>
               </div>
@@ -614,7 +614,7 @@ export function renderAnalytics(container, store) {
                     <rect width="34" height="26" rx="3" fill="#eab308" stroke="#a16207" stroke-width="0.8"/>
                     <path d="M0 9 H11 M0 17 H11 M23 9 H34 M23 17 H34 M11 4 V22 M23 4 V22 M11 13 H23" stroke="#854d0e" stroke-width="0.9"/>
                   </svg>
-                  <span class="analytics-card-brand">PRO KNIGHTS TREASURY</span>
+                  <span class="analytics-card-brand">NINTAVUR CHESS UNION TREASURY</span>
                 </div>
                 <span class="analytics-card-badge">Net Margin</span>
               </div>
@@ -636,7 +636,7 @@ export function renderAnalytics(container, store) {
                     <rect width="34" height="26" rx="3" fill="#eab308" stroke="#a16207" stroke-width="0.8"/>
                     <path d="M0 9 H11 M0 17 H11 M23 9 H34 M23 17 H34 M11 4 V22 M23 4 V22 M11 13 H23" stroke="#854d0e" stroke-width="0.9"/>
                   </svg>
-                  <span class="analytics-card-brand">PRO KNIGHTS ASSETS</span>
+                  <span class="analytics-card-brand">NINTAVUR CHESS UNION ASSETS</span>
                 </div>
                 <span class="analytics-card-badge">MSRP Valuation</span>
               </div>
@@ -658,7 +658,7 @@ export function renderAnalytics(container, store) {
                     <rect width="34" height="26" rx="3" fill="#eab308" stroke="#a16207" stroke-width="0.8"/>
                     <path d="M0 9 H11 M0 17 H11 M23 9 H34 M23 17 H34 M11 4 V22 M23 4 V22 M11 13 H23" stroke="#854d0e" stroke-width="0.9"/>
                   </svg>
-                  <span class="analytics-card-brand">PRO KNIGHTS LOGISTICS</span>
+                  <span class="analytics-card-brand">NINTAVUR CHESS UNION LOGISTICS</span>
                 </div>
                 <span class="analytics-card-badge">Dispatched</span>
               </div>
