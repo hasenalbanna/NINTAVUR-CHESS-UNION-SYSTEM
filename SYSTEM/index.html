@@ -64,24 +64,145 @@
   </head>
   <body>
     <div id="app">
-      <!-- Minimal Pure White 4-Icon Orbiting Splash Loader (0ms instant paint) -->
+      <!-- Electric Dark-Blue Waving Arrows & Orbiting Splash Loader (0ms instant paint) -->
       <div id="tts-app-init-loader" class="tts-init-splash">
         <style>
-          .tts-init-splash { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #ffffff !important; color: #0f172a !important; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; z-index: 999999; user-select: none; padding: 24px; box-sizing: border-box; }
-          .tts-splash-card { display: flex; flex-direction: column; align-items: center; text-align: center; }
-          .tts-splash-logo-wrap { position: relative; width: 92px; height: 92px; display: flex; align-items: center; justify-content: center; margin-bottom: 18px; }
-          .tts-splash-orbit { position: absolute; inset: 0; border-radius: 50%; animation: ttsSplashSpin 5.5s linear infinite; }
-          .tts-splash-piece { position: absolute; width: 24px; height: 24px; border-radius: 999px; background: #ffffff; border: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: center; color: #15803d; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08); animation: ttsSplashSpinRev 5.5s linear infinite; }
-          .tts-splash-piece.p-top { top: -10px; left: calc(50% - 12px); }
-          .tts-splash-piece.p-right { right: -10px; top: calc(50% - 12px); color: #0f172a; }
-          .tts-splash-piece.p-bottom { bottom: -10px; left: calc(50% - 12px); }
-          .tts-splash-piece.p-left { left: -10px; top: calc(50% - 12px); color: #0f172a; }
-          .tts-splash-badge { width: 52px; height: 52px; border-radius: 12px; background: #ffffff; border: 1px solid #e2e8f0; padding: 3px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; color: #ffffff; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08); }
+          .tts-init-splash {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background-color: #03081e !important;
+            background-image:
+              linear-gradient(150deg, rgba(2, 7, 26, 0.62) 0%, rgba(5, 16, 52, 0.72) 100%),
+              url('/assets/ncu-electric-wave-bg.jpg') !important;
+            background-size: cover !important;
+            background-position: center !important;
+            color: #ffffff !important;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            z-index: 999999;
+            user-select: none;
+            padding: 24px;
+            box-sizing: border-box;
+            overflow: hidden;
+          }
+          .tts-splash-waves {
+            position: absolute;
+            inset: -20%;
+            pointer-events: none;
+            z-index: 0;
+            transform: rotate(-34deg);
+            opacity: 0.85;
+          }
+          .tts-wave-track {
+            position: absolute;
+            left: -30%;
+            width: 160%;
+            height: 64px;
+            display: flex;
+            align-items: center;
+            animation: ttsArrowStream 5.2s linear infinite;
+          }
+          .tts-wave-track.t1 { top: 18%; animation-duration: 5.6s; }
+          .tts-wave-track.t2 { top: 38%; animation-duration: 4.4s; animation-delay: -1.5s; }
+          .tts-wave-track.t3 { top: 58%; animation-duration: 6.1s; animation-delay: -2.8s; }
+          .tts-wave-track.t4 { top: 78%; animation-duration: 4.9s; animation-delay: -0.9s; }
+          @keyframes ttsArrowStream {
+            0% { transform: translateX(-18%) translateY(0px); }
+            50% { transform: translateX(0%) translateY(-10px); }
+            100% { transform: translateX(18%) translateY(0px); }
+          }
+          .tts-splash-scanlines {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 1;
+            background: repeating-linear-gradient(
+              to bottom,
+              rgba(56, 189, 248, 0.04) 0px,
+              rgba(56, 189, 248, 0.04) 1px,
+              transparent 2px,
+              transparent 4px
+            );
+          }
+          .tts-splash-card {
+            position: relative;
+            z-index: 2;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            padding: 30px 38px;
+            border-radius: 22px;
+            background: rgba(6, 15, 44, 0.66);
+            border: 1px solid rgba(56, 189, 248, 0.28);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), 0 0 32px rgba(37, 99, 235, 0.28);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+          }
+          .tts-splash-logo-wrap { position: relative; width: 96px; height: 96px; display: flex; align-items: center; justify-content: center; margin-bottom: 18px; }
+          .tts-splash-orbit { position: absolute; inset: 0; border-radius: 50%; border: 1px dashed rgba(56, 189, 248, 0.35); animation: ttsSplashSpin 5.5s linear infinite; }
+          .tts-splash-piece { position: absolute; width: 25px; height: 25px; border-radius: 999px; background: rgba(10, 25, 68, 0.92); border: 1px solid rgba(56, 189, 248, 0.55); display: flex; align-items: center; justify-content: center; color: #38bdf8; box-shadow: 0 0 12px rgba(56, 189, 248, 0.35); animation: ttsSplashSpinRev 5.5s linear infinite; }
+          .tts-splash-piece.p-top { top: -11px; left: calc(50% - 12.5px); color: #facc15; border-color: rgba(250, 204, 21, 0.55); }
+          .tts-splash-piece.p-right { right: -11px; top: calc(50% - 12.5px); }
+          .tts-splash-piece.p-bottom { bottom: -11px; left: calc(50% - 12.5px); color: #facc15; border-color: rgba(250, 204, 21, 0.55); }
+          .tts-splash-piece.p-left { left: -11px; top: calc(50% - 12.5px); }
+          .tts-splash-badge { width: 56px; height: 56px; border-radius: 14px; background: rgba(15, 32, 78, 0.92); border: 1px solid rgba(212, 175, 55, 0.55); padding: 3px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; color: #ffffff; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45); }
           @keyframes ttsSplashSpin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
           @keyframes ttsSplashSpinRev { 0% { transform: rotate(360deg); } 100% { transform: rotate(0deg); } }
-          .tts-splash-title { font-size: 16px; font-weight: 800; letter-spacing: 0.05em; margin: 0 0 4px 0; color: #0f172a; }
-          .tts-splash-sub { font-size: 12.5px; font-weight: 500; color: #64748b; margin: 0; }
+          .tts-splash-title { font-size: 16px; font-weight: 800; letter-spacing: 0.07em; margin: 0 0 5px 0; color: #ffffff; text-shadow: 0 2px 10px rgba(56, 189, 248, 0.4); }
+          .tts-splash-sub { font-size: 12.5px; font-weight: 600; color: #7dd3fc; margin: 0; letter-spacing: 0.03em; }
         </style>
+        <div class="tts-splash-waves" aria-hidden="true">
+          <div class="tts-wave-track t1">
+            <svg width="100%" height="56" viewBox="0 0 1200 56" preserveAspectRatio="none" fill="none">
+              <path d="M0 28 Q 150 6, 300 28 T 600 28 T 900 28 T 1200 28" stroke="url(#ncuSplashGrad1)" stroke-width="3" stroke-dasharray="14 10" />
+              <g stroke="#38bdf8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.85">
+                <path d="M180 18 L194 28 L180 38 M200 18 L214 28 L200 38" />
+                <path d="M580 18 L594 28 L580 38 M600 18 L614 28 L600 38" />
+                <path d="M980 18 L994 28 L980 38 M1000 18 L1014 28 L1000 38" />
+              </g>
+              <defs>
+                <linearGradient id="ncuSplashGrad1" x1="0" y1="0" x2="1200" y2="0" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#2563eb" stop-opacity="0.1" />
+                  <stop offset="35%" stop-color="#00f0ff" stop-opacity="0.9" />
+                  <stop offset="65%" stop-color="#ec4899" stop-opacity="0.75" />
+                  <stop offset="100%" stop-color="#2563eb" stop-opacity="0.1" />
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+          <div class="tts-wave-track t2">
+            <svg width="100%" height="56" viewBox="0 0 1200 56" preserveAspectRatio="none" fill="none">
+              <path d="M0 28 Q 150 48, 300 28 T 600 28 T 900 28 T 1200 28" stroke="url(#ncuSplashGrad1)" stroke-width="2.5" />
+              <g stroke="#00f0ff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.9">
+                <path d="M340 18 L354 28 L340 38 M360 18 L374 28 L360 38 M380 18 L394 28 L380 38" />
+                <path d="M780 18 L794 28 L780 38 M800 18 L814 28 L800 38 M820 18 L834 28 L820 38" />
+              </g>
+            </svg>
+          </div>
+          <div class="tts-wave-track t3">
+            <svg width="100%" height="56" viewBox="0 0 1200 56" preserveAspectRatio="none" fill="none">
+              <path d="M0 28 Q 150 8, 300 28 T 600 28 T 900 28 T 1200 28" stroke="url(#ncuSplashGrad1)" stroke-width="3" stroke-dasharray="6 10" />
+              <g stroke="#e879f9" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" opacity="0.8">
+                <path d="M240 18 L254 28 L240 38 M260 18 L274 28 L260 38" />
+                <path d="M680 18 L694 28 L680 38 M700 18 L714 28 L700 38" />
+              </g>
+            </svg>
+          </div>
+          <div class="tts-wave-track t4">
+            <svg width="100%" height="56" viewBox="0 0 1200 56" preserveAspectRatio="none" fill="none">
+              <path d="M0 28 Q 150 46, 300 28 T 600 28 T 900 28 T 1200 28" stroke="url(#ncuSplashGrad1)" stroke-width="2.2" />
+              <g stroke="#38bdf8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.85">
+                <path d="M460 18 L474 28 L460 38 M480 18 L494 28 L480 38" />
+                <path d="M900 18 L914 28 L900 38 M920 18 L934 28 L920 38" />
+              </g>
+            </svg>
+          </div>
+        </div>
+        <div class="tts-splash-scanlines" aria-hidden="true"></div>
         <div class="tts-splash-card">
           <div class="tts-splash-logo-wrap">
             <div class="tts-splash-orbit">
@@ -95,7 +216,7 @@
             </div>
           </div>
           <h1 class="tts-splash-title">NINTAVUR CHESS UNION</h1>
-          <p class="tts-splash-sub">Loading...</p>
+          <p class="tts-splash-sub">Loading System...</p>
         </div>
       </div>
     </div>
