@@ -20,5 +20,5 @@ crons = ["0 20 * * *"]
 [vars]
 JWT_TTL_SECONDS = "36000"
 GEO_ALLOW_COUNTRIES = "LK"
-GOOGLE_CLIENT_ID = ""
+GOOGLE_CLIENT_ID = "648505062162-krh0l5spi6altnjq3j4bvbs3cupsm4sm.apps.googleusercontent.com"
 ALLOWED_ORIGINS = "https://nintavur-chess-union.nintavurchessunion.workers.dev,https://nintavur-chess-union.pages.dev,http://localhost:5185,http://127.0.0.1:5185"
