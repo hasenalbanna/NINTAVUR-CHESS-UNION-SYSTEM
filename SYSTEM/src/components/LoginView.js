@@ -395,10 +395,10 @@ export function renderLoginView(container, store, onLoginSuccess, onBackToHub) {
           </div>
 
           <h1 style="font-size:22px;font-weight:800;color:#0f172a;margin:0 0 4px;">Sign in to your account</h1>
-          <p style="font-size:13.5px;color:#64748b;margin:0;">Enter your academy credentials or sign in with Google.</p>
+          <p style="font-size:13.5px;color:#64748b;margin:0;">Sign in with your registered email or Google account.</p>
 
           <div class="pk-login-tabs" role="tablist">
-            <button type="button" id="tab-company-login" class="pk-login-tab ${activeLoginTab === 'company' ? 'is-active' : ''}">Company Email</button>
+            <button type="button" id="tab-company-login" class="pk-login-tab ${activeLoginTab === 'company' ? 'is-active' : ''}">Email Login</button>
             <button type="button" id="tab-google-login" class="pk-login-tab ${activeLoginTab === 'google' ? 'is-active' : ''}">Google Sign-In</button>
           </div>
 
@@ -411,8 +411,8 @@ export function renderLoginView(container, store, onLoginSuccess, onBackToHub) {
           ${activeLoginTab === 'company' ? `
             <form id="form-company-login" style="display:flex;flex-direction:column;gap:14px;">
               <div>
-                <label style="display:block;font-size:12.5px;font-weight:600;color:#334155;margin-bottom:5px;">Company Email</label>
-                <input id="input-company-email" type="email" class="pk-login-input" placeholder="admin@nintavurchess.lk" required autocomplete="username" />
+                <label style="display:block;font-size:12.5px;font-weight:600;color:#334155;margin-bottom:5px;">Email Address</label>
+                <input id="input-company-email" type="email" class="pk-login-input" placeholder="Enter your email address" required autocomplete="username" />
               </div>
               <div>
                 <label style="display:block;font-size:12.5px;font-weight:600;color:#334155;margin-bottom:5px;">Password</label>
@@ -424,9 +424,6 @@ export function renderLoginView(container, store, onLoginSuccess, onBackToHub) {
               <button type="submit" class="pk-login-submit" ${isSubmitting ? 'disabled' : ''}>
                 <span>${isSubmitting ? 'Signing in...' : 'Sign In'}</span>
               </button>
-              <div style="padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;font-size:11.5px;color:#475569;line-height:1.5;">
-                <div><b>Protected Academy Terminal:</b> Sign in with your staff email or allowlisted Google account.</div>
-              </div>
             </form>
           ` : `
             <div style="display:flex;flex-direction:column;gap:12px;">
@@ -445,7 +442,7 @@ export function renderLoginView(container, store, onLoginSuccess, onBackToHub) {
                 </div>
               `}
               <p style="font-size:12px;color:#64748b;margin:0;line-height:1.45;">
-                Google Sign-In authenticates against your Cloudflare D1 allowlisted staff accounts. Admins can add staff Gmail accounts in <b>Settings → Users &amp; Access</b>.
+                Sign in with your registered Google account to access your Nintavur Chess Union workspace.
               </p>
             </div>
           `}

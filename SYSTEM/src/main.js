@@ -330,13 +330,16 @@ async function initApp() {
   };
   syncSecurityMonitors();
 
-  listenCrossTabLogout(() => {
-    if (store.currentUser) {
-      store.logoutUser('Signed out from another tab.');
-      stopIdleMonitor();
-      renderShell(true);
-    }
-  });
+  if (typeof window !== 'undefined' && !window.__ncuCrossTabBound) {
+    window.__ncuCrossTabBound = true;
+    listenCrossTabLogout(() => {
+      if (store.currentUser) {
+        store.logoutUser('Signed out from another tab.');
+        stopIdleMonitor();
+        renderShell(true);
+      }
+    });
+  }
 
   _lastDashboardDataSig = "";
   let _debouncedRenderTimer = null;
@@ -505,29 +508,6 @@ function toggleSidebar() {
         () => {
           isViewingHub = true;
           renderShell(true);
-
-  const syncSecurityMonitors = () => {
-    if (store.currentUser) {
-      startIdleMonitor({
-        getCurrentUser: () => store.currentUser,
-        onTimeout: (msg) => {
-          store.logoutUser(msg);
-          renderShell(true);
-        }
-      });
-    } else {
-      stopIdleMonitor();
-    }
-  };
-  syncSecurityMonitors();
-
-  listenCrossTabLogout(() => {
-    if (store.currentUser) {
-      store.logoutUser('Signed out from another tab.');
-      stopIdleMonitor();
-      renderShell(true);
-    }
-  });
         }
       );
     }
@@ -740,29 +720,6 @@ if (typeof window !== 'undefined') {
         () => {
           isViewingHub = true;
           renderShell(true);
-
-  const syncSecurityMonitors = () => {
-    if (store.currentUser) {
-      startIdleMonitor({
-        getCurrentUser: () => store.currentUser,
-        onTimeout: (msg) => {
-          store.logoutUser(msg);
-          renderShell(true);
-        }
-      });
-    } else {
-      stopIdleMonitor();
-    }
-  };
-  syncSecurityMonitors();
-
-  listenCrossTabLogout(() => {
-    if (store.currentUser) {
-      store.logoutUser('Signed out from another tab.');
-      stopIdleMonitor();
-      renderShell(true);
-    }
-  });
         }
       );
     }
@@ -796,29 +753,6 @@ function renderShell(forceFullRebuild = false) {
         await store.switchSystem(systemId);
         isViewingHub = false;
         renderShell(true);
-
-        const syncSecurityMonitors = () => {
-          if (store.currentUser) {
-            startIdleMonitor({
-              getCurrentUser: () => store.currentUser,
-              onTimeout: (msg) => {
-                store.logoutUser(msg);
-                renderShell(true);
-              }
-            });
-          } else {
-            stopIdleMonitor();
-          }
-        };
-        syncSecurityMonitors();
-
-        listenCrossTabLogout(() => {
-          if (store.currentUser) {
-            store.logoutUser('Signed out from another tab.');
-            stopIdleMonitor();
-            renderShell(true);
-          }
-        });
       });
     });
     return;
@@ -831,29 +765,6 @@ function renderShell(forceFullRebuild = false) {
       _preloadStarted = false;
       renderShell(true);
       scheduleBackgroundPreload(store);
-
-  const syncSecurityMonitors = () => {
-    if (store.currentUser) {
-      startIdleMonitor({
-        getCurrentUser: () => store.currentUser,
-        onTimeout: (msg) => {
-          store.logoutUser(msg);
-          renderShell(true);
-        }
-      });
-    } else {
-      stopIdleMonitor();
-    }
-  };
-  syncSecurityMonitors();
-
-  listenCrossTabLogout(() => {
-    if (store.currentUser) {
-      store.logoutUser('Signed out from another tab.');
-      stopIdleMonitor();
-      renderShell(true);
-    }
-  });
     });
     return;
   }
@@ -940,29 +851,6 @@ function renderShell(forceFullRebuild = false) {
     () => {
       isViewingHub = true;
       renderShell(true);
-
-  const syncSecurityMonitors = () => {
-    if (store.currentUser) {
-      startIdleMonitor({
-        getCurrentUser: () => store.currentUser,
-        onTimeout: (msg) => {
-          store.logoutUser(msg);
-          renderShell(true);
-        }
-      });
-    } else {
-      stopIdleMonitor();
-    }
-  };
-  syncSecurityMonitors();
-
-  listenCrossTabLogout(() => {
-    if (store.currentUser) {
-      store.logoutUser('Signed out from another tab.');
-      stopIdleMonitor();
-      renderShell(true);
-    }
-  });
     }
   );
 

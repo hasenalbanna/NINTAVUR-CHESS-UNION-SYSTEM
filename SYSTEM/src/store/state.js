@@ -127,8 +127,6 @@ function mergeById(localArr, cloudArr, tombs, prefix, pick) {
 const LEGACY_BLOCKED_EMAILS = new Set([
   'oshadhavl@gmail.com',
   'oshadhavl@itn.lk',
-  'hasenalbanna123@gmail.com',
-  'haenalbanna123@gmail.com',
   'cashier@techtribe.lk',
   'admin@techtribe.lk',
   'staff@techtribe.lk',
@@ -1637,7 +1635,7 @@ class Store {
 
     // 3. Clean currentUser if legacy
     if (this.currentUser && (isLegacyBlockedEmail(this.currentUser.email) || /tech\s*tribe/i.test(String(this.currentUser.name || '')))) {
-      this.currentUser = JSON.parse(JSON.stringify(DEFAULT_USERS[0]));
+      this.currentUser = signSessionUser(JSON.parse(JSON.stringify(DEFAULT_USERS[0])));
       this.saveCurrentUserSession(this.currentUser);
     }
 
@@ -1645,7 +1643,7 @@ class Store {
     if (this.userPresences && typeof this.userPresences === 'object') {
       Object.keys(this.userPresences).forEach(k => {
         const p = this.userPresences[k];
-        if (isLegacyBlockedEmail(k) || (p && (isLegacyBlockedEmail(p.email) || /tech\s*tribe|al\s*banna|oshadha/i.test(String(p.name || ''))))) {
+        if (isLegacyBlockedEmail(k) || (p && (isLegacyBlockedEmail(p.email) || /tech\s*tribe|oshadha/i.test(String(p.name || ''))))) {
           delete this.userPresences[k];
         }
       });
@@ -6577,6 +6575,9 @@ class Store {
         try { perms = typeof u.permissions_json === 'string' ? JSON.parse(u.permissions_json) : (u.permissions || {}); } catch (_) {}
         const role = u.role || 'viewer';
         const preset = getRolePreset(role);
+        const rawPages = Array.isArray(u.allowedPages) ? u.allowedPages : perms.allowedPages;
+        const rawActions = Array.isArray(u.allowedActions) ? u.allowedActions : perms.allowedActions;
+        const explicitPermissions = u.explicitPermissions === true || perms.explicitPermissions === true;
         return {
           id: u.id,
           name: u.name || 'Staff',
@@ -6584,8 +6585,10 @@ class Store {
           role,
           active: Number(u.active) !== 0 && u.active !== false,
           allow_google: Number(u.allow_google) !== 0 && u.allow_google !== false,
-          allowedPages: Array.isArray(perms.allowedPages) && perms.allowedPages.length > 0 ? perms.allowedPages : preset.pages,
-          allowedActions: Array.isArray(perms.allowedActions) ? perms.allowedActions : preset.actions,
+          explicitPermissions: explicitPermissions || undefined,
+          studentId: u.studentId || perms.studentId || undefined,
+          allowedPages: Array.isArray(rawPages) && (rawPages.length > 0 || explicitPermissions || role === 'custom') ? rawPages : preset.pages,
+          allowedActions: Array.isArray(rawActions) ? rawActions : preset.actions,
           avatar: (u.avatar && u.avatar !== 'PK') ? u.avatar : (u.name || 'NC').substring(0, 2).toUpperCase(),
           createdAt: u.created_at || new Date().toISOString(),
           updatedAt: u.updated_at || new Date().toISOString()
@@ -7007,7 +7010,7 @@ class Store {
     Object.values(this.userPresences).forEach(p => {
       if (!p || !p.email) return;
       const emailKey = p.email.toLowerCase().trim();
-      if (isLegacyBlockedEmail(emailKey) || /tech\s*tribe|al\s*banna|oshadha/i.test(String(p.name || ''))) return;
+      if (isLegacyBlockedEmail(emailKey) || /tech\s*tribe|oshadha/i.test(String(p.name || ''))) return;
       if (userMap.has(emailKey)) return;
       userMap.set(emailKey, p);
 
