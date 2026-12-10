@@ -55,7 +55,7 @@ export function mountClassScheduleCalendar(hostEl, store, onNavigate) {
               <option value="ALL" ${filterBranchId === 'ALL' ? 'selected' : ''}>All branches</option>
               ${branches.map(b => `<option value="${escapeHtml(b.id)}" ${filterBranchId === b.id ? 'selected' : ''}>${escapeHtml(b.name)}</option>`).join('')}
             </select>
-            <div style="display:inline-flex;align-items:center;border:1px solid var(--ds-border);border-radius:8px;overflow:hidden;">
+            <div style="display:inline-flex;align-items:center;flex-shrink:0;border:1px solid var(--ds-border);border-radius:8px;overflow:hidden;">
               <button type="button" id="cal-prev-month" class="ds-btn ds-btn-ghost ds-btn-sm" style="border-radius:0;" aria-label="Previous month">${Icon('chevron-left', { size: 14 })}</button>
               <span style="padding:0 10px;font-size:12.5px;font-weight:600;color:var(--ds-text);white-space:nowrap;">${monthName}</span>
               <button type="button" id="cal-next-month" class="ds-btn ds-btn-ghost ds-btn-sm" style="border-radius:0;" aria-label="Next month">${Icon('chevron-right', { size: 14 })}</button>

@@ -33,13 +33,13 @@ const CSS = `
 .c3-loader-fill{width:60%;height:100%;background:#38bdf8;border-radius:99px;animation:c3load 1.1s ease-in-out infinite}
 @keyframes c3load{0%{transform:translateX(-100%)}100%{transform:translateX(220%)}}
 
-.c3-hud-deck{position:absolute;top:10px;left:10px;right:10px;z-index:12;pointer-events:none;display:flex;flex-direction:column;gap:7px}
-.c3-cockpit{pointer-events:auto;background:rgba(6,15,40,0.92);border:1px solid rgba(56,189,248,0.24);border-radius:12px;padding:7px 10px}
-.c3-top-bar{display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap}
-.c3-bar-left{display:flex;align-items:center;gap:6px;position:relative;flex-wrap:wrap}
+.c3-hud-deck{position:absolute;top:8px;left:8px;right:8px;z-index:12;pointer-events:none;display:flex;flex-direction:column;gap:5px}
+.c3-cockpit{pointer-events:auto;background:rgba(6,15,40,0.92);border:1px solid rgba(56,189,248,0.24);border-radius:11px;padding:6px 9px}
+.c3-top-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.c3-bar-left{display:flex;align-items:center;gap:5px;position:relative;flex-wrap:wrap;min-width:0}
 .c3-search-wrap{position:relative;display:flex;align-items:center}
-.c3-search-icon{position:absolute;left:9px;color:#7dd3fc;pointer-events:none;display:flex}
-.c3-search{width:190px;height:30px;background:rgba(255,255,255,0.08);border:1px solid rgba(125,211,252,0.22);border-radius:8px;padding:0 10px 0 29px;color:#f8fafc;font-size:11.5px;outline:none}
+.c3-search-icon{position:absolute;left:9px;color:#7dd3fc;pointer-events:none;display:flex;z-index:2}
+.c3-search{width:175px;height:28px;background:rgba(255,255,255,0.08);border:1px solid rgba(125,211,252,0.22);border-radius:8px;padding:0 10px 0 30px !important;color:#f8fafc;font-size:11.5px;outline:none;box-sizing:border-box}
 .c3-search:focus{border-color:#38bdf8;background:rgba(255,255,255,0.13)}
 .c3-search::placeholder{color:rgba(186,230,253,0.62)}
 .c3-results{position:absolute;top:100%;left:0;width:300px;margin-top:6px;background:rgba(7,16,42,0.97);border:1px solid rgba(56,189,248,0.32);border-radius:10px;max-height:240px;overflow:auto;z-index:30;box-shadow:0 14px 32px rgba(0,0,0,.6)}
@@ -63,8 +63,8 @@ const CSS = `
 .c3-tip{position:fixed;z-index:99998;pointer-events:none;background:rgba(6,15,40,0.96);color:#e2e8f0;border:1px solid rgba(56,189,248,0.38);border-radius:10px;padding:9px 12px;font-size:12px;line-height:1.48;max-width:275px;box-shadow:0 14px 32px rgba(0,0,0,0.6)}
 .c3-tip h4{margin:0 0 3px;font-size:13px;font-weight:700;color:#fff}
 
-.c3-bottom-left{position:absolute;left:12px;bottom:12px;z-index:10;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.c3-legend{display:flex;align-items:center;gap:10px;font-size:11px;font-weight:600;background:rgba(6,15,40,0.92);border:1px solid rgba(56,189,248,0.24);padding:6px 12px;border-radius:9px;color:#cbd5e1}
+.c3-bottom-left{position:absolute;left:10px;right:168px;bottom:10px;z-index:10;display:flex;align-items:center;gap:6px;flex-wrap:wrap;pointer-events:none}
+.c3-legend{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:10.5px;font-weight:600;background:rgba(6,15,40,0.92);border:1px solid rgba(56,189,248,0.24);padding:5px 10px;border-radius:9px;color:#cbd5e1;max-width:100%}
 .c3-legend-item{display:inline-flex;align-items:center;gap:5px}
 .c3-dot{width:8px;height:8px;border-radius:99px;display:inline-block}
 
@@ -93,10 +93,14 @@ const CSS = `
 .c3-sec-btn:hover{background:rgba(255,255,255,0.15);color:#fff}
 
 @media (max-width:768px){
-  .c3{height:100%;min-height:380px}
-  .c3-cockpit{padding:6px 8px}
+  .c3{height:100%;min-height:240px}
+  .c3-hud-deck{top:6px;left:6px;right:6px}
+  .c3-cockpit{padding:5px 6px;overflow-x:auto;scrollbar-width:none}
+  .c3-cockpit::-webkit-scrollbar{display:none}
+  .c3-top-bar{flex-wrap:nowrap;width:max-content;gap:5px}
+  .c3-bar-left{flex-wrap:nowrap;gap:4px}
   .c3-legend{display:none}
-  .c3-search{width:130px;height:28px;font-size:11px}
+  .c3-search{width:136px;height:28px;font-size:11px;padding-left:28px !important}
   .c3-drawer{top:auto;left:10px;right:10px;bottom:10px;width:auto;max-height:70%;transform:translateY(110%)}
   .c3-drawer.open{transform:translateY(0)}
 }

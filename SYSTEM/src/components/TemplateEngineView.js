@@ -120,9 +120,24 @@ export function renderTemplateEngine(container, store) {
             transition: transform 0.16s ease, color 0.16s ease;
             color: var(--ds-text-muted);
           }
+          @media (max-width: 768px) {
+            .pk-sheets-grid {
+              grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+              gap: 8px !important;
+            }
+            .pk-minimal-sheet-card {
+              padding: 11px 12px !important;
+              min-height: 0 !important;
+              min-width: 0 !important;
+            }
+            .pk-card-val { font-size: 1.05rem !important; }
+            .pk-card-top { margin-bottom: 6px !important; flex-wrap: wrap; gap: 4px !important; }
+            .pk-card-footer { margin-top: 8px !important; padding-top: 7px !important; font-size: 11px !important; }
+            .pk-dir-table { min-width: 500px; }
+          }
         </style>
 
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;">
+        <div class="pk-sheets-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;">
           <!-- Card 1: Student Roster & FIDE Rating Register -->
           <div id="print-student-roster-btn" class="pk-minimal-sheet-card" title="Print official Academy Student Roster & FIDE Rating register">
             <div>
@@ -193,13 +208,13 @@ export function renderTemplateEngine(container, store) {
         </div>
 
         <!-- Academy Print Registers Directory Table -->
-        <div class="card" style="padding:18px 20px;border-radius:12px;border:1px solid var(--ds-border);">
+        <div class="card" style="padding:18px 20px;border-radius:12px;border:1px solid var(--ds-border);min-width:0;max-width:100%;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
             <h3 style="margin:0;font-size:15px;font-weight:800;color:var(--ds-text);">Official Academy Print Registers Directory</h3>
             <span style="font-size:12px;color:var(--ds-text-muted);">${esc(brandName)}</span>
           </div>
-          <div style="overflow-x:auto;">
-            <table class="ds-table" style="font-size:13px;">
+          <div class="ds-table-wrap" style="overflow-x:auto;width:100%;max-width:100%;">
+            <table class="ds-table pk-dir-table" style="font-size:13px;">
               <thead>
                 <tr>
                   <th>Register Sheet</th>

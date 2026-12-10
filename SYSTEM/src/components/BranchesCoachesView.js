@@ -175,12 +175,37 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
 
   container.innerHTML = `
     <div class="ds-page" style="display:flex;flex-direction:column;gap:18px;">
+      <style>
+        @media (max-width: 768px) {
+          .bc-top-tabs {
+            display: flex !important;
+            flex-wrap: nowrap !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            overflow-x: auto !important;
+            gap: 4px !important;
+          }
+          .bc-top-tabs .ds-tab {
+            flex: 1 1 auto !important;
+            padding: 6px 8px !important;
+            font-size: 11px !important;
+            gap: 4px !important;
+            justify-content: center !important;
+            min-width: 0 !important;
+          }
+          .bc-top-tabs .ds-tab svg {
+            width: 12px !important;
+            height: 12px !important;
+            flex-shrink: 0 !important;
+          }
+        }
+      </style>
       ${renderPageHeader({
         title: 'Branches, Coaches & Chess Tables',
         description: 'Manage academy branches, FIDE coaches, and mark face-to-face double-sided table attendance.',
         breadcrumbs: ['Main', 'Branches, Coaches & Tables'],
         actionsHtml: `
-          <div class="ds-tabs">
+          <div class="ds-tabs bc-top-tabs">
             <button type="button" class="ds-tab ${activeSubTab === 'attendance' ? 'is-active' : ''}" id="bc-tab-attendance">${Icon('chess-board', { size: 14 })}<span>Table &amp; Attendance</span></button>
             <button type="button" class="ds-tab ${activeSubTab === 'branches' ? 'is-active' : ''}" id="bc-tab-branches">${Icon('building', { size: 14 })}<span>Branches (${branches.length})</span></button>
             <button type="button" class="ds-tab ${activeSubTab === 'coaches' ? 'is-active' : ''}" id="bc-tab-coaches">${Icon('users', { size: 14 })}<span>Coaches &amp; Leadership (${coaches.length})</span></button>
@@ -313,55 +338,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             .pk-att-table .att-lifecycle-btn {
               display: none !important;
             }
-            .pk-branch-subtabs {
-            display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 4px;
-            padding: 4px;
-            border-radius: 12px;
-            background: var(--ds-surface-2);
-            border: 1px solid var(--ds-border);
-          }
-          .pk-branch-subtab-btn {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 5px;
-            padding: 7px 6px;
-            border-radius: 8px;
-            border: 1px solid transparent;
-            background: transparent;
-            color: var(--ds-text-muted);
-            font-size: 12px;
-            font-weight: 700;
-            cursor: pointer;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-          }
-          .pk-branch-subtab-btn.is-active {
-            background: var(--ds-surface);
-            color: var(--ds-text);
-            border-color: var(--ds-border);
-            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
-          }
-          @media (max-width: 768px) {
-            .pk-branch-subtabs {
-              padding: 3px !important;
-              gap: 3px !important;
-            }
-            .pk-branch-subtab-btn {
-              padding: 6px 3px !important;
-              font-size: 10.5px !important;
-              gap: 3px !important;
-            }
-            .pk-branch-subtab-btn svg {
-              width: 12px !important;
-              height: 12px !important;
-            }
-          }
-          .pk-att-table .att-lbl-short {
+            .pk-att-table .att-lbl-short {
               display: inline !important;
             }
             .pk-att-table .att-stu-row-inner {
@@ -409,6 +386,54 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               padding: 3px 5px !important;
               min-height: 24px !important;
               height: 24px !important;
+            }
+          }
+          .pk-branch-subtabs {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 4px;
+            padding: 4px;
+            border-radius: 12px;
+            background: var(--ds-surface-2);
+            border: 1px solid var(--ds-border);
+          }
+          .pk-branch-subtab-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            padding: 7px 6px;
+            border-radius: 8px;
+            border: 1px solid transparent;
+            background: transparent;
+            color: var(--ds-text-muted);
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+          }
+          .pk-branch-subtab-btn.is-active {
+            background: var(--ds-surface);
+            color: var(--ds-text);
+            border-color: var(--ds-border);
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+          }
+          @media (max-width: 768px) {
+            .pk-branch-subtabs {
+              padding: 3px !important;
+              gap: 3px !important;
+            }
+            .pk-branch-subtab-btn {
+              padding: 6px 3px !important;
+              font-size: 10.5px !important;
+              gap: 3px !important;
+            }
+            .pk-branch-subtab-btn svg {
+              width: 12px !important;
+              height: 12px !important;
             }
           }
         </style>

@@ -579,8 +579,8 @@ export function renderQuotationsView(container, store) {
           </div>
         </div>
 
-        <!-- Filter & Search Toolbar (Streamlined Single Horizontal Line) -->
-        <div class="erp-card quote-toolbar-strip" style="padding: 0.55rem 0.85rem; margin-bottom: 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 0.65rem; flex-wrap: nowrap;">
+        <!-- Filter & Search Toolbar -->
+        <div class="erp-card quote-toolbar-strip" style="padding: 0.55rem 0.85rem; margin-bottom: 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap;">
           <!-- Status Pills (Left Side) -->
           <div class="quote-pills-cluster" style="display: flex; align-items: center; gap: 0.35rem; flex-shrink: 0; flex-wrap: nowrap;">
             <button class="quote-pill-btn ${statusFilter === 'all' ? 'is-active' : ''}" data-status="all" style="padding: 0.32rem 0.7rem; font-size: 0.78rem;">
@@ -600,8 +600,8 @@ export function renderQuotationsView(container, store) {
             </button>
           </div>
 
-          <!-- Secondary Filters: Date Range, Client, Sort & Search (Right Side In One Line) -->
-          <div class="quote-filters-cluster" style="display: flex; align-items: center; gap: 0.45rem; flex-shrink: 0; flex-wrap: nowrap;">
+          <!-- Secondary Filters: Date Range, Client, Sort & Search -->
+          <div class="quote-filters-cluster" style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; min-width: 0; max-width: 100%;">
             <!-- Date Filter with Lucide Calendar SVG -->
             <div style="position: relative; display: inline-flex; align-items: center; flex-shrink: 0;">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="position: absolute; left: 8px; pointer-events: none; z-index: 1;"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>

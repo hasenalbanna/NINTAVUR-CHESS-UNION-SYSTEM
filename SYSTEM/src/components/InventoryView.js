@@ -137,7 +137,7 @@ export function renderInventory(container, store, options = {}) {
             </button>
             <button id="open-add-product-modal-btn" class="erp-btn erp-btn-primary" style="gap: 0.4rem;">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="16"></line><line x1="8" y1="12" x2="16" y2="12"></line></svg>
-              + Add New Product
+              <span>Add New Product</span>
             </button>
           </div>
         </div>
@@ -258,7 +258,7 @@ export function renderInventory(container, store, options = {}) {
           </div>
 
           <!-- Search Bar -->
-          <div style="position: relative; width: 300px;">
+          <div style="position: relative; width: 100%; max-width: 300px;">
             <input type="text" id="inventory-search-input" class="erp-input" placeholder="Search by SKU, item name..." value="${searchQuery}" style="padding-left: 2rem; border-radius: 8px;" />
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2" style="position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%);"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
             ${searchQuery ? `<button id="clear-inv-search" style="position: absolute; right: 0.75rem; top: 50%; transform: translateY(-50%); background: none; border: none; color: #94a3b8; cursor: pointer;">Close</button>` : ''}

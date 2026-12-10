@@ -1989,13 +1989,13 @@ export function renderSettings(container, store) {
                   const isMasterViewer = store.isMasterAdmin();
 
                   return `
-                    <div style="display: flex; justify-content: space-between; align-items: center; background: #F8FAFC; border: 1px solid #E2E8F0; padding: 8px 12px; border-radius: 6px; font-size: 13px;">
-                      <span style="display: inline-flex; align-items: center; gap: 6px; color: #0F172A; font-weight: 500;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; background: #F8FAFC; border: 1px solid #E2E8F0; padding: 8px 12px; border-radius: 6px; font-size: 13px;">
+                      <span style="display: inline-flex; align-items: center; gap: 6px; color: #0F172A; font-weight: 500; min-width: 0; max-width: 100%; overflow: hidden;">
                         ${PREMIUM_ICONS.lock(13, isPrimary ? '#059669' : '#64748B')}
-                        <span style="font-family: monospace; font-size: 13px;">${saEmail}</span>
+                        <span style="font-family: monospace; font-size: 12.5px; word-break: break-all;">${saEmail}</span>
                       </span>
 
-                      <div style="display: inline-flex; align-items: center; gap: 8px;">
+                      <div style="display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px;">
                         ${isRootMaster ? `
                           <span style="font-size: 11px; color: #059669; font-weight: 700; background: #ECFDF5; padding: 2px 8px; border-radius: 6px; border: 1px solid #A7F3D0;" title="Master Root Owner (Protected from Deletion)">Primary Owner (Root)</span>
                         ` : isPrimary ? `
@@ -2384,9 +2384,9 @@ export function renderSettings(container, store) {
             <div class="tts-card">
               <div class="tts-card-header">
                 <div>
-                  <div style="display: flex; align-items: center; gap: 8px;">
+                  <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                     <h2 class="tts-card-title">Active online users & sessions (${(store.getOnlineUsers ? store.getOnlineUsers() : []).length})</h2>
-                    <span style="font-size: 11px; color: #059669; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; background: #ECFDF5; padding: 2px 8px; border-radius: 6px; border: 1px solid #A7F3D0;">
+                    <span style="font-size: 11px; color: #059669; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; background: #ECFDF5; padding: 2px 8px; border-radius: 6px; border: 1px solid #A7F3D0; white-space: nowrap;">
                       <span style="width: 5px; height: 5px; border-radius: 50%; background: #10B981;"></span> Live Presence Sync
                     </span>
                   </div>
@@ -2495,6 +2495,7 @@ export function renderSettings(container, store) {
 
           </div>
 
+      </div>
       </div>
     `;
 
@@ -3630,13 +3631,98 @@ export function renderSettings(container, store) {
 
         const modal = document.createElement('div');
         modal.id = 'modal-edit-user-access';
-        modal.style.cssText = 'position:fixed;inset:0;z-index:99990;background:rgba(15,23,42,0.68);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;';
+        modal.className = 'ncu-access-modal';
+        modal.style.cssText = 'position:fixed;inset:0;z-index:99990;background:rgba(15,23,42,0.72);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;';
         modal.innerHTML = `
-          <div style="background:#FFFFFF;border-radius:14px;width:min(860px,100%);max-height:90vh;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,0.35);overflow:hidden;">
-            <div style="padding:16px 20px;border-bottom:1px solid #E2E8F0;display:flex;justify-content:space-between;align-items:center;">
+          <style>
+            #modal-edit-user-access .ncu-access-card {
+              background: #ffffff;
+              color: #0f172a;
+              border: 1px solid #cbd5e1;
+            }
+            #modal-edit-user-access .ncu-access-head {
+              border-bottom: 1px solid #e2e8f0;
+              background: #ffffff;
+            }
+            #modal-edit-user-access .ncu-access-title { color: #0f172a; }
+            #modal-edit-user-access .ncu-access-sub { color: #475569; }
+            #modal-edit-user-access .ncu-access-foot {
+              border-top: 1px solid #e2e8f0;
+              background: #f8fafc;
+            }
+            #modal-edit-user-access .tts-label,
+            #modal-edit-user-access label,
+            #modal-edit-user-access label span {
+              color: #1e293b !important;
+            }
+            #modal-edit-user-access .tts-select {
+              background: #ffffff !important;
+              color: #0f172a !important;
+              border: 1px solid #cbd5e1 !important;
+            }
+            #modal-edit-user-access .tts-btn-outline {
+              background: #ffffff !important;
+              color: #0f172a !important;
+              border: 1px solid #cbd5e1 !important;
+            }
+            #modal-edit-user-access .tts-btn-outline:hover {
+              background: #f1f5f9 !important;
+            }
+            html[data-theme="dark"] #modal-edit-user-access .ncu-access-card {
+              background: #0f172a !important;
+              color: #f8fafc !important;
+              border-color: #334155 !important;
+            }
+            html[data-theme="dark"] #modal-edit-user-access .ncu-access-head {
+              background: #0f172a !important;
+              border-color: #1e293b !important;
+            }
+            html[data-theme="dark"] #modal-edit-user-access .ncu-access-title { color: #f8fafc !important; }
+            html[data-theme="dark"] #modal-edit-user-access .ncu-access-sub { color: #94a3b8 !important; }
+            html[data-theme="dark"] #modal-edit-user-access .ncu-access-foot {
+              background: #0b1222 !important;
+              border-color: #1e293b !important;
+            }
+            html[data-theme="dark"] #modal-edit-user-access .tts-label,
+            html[data-theme="dark"] #modal-edit-user-access label,
+            html[data-theme="dark"] #modal-edit-user-access label span {
+              color: #e2e8f0 !important;
+            }
+            html[data-theme="dark"] #modal-edit-user-access .tts-select {
+              background: #1e293b !important;
+              color: #f8fafc !important;
+              border-color: #334155 !important;
+            }
+            html[data-theme="dark"] #modal-edit-user-access .tts-btn-outline {
+              background: #1e293b !important;
+              color: #f8fafc !important;
+              border-color: #475569 !important;
+            }
+            html[data-theme="dark"] #modal-edit-user-access .ncu-access-box,
+            html[data-theme="dark"] #modal-edit-user-access div[style*="background: #F8FAFC"],
+            html[data-theme="dark"] #modal-edit-user-access div[style*="background:#F8FAFC"],
+            html[data-theme="dark"] #modal-edit-user-access div[style*="background: #FFFFFF"],
+            html[data-theme="dark"] #modal-edit-user-access div[style*="background:#FFFFFF"] {
+              background: #172033 !important;
+              border-color: #334155 !important;
+              color: #e2e8f0 !important;
+            }
+            html[data-theme="dark"] #modal-edit-user-access div[style*="background: #EFF6FF"],
+            html[data-theme="dark"] #modal-edit-user-access div[style*="background:#EFF6FF"] {
+              background: #172554 !important;
+              border-color: #1d4ed8 !important;
+              color: #dbeafe !important;
+            }
+            html[data-theme="dark"] #modal-edit-user-access span[style*="color: #0F172A"],
+            html[data-theme="dark"] #modal-edit-user-access div[style*="color: #475569"] {
+              color: #cbd5e1 !important;
+            }
+          </style>
+          <div class="ncu-access-card" style="border-radius:14px;width:min(860px,100%);max-height:90vh;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,0.45);overflow:hidden;">
+            <div class="ncu-access-head" style="padding:16px 20px;display:flex;justify-content:space-between;align-items:center;gap:10px;">
               <div>
-                <h3 style="margin:0;font-size:16px;font-weight:800;color:#0F172A;">Edit Access &amp; Restrictions: ${escapeHtml(userObj.name)}</h3>
-                <div style="font-size:12px;color:#64748B;margin-top:2px;">${escapeHtml(userObj.email)} • Choose Role, Allowed Pages &amp; Action Restrictions</div>
+                <h3 class="ncu-access-title" style="margin:0;font-size:16px;font-weight:800;">Edit Access &amp; Restrictions: ${escapeHtml(userObj.name)}</h3>
+                <div class="ncu-access-sub" style="font-size:12px;margin-top:2px;">${escapeHtml(userObj.email)} • Choose Role, Allowed Pages &amp; Action Restrictions</div>
               </div>
               <button type="button" id="btn-edit-access-close" class="tts-btn-outline" style="height:30px;padding:0 12px;">Close</button>
             </div>
@@ -3650,12 +3736,12 @@ export function renderSettings(container, store) {
                     `).join('')}
                   </select>
                 </div>
-                <div style="display:flex;align-items:flex-end;gap:14px;padding-bottom:6px;">
-                  <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#0F172A;cursor:pointer;">
+                <div style="display:flex;align-items:flex-end;gap:14px;padding-bottom:6px;flex-wrap:wrap;">
+                  <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;cursor:pointer;">
                     <input type="checkbox" id="edit-user-active" ${userObj.active !== false ? 'checked' : ''} />
                     <span>Account Active</span>
                   </label>
-                  <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#0F172A;cursor:pointer;">
+                  <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;cursor:pointer;">
                     <input type="checkbox" id="edit-user-google" ${userObj.allow_google !== false ? 'checked' : ''} />
                     <span>Allow Google Login</span>
                   </label>
@@ -3676,7 +3762,7 @@ export function renderSettings(container, store) {
                 ${renderAccessChecklistsHtml('edit-user', initPages, initActions, isStu)}
               </div>
             </div>
-            <div style="padding:14px 20px;border-top:1px solid #E2E8F0;display:flex;justify-content:flex-end;gap:10px;background:#F8FAFC;">
+            <div class="ncu-access-foot" style="padding:14px 20px;display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
               <button type="button" id="btn-edit-access-cancel" class="tts-btn-outline">Cancel</button>
               <button type="button" id="btn-edit-access-save" class="tts-btn-primary">Save Access &amp; Restrictions</button>
             </div>

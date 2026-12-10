@@ -126,7 +126,8 @@ export function renderStudentPortalView(container, store) {
           })}
         </div>
 
-        <div style="display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;align-items:start;">
+        <style>@media (max-width: 768px) { .sp-main-grid { grid-template-columns: 1fr !important; } }</style>
+        <div class="sp-main-grid" style="display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;align-items:start;">
           <div style="display:flex;flex-direction:column;gap:18px;">
             <section class="ds-card" style="padding:20px;">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap;">

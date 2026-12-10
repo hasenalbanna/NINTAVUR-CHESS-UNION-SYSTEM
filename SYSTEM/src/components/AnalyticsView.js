@@ -553,6 +553,9 @@ export function renderAnalytics(container, store) {
           @media (max-width: 1024px) {
             .analytics-breakdown-grid { grid-template-columns: 1fr !important; }
           }
+          @media (max-width: 768px) {
+            .analytics-product-table { min-width: 580px !important; }
+          }
         </style>
 
         <!-- Page Title Row Matching Reference CCTV Design -->
@@ -753,7 +756,7 @@ export function renderAnalytics(container, store) {
             <span style="font-size: 0.72rem; color: var(--text-muted, #64748b);">Ranked by Units Sold • ${productList.length} Products</span>
           </div>
 
-          <div class="table-scroll-wrap" style="max-height: 440px; overflow-y: auto; overflow-x: hidden;">
+          <div class="table-scroll-wrap" style="max-height: 440px; overflow-y: auto; overflow-x: auto;">
             <table class="erp-table analytics-product-table">
               <colgroup>
                 <col style="width: 4%;">

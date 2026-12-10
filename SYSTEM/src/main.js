@@ -127,6 +127,7 @@ const VALID_TABS = [
   'equipment_service_report',
   'analytics',
   'purchase_history',
+  'quotations',
   'reports',
   'market_planner',
   'settings',
@@ -136,6 +137,8 @@ const VALID_TABS = [
 const TAB_ALIASES = {
   'sales': 'purchase_history',
   'invoices': 'purchase_history',
+  'quote': 'quotations',
+  'quotes': 'quotations',
   'pos': 'shop_pos',
   'home': 'dashboard',
   'student': 'student_portal',
@@ -659,6 +662,10 @@ function renderActiveView() {
     case 'customers':
       window.__navigateToTab = switchTab;
       runViewMod('customers', m => m.renderCustomersView(viewportContainer, store, switchTab, tabOptions || {}));
+      break;
+
+    case 'quotations':
+      runViewMod('quotations', m => m.renderQuotationsView(viewportContainer, store, switchTab));
       break;
 
     case 'suppliers':

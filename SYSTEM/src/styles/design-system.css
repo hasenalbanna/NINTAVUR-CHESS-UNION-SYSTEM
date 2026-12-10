@@ -1327,14 +1327,67 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
     margin-bottom: 8px !important;
   }
 
-  .erp-viewport>div:not(.tts-dash-scope):not(.NCU-bento-scope):not(.NCU-pos-shell):not(.tts-settings-scope):not(.ds-page)>div:first-child {
+  .erp-viewport>div:not(.tts-dash-scope):not(.NCU-bento-scope):not(.NCU-pos-shell):not(.tts-settings-scope):not(.ds-page):not(#stu-drawer-backdrop):not([role="dialog"]):not([id$="-modal"]):not([id$="-backdrop"])>div:first-child {
     display: flex !important;
     flex-direction: row !important;
-    flex-wrap: nowrap !important;
+    flex-wrap: wrap !important;
     align-items: center !important;
     justify-content: space-between !important;
     gap: 6px !important;
     margin-bottom: 8px !important;
+  }
+
+  /* Topbar mobile spacing so right-most avatar never clips at 390px */
+  #top-header-container,
+  .erp-header,
+  .erp-top-header {
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+    gap: 4px !important;
+  }
+  #top-header-container .header-right-group {
+    gap: 3px !important;
+  }
+  #header-new-sale-btn {
+    padding: 4px 7px !important;
+    font-size: 10.5px !important;
+  }
+  #header-status-indicator-btn,
+  #header-undo-btn,
+  #header-redo-btn,
+  #header-bin-btn,
+  #header-notif-btn,
+  #theme-toggle-btn {
+    width: 26px !important;
+    height: 26px !important;
+    min-width: 26px !important;
+  }
+  #header-user-menu-btn,
+  #top-header-container .header-user-avatar {
+    width: 30px !important;
+    height: 30px !important;
+    min-width: 30px !important;
+  }
+
+  #stu-drawer-backdrop > [role="dialog"] {
+    width: 100vw !important;
+    max-width: 100vw !important;
+    flex-direction: column !important;
+  }
+
+  .erp-viewport,
+  .ds-page,
+  .ds-card,
+  .erp-card,
+  .tts-card,
+  .NCU-bento-card {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .erp-viewport {
+    overflow-x: hidden !important;
   }
 
   .tts-settings-scope,
@@ -1368,9 +1421,17 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
     display: flex !important;
     flex-direction: row !important;
     flex-wrap: nowrap !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
     overflow-x: auto !important;
     gap: 4px !important;
     scrollbar-width: none;
+  }
+
+  .tts-settings-scope div[style*="minmax(260px"],
+  .tts-settings-scope div[style*="minmax(280px"] {
+    grid-template-columns: minmax(0, 1fr) !important;
   }
 
   .tts-tab-btn {
@@ -1393,14 +1454,14 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
   }
 
   .ds-page-head>div:first-child,
-  .erp-viewport>div:not(.tts-dash-scope):not(.NCU-bento-scope):not(.NCU-pos-shell)>div:first-child>div:first-child {
+  .erp-viewport>div:not(.tts-dash-scope):not(.NCU-bento-scope):not(.NCU-pos-shell):not(.tts-settings-scope):not(#stu-drawer-backdrop):not([role="dialog"]):not([id$="-modal"]):not([id$="-backdrop"])>div:first-child>div:first-child {
     min-width: 0 !important;
     flex: 1 1 auto !important;
   }
 
   .ds-breadcrumb,
   .ds-page-sub,
-  .erp-viewport>div:not(.tts-dash-scope):not(.NCU-bento-scope):not(.NCU-pos-shell)>div:first-child>div:first-child p,
+  .erp-viewport>div:not(.tts-dash-scope):not(.NCU-bento-scope):not(.NCU-pos-shell):not(.tts-settings-scope):not(#stu-drawer-backdrop):not([role="dialog"]):not([id$="-modal"]):not([id$="-backdrop"])>div:first-child>div:first-child p,
   .erp-viewport .page-subtitle {
     display: none !important;
   }
@@ -1426,23 +1487,22 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
     max-width: 100% !important;
   }
 
-  .erp-viewport>div:not(.tts-dash-scope):not(.NCU-bento-scope):not(.NCU-pos-shell):not(.ds-page)>div:first-child>div:last-child {
+  .erp-viewport>div:not(.tts-dash-scope):not(.NCU-bento-scope):not(.NCU-pos-shell):not(.tts-settings-scope):not(.ds-page):not(#stu-drawer-backdrop):not([role="dialog"]):not([id$="-modal"]):not([id$="-backdrop"])>div:first-child>div:last-child {
     display: flex !important;
     flex-direction: row !important;
-    flex-wrap: nowrap !important;
+    flex-wrap: wrap !important;
     align-items: center !important;
-    gap: 4px !important;
+    gap: 5px !important;
     width: auto !important;
-    flex-shrink: 0 !important;
-    overflow-x: auto !important;
-    max-width: 58vw !important;
-    scrollbar-width: none;
+    max-width: 100% !important;
+    flex: 1 1 auto !important;
+    justify-content: flex-end !important;
   }
 
   .ds-page-actions>button,
   .ds-page-actions>a,
-  .erp-viewport>div:not(.tts-dash-scope):not(.NCU-bento-scope):not(.NCU-pos-shell)>div:first-child>div:last-child>button,
-  .erp-viewport>div:not(.tts-dash-scope):not(.NCU-bento-scope):not(.NCU-pos-shell)>div:first-child>div:last-child>a {
+  .erp-viewport>div:not(.tts-dash-scope):not(.NCU-bento-scope):not(.NCU-pos-shell):not(.tts-settings-scope):not(#stu-drawer-backdrop):not([role="dialog"]):not([id$="-modal"]):not([id$="-backdrop"])>div:first-child>div:last-child>button,
+  .erp-viewport>div:not(.tts-dash-scope):not(.NCU-bento-scope):not(.NCU-pos-shell):not(.tts-settings-scope):not(#stu-drawer-backdrop):not([role="dialog"]):not([id$="-modal"]):not([id$="-backdrop"])>div:first-child>div:last-child>a {
     width: auto !important;
     flex: 0 0 auto !important;
     padding: 5px 8px !important;
@@ -1451,7 +1511,7 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
     white-space: nowrap !important;
   }
 
-  /* 3. ALL KPI / Stat Grids: single horizontal row on mobile */
+  /* 3. ALL KPI / Stat Grids: crisp 2-column responsive grid on mobile (zero horizontal overflow) */
   .ds-kpi-grid,
   .analytics-kpi-grid,
   .quotations-kpi-grid,
@@ -1462,14 +1522,14 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
   .erp-viewport [style*="repeat(3, 1fr)"],
   .erp-viewport [style*="repeat(3,1fr)"] {
     display: grid !important;
-    grid-auto-flow: column !important;
-    grid-template-columns: none !important;
-    grid-auto-columns: minmax(96px, 1fr) !important;
-    gap: 6px !important;
-    overflow-x: auto !important;
-    -webkit-overflow-scrolling: touch !important;
-    scrollbar-width: none !important;
-    margin-bottom: 8px !important;
+    grid-auto-flow: row !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-auto-columns: unset !important;
+    gap: 8px !important;
+    overflow-x: visible !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin-bottom: 10px !important;
   }
 
   .ds-kpi-grid::-webkit-scrollbar,
@@ -1613,7 +1673,7 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
   #panel-data .tts-card-header {
     display: flex !important;
     flex-direction: row !important;
-    flex-wrap: nowrap !important;
+    flex-wrap: wrap !important;
     align-items: center !important;
     justify-content: space-between !important;
     gap: 6px !important;
@@ -1621,13 +1681,13 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
   }
 
   #panel-data [style*="repeat(auto-fit"] {
-    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-    gap: 5px !important;
-    margin-bottom: 8px !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 8px !important;
+    margin-bottom: 10px !important;
   }
 
   #panel-data .tts-tier-card {
-    padding: 6px !important;
+    padding: 10px 12px !important;
     min-width: 0 !important;
     overflow: hidden !important;
   }
@@ -1655,9 +1715,31 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
   .tts-input,
   .erp-input,
   .erp-select {
-    font-size: 11.5px !important;
-    padding: 5px 8px !important;
-    min-height: 32px !important;
+    font-size: 12px !important;
+    padding: 6px 9px !important;
+    min-height: 34px !important;
+  }
+
+  /* Preserve icon clearance inside search inputs on mobile */
+  #sales-search-input,
+  #inventory-search-input,
+  #pay-search-input,
+  #pos-catalog-search-kw {
+    padding-left: 2.15rem !important;
+  }
+
+  #c3-search,
+  .c3-search {
+    padding-left: 30px !important;
+  }
+
+  .ds-table-wrap,
+  .table-scroll-wrap,
+  .NCU-table-wrap {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
   }
 
   .tts-label,
@@ -1794,20 +1876,20 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
     font-size: 1.05rem !important;
   }
 
-  /* 9. Dashboard Calendar: keep 7 columns in ONE single mobile screen */
+  /* 9. Dashboard Calendar: wrap toolbar cleanly so month label never clips */
   .NCU-cal-toolbar {
     display: flex !important;
     flex-direction: row !important;
-    flex-wrap: nowrap !important;
-    gap: 4px !important;
-    overflow-x: auto !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    overflow-x: visible !important;
     width: 100% !important;
-    scrollbar-width: none;
   }
 
   .NCU-cal-toolbar select {
-    min-width: 96px !important;
-    height: 28px !important;
+    min-width: 100px !important;
+    flex: 1 1 110px !important;
+    height: 30px !important;
     font-size: 11px !important;
   }
 

@@ -264,7 +264,8 @@ export function renderDashboard(container, store, onNavigate) {
     const points = get6MonthPoints(metric);
     const isCurr = metric !== 'receipts';
     const xCoords = [52, 128, 204, 280, 356, 432];
-    const maxVal = Math.max(...points.map(p => p.value), 1);
+    const rawMax = Math.max(...points.map(p => p.value), 0);
+    const maxVal = rawMax > 0 ? rawMax : (isCurr ? 3000 : 3);
     const yCoords = points.map(p => 136 - Math.round((p.value / maxVal) * 104));
 
     let pathD = `M ${xCoords[0]} ${yCoords[0]}`;
@@ -525,6 +526,11 @@ export function renderDashboard(container, store, onNavigate) {
         width: 155px !important;
         height: 28px !important;
         font-size: 11px !important;
+        padding-left: 29px !important;
+      }
+      .NCU-bento-card {
+        min-width: 0;
+        overflow: hidden;
       }
       .NCU-campus-wrap .c3:not(.fullscreen) .c3-btn {
         padding: 4px 8px !important;
@@ -657,8 +663,10 @@ export function renderDashboard(container, store, onNavigate) {
         .NCU-row4-grid { grid-template-columns: 1fr; }
       }
       @media (max-width: 768px) {
-        .NCU-bento-scope { display: flex !important; flex-direction: column !important; gap: 8px !important; }
-        .NCU-bento-card { padding: 8px 9px !important; border-radius: 10px !important; }
+        .NCU-bento-scope { display: flex !important; flex-direction: column !important; gap: 8px !important; max-width: 100% !important; overflow-x: hidden !important; }
+        .NCU-bento-card { padding: 8px 9px !important; border-radius: 10px !important; min-width: 0 !important; max-width: 100% !important; }
+        .NCU-vel-card { flex: 0 0 auto !important; min-height: 0 !important; }
+        .NCU-cal-toolbar select, .NCU-cal-month-select { min-width: 112px !important; }
         .NCU-card-kicker { font-size: 9.5px !important; }
         .NCU-card-sub { font-size: 9.5px !important; }
         .NCU-above-fold { display: flex !important; flex-direction: column !important; gap: 8px !important; min-height: auto !important; order: 1 !important; width: 100% !important; }
@@ -839,8 +847,13 @@ export function renderDashboard(container, store, onNavigate) {
                       ${[5, 4, 3, 2, 1].map(lvl => `
                         <span style="width:5px;height:5px;border-radius:50%;background:${lvl <= filled ? dotColor : 'var(--ds-border, rgba(148,163,184,0.22))'};display:block;"></span>
                       `).join('')}
-                      <span style="font-size:9px;color:var(--ds-text-muted);margin-top:2px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-                        ${esc((col.name || '').split(' ')[0])}
+                      <span style="font-size:9px;color:var(--ds-text-muted);margin-top:2px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(col.name || '')}">
+                        ${esc((() => {
+                          const cleaned = String(col.name || '').replace(/\s*branch\s*$/i, '').trim() || 'Branch';
+                          const parts = cleaned.split(/\s+/);
+                          const short = (parts[0].length <= 3 && parts[1]) ? `${parts[0]} ${parts[1]}` : parts[0];
+                          return short.length > 9 ? short.slice(0, 9) : short;
+                        })())}
                       </span>
                     </div>
                   `;
@@ -1002,12 +1015,12 @@ export function renderDashboard(container, store, onNavigate) {
               `;
             }).join('')}
           </div>
-          <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:10px;">
-            <button type="button" class="NCU-qa-btn" data-nav="shop_pos" style="justify-content:center;padding:0;font-size:10.5px;" title="Fee Billing & POS">POS</button>
-            <button type="button" class="NCU-qa-btn" data-nav="customers" style="justify-content:center;padding:0;font-size:10.5px;" title="Students">Students</button>
-            <button type="button" class="NCU-qa-btn" data-nav="branches_coaches" style="justify-content:center;padding:0;font-size:10.5px;" title="Branches">Branches</button>
-            <button type="button" class="NCU-qa-btn" data-nav="invoice_customizer_beta" style="justify-content:center;padding:0;font-size:10.5px;" title="Canva Studio">Canva</button>
-            <button type="button" class="NCU-qa-btn" data-nav="reports" style="justify-content:center;padding:0;font-size:10.5px;" title="Reports">Reports</button>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;">
+            <button type="button" class="NCU-qa-btn" data-nav="shop_pos" style="flex:1 1 56px;min-height:30px;height:30px;justify-content:center;padding:0 8px;font-size:11px;" title="Fee Billing & POS">POS</button>
+            <button type="button" class="NCU-qa-btn" data-nav="customers" style="flex:1 1 64px;min-height:30px;height:30px;justify-content:center;padding:0 8px;font-size:11px;" title="Students">Students</button>
+            <button type="button" class="NCU-qa-btn" data-nav="branches_coaches" style="flex:1 1 64px;min-height:30px;height:30px;justify-content:center;padding:0 8px;font-size:11px;" title="Branches">Branches</button>
+            <button type="button" class="NCU-qa-btn" data-nav="invoice_customizer_beta" style="flex:1 1 56px;min-height:30px;height:30px;justify-content:center;padding:0 8px;font-size:11px;" title="Canva Studio">Canva</button>
+            <button type="button" class="NCU-qa-btn" data-nav="reports" style="flex:1 1 60px;min-height:30px;height:30px;justify-content:center;padding:0 8px;font-size:11px;" title="Reports">Reports</button>
           </div>
         </div>
       </div>

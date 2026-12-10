@@ -2383,7 +2383,7 @@ button, input, select, textarea {
 @media (max-width: 768px) {
 
   /* Page header: stack title above buttons */
-  .erp-viewport > div > div:first-child {
+  .erp-viewport > div:not(.tts-settings-scope):not(.tts-dash-scope):not(.NCU-bento-scope):not(.NCU-pos-shell):not(.ds-page):not(#stu-drawer-backdrop):not([role="dialog"]):not([id$="-modal"]):not([id$="-backdrop"]) > div:first-child {
     flex-direction: column !important;
     align-items: flex-start !important;
     gap: 0.65rem !important;
@@ -2391,7 +2391,7 @@ button, input, select, textarea {
   }
 
   /* Button group: 2x2 grid */
-  .erp-viewport > div > div:first-child > div:last-child {
+  .erp-viewport > div:not(.tts-settings-scope):not(.tts-dash-scope):not(.NCU-bento-scope):not(.NCU-pos-shell):not(.ds-page):not(#stu-drawer-backdrop):not([role="dialog"]):not([id$="-modal"]):not([id$="-backdrop"]) > div:first-child > div:last-child {
     display: grid !important;
     grid-template-columns: 1fr 1fr !important;
     gap: 0.4rem !important;
@@ -2399,8 +2399,8 @@ button, input, select, textarea {
   }
 
   /* All page action buttons: full width in grid cell */
-  .erp-viewport > div > div:first-child > div:last-child > button,
-  .erp-viewport > div > div:first-child > div:last-child > a {
+  .erp-viewport > div:not(.tts-settings-scope):not(.tts-dash-scope):not(.NCU-bento-scope):not(.NCU-pos-shell):not(.ds-page):not(#stu-drawer-backdrop):not([role="dialog"]):not([id$="-modal"]):not([id$="-backdrop"]) > div:first-child > div:last-child > button,
+  .erp-viewport > div:not(.tts-settings-scope):not(.tts-dash-scope):not(.NCU-bento-scope):not(.NCU-pos-shell):not(.ds-page):not(#stu-drawer-backdrop):not([role="dialog"]):not([id$="-modal"]):not([id$="-backdrop"]) > div:first-child > div:last-child > a {
     width: 100% !important;
     justify-content: center !important;
     padding: 0.55rem 0.5rem !important;
@@ -2414,7 +2414,7 @@ button, input, select, textarea {
   #complete-sale-top-btn { grid-column: span 2 !important; }
 
   /* Page title section: keep horizontal */
-  .erp-viewport > div > div:first-child > div:first-child {
+  .erp-viewport > div:not(.tts-settings-scope):not(.tts-dash-scope):not(.NCU-bento-scope):not(.NCU-pos-shell):not(.ds-page):not(#stu-drawer-backdrop):not([role="dialog"]):not([id$="-modal"]):not([id$="-backdrop"]) > div:first-child > div:first-child {
     flex-direction: row !important;
     align-items: center !important;
     gap: 0.6rem !important;
@@ -2616,7 +2616,7 @@ button, input, select, textarea {
   }
 
   /* Title section stays horizontal */
-  .erp-viewport > div > div:first-child > div:first-child {
+  .erp-viewport > div:not(.tts-settings-scope):not(.tts-dash-scope):not(.NCU-bento-scope):not(.NCU-pos-shell):not(.ds-page):not(#stu-drawer-backdrop):not([role="dialog"]):not([id$="-modal"]):not([id$="-backdrop"]) > div:first-child > div:first-child {
     align-items: center !important;
     flex-direction: row !important;
   }
@@ -2646,13 +2646,13 @@ button, input, select, textarea {
   }
 
   /* Button row: 2x2 grid, full width */
-  .erp-viewport > div > div:first-child > div:last-child[style*="flex"] {
+  .erp-viewport > div:not(.tts-settings-scope):not(.tts-dash-scope):not(.NCU-bento-scope):not(.NCU-pos-shell):not(.ds-page):not(#stu-drawer-backdrop):not([role="dialog"]):not([id$="-modal"]):not([id$="-backdrop"]) > div:first-child > div:last-child[style*="flex"] {
     display: grid !important;
     grid-template-columns: 1fr 1fr !important;
     gap: 0.4rem !important;
     width: 100% !important;
   }
-  .erp-viewport > div > div:first-child > div:last-child > button {
+  .erp-viewport > div:not(.tts-settings-scope):not(.tts-dash-scope):not(.NCU-bento-scope):not(.NCU-pos-shell):not(.ds-page):not(#stu-drawer-backdrop):not([role="dialog"]):not([id$="-modal"]):not([id$="-backdrop"]) > div:first-child > div:last-child > button {
     width: 100% !important;
     justify-content: center !important;
     padding: 0.5rem 0.4rem !important;
@@ -2662,7 +2662,7 @@ button, input, select, textarea {
     text-overflow: ellipsis;
   }
   /* Primary action button: full width (spans 2 cols) */
-  .erp-viewport > div > div:first-child > div:last-child > button.erp-btn-primary:last-child,
+  .erp-viewport > div:not(.tts-settings-scope):not(.tts-dash-scope):not(.NCU-bento-scope):not(.NCU-pos-shell):not(.ds-page):not(#stu-drawer-backdrop):not([role="dialog"]):not([id$="-modal"]):not([id$="-backdrop"]) > div:first-child > div:last-child > button.erp-btn-primary:last-child,
   #complete-sale-top-btn,
   #open-add-product-modal-btn { grid-column: span 2 !important; }
 }

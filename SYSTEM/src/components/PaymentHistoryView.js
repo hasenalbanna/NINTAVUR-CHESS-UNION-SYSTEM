@@ -135,6 +135,11 @@ export function renderPaymentHistoryView(container, store) {
               width: 100% !important;
             }
           }
+          @media (max-width: 768px) {
+            .payment-history-view-wrap .erp-table {
+              min-width: 640px !important;
+            }
+          }
         </style>
         <!-- Page Title Row -->
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
@@ -324,7 +329,7 @@ export function renderPaymentHistoryView(container, store) {
           </div>
 
           <!-- Search Box -->
-          <div style="position: relative; width: 320px;">
+          <div style="position: relative; width: 100%; max-width: 320px;">
             <input type="text" id="pay-search-input" class="erp-input" placeholder="Search by Receipt #, invoice, customer..." value="${searchQuery}" style="padding-left: 2rem; border-radius: 8px;" />
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2" style="position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%);"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
             <button id="clear-pay-search" style="position: absolute; right: 0.75rem; top: 50%; transform: translateY(-50%); background: none; border: none; color: #94a3b8; cursor: pointer; display: ${searchQuery ? 'block' : 'none'};">Close</button>

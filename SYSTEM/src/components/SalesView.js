@@ -144,7 +144,7 @@ export function renderSales(container, store, switchTab = null) {
           <div style="display: flex; align-items: center; gap: 0.75rem;">
             <button id="create-new-invoice-pos-btn" class="erp-btn erp-btn-primary" style="gap: 0.45rem; font-weight: 700; padding: 0.55rem 1.15rem; background: linear-gradient(135deg, #1d68f0 0%, #2563eb 100%); box-shadow: 0 4px 12px rgba(29, 104, 240, 0.3); border: none;">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-              <span>+ Create Invoice (Shop POS)</span>
+              <span>Create Invoice (Shop POS)</span>
             </button>
             <button id="export-history-csv-btn" class="erp-btn erp-btn-outline" style="gap: 0.4rem; color: #334155; border-color: #cbd5e1;">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
@@ -263,7 +263,7 @@ export function renderSales(container, store, switchTab = null) {
           </div>
 
           <!-- Search Bar -->
-          <div style="position: relative; width: 320px;">
+          <div style="position: relative; width: 100%; max-width: 320px;">
             <input type="text" id="sales-search-input" class="erp-input" placeholder="Search Invoice #, Customer, Phone..." value="${searchQuery}" style="padding-left: 2rem; border-radius: 8px;" />
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2" style="position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%);"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
             ${searchQuery ? `<button id="clear-sales-search" style="position: absolute; right: 0.75rem; top: 50%; transform: translateY(-50%); background: none; border: none; color: #94a3b8; cursor: pointer;">Close</button>` : ''}

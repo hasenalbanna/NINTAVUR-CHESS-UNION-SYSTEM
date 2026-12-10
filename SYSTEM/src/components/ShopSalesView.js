@@ -128,10 +128,25 @@ export function renderShopSales(container, store) {
             <div class="erp-card" style="padding: 0.6rem 0.8rem; border: 1px solid var(--ds-border); background: var(--ds-surface); box-shadow: var(--ds-shadow-xs);">
 
               <!-- Row 1: Receipt #, Date, Student Name, Parent Phone -->
-              <div class="pos-form-row1" style="display: grid; grid-template-columns: 175px 135px 1.4fr 155px; gap: 0.6rem; margin-bottom: 0.45rem;">
+              <style>
+                .pos-form-row1 .erp-form-group,
+                .pos-form-row2 .erp-form-group { min-width: 0; }
+                .pos-form-row1 .erp-label {
+                  min-height: 20px;
+                  display: flex;
+                  align-items: center;
+                  justify-content: space-between;
+                  gap: 6px;
+                }
+                @media (max-width: 768px) {
+                  .pos-form-row1, .pos-form-row2 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+                  .NCU-pos-catalog-bar { grid-template-columns: 1fr !important; }
+                }
+              </style>
+              <div class="pos-form-row1" style="display: grid; grid-template-columns: minmax(105px, 0.9fr) minmax(105px, 0.85fr) minmax(145px, 1.45fr) minmax(112px, 0.9fr); gap: 0.5rem; margin-bottom: 0.45rem; align-items: end;">
                 <div class="erp-form-group">
-                  <label class="erp-label" style="font-size: 0.74rem; margin-bottom: 3px; font-weight: 700;">Receipt / Invoice # *</label>
-                  <input type="text" id="cx-invoice-no" class="erp-input" value="${invoiceNo}" style="padding: 0.35rem 0.6rem; font-size: 0.85rem; height: 32px; font-family: monospace; font-weight: 800; color: var(--ds-text); width: 100%; letter-spacing: 0.2px;" />
+                  <label class="erp-label" style="font-size: 0.74rem; margin-bottom: 3px; font-weight: 700;"><span>Receipt / Invoice # *</span></label>
+                  <input type="text" id="cx-invoice-no" class="erp-input" value="${invoiceNo}" style="padding: 0.35rem 0.6rem; font-size: 0.85rem; height: 32px; font-family: monospace; font-weight: 800; color: var(--ds-text); width: 100%; box-sizing: border-box; letter-spacing: 0.2px;" />
                 </div>
 
                 <div class="erp-form-group">
@@ -144,7 +159,7 @@ export function renderShopSales(container, store) {
                   </label>
                   <input type="date" id="cx-invoice-date" class="erp-input" value="${invoiceDate}" 
                     ${canEditDate ? '' : 'disabled readonly'} 
-                    style="padding: 0.35rem 0.6rem; font-size: 0.82rem; height: 32px; ${canEditDate ? 'font-weight: 700; color: #0f172a; border-color: #86efac; background: #ffffff;' : 'background: #f8fafc; color: #64748b; cursor: not-allowed; opacity: 0.85;'}" 
+                    style="width: 100%; box-sizing: border-box; padding: 0.35rem 0.6rem; font-size: 0.82rem; height: 32px; ${canEditDate ? 'font-weight: 700; color: #0f172a; border-color: #86efac; background: #ffffff;' : 'background: #f8fafc; color: #64748b; cursor: not-allowed; opacity: 0.85;'}" 
                     title="${canEditDate ? 'Change receipt date' : 'Date editing is locked by Admin. Enable in Settings > Quick Actions.'}" />
                 </div>
 
@@ -153,14 +168,14 @@ export function renderShopSales(container, store) {
                     <span>Student Name *</span>
                     <span style="color: var(--ds-text); font-size: 0.66rem; font-weight: 700; background: var(--ds-surface-2); padding: 1px 6px; border-radius: 4px; border: 1px solid var(--ds-border); white-space: nowrap;">Student Lookup</span>
                   </label>
-                  <input type="text" id="cx-name" class="erp-input" value="${cxName}" autocomplete="off" placeholder="Type student name or ID to search..." style="padding: 0.35rem 0.6rem; font-size: 0.84rem; height: 32px; font-weight: 600;" />
+                  <input type="text" id="cx-name" class="erp-input" value="${cxName}" autocomplete="off" placeholder="Type student name or ID to search..." style="width: 100%; box-sizing: border-box; padding: 0.35rem 0.6rem; font-size: 0.84rem; height: 32px; font-weight: 600;" />
                   <!-- Autocomplete suggestions dropdown -->
                   <div id="cx-autocomplete-list" style="display: none; position: absolute; top: 100%; left: 0; right: 0; background: var(--ds-surface); border: 1px solid var(--ds-border-strong); border-radius: 6px; box-shadow: 0 10px 25px rgba(0,0,0,0.15); z-index: 100; max-height: 200px; overflow-y: auto;"></div>
                 </div>
 
                 <div class="erp-form-group">
-                  <label class="erp-label" style="font-size: 0.74rem; margin-bottom: 3px; font-weight: 700;">Parent Phone / WA</label>
-                  <input type="text" id="cx-phone" class="erp-input" value="${cxPhone}" placeholder="07XXXXXXXX" style="padding: 0.35rem 0.6rem; font-size: 0.84rem; height: 32px;" />
+                  <label class="erp-label" style="font-size: 0.74rem; margin-bottom: 3px; font-weight: 700;"><span>Parent Phone / WA</span></label>
+                  <input type="text" id="cx-phone" class="erp-input" value="${cxPhone}" placeholder="07XXXXXXXX" style="width: 100%; box-sizing: border-box; padding: 0.35rem 0.6rem; font-size: 0.84rem; height: 32px;" />
                 </div>
               </div>
 
@@ -214,7 +229,7 @@ export function renderShopSales(container, store) {
             <div class="erp-card" style="padding: 0.6rem 0.8rem; border: 1px solid var(--ds-border); background: var(--ds-surface); box-shadow: var(--ds-shadow-xs); flex: 1; display: flex; flex-direction: column; gap: 0.5rem;">
               
               <!-- Single-Line Catalog Filter & Add Bar -->
-              <div class="NCU-pos-catalog-bar" style="display: grid; grid-template-columns: 145px 1fr 1.3fr auto auto; gap: 0.4rem; align-items: center;">
+              <div class="NCU-pos-catalog-bar" style="display: grid; grid-template-columns: minmax(98px, 0.75fr) minmax(115px, 1.1fr) minmax(125px, 1.25fr) auto auto; gap: 0.35rem; align-items: center;">
                 <select id="pos-catalog-filter-cat" class="erp-select" style="font-size: 0.76rem; padding: 0 0.45rem; height: 32px; text-overflow: ellipsis; border-radius: 7px;" title="Filter catalog by category">
                   <option value="ALL">All Categories (${(store.products || []).length})</option>
                   ${(store.categories || []).map(cat => {
