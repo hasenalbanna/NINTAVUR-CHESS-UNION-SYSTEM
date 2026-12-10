@@ -4684,38 +4684,56 @@ class Store {
     const idx = this.coaches.findIndex(c => c.id === coachData.id);
     let saved = null;
 
+    const inferDefaultFloor = (postStr) => {
+      const p = String(postStr || '').toLowerCase();
+      if (p.includes('president') && !p.includes('vice')) return 5;
+      if (p.includes('ceo') || p.includes('chief executive')) return 5;
+      if (p.includes('vice') || p.includes('secretary') || p.includes('treasurer') || p.includes('director')) return 4;
+      if (p.includes('head coach')) return 3;
+      if (p.includes('senior') || p.includes('arbiter')) return 2;
+      return 2;
+    };
+
+    const nextPost = String(coachData.post || (idx >= 0 ? this.coaches[idx].post : '') || 'FIDE Coach').trim();
+    const rawFloor = Number(coachData.towerFloor !== undefined ? coachData.towerFloor : (idx >= 0 ? this.coaches[idx].towerFloor : 0));
+    const nextFloor = (rawFloor >= 1 && rawFloor <= 5) ? Math.round(rawFloor) : inferDefaultFloor(nextPost);
+
     if (idx >= 0) {
-      this.recordSnapshot('Update Coach');
+      this.recordSnapshot('Update Coach / Official');
       saved = {
         ...this.coaches[idx],
         ...coachData,
-        branchId: branchObj ? branchObj.id : (coachData.branchId || this.coaches[idx].branchId),
-        branchName: branchObj ? branchObj.name : (coachData.branchName || this.coaches[idx].branchName),
+        post: nextPost,
+        towerFloor: nextFloor,
+        branchId: branchObj ? branchObj.id : (coachData.branchId !== undefined ? coachData.branchId : this.coaches[idx].branchId),
+        branchName: branchObj ? branchObj.name : (coachData.branchName || this.coaches[idx].branchName || 'Nintavur Chess Union HQ'),
         fideRating: Number(coachData.fideRating) || 2000,
-        commissionPct: Number(coachData.commissionPct) || 25,
-        baseSalary: Number(coachData.baseSalary) || 50000,
+        commissionPct: Number(coachData.commissionPct ?? this.coaches[idx].commissionPct ?? 25),
+        baseSalary: Number(coachData.baseSalary ?? this.coaches[idx].baseSalary ?? 50000),
         updatedAt: nowIso
       };
       this.coaches[idx] = saved;
     } else {
-      this.recordSnapshot('Add Coach');
+      this.recordSnapshot('Add Coach / Official');
       const nextNum = this.coaches.length + 1;
       saved = {
         id: coachData.id || ('coach-' + Date.now()),
-        code: coachData.code || `PK-COACH-${String(nextNum).padStart(2, '0')}`,
-        name: String(coachData.name || 'New Coach').trim(),
+        code: coachData.code || `NCU-STAFF-${String(nextNum).padStart(2, '0')}`,
+        name: String(coachData.name || 'New Official').trim(),
+        post: nextPost,
+        towerFloor: nextFloor,
         fideTitle: coachData.fideTitle || 'FI (FIDE Instructor)',
         fideId: String(coachData.fideId || '').trim(),
         fideRating: Number(coachData.fideRating) || 2000,
-        branchId: branchObj ? branchObj.id : (coachData.branchId || (this.branches?.[0]?.id || 'br-colombo-hq')),
-        branchName: branchObj ? branchObj.name : (coachData.branchName || (this.branches?.[0]?.name || 'Colombo Grandmaster HQ Branch')),
+        branchId: branchObj ? branchObj.id : (coachData.branchId || (this.branches?.[0]?.id || '')),
+        branchName: branchObj ? branchObj.name : (coachData.branchName || (this.branches?.[0]?.name || 'Nintavur Chess Union HQ')),
         phone: String(coachData.phone || '').trim(),
         whatsapp: String(coachData.whatsapp || coachData.phone || '').trim(),
         email: String(coachData.email || '').trim(),
-        specialization: coachData.specialization || 'Openings, Tactics & Tournament Preparation',
+        specialization: coachData.specialization || 'Chess Coaching & Union Administration',
         assignedBatches: Array.isArray(coachData.assignedBatches) ? coachData.assignedBatches : ['Beginner / Foundation', 'Intermediate / FIDE Rated'],
-        commissionPct: Number(coachData.commissionPct) || 25,
-        baseSalary: Number(coachData.baseSalary) || 50000,
+        commissionPct: Number(coachData.commissionPct ?? 25),
+        baseSalary: Number(coachData.baseSalary ?? 50000),
         experienceYears: Number(coachData.experienceYears) || 5,
         status: coachData.status || 'Active',
         createdAt: nowIso,
@@ -4724,8 +4742,8 @@ class Store {
       this.coaches.push(saved);
     }
 
-    this.logAuditAction('SAVE_COACH', `Saved Coach '${saved.name}' (${saved.fideTitle} • Branch: ${saved.branchName})`, 'Branches & Coaches');
-    this.persist(true, `Save Coach ${saved.name}`, true);
+    this.logAuditAction('SAVE_COACH', `Saved '${saved.name}' (${saved.post} • Tower Floor ${saved.towerFloor} • ${saved.branchName})`, 'Branches & Coaches');
+    this.persist(true, `Save ${saved.post} ${saved.name}`, true);
     this.notify();
     return saved;
   }

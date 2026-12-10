@@ -108,6 +108,13 @@ function countUnpaidMonths(stu) {
 
 export function renderBranchesCoachesView(container, tabOptions = {}) {
   if (tabOptions.subTab) activeSubTab = tabOptions.subTab;
+  if (tabOptions.coachId) {
+    activeSubTab = 'coaches';
+    if (tabOptions.editCoach) {
+      editingCoachId = tabOptions.coachId;
+      showCoachForm = true;
+    }
+  }
   if (tabOptions.branchId) selectedBranchId = tabOptions.branchId;
   if (tabOptions.date) selectedDate = tabOptions.date;
   if (tabOptions.classId !== undefined) selectedClassId = tabOptions.classId;
@@ -176,7 +183,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           <div class="ds-tabs">
             <button type="button" class="ds-tab ${activeSubTab === 'attendance' ? 'is-active' : ''}" id="bc-tab-attendance">${Icon('chess-board', { size: 14 })}<span>Table &amp; Attendance</span></button>
             <button type="button" class="ds-tab ${activeSubTab === 'branches' ? 'is-active' : ''}" id="bc-tab-branches">${Icon('building', { size: 14 })}<span>Branches (${branches.length})</span></button>
-            <button type="button" class="ds-tab ${activeSubTab === 'coaches' ? 'is-active' : ''}" id="bc-tab-coaches">${Icon('users', { size: 14 })}<span>Coaches (${coaches.length})</span></button>
+            <button type="button" class="ds-tab ${activeSubTab === 'coaches' ? 'is-active' : ''}" id="bc-tab-coaches">${Icon('users', { size: 14 })}<span>Coaches &amp; Leadership (${coaches.length})</span></button>
           </div>
         `
       })}
@@ -1064,6 +1071,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       ${activeSubTab === 'coaches' ? (() => {
         const editCoach = editingCoachId ? coaches.find(x => x.id === editingCoachId) : null;
         const fideTitles = [
+          'None / Executive Official',
           'GM (Grandmaster)',
           'IM (International Master)',
           'FM (FIDE Master)',
@@ -1072,38 +1080,77 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           'FI (FIDE Instructor)',
           'NI (National Instructor)'
         ];
+        const officialPosts = [
+          'President',
+          'CEO',
+          'Vice President',
+          'General Secretary',
+          'Treasurer',
+          'Board Director',
+          'Head Coach',
+          'Senior Coach',
+          'FIDE Coach',
+          'Assistant Coach',
+          'Chief Arbiter'
+        ];
+        const towerFloors = [
+          { num: 5, label: 'Floor 5 — Top Penthouse (President & CEO)' },
+          { num: 4, label: 'Floor 4 — Union Board & Leadership Suites' },
+          { num: 3, label: 'Floor 3 — Head Coaches & Strategy Floor' },
+          { num: 2, label: 'Floor 2 — FIDE Coaches & Arbiters Floor' },
+          { num: 1, label: 'Floor 1 — Ground Reception & Operations' }
+        ];
         const curTitle = editCoach?.fideTitle || 'FI (FIDE Instructor)';
+        const curPost = editCoach?.post || 'FIDE Coach';
+        const curFloor = Number(editCoach?.towerFloor) >= 1 && Number(editCoach?.towerFloor) <= 5
+          ? Number(editCoach.towerFloor)
+          : 2;
         return `
         <div style="display:flex;flex-direction:column;gap:14px;">
-          <!-- Coaches Top Action Bar -->
+          <!-- Coaches & Leadership Top Action Bar -->
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
             <div>
-              <h3 style="margin:0;font-size:15px;font-weight:800;color:var(--ds-text);">FIDE Coaches (${coaches.length})</h3>
-              <div style="font-size:12px;color:var(--ds-text-muted);margin-top:2px;">Tap any coach card to view their assigned branch or manage details.</div>
+              <h3 style="margin:0;font-size:15px;font-weight:800;color:var(--ds-text);">Coaches &amp; Union Leadership (${coaches.length})</h3>
+              <div style="font-size:12px;color:var(--ds-text-muted);margin-top:2px;">Assign President, CEO, Board Officials, and Coaches to their transparent room floor in the 3D Nintavur Chess Union Tower.</div>
             </div>
             <button type="button" id="coa-toggle-form-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="font-weight:700;">
               ${Icon('plus', { size: 14 })}
-              <span>New Coach</span>
+              <span>New Official / Coach</span>
             </button>
           </div>
 
           ${showCoachForm ? `
-          <!-- Centered Modal Popup: Add / Edit Coach -->
+          <!-- Centered Modal Popup: Add / Edit Coach or Union Official -->
           <div id="coa-form-modal" class="NCU-modal-backdrop" style="position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,0.65);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:14px;">
-            <div class="ds-card" style="max-width:540px;width:100%;max-height:88vh;overflow-y:auto;padding:18px 20px;border-radius:16px;border:1px solid var(--ds-border);box-shadow:0 24px 60px rgba(0,0,0,0.35);">
+            <div class="ds-card" style="max-width:560px;width:100%;max-height:88vh;overflow-y:auto;padding:18px 20px;border-radius:16px;border:1px solid var(--ds-border);box-shadow:0 24px 60px rgba(0,0,0,0.35);">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--ds-border);">
                 <div>
-                  <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);" id="coa-form-title">${editCoach ? `Edit Coach: ${escapeHtml(editCoach.name)}` : 'Add FIDE Coach / Instructor'}</h3>
-                  <p style="font-size:11.5px;color:var(--ds-text-muted);margin:3px 0 0;">Assign FIDE rating, branch, stipend, and coaching specialization.</p>
+                  <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);" id="coa-form-title">${editCoach ? `Edit Profile: ${escapeHtml(editCoach.name)}` : 'Add Official (President / CEO) or Coach'}</h3>
+                  <p style="font-size:11.5px;color:var(--ds-text-muted);margin:3px 0 0;">Assign Official Post and 3D Nintavur Chess Union Tower Floor — reflects live in the 3D Glass Tower.</p>
                 </div>
                 <button type="button" id="coa-cancel-btn" class="ds-btn ds-btn-secondary ds-btn-sm" title="Close" aria-label="Close modal">${Icon('x', { size: 15 })}</button>
               </div>
               <input type="hidden" id="coa-id" value="${escapeHtml(editCoach?.id || '')}" />
               <div style="display:flex;flex-direction:column;gap:10px;">
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;">
+                  <div>
+                    <label style="font-size:11px;font-weight:700;color:var(--ds-text-muted);">Official Post / Designation *</label>
+                    <select id="coa-post" class="input" style="width:100%;padding:8px 10px;border-radius:8px;font-weight:700;">
+                      ${officialPosts.map(p => `<option value="${escapeHtml(p)}" ${curPost === p ? 'selected' : ''}>${escapeHtml(p)}</option>`).join('')}
+                      ${!officialPosts.includes(curPost) ? `<option value="${escapeHtml(curPost)}" selected>${escapeHtml(curPost)}</option>` : ''}
+                    </select>
+                  </div>
+                  <div>
+                    <label style="font-size:11px;font-weight:700;color:var(--ds-text-muted);">3D NCU Building Tower Floor *</label>
+                    <select id="coa-floor" class="input" style="width:100%;padding:8px 10px;border-radius:8px;font-weight:700;">
+                      ${towerFloors.map(f => `<option value="${f.num}" ${curFloor === f.num ? 'selected' : ''}>${escapeHtml(f.label)}</option>`).join('')}
+                    </select>
+                  </div>
+                </div>
                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;">
                   <div>
-                    <label style="font-size:11px;font-weight:700;color:var(--ds-text-muted);">Coach Full Name *</label>
-                    <input id="coa-name" class="input" value="${escapeHtml(editCoach?.name || '')}" placeholder="e.g., Kasun Jayasinghe" style="width:100%;padding:8px 10px;border-radius:8px;" />
+                    <label style="font-size:11px;font-weight:700;color:var(--ds-text-muted);">Full Name *</label>
+                    <input id="coa-name" class="input" value="${escapeHtml(editCoach?.name || '')}" placeholder="e.g., Mohamed Rifkhan" style="width:100%;padding:8px 10px;border-radius:8px;" />
                   </div>
                   <div>
                     <label style="font-size:11px;font-weight:700;color:var(--ds-text-muted);">FIDE Title</label>
@@ -1114,8 +1161,9 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                 </div>
                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;">
                   <div>
-                    <label style="font-size:11px;font-weight:700;color:var(--ds-text-muted);">Assigned Branch</label>
+                    <label style="font-size:11px;font-weight:700;color:var(--ds-text-muted);">Assigned Branch (Optional for HQ)</label>
                     <select id="coa-branch" class="input" style="width:100%;padding:8px 10px;border-radius:8px;">
+                      <option value="">Nintavur Chess Union HQ Tower</option>
                       ${branches.map(b => `<option value="${escapeHtml(b.id)}" ${editCoach?.branchId === b.id ? 'selected' : ''}>${escapeHtml(b.name)}</option>`).join('')}
                     </select>
                   </div>
@@ -1171,27 +1219,29 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               const shortTitle = (c.fideTitle || 'Coach').split(' ')[0];
               const payLabel = estPay >= 1000 ? `${Math.round(estPay / 1000)}k` : `${estPay}`;
               const assignedBranch = branches.find(b => b.id === c.branchId);
-              const branchLabel = c.branchName || assignedBranch?.name || 'Academy Coach';
+              const branchLabel = assignedBranch?.name || c.branchName || 'Nintavur Chess Union HQ';
+              const postLabel = c.post || 'FIDE Coach';
+              const floorNum = Number(c.towerFloor) >= 1 && Number(c.towerFloor) <= 5 ? Number(c.towerFloor) : 2;
               return `
-                <div class="NCU-branch-glass-card coa-card-clickable" data-id="${escapeHtml(c.id)}" data-branch-id="${escapeHtml(c.branchId || '')}" style="background-color:${theme.c1};border-color:${theme.border};" title="Click to open ${escapeHtml(branchLabel)}">
+                <div class="NCU-branch-glass-card coa-card-clickable" data-id="${escapeHtml(c.id)}" data-branch-id="${escapeHtml(c.branchId || '')}" style="background-color:${theme.c1};border-color:${theme.border};" title="Click to manage ${escapeHtml(c.name)} (${escapeHtml(postLabel)} • Floor ${floorNum})">
                   ${renderChessBackdropSvg(theme, `coa${idx}`)}
                   <div class="NCU-branch-glass-inner">
-                    <!-- Top Row: FIDE Title Badge + ELO + Compact WA / Edit / Delete -->
+                    <!-- Top Row: Official Post + Tower Floor Badge + Actions -->
                     <div class="NCU-br-top-row">
-                      <span class="NCU-br-code ds-num">${escapeHtml(shortTitle)} · ${Number(c.fideRating) || 2000}</span>
+                      <span class="NCU-br-code ds-num">${escapeHtml(postLabel.toUpperCase())} · FLOOR ${floorNum}</span>
                       <div class="NCU-br-actions" onclick="event.stopPropagation()">
-                        <button type="button" class="NCU-br-icon-btn coa-wa-btn" data-phone="${escapeHtml(c.whatsapp || c.phone || '')}" data-name="${escapeHtml(c.name)}" title="WhatsApp coach" aria-label="WhatsApp coach">${Icon('message-circle', { size: 12 })}</button>
-                        <button type="button" class="NCU-br-icon-btn coa-edit-btn" data-id="${escapeHtml(c.id)}" title="Edit coach" aria-label="Edit coach">${Icon('edit', { size: 12 })}</button>
-                        <button type="button" class="NCU-br-icon-btn NCU-br-icon-del coa-del-btn" data-id="${escapeHtml(c.id)}" title="Delete coach" aria-label="Delete coach">${Icon('trash', { size: 12 })}</button>
+                        <button type="button" class="NCU-br-icon-btn coa-wa-btn" data-phone="${escapeHtml(c.whatsapp || c.phone || '')}" data-name="${escapeHtml(c.name)}" title="WhatsApp" aria-label="WhatsApp">${Icon('message-circle', { size: 12 })}</button>
+                        <button type="button" class="NCU-br-icon-btn coa-edit-btn" data-id="${escapeHtml(c.id)}" title="Edit post &amp; floor" aria-label="Edit">${Icon('edit', { size: 12 })}</button>
+                        <button type="button" class="NCU-br-icon-btn NCU-br-icon-del coa-del-btn" data-id="${escapeHtml(c.id)}" title="Delete" aria-label="Delete">${Icon('trash', { size: 12 })}</button>
                       </div>
                     </div>
 
-                    <!-- Center: Coach Name + Assigned Branch + Specialization -->
+                    <!-- Center: Name + Tower Floor + Branch/Specialization -->
                     <div class="NCU-br-body">
                       <h4 class="NCU-br-title">${escapeHtml(c.name)}</h4>
                       <div class="NCU-br-meta">
-                        <span class="NCU-br-meta-line">${Icon('building', { size: 11 })}<span>${escapeHtml(branchLabel)}</span></span>
-                        <span class="NCU-br-meta-line">${Icon('trophy', { size: 11 })}<span>${escapeHtml(c.specialization || 'Chess Coaching')}</span></span>
+                        <span class="NCU-br-meta-line">${Icon('building', { size: 11 })}<span>NCU Tower Floor ${floorNum} • ${escapeHtml(branchLabel)}</span></span>
+                        <span class="NCU-br-meta-line">${Icon('trophy', { size: 11 })}<span>${escapeHtml(shortTitle !== 'None' ? `${shortTitle} · ` : '')}${escapeHtml(c.specialization || postLabel)}</span></span>
                       </div>
                     </div>
 
@@ -2176,14 +2226,29 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       document.addEventListener('keydown', onCoaEsc, { once: true });
     }
 
+    container.querySelector('#coa-post')?.addEventListener('change', (e) => {
+      const floorSel = container.querySelector('#coa-floor');
+      if (!floorSel || editingCoachId) return;
+      const p = String(e.target.value || '').toLowerCase();
+      if ((p.includes('president') && !p.includes('vice')) || p.includes('ceo')) floorSel.value = '5';
+      else if (p.includes('vice') || p.includes('secretary') || p.includes('treasurer') || p.includes('director')) floorSel.value = '4';
+      else if (p.includes('head coach')) floorSel.value = '3';
+      else if (p.includes('assistant')) floorSel.value = '1';
+      else floorSel.value = '2';
+    });
+
     container.querySelector('#coa-save-btn')?.addEventListener('click', () => {
       const name = container.querySelector('#coa-name')?.value?.trim();
-      if (!name) return showToast('Please enter Coach Name.', 'error');
+      if (!name) return showToast('Please enter Full Name.', 'error');
+      const post = container.querySelector('#coa-post')?.value || 'FIDE Coach';
+      const towerFloor = Number(container.querySelector('#coa-floor')?.value) || 2;
       store.saveCoach({
         id: container.querySelector('#coa-id')?.value || undefined,
         name,
+        post,
+        towerFloor,
         fideTitle: container.querySelector('#coa-title')?.value || 'FI (FIDE Instructor)',
-        branchId: container.querySelector('#coa-branch')?.value,
+        branchId: container.querySelector('#coa-branch')?.value || '',
         fideId: container.querySelector('#coa-fide')?.value?.trim() || '',
         fideRating: Number(container.querySelector('#coa-rating')?.value) || 2000,
         phone: container.querySelector('#coa-phone')?.value?.trim() || '',
@@ -2194,7 +2259,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       });
       showCoachForm = false;
       editingCoachId = null;
-      showToast(`Coach "${name}" saved!`, 'success');
+      showToast(`${post} "${name}" assigned to Tower Floor ${towerFloor}!`, 'success');
       renderBranchesCoachesView(container);
     });
 
