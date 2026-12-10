@@ -3,7 +3,10 @@
   "name": "nintavur-chess-union",
   "compatibility_date": "2026-12-07",
   "observability": {
-    "enabled": true
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
   },
   "assets": {
     "not_found_handling": "single-page-application"

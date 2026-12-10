@@ -1,11 +1,18 @@
 name = "nintavur-chess-union-api"
 main = "src/index.js"
-compatibility_date = "2024-11-01"
+compatibility_date = "2026-12-07"
+workers_dev = true
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
 
 [[d1_databases]]
 binding = "DB"
 database_name = "nintavur-chess-union-db"
-database_id = "YOUR_NEW_NINTAVUR_D1_DATABASE_ID"
+database_id = "718bf017-041f-4182-bc3c-c88e3822f30b"
 
 [triggers]
 crons = ["0 20 * * *"]
@@ -14,4 +21,4 @@ crons = ["0 20 * * *"]
 JWT_TTL_SECONDS = "36000"
 GEO_ALLOW_COUNTRIES = "LK"
 GOOGLE_CLIENT_ID = ""
-ALLOWED_ORIGINS = "https://nintavur-chess-union.pages.dev,http://localhost:5185,http://127.0.0.1:5185"
+ALLOWED_ORIGINS = "https://nintavur-chess-union.hasen-banna119.workers.dev,https://nintavur-chess-union.pages.dev,http://localhost:5185,http://127.0.0.1:5185"
