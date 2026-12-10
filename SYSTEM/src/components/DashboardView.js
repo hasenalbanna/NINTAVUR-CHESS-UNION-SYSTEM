@@ -11,6 +11,24 @@ import { mountClassScheduleCalendar } from './ClassScheduleCalendar.js';
 let _campus3DTeardown = null;
 let _warehouse3DTeardown = null;
 let _videoOnlineHandler = null;
+let _campus3dMod = null;
+let _campus3dPromise = null;
+
+export function preloadCampus3D() {
+  if (_campus3dMod) return Promise.resolve(_campus3dMod);
+  if (!_campus3dPromise) {
+    _campus3dPromise = import('../campus3d/index.js')
+      .then((m) => {
+        _campus3dMod = m;
+        return m;
+      })
+      .catch((err) => {
+        console.warn('[Dashboard] Campus 3D preload notice:', err);
+        return null;
+      });
+  }
+  return _campus3dPromise;
+}
 
 function esc(val) {
   return String(val ?? '')
@@ -710,8 +728,8 @@ export function renderDashboard(container, store, onNavigate) {
       <div class="NCU-row1-grid">
         <!-- Left: 3D Academy Campus + Bottom 4-Metric Strip -->
         <div class="NCU-bento-card NCU-campus-wrap">
-          <div id="campus3d-root">
-            <div class="ds-skeleton" style="height:270px;border-radius:10px;"></div>
+          <div id="campus3d-root" style="background:#040a20;border-radius:10px;">
+            <div style="height:270px;border-radius:10px;background:#040a20;"></div>
           </div>
           <div class="NCU-campus-strip">
             <div class="NCU-strip-cell" data-nav="customers">
@@ -1346,21 +1364,29 @@ export function renderDashboard(container, store, onNavigate) {
   const calHost = container.querySelector('#NCU-class-calendar-root');
   if (calHost) mountClassScheduleCalendar(calHost, store, onNavigate);
 
-  // Mount Interactive 3D Academy Campus
+  // Mount Interactive 3D Academy Campus (0ms sync when preloaded, zero skeleton flash)
   try {
     if (_campus3DTeardown) { _campus3DTeardown(); _campus3DTeardown = null; }
     if (_warehouse3DTeardown) { try { _warehouse3DTeardown(); } catch (_) {} _warehouse3DTeardown = null; }
     const campusRoot = container.querySelector('#campus3d-root');
     if (campusRoot) {
-      import('../campus3d/index.js').then((m) => {
-        if (!campusRoot.isConnected) return;
-        if (_campus3DTeardown) { try { _campus3DTeardown(); } catch (_) {} }
-        _campus3DTeardown = m.mountCampus3D(campusRoot, store, onNavigate);
-      }).catch((err) => console.warn('[Dashboard] Campus 3D load notice:', err));
+      if (_campus3dMod && typeof _campus3dMod.mountCampus3D === 'function') {
+        _campus3DTeardown = _campus3dMod.mountCampus3D(campusRoot, store, onNavigate);
+      } else {
+        preloadCampus3D().then((m) => {
+          if (!m || !campusRoot.isConnected) return;
+          if (_campus3DTeardown) { try { _campus3DTeardown(); } catch (_) {} }
+          _campus3DTeardown = m.mountCampus3D(campusRoot, store, onNavigate);
+        });
+      }
     }
   } catch (err) {
     console.warn('[Dashboard] Campus 3D initialization notice:', err);
   }
+}
+
+if (typeof window !== 'undefined') {
+  window.__unmountDashboard3D = unmountDashboard3D;
 }
 
 /**

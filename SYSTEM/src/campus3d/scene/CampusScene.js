@@ -119,7 +119,7 @@ export class CampusScene {
     this._wallBodyMeshes = [];
     this._plinthMeshes = [];
     this._pillarMeshes = [];
-    this._awakeUntil = performance.now() + 3000;
+    this._awakeUntil = performance.now() + 900;
 
     const w = host.clientWidth || 960;
     const hgt = host.clientHeight || 620;
@@ -136,7 +136,7 @@ export class CampusScene {
       alpha: false,
       powerPreference: 'high-performance'
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this._lowQuality ? 1.0 : 1.5));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this._lowQuality ? 1.0 : 1.25));
     this.renderer.setSize(w, hgt);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = TIME_PRESETS[this._timeMode].exposure;
@@ -430,7 +430,7 @@ export class CampusScene {
 
   setLowQuality(low) {
     this._lowQuality = !!low;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this._lowQuality ? 1.0 : 1.5));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this._lowQuality ? 1.0 : 1.25));
     this.wake(600);
   }
 

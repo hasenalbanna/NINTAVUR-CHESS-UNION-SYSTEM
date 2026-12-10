@@ -208,7 +208,7 @@ export function mountCampus3D(root, store, onNavigate) {
   });
 
   scene.setData(data);
-  setTimeout(() => !dead && ui.hideLoader(), 160);
+  ui.hideLoader();
 
   if (typeof window !== 'undefined') {
     window.__campus3d = { scene, ui };
@@ -232,13 +232,11 @@ export function mountCampus3D(root, store, onNavigate) {
     ? store.subscribe(() => refresh(false))
     : null;
 
-  const t1 = setTimeout(() => refresh(true), 350);
   timer = setInterval(() => refresh(false), REFRESH_MS);
 
   function teardown() {
     dead = true;
     clearInterval(timer);
-    clearTimeout(t1);
     if (unsubStore) unsubStore();
     if (typeof window !== 'undefined' && window.__campus3d?.scene === scene) {
       delete window.__campus3d;

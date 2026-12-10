@@ -31,35 +31,86 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   }
 }
 import { store } from './store/state.js';
-import { renderPortalHubView } from './components/PortalHubView.js';
 import { renderLoginView } from './components/LoginView.js';
 import { renderSidebar, updateSidebarActiveTab, updateSidebarBadge } from './components/Sidebar.js';
 import { renderTopHeader, updateTopHeader } from './components/TopHeader.js';
-import { renderDashboard, unmountDashboard3D } from './components/DashboardView.js';
-import { renderShopSales } from './components/ShopSalesView.js';
-import { renderAddPurchase } from './components/AddPurchaseView.js';
-import { renderInventory } from './components/InventoryView.js';
-import { renderSales } from './components/SalesView.js';
-import { renderTemplateEngine } from './components/TemplateEngineView.js';
-import { renderAnalytics } from './components/AnalyticsView.js';
-import { renderSettings } from './components/SettingsView.js';
-import { renderQuotationsView } from './components/QuotationsView.js';
-import { renderCustomersView } from './components/CustomersView.js';
-import { renderStudentPortalView } from './components/StudentPortalView.js';
-import { renderBranchesCoachesView } from './components/BranchesCoachesView.js';
-import { renderTournamentsView } from './components/TournamentsView.js';
-import { renderSuppliersView } from './components/SuppliersView.js';
-import { renderPaymentHistoryView } from './components/PaymentHistoryView.js';
-import { renderEquipmentServiceReportView } from './components/EquipmentServiceReportView.js';
-import { renderInvoiceCustomizerBeta } from './components/InvoiceCustomizerBetaView.js';
-import { isPublicBillViewRequested, renderPublicBillViewer } from './components/PublicBillViewer.js';
-import { renderCCTVSalesMarketPlanner } from './components/CCTVSalesMarketPlanner.js';
-
-import { checkGoogleRedirectResult } from './store/firebaseService.js';
-import { openInvoiceModal, openQuotationModal } from './components/InvoiceModal.js';
 import { applyCreatorsBrandAndPageStyle, renderCustomCreatedPage } from './utils/creatorsEngine.js';
 import { startIdleMonitor, stopIdleMonitor, listenCrossTabLogout } from './utils/securityGuard.js';
 import { getDefaultPageForUser } from './utils/permissions.js';
+
+const _viewCache = new Map();
+let _activeRenderSeq = 0;
+
+const VIEW_LOADERS = {
+  dashboard: () => import('./components/DashboardView.js'),
+  student_portal: () => import('./components/StudentPortalView.js'),
+  shop_pos: () => import('./components/ShopSalesView.js'),
+  branches_coaches: () => import('./components/BranchesCoachesView.js'),
+  tournaments: () => import('./components/TournamentsView.js'),
+  add_purchase: () => import('./components/AddPurchaseView.js'),
+  inventory: () => import('./components/InventoryView.js'),
+  customers: () => import('./components/CustomersView.js'),
+  suppliers: () => import('./components/SuppliersView.js'),
+  payments: () => import('./components/PaymentHistoryView.js'),
+  equipment_service_report: () => import('./components/EquipmentServiceReportView.js'),
+  analytics: () => import('./components/AnalyticsView.js'),
+  purchase_history: () => import('./components/SalesView.js'),
+  reports: () => import('./components/TemplateEngineView.js'),
+  market_planner: () => import('./components/TemplateEngineView.js'),
+  quotations: () => import('./components/QuotationsView.js'),
+  settings: () => import('./components/SettingsView.js'),
+  invoice_customizer_beta: () => import('./components/InvoiceCustomizerBetaView.js'),
+  public_bill: () => import('./components/PublicBillViewer.js'),
+  portal_hub: () => import('./components/PortalHubView.js'),
+  invoice_modal: () => import('./components/InvoiceModal.js')
+};
+
+function getViewMod(key) {
+  if (_viewCache.has(key)) return Promise.resolve(_viewCache.get(key));
+  const loader = VIEW_LOADERS[key];
+  if (!loader) return Promise.resolve(null);
+  return loader().then((m) => {
+    _viewCache.set(key, m);
+    return m;
+  });
+}
+
+function unmountDashboard3D() {
+  if (typeof window !== 'undefined' && typeof window.__unmountDashboard3D === 'function') {
+    try { window.__unmountDashboard3D(); } catch (_) {}
+  }
+}
+
+let _preloadStarted = false;
+function scheduleBackgroundPreload(curStore) {
+  if (_preloadStarted) return;
+  _preloadStarted = true;
+  const run = () => {
+    const isStu = curStore?.isStudent?.();
+    const queue = isStu
+      ? ['student_portal']
+      : ['dashboard', 'customers', 'branches_coaches', 'shop_pos', 'purchase_history', 'tournaments', 'payments', 'quotations', 'inventory', 'settings', 'analytics', 'reports'];
+    let i = 0;
+    const step = () => {
+      if (i >= queue.length) return;
+      const key = queue[i++];
+      getViewMod(key)
+        .then((m) => {
+          if (key === 'dashboard' && typeof m?.preloadCampus3D === 'function') {
+            m.preloadCampus3D();
+          }
+        })
+        .catch(() => {})
+        .finally(() => setTimeout(step, 40));
+    };
+    step();
+  };
+  if (typeof requestIdleCallback === 'function') {
+    requestIdleCallback(run, { timeout: 600 });
+  } else {
+    setTimeout(run, 120);
+  }
+}
 
 // Valid application view tabs
 const VALID_TABS = [
@@ -175,8 +226,14 @@ let _lastViewDataSig = "";
 
 if (typeof window !== 'undefined') {
   window.__store = store;
-  window.openInvoiceModal = openInvoiceModal;
-  window.openQuotationModal = openQuotationModal;
+  window.openInvoiceModal = async (...args) => {
+    const m = await getViewMod('invoice_modal');
+    return m?.openInvoiceModal?.(...args);
+  };
+  window.openQuotationModal = async (...args) => {
+    const m = await getViewMod('invoice_modal');
+    return m?.openQuotationModal?.(...args);
+  };
   let lastThemeToggleTime = 0;
   window.__ttsToggleTheme = (e) => {
     if (e) {
@@ -228,9 +285,12 @@ const appRoot = document.getElementById('app');
 
 async function initApp() {
   // 0. Public Digital Bill & PDF Viewer Router (for customers clicking WhatsApp link)
-  if (isPublicBillViewRequested()) {
-    renderPublicBillViewer(appRoot, store);
-    return;
+  if (typeof window !== 'undefined' && /bill=|publicBill=/i.test(window.location.search || '')) {
+    const pubMod = await getViewMod('public_bill');
+    if (pubMod?.isPublicBillViewRequested?.()) {
+      pubMod.renderPublicBillViewer(appRoot, store);
+      return;
+    }
   }
 
   // Handle browser back/forward buttons or hash navigation
@@ -252,20 +312,8 @@ async function initApp() {
     }
   });
 
-  // Check if returning from a Google login redirect (Fast timeout prevents boot stall)
-  try {
-    const redirectUser = await Promise.race([
-      checkGoogleRedirectResult(),
-      new Promise(res => setTimeout(() => res(null), 1200))
-    ]);
-    if (redirectUser) {
-      store.loginGoogleUser(redirectUser);
-    }
-  } catch (e) {
-    console.warn('[App] Redirect auth check notice:', e);
-  }
-
   renderShell(true);
+  scheduleBackgroundPreload(store);
 
   const syncSecurityMonitors = () => {
     if (store.currentUser) {
@@ -335,11 +383,11 @@ async function initApp() {
       return;
     }
 
-    // Guard Dashboard against presence / heartbeat rebuilds so the corporate video plays continuously
+    // Guard Dashboard against presence / heartbeat rebuilds while keeping KPIs in sync with D1 updates
     if (activeTab === 'dashboard') {
-      const newSig = `${store.orders?.length || 0}_${store.products?.length || 0}_${store.quotations?.length || 0}_${store.payments?.length || 0}_${store.recycleBin?.length || 0}`;
+      const newSig = `${store.customers?.length || 0}_${store.branches?.length || 0}_${store.coaches?.length || 0}_${store.tournaments?.length || 0}_${store.orders?.length || 0}_${store.products?.length || 0}_${store.quotations?.length || 0}_${store.payments?.length || 0}_${store.recycleBin?.length || 0}`;
       if (newSig === _lastDashboardDataSig) {
-        return; // Business metrics have not changed -> keep video and dashboard mounted smoothly
+        return; // Business metrics have not changed -> keep dashboard mounted smoothly
       }
       _lastDashboardDataSig = newSig;
     }
@@ -510,7 +558,7 @@ function renderActiveView() {
   if (!viewportContainer) return;
 
   _lastViewDataSig = computeViewDataSig();
-  viewportContainer.innerHTML = '';
+  const renderSeq = ++_activeRenderSeq;
 
   if (activeTab !== 'dashboard') {
     unmountDashboard3D();
@@ -520,144 +568,162 @@ function renderActiveView() {
     activeTab = getDefaultPageForUser(store.currentUser);
     syncHashAndStorage(activeTab, false);
   }
+
+  const runViewMod = (key, fn) => {
+    if (_viewCache.has(key)) {
+      viewportContainer.innerHTML = '';
+      fn(_viewCache.get(key));
+      finalizeView();
+      return;
+    }
+    viewportContainer.innerHTML = '';
+    getViewMod(key).then((mod) => {
+      if (renderSeq !== _activeRenderSeq || !viewportContainer.isConnected || !mod) return;
+      fn(mod);
+      finalizeView();
+    }).catch((err) => {
+      console.error(`[Router] Load failure (${key}):`, err);
+    });
+  };
+
+  const finalizeView = () => {
+    try {
+      applyCreatorsBrandAndPageStyle(store, activeTab);
+    } catch (e) {
+      console.warn('[CreatorsEngine] Apply style notice:', e);
+    }
+
+    if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+      try {
+        const actionBar = viewportContainer.querySelector('.ds-page-actions, .erp-viewport > div:not(.tts-dash-scope):not(.tts-settings-scope) > div:first-child > div:last-child');
+        if (actionBar && !actionBar.querySelector('.pk-mobile-more-wrap')) {
+          const btns = Array.from(actionBar.querySelectorAll(':scope > button, :scope > a'));
+          if (btns.length >= 3) {
+            const primaryBtn = btns.find(b => /primary|complete/i.test(b.className || b.id || '')) || btns[btns.length - 1];
+            const extraBtns = btns.filter(b => b !== primaryBtn);
+            const wrap = document.createElement('div');
+            wrap.className = 'pk-mobile-more-wrap';
+            wrap.style.cssText = 'position:relative;display:inline-flex;align-items:center;';
+            const toggle = document.createElement('button');
+            toggle.type = 'button';
+            toggle.className = 'ds-btn ds-btn-secondary ds-btn-sm';
+            toggle.textContent = 'Actions ▾';
+            const menu = document.createElement('div');
+            menu.className = 'pk-mobile-more-menu';
+            menu.style.cssText = 'display:none;position:fixed;top:96px;right:10px;z-index:1100;background:var(--ds-surface,#fff);border:1px solid var(--ds-border,#cbd5e1);border-radius:10px;box-shadow:0 12px 28px rgba(0,0,0,0.22);padding:6px;min-width:170px;flex-direction:column;gap:4px;';
+            extraBtns.forEach(b => {
+              b.style.width = '100%';
+              b.style.justifyContent = 'flex-start';
+              menu.appendChild(b);
+            });
+            toggle.onclick = (ev) => {
+              ev.stopPropagation();
+              menu.style.display = menu.style.display === 'flex' ? 'none' : 'flex';
+            };
+            document.addEventListener('click', () => { menu.style.display = 'none'; }, { once: false });
+            wrap.appendChild(toggle);
+            wrap.appendChild(menu);
+            actionBar.appendChild(wrap);
+          }
+        }
+      } catch (_) {}
+    }
+  };
+
   switch (activeTab) {
     case 'student_portal':
-      renderStudentPortalView(viewportContainer, store);
+      runViewMod('student_portal', m => m.renderStudentPortalView(viewportContainer, store));
       break;
 
     case 'dashboard':
-      try {
-        renderDashboard(viewportContainer, store, switchTab);
-      } catch (err) {
-        console.error('[Dashboard] Render failure:', err);
-        viewportContainer.innerHTML = `
-          <div style="padding: 2rem; color: #0f172a; font-family: Inter, sans-serif;">
-            <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 1.5rem; max-width: 600px; margin: 2rem auto;">
-              <h3 style="color: #991b1b; margin-top: 0;">Dashboard Loading Notice</h3>
-              <p style="color: #7f1d1d; font-size: 13px;">${err.message || 'An error occurred while loading dashboard modules.'}</p>
-              <button onclick="window.switchTab('dashboard')" style="padding: 8px 16px; background: #2563eb; color: #ffffff; border: none; border-radius: 8px; font-weight: 700; cursor: pointer;">
-                Reload Dashboard
-              </button>
+      runViewMod('dashboard', m => {
+        try {
+          m.renderDashboard(viewportContainer, store, switchTab);
+        } catch (err) {
+          console.error('[Dashboard] Render failure:', err);
+          viewportContainer.innerHTML = `
+            <div style="padding: 2rem; color: #0f172a; font-family: Inter, sans-serif;">
+              <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 1.5rem; max-width: 600px; margin: 2rem auto;">
+                <h3 style="color: #991b1b; margin-top: 0;">Dashboard Loading Notice</h3>
+                <p style="color: #7f1d1d; font-size: 13px;">${err.message || 'An error occurred while loading dashboard modules.'}</p>
+                <button onclick="window.switchTab('dashboard')" style="padding: 8px 16px; background: #2563eb; color: #ffffff; border: none; border-radius: 8px; font-weight: 700; cursor: pointer;">
+                  Reload Dashboard
+                </button>
+              </div>
             </div>
-          </div>
-        `;
-      }
+          `;
+        }
+      });
       break;
 
     case 'shop_pos':
-      renderShopSales(viewportContainer, store);
+      runViewMod('shop_pos', m => m.renderShopSales(viewportContainer, store));
       break;
 
     case 'branches_coaches':
-      renderBranchesCoachesView(viewportContainer, tabOptions || {});
+      runViewMod('branches_coaches', m => m.renderBranchesCoachesView(viewportContainer, tabOptions || {}));
       break;
 
     case 'tournaments':
-      renderTournamentsView(viewportContainer, tabOptions || {});
+      runViewMod('tournaments', m => m.renderTournamentsView(viewportContainer, tabOptions || {}));
       break;
 
     case 'add_purchase':
-      renderAddPurchase(viewportContainer, store, () => switchTab('purchase_history'));
+      runViewMod('add_purchase', m => m.renderAddPurchase(viewportContainer, store, () => switchTab('purchase_history')));
       break;
 
     case 'inventory':
-      renderInventory(viewportContainer, store, tabOptions);
+      runViewMod('inventory', m => m.renderInventory(viewportContainer, store, tabOptions));
       break;
 
     case 'customers':
       window.__navigateToTab = switchTab;
-      renderCustomersView(viewportContainer, store, switchTab, tabOptions || {});
+      runViewMod('customers', m => m.renderCustomersView(viewportContainer, store, switchTab, tabOptions || {}));
       break;
 
     case 'suppliers':
-      renderSuppliersView(viewportContainer, store, switchTab);
+      runViewMod('suppliers', m => m.renderSuppliersView(viewportContainer, store, switchTab));
       break;
 
     case 'payments':
-      renderPaymentHistoryView(viewportContainer, store, switchTab);
+      runViewMod('payments', m => m.renderPaymentHistoryView(viewportContainer, store, switchTab));
       break;
 
     case 'equipment_service_report':
-      renderEquipmentServiceReportView(viewportContainer, store, switchTab);
+      runViewMod('equipment_service_report', m => m.renderEquipmentServiceReportView(viewportContainer, store, switchTab));
       break;
 
     case 'analytics':
-      renderAnalytics(viewportContainer, store);
+      runViewMod('analytics', m => m.renderAnalytics(viewportContainer, store));
       break;
 
     case 'purchase_history':
-      renderSales(viewportContainer, store, switchTab);
+      runViewMod('purchase_history', m => m.renderSales(viewportContainer, store, switchTab));
       break;
 
     case 'reports':
-      renderTemplateEngine(viewportContainer, store);
-      break;
-
     case 'market_planner':
-      renderTemplateEngine(viewportContainer, store);
+      runViewMod('reports', m => m.renderTemplateEngine(viewportContainer, store));
       break;
-
-
 
     case 'settings':
-      renderSettings(viewportContainer, store);
+      runViewMod('settings', m => m.renderSettings(viewportContainer, store));
       break;
 
     case 'invoice_customizer_beta':
-      renderInvoiceCustomizerBeta(viewportContainer, store, switchTab);
+      runViewMod('invoice_customizer_beta', m => m.renderInvoiceCustomizerBeta(viewportContainer, store, switchTab));
       break;
 
     default:
       if (store.isStudent && store.isStudent()) {
-        renderStudentPortalView(viewportContainer, store);
+        runViewMod('student_portal', m => m.renderStudentPortalView(viewportContainer, store));
       } else if (activeTab && typeof activeTab === 'string' && activeTab.startsWith('custom_page_')) {
+        viewportContainer.innerHTML = '';
         renderCustomCreatedPage(viewportContainer, store, activeTab, switchTab);
+        finalizeView();
       } else {
-        renderDashboard(viewportContainer, store, switchTab);
+        runViewMod('dashboard', m => m.renderDashboard(viewportContainer, store, switchTab));
       }
-  }
-
-  try {
-    applyCreatorsBrandAndPageStyle(store, activeTab);
-  } catch (e) {
-    console.warn('[CreatorsEngine] Apply style notice:', e);
-  }
-
-  // Mobile: collapse 3+ header action buttons into a clean dropdown so page titles stay 100% readable
-  if (typeof window !== 'undefined' && window.innerWidth <= 768) {
-    try {
-      const actionBar = viewportContainer.querySelector('.ds-page-actions, .erp-viewport > div:not(.tts-dash-scope):not(.tts-settings-scope) > div:first-child > div:last-child');
-      if (actionBar && !actionBar.querySelector('.pk-mobile-more-wrap')) {
-        const btns = Array.from(actionBar.querySelectorAll(':scope > button, :scope > a'));
-        if (btns.length >= 3) {
-          const primaryBtn = btns.find(b => /primary|complete/i.test(b.className || b.id || '')) || btns[btns.length - 1];
-          const extraBtns = btns.filter(b => b !== primaryBtn);
-          const wrap = document.createElement('div');
-          wrap.className = 'pk-mobile-more-wrap';
-          wrap.style.cssText = 'position:relative;display:inline-flex;align-items:center;';
-          const toggle = document.createElement('button');
-          toggle.type = 'button';
-          toggle.className = 'ds-btn ds-btn-secondary ds-btn-sm';
-          toggle.textContent = 'Actions ▾';
-          const menu = document.createElement('div');
-          menu.className = 'pk-mobile-more-menu';
-          menu.style.cssText = 'display:none;position:fixed;top:96px;right:10px;z-index:1100;background:var(--ds-surface,#fff);border:1px solid var(--ds-border,#cbd5e1);border-radius:10px;box-shadow:0 12px 28px rgba(0,0,0,0.22);padding:6px;min-width:170px;flex-direction:column;gap:4px;';
-          extraBtns.forEach(b => {
-            b.style.width = '100%';
-            b.style.justifyContent = 'flex-start';
-            menu.appendChild(b);
-          });
-          toggle.onclick = (ev) => {
-            ev.stopPropagation();
-            menu.style.display = menu.style.display === 'flex' ? 'none' : 'flex';
-          };
-          document.addEventListener('click', () => { menu.style.display = 'none'; }, { once: false });
-          wrap.appendChild(toggle);
-          wrap.appendChild(menu);
-          actionBar.appendChild(wrap);
-        }
-      }
-    } catch (_) {}
   }
 }
 
@@ -725,33 +791,35 @@ function renderShell(forceFullRebuild = false) {
   // If user requested the multi-system hub portal
   if (isViewingHub) {
     appRoot.innerHTML = '';
-    renderPortalHubView(appRoot, store, async (systemId) => {
-      await store.switchSystem(systemId);
-      isViewingHub = false;
-      renderShell(true);
+    getViewMod('portal_hub').then((hubMod) => {
+      hubMod?.renderPortalHubView?.(appRoot, store, async (systemId) => {
+        await store.switchSystem(systemId);
+        isViewingHub = false;
+        renderShell(true);
 
-  const syncSecurityMonitors = () => {
-    if (store.currentUser) {
-      startIdleMonitor({
-        getCurrentUser: () => store.currentUser,
-        onTimeout: (msg) => {
-          store.logoutUser(msg);
-          renderShell(true);
-        }
+        const syncSecurityMonitors = () => {
+          if (store.currentUser) {
+            startIdleMonitor({
+              getCurrentUser: () => store.currentUser,
+              onTimeout: (msg) => {
+                store.logoutUser(msg);
+                renderShell(true);
+              }
+            });
+          } else {
+            stopIdleMonitor();
+          }
+        };
+        syncSecurityMonitors();
+
+        listenCrossTabLogout(() => {
+          if (store.currentUser) {
+            store.logoutUser('Signed out from another tab.');
+            stopIdleMonitor();
+            renderShell(true);
+          }
+        });
       });
-    } else {
-      stopIdleMonitor();
-    }
-  };
-  syncSecurityMonitors();
-
-  listenCrossTabLogout(() => {
-    if (store.currentUser) {
-      store.logoutUser('Signed out from another tab.');
-      stopIdleMonitor();
-      renderShell(true);
-    }
-  });
     });
     return;
   }
@@ -760,7 +828,9 @@ function renderShell(forceFullRebuild = false) {
   if (!store.currentUser) {
     appRoot.innerHTML = '';
     renderLoginView(appRoot, store, () => {
+      _preloadStarted = false;
       renderShell(true);
+      scheduleBackgroundPreload(store);
 
   const syncSecurityMonitors = () => {
     if (store.currentUser) {

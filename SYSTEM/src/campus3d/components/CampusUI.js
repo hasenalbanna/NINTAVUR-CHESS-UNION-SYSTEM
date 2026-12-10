@@ -34,7 +34,7 @@ const CSS = `
 @keyframes c3load{0%{transform:translateX(-100%)}100%{transform:translateX(220%)}}
 
 .c3-hud-deck{position:absolute;top:10px;left:10px;right:10px;z-index:12;pointer-events:none;display:flex;flex-direction:column;gap:7px}
-.c3-cockpit{pointer-events:auto;background:rgba(6,15,40,0.82);backdrop-filter:blur(16px) saturate(145%);-webkit-backdrop-filter:blur(16px) saturate(145%);border:1px solid rgba(56,189,248,0.22);border-radius:12px;padding:7px 10px}
+.c3-cockpit{pointer-events:auto;background:rgba(6,15,40,0.92);border:1px solid rgba(56,189,248,0.24);border-radius:12px;padding:7px 10px}
 .c3-top-bar{display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap}
 .c3-bar-left{display:flex;align-items:center;gap:6px;position:relative;flex-wrap:wrap}
 .c3-search-wrap{position:relative;display:flex;align-items:center}
@@ -60,19 +60,19 @@ const CSS = `
 .c3-action-btn.emerald{border-color:rgba(52,211,153,0.45);background:linear-gradient(135deg,rgba(16,185,129,0.24),rgba(5,150,105,0.36));color:#a7f3d0}
 .c3-action-btn.emerald:hover{background:linear-gradient(135deg,#059669,#047857);color:#fff}
 
-.c3-tip{position:fixed;z-index:99998;pointer-events:none;background:rgba(6,15,40,0.96);color:#e2e8f0;border:1px solid rgba(56,189,248,0.38);border-radius:10px;padding:9px 12px;font-size:12px;line-height:1.48;max-width:275px;backdrop-filter:blur(12px);box-shadow:0 14px 32px rgba(0,0,0,0.6)}
+.c3-tip{position:fixed;z-index:99998;pointer-events:none;background:rgba(6,15,40,0.96);color:#e2e8f0;border:1px solid rgba(56,189,248,0.38);border-radius:10px;padding:9px 12px;font-size:12px;line-height:1.48;max-width:275px;box-shadow:0 14px 32px rgba(0,0,0,0.6)}
 .c3-tip h4{margin:0 0 3px;font-size:13px;font-weight:700;color:#fff}
 
 .c3-bottom-left{position:absolute;left:12px;bottom:12px;z-index:10;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.c3-legend{display:flex;align-items:center;gap:10px;font-size:11px;font-weight:600;background:rgba(6,15,40,0.84);backdrop-filter:blur(12px);border:1px solid rgba(56,189,248,0.22);padding:6px 12px;border-radius:9px;color:#cbd5e1}
+.c3-legend{display:flex;align-items:center;gap:10px;font-size:11px;font-weight:600;background:rgba(6,15,40,0.92);border:1px solid rgba(56,189,248,0.24);padding:6px 12px;border-radius:9px;color:#cbd5e1}
 .c3-legend-item{display:inline-flex;align-items:center;gap:5px}
 .c3-dot{width:8px;height:8px;border-radius:99px;display:inline-block}
 
 .c3-bottom-right{position:absolute;right:12px;bottom:12px;z-index:10;display:flex;align-items:center;gap:6px}
-.c3-icon-btn{width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;background:rgba(6,15,40,0.84);backdrop-filter:blur(12px);border:1px solid rgba(56,189,248,0.22);border-radius:8px;color:#e2e8f0;cursor:pointer;transition:background 0.14s ease}
+.c3-icon-btn{width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;background:rgba(6,15,40,0.92);border:1px solid rgba(56,189,248,0.24);border-radius:8px;color:#e2e8f0;cursor:pointer;transition:background 0.14s ease}
 .c3-icon-btn:hover{background:#2563eb;color:#fff}
 
-.c3-drawer{position:absolute;top:62px;right:12px;bottom:54px;width:336px;z-index:18;background:rgba(6,15,42,0.96);backdrop-filter:blur(22px);border:1px solid rgba(56,189,248,0.34);border-radius:14px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 22px 48px rgba(0,0,0,0.68);transform:translateX(365px);opacity:0;pointer-events:none;transition:transform 0.18s ease,opacity 0.18s ease}
+.c3-drawer{position:absolute;top:62px;right:12px;bottom:54px;width:336px;z-index:18;background:rgba(6,15,42,0.98);border:1px solid rgba(56,189,248,0.34);border-radius:14px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 22px 48px rgba(0,0,0,0.68);transform:translateX(365px);opacity:0;pointer-events:none;transition:transform 0.18s ease,opacity 0.18s ease}
 .c3-drawer.open{transform:translateX(0);opacity:1;pointer-events:auto}
 .c3-drawer-head{padding:13px 15px;border-bottom:1px solid rgba(125,211,252,0.16);display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 .c3-drawer-body{flex:1;overflow:auto;padding:13px 15px;font-size:12.5px;display:flex;flex-direction:column;gap:10px}
