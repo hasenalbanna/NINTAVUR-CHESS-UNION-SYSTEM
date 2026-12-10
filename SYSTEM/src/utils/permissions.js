@@ -125,7 +125,12 @@ export function getRolePreset(role) {
 
 export function getAllowedPages(user) {
   if (!user) return [];
-  if (isAdminRole(user)) return [...ALL_PAGE_IDS];
+  if (isAdminRole(user)) {
+    if (user.explicitPermissions === true && Array.isArray(user.allowedPages)) {
+      return user.allowedPages;
+    }
+    return [...ALL_PAGE_IDS];
+  }
   if (isStudentRole(user)) {
     const extra = Array.isArray(user.allowedPages)
       ? user.allowedPages.filter(p => p && p !== 'student_portal')
@@ -141,7 +146,12 @@ export function getAllowedPages(user) {
 
 export function getAllowedActions(user) {
   if (!user) return [];
-  if (isAdminRole(user)) return [...ALL_ACTION_IDS];
+  if (isAdminRole(user)) {
+    if (user.explicitPermissions === true && Array.isArray(user.allowedActions)) {
+      return user.allowedActions;
+    }
+    return [...ALL_ACTION_IDS];
+  }
   if (isStudentRole(user)) return [];
   const r = String(user.role || '').toLowerCase().trim();
   if (r === 'viewer') return [];
@@ -154,7 +164,6 @@ export function getAllowedActions(user) {
 export function getDefaultPageForUser(user) {
   if (!user) return 'dashboard';
   if (isStudentRole(user)) return 'student_portal';
-  if (isAdminRole(user)) return 'dashboard';
   const allowed = getAllowedPages(user);
   if (allowed.includes('dashboard')) return 'dashboard';
   return allowed[0] || 'dashboard';
@@ -164,7 +173,7 @@ export function canAccessPage(user, pageId) {
   if (!user) return false; // Fail-closed when unauthenticated
   const clean = String(pageId || '').toLowerCase().trim();
   if (!clean) return true;
-  if (isAdminRole(user)) return true;
+  if (isAdminRole(user) && !(user.explicitPermissions === true && Array.isArray(user.allowedPages))) return true;
   const allowed = getAllowedPages(user);
   if (clean === 'home') return allowed.includes('dashboard');
   if (clean.startsWith('custom_page_')) return allowed.includes(clean) || allowed.includes('settings');
@@ -174,7 +183,7 @@ export function canAccessPage(user, pageId) {
 export function canPerformAction(user, actionId) {
   if (!user) return false; // Fail-closed when unauthenticated
   if (!actionId) return false;
-  if (isAdminRole(user)) return true;
+  if (isAdminRole(user) && !(user.explicitPermissions === true && Array.isArray(user.allowedActions))) return true;
   if (isStudentRole(user) || String(user.role || '').toLowerCase().trim() === 'viewer') return false;
   return getAllowedActions(user).includes(actionId);
 }

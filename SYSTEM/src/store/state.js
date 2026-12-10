@@ -6471,6 +6471,14 @@ class Store {
     if (id === selfId && !willBeAdmin) {
       throw new Error('Anti-Lockout Protection: You cannot demote or deactivate your own active Admin account.');
     }
+    if (id === selfId && willBeAdmin && cleanPatch.explicitPermissions === true) {
+      if (Array.isArray(cleanPatch.allowedPages) && !cleanPatch.allowedPages.includes('settings')) {
+        throw new Error('Anti-Lockout Protection: Keep "Settings & Creators Creation" checked on your own active Admin account.');
+      }
+      if (Array.isArray(cleanPatch.allowedActions) && !cleanPatch.allowedActions.includes('users.manage')) {
+        throw new Error('Anti-Lockout Protection: Keep "Manage Staff Accounts & Roles (Admin)" checked on your own active Admin account.');
+      }
+    }
     if (wasAdmin && !willBeAdmin) {
       const otherAdmins = (this.users || []).filter(u => u.id !== id && u.active !== false && isAdminRole(u));
       if (otherAdmins.length === 0) {
@@ -6501,6 +6509,20 @@ class Store {
     }
 
     this.users = (this.users || []).map(u => u.id === id ? merged : u);
+    if (this.currentUser && (this.currentUser.id === merged.id || (this.currentUser.email || '').toLowerCase().trim() === (merged.email || '').toLowerCase().trim())) {
+      this.currentUser = signSessionUser({
+        ...this.currentUser,
+        name: merged.name,
+        role: merged.role,
+        active: merged.active,
+        allow_google: merged.allow_google,
+        allowedPages: merged.allowedPages,
+        allowedActions: merged.allowedActions,
+        explicitPermissions: merged.explicitPermissions,
+        studentId: merged.studentId
+      });
+      this.saveCurrentUserSession(this.currentUser);
+    }
     this.logAuditAction('UPDATE_STAFF_USER', `Updated permissions/details for user '${target.email}'`, 'User Security & Access');
     this.persist(true, 'Update Company User');
   }
@@ -6658,6 +6680,23 @@ class Store {
       });
       if (mapped.length > 0) {
         this.users = mapped;
+        if (this.currentUser) {
+          const curEmail = (this.currentUser.email || '').toLowerCase().trim();
+          const matchedCur = mapped.find(u => u.id === this.currentUser.id || u.email === curEmail);
+          if (matchedCur) {
+            this.currentUser = signSessionUser({
+              ...this.currentUser,
+              name: matchedCur.name,
+              role: matchedCur.role,
+              allow_google: matchedCur.allow_google,
+              allowedPages: matchedCur.allowedPages,
+              allowedActions: matchedCur.allowedActions,
+              explicitPermissions: matchedCur.explicitPermissions,
+              studentId: matchedCur.studentId
+            });
+            this.saveCurrentUserSession(this.currentUser);
+          }
+        }
         // Also merge any Google-enabled D1 admins into superAdmins
         const d1AdminEmails = mapped.filter(u => u.role === 'admin' && u.active && u.allow_google).map(u => u.email);
         const nextSa = Array.from(new Set([...(this.getSuperAdmins() || []), ...d1AdminEmails]))
@@ -6822,6 +6861,7 @@ class Store {
         active: true,
         allowedPages: existing.allowedPages || getRolePreset('admin').pages,
         allowedActions: existing.allowedActions || getRolePreset('admin').actions,
+        explicitPermissions: existing.explicitPermissions === true ? true : undefined,
         avatar: (existing.avatar && existing.avatar !== 'PK') ? existing.avatar : 'NC'
       });
     }

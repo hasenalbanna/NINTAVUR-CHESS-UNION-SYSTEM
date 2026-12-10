@@ -8,6 +8,7 @@ import {
   ALL_SYSTEM_PAGES,
   ALL_ACTION_PERMISSIONS,
   ROLE_PRESETS,
+  isAdminRole,
   getRolePreset,
   getAllowedPages,
   getAllowedActions
@@ -2125,8 +2126,9 @@ export function renderSettings(container, store) {
                         ...ALL_SYSTEM_PAGES.map(p => [p.id, p.label]),
                         ['student_portal', 'Student Portal']
                       ]);
-                      const pageLabels = roleLower === 'admin'
-                        ? ['All 17 Pages']
+                      const isUnrestrictedAdmin = isAdminRole(u) && u.explicitPermissions !== true;
+                      const pageLabels = (isUnrestrictedAdmin || (isAdminRole(u) && pages.length >= ALL_SYSTEM_PAGES.length))
+                        ? [`All ${ALL_SYSTEM_PAGES.length} Pages`]
                         : (pages.length > 0 ? pages.map(p => pageMap[p] || p) : ['No Pages Allowed']);
                       const badgeStyle = roleLower === 'admin'
                         ? 'background: #DBEAFE; color: #1E40AF;'
@@ -3794,9 +3796,17 @@ export function renderSettings(container, store) {
         const closeModal = () => modal.remove();
         modal.querySelector('#btn-edit-access-close')?.addEventListener('click', closeModal);
         modal.querySelector('#btn-edit-access-cancel')?.addEventListener('click', closeModal);
-        modal.addEventListener('click', (ev) => { if (ev.target === modal) closeModal(); });
+        let accessPointerDownOnBackdrop = false;
+        modal.addEventListener('pointerdown', (ev) => {
+          accessPointerDownOnBackdrop = ev.target === modal;
+        });
+        modal.addEventListener('click', (ev) => {
+          if (ev.target === modal && accessPointerDownOnBackdrop) closeModal();
+          accessPointerDownOnBackdrop = false;
+        });
 
-        modal.querySelector('#btn-edit-access-save')?.addEventListener('click', async () => {
+        const saveAccessBtn = modal.querySelector('#btn-edit-access-save');
+        saveAccessBtn?.addEventListener('click', async () => {
           const nextRole = modal.querySelector('#edit-user-role')?.value || userObj.role;
           const nextActive = Boolean(modal.querySelector('#edit-user-active')?.checked);
           const nextGoogle = Boolean(modal.querySelector('#edit-user-google')?.checked);
@@ -3814,6 +3824,9 @@ export function renderSettings(container, store) {
             return;
           }
 
+          const origText = saveAccessBtn.textContent;
+          saveAccessBtn.disabled = true;
+          saveAccessBtn.textContent = 'Saving...';
           try {
             await store.updateCompanyUser(userId, {
               role: nextRole,
@@ -3828,6 +3841,8 @@ export function renderSettings(container, store) {
             closeModal();
             render();
           } catch (err) {
+            saveAccessBtn.disabled = false;
+            saveAccessBtn.textContent = origText;
             showToast(err.message || 'Could not update permissions.', 'error');
           }
         });
