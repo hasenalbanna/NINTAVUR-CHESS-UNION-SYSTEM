@@ -45,6 +45,7 @@ import { renderAnalytics } from './components/AnalyticsView.js';
 import { renderSettings } from './components/SettingsView.js';
 import { renderQuotationsView } from './components/QuotationsView.js';
 import { renderCustomersView } from './components/CustomersView.js';
+import { renderStudentPortalView } from './components/StudentPortalView.js';
 import { renderBranchesCoachesView } from './components/BranchesCoachesView.js';
 import { renderTournamentsView } from './components/TournamentsView.js';
 import { renderSuppliersView } from './components/SuppliersView.js';
@@ -58,10 +59,12 @@ import { checkGoogleRedirectResult } from './store/firebaseService.js';
 import { openInvoiceModal, openQuotationModal } from './components/InvoiceModal.js';
 import { applyCreatorsBrandAndPageStyle, renderCustomCreatedPage } from './utils/creatorsEngine.js';
 import { startIdleMonitor, stopIdleMonitor, listenCrossTabLogout } from './utils/securityGuard.js';
+import { getDefaultPageForUser } from './utils/permissions.js';
 
 // Valid application view tabs
 const VALID_TABS = [
   'dashboard',
+  'student_portal',
   'shop_pos',
   'branches_coaches',
   'tournaments',
@@ -84,6 +87,8 @@ const TAB_ALIASES = {
   'invoices': 'purchase_history',
   'pos': 'shop_pos',
   'home': 'dashboard',
+  'student': 'student_portal',
+  'my_profile': 'student_portal',
   'stock': 'inventory',
   'supplier': 'suppliers',
   'suppliers_directory': 'suppliers',
@@ -368,6 +373,10 @@ function switchTab(newTab, options = {}, updateUrl = true) {
   }
   _lastViewDataSig = ""; // Reset view signature so new tab renders fresh
   if (store.hasPermission && !store.hasPermission(normTab)) {
+    const fallback = getDefaultPageForUser(store.currentUser);
+    if (fallback && fallback !== normTab && store.hasPermission(fallback)) {
+      return switchTab(fallback, {}, updateUrl);
+    }
     return;
   }
   // Close mobile sidebar on tab switch
@@ -393,15 +402,19 @@ if (typeof window !== 'undefined') {
 function renderMobileBottomNav() {
   const nav = document.getElementById('mobile-bottom-nav');
   if (!nav || !store.currentUser) return;
-  const role = store.currentUser.role;
-  const tabs = [
-    { id: 'dashboard',        label: 'Home',     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>' },
-    { id: 'shop_pos',         label: 'POS',      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>' },
-    { id: 'branches_coaches', label: 'Branches', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>' },
-    { id: 'customers',        label: 'Students', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>' },
-    { id: 'settings',         label: 'More',     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M4.93 4.93a10 10 0 0 0 0 14.14"/></svg>' },
-  ];
-  const visibleTabs = role === 'cashier' ? tabs.filter(t => ['shop_pos','branches_coaches','customers','settings'].includes(t.id)) : tabs;
+  const isStu = store.isStudent && store.isStudent();
+  const tabs = isStu
+    ? [
+        { id: 'student_portal', label: 'My Profile & Classes', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>' }
+      ]
+    : [
+        { id: 'dashboard',        label: 'Home',     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>' },
+        { id: 'shop_pos',         label: 'POS',      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>' },
+        { id: 'branches_coaches', label: 'Branches', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>' },
+        { id: 'customers',        label: 'Students', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>' },
+        { id: 'settings',         label: 'More',     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M4.93 4.93a10 10 0 0 0 0 14.14"/></svg>' },
+      ];
+  const visibleTabs = tabs.filter(t => !store.hasPermission || store.hasPermission(t.id));
   nav.innerHTML = visibleTabs.map(t => `
     <button class="mobile-nav-item${activeTab === t.id ? ' active' : ''}" data-tab="${t.id}">
       ${t.svg}
@@ -506,7 +519,15 @@ function renderActiveView() {
     unmountDashboard3D();
   }
 
+  if (store.currentUser && store.hasPermission && !store.hasPermission(activeTab)) {
+    activeTab = getDefaultPageForUser(store.currentUser);
+    syncHashAndStorage(activeTab, false);
+  }
   switch (activeTab) {
+    case 'student_portal':
+      renderStudentPortalView(viewportContainer, store);
+      break;
+
     case 'dashboard':
       try {
         renderDashboard(viewportContainer, store, switchTab);
@@ -590,7 +611,9 @@ function renderActiveView() {
       break;
 
     default:
-      if (activeTab && typeof activeTab === 'string' && activeTab.startsWith('custom_page_')) {
+      if (store.isStudent && store.isStudent()) {
+        renderStudentPortalView(viewportContainer, store);
+      } else if (activeTab && typeof activeTab === 'string' && activeTab.startsWith('custom_page_')) {
         renderCustomCreatedPage(viewportContainer, store, activeTab, switchTab);
       } else {
         renderDashboard(viewportContainer, store, switchTab);
@@ -771,12 +794,13 @@ function renderShell(forceFullRebuild = false) {
   // Install Capture-Phase Read-Only Viewer Guard once
   if (typeof window !== 'undefined' && !window.__pkcaViewerGuardInstalled) {
     window.__pkcaViewerGuardInstalled = true;
-    const blockIfViewer = (e) => {
-      if (!store.isViewer || !store.isViewer()) return;
+    const blockIfReadOnly = (e) => {
+      const isReadOnlyRole = (store.isViewer && store.isViewer()) || (store.isStudent && store.isStudent());
+      if (!isReadOnlyRole) return;
       const t = e.target;
       if (!t || !t.closest) return;
       if (e.type === 'submit') {
-        if (t.closest('.erp-login-overlay')) return;
+        if (t.closest('.erp-login-overlay') || t.closest('#sp-pwd-form')) return;
         e.preventDefault();
         e.stopPropagation();
         return;
@@ -790,18 +814,18 @@ function renderShell(forceFullRebuild = false) {
         /save|delete|remove|pay|mark|create|add|edit|reset|restore|clear|sync|push|import/i.test(id) ||
         /del-btn|fee-toggle|lifecycle-btn|pay-coach|save-btn|submit/i.test(cls) ||
         (/^(save|delete|pay|mark|create|add|clear|restore)/.test(txt) && !txt.includes('search') && !txt.includes('view'));
-      if (isWriteAction && !btn.closest('.erp-login-overlay') && !btn.closest('#header-user-dropdown')) {
+      if (isWriteAction && !btn.closest('.erp-login-overlay') && !btn.closest('#header-user-dropdown') && !btn.closest('#sp-pwd-modal') && id !== 'sp-change-pwd-btn') {
         e.preventDefault();
         e.stopPropagation();
       }
     };
-    document.addEventListener('submit', blockIfViewer, true);
-    document.addEventListener('click', blockIfViewer, true);
+    document.addEventListener('submit', blockIfReadOnly, true);
+    document.addEventListener('click', blockIfReadOnly, true);
   }
 
   // Ensure user has permission for active tab
   if (store.hasPermission && !store.hasPermission(activeTab)) {
-    activeTab = store.currentUser.role === 'cashier' ? 'shop_pos' : 'dashboard';
+    activeTab = getDefaultPageForUser(store.currentUser);
     syncHashAndStorage(activeTab, false);
   } else {
     syncHashAndStorage(activeTab, false);

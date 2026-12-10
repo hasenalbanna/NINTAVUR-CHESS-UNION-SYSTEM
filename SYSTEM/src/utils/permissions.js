@@ -99,6 +99,11 @@ export const ROLE_PRESETS = {
     label: 'Viewer (Read-Only)',
     pages: ALL_PAGE_IDS.filter(id => id !== 'invoice_customizer_beta'),
     actions: []
+  },
+  student: {
+    label: 'Student Portal (Profile & Class Times)',
+    pages: ['student_portal'],
+    actions: []
   }
 };
 
@@ -106,6 +111,11 @@ export function isAdminRole(user) {
   if (!user) return false;
   const r = String(user.role || '').toLowerCase().trim();
   return r === 'admin' || r === 'super_admin' || r === 'master_owner' || r === 'primary_owner' || r === 'root';
+}
+
+export function isStudentRole(user) {
+  if (!user) return false;
+  return String(user.role || '').toLowerCase().trim() === 'student';
 }
 
 export function getRolePreset(role) {
@@ -116,7 +126,9 @@ export function getRolePreset(role) {
 export function getAllowedPages(user) {
   if (!user) return [];
   if (isAdminRole(user)) return [...ALL_PAGE_IDS];
-  if (Array.isArray(user.allowedPages) && user.allowedPages.length > 0) {
+  if (isStudentRole(user)) return ['student_portal'];
+  const r = String(user.role || '').toLowerCase().trim();
+  if (Array.isArray(user.allowedPages) && (user.allowedPages.length > 0 || user.explicitPermissions || r === 'custom')) {
     return user.allowedPages;
   }
   return getRolePreset(user.role).pages;
@@ -125,27 +137,40 @@ export function getAllowedPages(user) {
 export function getAllowedActions(user) {
   if (!user) return [];
   if (isAdminRole(user)) return [...ALL_ACTION_IDS];
-  if (String(user.role || '').toLowerCase().trim() === 'viewer') return [];
-  if (Array.isArray(user.allowedActions) && user.allowedActions.length > 0) {
+  if (isStudentRole(user)) return [];
+  const r = String(user.role || '').toLowerCase().trim();
+  if (r === 'viewer') return [];
+  if (Array.isArray(user.allowedActions) && (user.allowedActions.length > 0 || user.explicitPermissions || r === 'custom')) {
     return user.allowedActions.filter(a => a !== 'users.manage');
   }
   return getRolePreset(user.role).actions;
 }
 
+export function getDefaultPageForUser(user) {
+  if (!user) return 'dashboard';
+  if (isStudentRole(user)) return 'student_portal';
+  if (isAdminRole(user)) return 'dashboard';
+  const allowed = getAllowedPages(user);
+  if (allowed.includes('dashboard')) return 'dashboard';
+  return allowed[0] || 'dashboard';
+}
+
 export function canAccessPage(user, pageId) {
   if (!user) return false; // Fail-closed when unauthenticated
-  if (!pageId) return true;
-  const clean = String(pageId).toLowerCase().trim();
-  if (clean === 'dashboard' || clean === 'home') return true;
+  const clean = String(pageId || '').toLowerCase().trim();
+  if (isStudentRole(user)) return clean === 'student_portal';
+  if (!clean) return true;
   if (isAdminRole(user)) return true;
-  if (clean.startsWith('custom_page_')) return true;
-  return getAllowedPages(user).includes(clean);
+  const allowed = getAllowedPages(user);
+  if (clean === 'home') return allowed.includes('dashboard');
+  if (clean.startsWith('custom_page_')) return allowed.includes(clean) || allowed.includes('settings');
+  return allowed.includes(clean);
 }
 
 export function canPerformAction(user, actionId) {
   if (!user) return false; // Fail-closed when unauthenticated
   if (!actionId) return false;
   if (isAdminRole(user)) return true;
-  if (String(user.role || '').toLowerCase().trim() === 'viewer') return false;
+  if (isStudentRole(user) || String(user.role || '').toLowerCase().trim() === 'viewer') return false;
   return getAllowedActions(user).includes(actionId);
 }

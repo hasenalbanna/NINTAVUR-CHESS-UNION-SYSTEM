@@ -824,6 +824,18 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
   const feesDueCount = students.filter(s => hasFeesDue(s, orders)).length;
 
   const editingStudent = editingStudentId ? students.find(s => s.id === editingStudentId) : null;
+  const linkedPortalUser = editingStudent
+    ? (store.users || []).find(u =>
+        String(u.role || '').toLowerCase() === 'student' &&
+        (u.studentId === editingStudent.id || (editingStudent.email && (u.email || '').toLowerCase() === String(editingStudent.email).toLowerCase()))
+      )
+    : null;
+  const portalEnabledDefault = editingStudent
+    ? (linkedPortalUser ? linkedPortalUser.active !== false : (editingStudent.portalEnabled !== false && Boolean(editingStudent.email)))
+    : true;
+  const portalGoogleDefault = linkedPortalUser
+    ? linkedPortalUser.allow_google !== false
+    : (editingStudent ? editingStudent.portalAllowGoogle !== false : true);
   const hasActiveFilters = Boolean(searchQuery.trim() || filterBranch !== 'ALL' || filterBatch !== 'ALL' || filterStatus !== 'ALL');
 
   container.innerHTML = `
@@ -1190,6 +1202,35 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
             </div>
 
             <div>
+              <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;color:var(--ds-text-muted);margin-bottom:10px;">Student Portal Login Access</div>
+              <div style="padding:12px 14px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                <div style="grid-column:span 2;">
+                  <label class="ds-caption" style="display:block;margin-bottom:4px;">Student Login Email</label>
+                  <input id="sf-email" type="email" class="ds-input" value="${escapeHtml(editingStudent?.email || linkedPortalUser?.email || '')}" placeholder="student@email.com (can view ONLY own profile &amp; class times)" />
+                </div>
+                <div style="grid-column:span 2;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                  <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px;font-weight:600;color:var(--ds-text);">
+                    <input type="checkbox" id="sf-portal-enabled" ${portalEnabledDefault ? 'checked' : ''} />
+                    <span>Allow Student Portal Login</span>
+                  </label>
+                  <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px;color:var(--ds-text-muted);">
+                    <input type="checkbox" id="sf-portal-google" ${portalGoogleDefault ? 'checked' : ''} />
+                    <span>Allow Google Sign-In</span>
+                  </label>
+                </div>
+                <div style="grid-column:span 2;">
+                  <label class="ds-caption" style="display:block;margin-bottom:4px;">Portal Password ${linkedPortalUser ? '(leave blank to keep current password)' : '(min 8 chars, mixed case + digit — optional if Google Sign-In enabled)'}</label>
+                  <input id="sf-portal-password" type="password" class="ds-input" autocomplete="new-password" placeholder="${linkedPortalUser ? '•••••••• (unchanged if blank)' : 'e.g. NcuStudent#2026'}" />
+                </div>
+                <div style="grid-column:span 2;font-size:11.5px;color:var(--ds-text-muted);line-height:1.4;">
+                  ${linkedPortalUser
+                    ? `Portal Status: <strong style="color:var(--ds-text);">${linkedPortalUser.active !== false ? 'Active Student Access' : 'Disabled'}</strong> • Restricted strictly to this student's profile &amp; class timetable.`
+                    : `When enabled with an email, this student can sign in to view only their own profile, ratings, fee receipts, and class times.`}
+                </div>
+              </div>
+            </div>
+
+            <div>
               <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;color:var(--ds-text-muted);margin-bottom:10px;">Academy &amp; Fees</div>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
                 <div>
@@ -1419,10 +1460,15 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     renderCustomersView(container, store, switchTab);
   });
 
-  container.querySelector('#sf-save-btn')?.addEventListener('click', () => {
+  container.querySelector('#sf-save-btn')?.addEventListener('click', async () => {
     const name = container.querySelector('#sf-name')?.value?.trim();
     const rawPhone = container.querySelector('#sf-phone')?.value?.trim() || '';
+    const email = (container.querySelector('#sf-email')?.value?.trim() || '').toLowerCase();
+    const portalEnabled = Boolean(container.querySelector('#sf-portal-enabled')?.checked);
+    const portalAllowGoogle = Boolean(container.querySelector('#sf-portal-google')?.checked);
+    const portalPassword = container.querySelector('#sf-portal-password')?.value?.trim() || '';
     const errEl = container.querySelector('#sf-form-error');
+    if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
     if (!name) {
       if (errEl) { errEl.style.display = 'block'; errEl.textContent = 'Student full name is required.'; }
       return;
@@ -1431,7 +1477,12 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
       if (errEl) { errEl.style.display = 'block'; errEl.textContent = 'Contact / parent phone number is required.'; }
       return;
     }
+    if (portalEnabled && !email && portalPassword) {
+      if (errEl) { errEl.style.display = 'block'; errEl.textContent = 'Enter a Student Login Email to assign a portal password.'; }
+      return;
+    }
     const cleanPhone = rawPhone.replace(/[^\d+]/g, '');
+    const previousEmail = editingStudent?.email || linkedPortalUser?.email || '';
     const saved = store.saveStudent({
       id: editingStudentId || undefined,
       studentNo: container.querySelector('#sf-no')?.value?.trim(),
@@ -1446,15 +1497,48 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
       parentPhone: cleanPhone,
       phone: cleanPhone,
       whatsappPhone: (container.querySelector('#sf-wa')?.value?.trim() || cleanPhone).replace(/[^\d+]/g, ''),
+      email,
+      portalEnabled: portalEnabled && Boolean(email),
+      portalAllowGoogle,
       monthlyFee: Number(container.querySelector('#sf-fee')?.value) || 4500,
       photoUrl: container.querySelector('#sf-photo-data')?.value ?? (editingStudent?.photoUrl || ''),
       school: container.querySelector('#sf-school')?.value?.trim(),
       address: container.querySelector('#sf-address')?.value?.trim()
     });
+    editingStudentId = saved.id;
+    activeStudentId = saved.id;
+
+    if (email || linkedPortalUser) {
+      try {
+        const res = await store.syncStudentPortalAccount(saved, {
+          previousEmail,
+          portalEnabled: portalEnabled && Boolean(email),
+          password: portalPassword,
+          allowGoogle: portalAllowGoogle
+        });
+        if (res?.status === 'created') {
+          showToast(`Student "${saved.name}" saved & portal login created for ${saved.email}.`, 'success');
+        } else if (res?.status === 'updated') {
+          showToast(`Student "${saved.name}" & portal access updated (${saved.email}).`, 'success');
+        } else if (res?.status === 'disabled') {
+          showToast(`Student "${saved.name}" saved (portal access disabled).`, 'info');
+        } else {
+          showToast(`Student "${saved.name}" (${saved.studentNo}) saved.`, 'success');
+        }
+      } catch (portalErr) {
+        if (errEl) {
+          errEl.style.display = 'block';
+          errEl.textContent = `Student profile saved, but portal login setup needs attention: ${portalErr.message}`;
+        }
+        showToast(portalErr.message || 'Portal login setup failed.', 'warning');
+        return;
+      }
+    } else {
+      showToast(`Student "${saved.name}" (${saved.studentNo}) saved.`, 'success');
+    }
+
     showStudentDrawer = false;
     editingStudentId = null;
-    activeStudentId = saved.id;
-    showToast(`Student "${saved.name}" (${saved.studentNo}) saved.`, 'success');
     renderCustomersView(container, store, switchTab);
   });
 

@@ -5,6 +5,7 @@
 import { openRecycleBinModal } from './RecycleBinModal.js';
 import { showToast, formatCurrency } from '../utils/helpers.js';
 import { getCreatorsConfig, getEffectiveNavGroups, getCompanyLogoUrl } from '../utils/creatorsEngine.js';
+import { getDefaultPageForUser } from '../utils/permissions.js';
 
 // ==========================================================================
 // 1. LUCIDE VECTOR ICONS (Consistent 20px, 1.75 stroke)
@@ -214,6 +215,28 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
   const brandSubtitle = creatorsCfg.brand?.subtitle || store?.settings?.brandSubtitle || 'ACADEMY MANAGEMENT';
   const brandLogoUrl = getCompanyLogoUrl(store);
   const effectiveGroups = getEffectiveNavGroups(NAV_GROUPS, store);
+  const filteredGroups = store?.isStudent?.()
+    ? [{
+        id: 'student',
+        label: 'STUDENT PORTAL',
+        items: [{
+          id: 'student_portal',
+          label: 'My Profile & Class Times',
+          icon: 'users',
+          tooltip: 'View your student profile, ratings, fee receipts & class timetable'
+        }]
+      }]
+    : effectiveGroups
+        .map(g => ({
+          ...g,
+          items: (g.items || []).filter(item => {
+            if (item.id === 'recycle_bin') {
+              return store?.can ? store.can('recycle.manage') : (!store?.hasPermission || store.hasPermission('settings'));
+            }
+            return !store?.hasPermission || store.hasPermission(item.id);
+          })
+        }))
+        .filter(g => g.items.length > 0);
 
   // Current user details
   const currentUser = store?.currentUser || {
@@ -250,7 +273,7 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
       <!-- 3. SCROLLABLE NAVIGATION (Full height, flex-1, thin scrollbar, zero blank gaps) -->
       <div class="sidebar-scroll-area" id="sidebar-scroll-area">
         <nav class="sidebar-nav" id="sidebar-nav-container">
-          ${effectiveGroups.map(group => {
+          ${filteredGroups.map(group => {
             const isSectionCollapsed = !isCollapsed && typeof localStorage !== 'undefined' && localStorage.getItem(`tts_nav_section_${group.id}`) === 'collapsed';
             return `
               <div class="sidebar-nav-group ${isSectionCollapsed ? 'group-collapsed' : ''}" data-group-id="${group.id}">
@@ -385,9 +408,10 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
     if (brandWrap) {
       e.preventDefault();
       e.stopPropagation();
-      if (typeof onTabChange === 'function') onTabChange('dashboard');
-      else if (typeof window.switchTab === 'function') window.switchTab('dashboard');
-      else window.location.hash = '#/dashboard';
+      const homeTab = getDefaultPageForUser(store?.currentUser);
+      if (typeof onTabChange === 'function') onTabChange(homeTab);
+      else if (typeof window.switchTab === 'function') window.switchTab(homeTab);
+      else window.location.hash = '#/' + homeTab;
       return;
     }
 
@@ -463,12 +487,13 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
         }
         return;
       }
+      const homeTab = getDefaultPageForUser(store?.currentUser);
       if (typeof onTabChange === 'function') {
-        onTabChange('dashboard');
+        onTabChange(homeTab);
       } else if (typeof window.switchTab === 'function') {
-        window.switchTab('dashboard');
+        window.switchTab(homeTab);
       } else {
-        window.location.hash = '#/dashboard';
+        window.location.hash = '#/' + homeTab;
       }
     };
   }
@@ -567,7 +592,13 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
     if (menuProfile) {
       menuProfile.onclick = () => {
         userDropdown.style.display = 'none';
-        onTabChange('settings');
+        if (store?.isStudent?.()) {
+          onTabChange('student_portal');
+        } else if (!store?.hasPermission || store.hasPermission('settings')) {
+          onTabChange('settings');
+        } else {
+          onTabChange(getDefaultPageForUser(store?.currentUser));
+        }
       };
     }
 
@@ -575,8 +606,12 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
     if (menuSwitch) {
       menuSwitch.onclick = () => {
         userDropdown.style.display = 'none';
-        showToast('Switching profile...', 'info');
-        onTabChange('settings');
+        if (store?.logoutUser) {
+          store.logoutUser('Switching account...');
+          window.location.reload();
+        } else {
+          onTabChange(getDefaultPageForUser(store?.currentUser));
+        }
       };
     }
 

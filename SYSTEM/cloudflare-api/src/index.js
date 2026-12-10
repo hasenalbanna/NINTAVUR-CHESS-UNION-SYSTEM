@@ -151,6 +151,8 @@ function sanitizeUser(row) {
     active: row.active,
     allowedPages: Array.isArray(perms.allowedPages) ? perms.allowedPages : undefined,
     allowedActions: Array.isArray(perms.allowedActions) ? perms.allowedActions : undefined,
+    explicitPermissions: perms.explicitPermissions === true ? true : undefined,
+    studentId: perms.studentId || undefined,
     avatar: row.avatar,
     created_at: row.created_at,
     updated_at: row.updated_at
@@ -442,12 +444,20 @@ export default {
         const id = existing?.id || body.id || `user-${Date.now()}`;
         const permsJson = JSON.stringify({
           allowedPages: Array.isArray(body.allowedPages) ? body.allowedPages : undefined,
-          allowedActions: Array.isArray(body.allowedActions) ? body.allowedActions : undefined
+          allowedActions: Array.isArray(body.allowedActions) ? body.allowedActions : undefined,
+          explicitPermissions: body.explicitPermissions === true ? true : undefined,
+          studentId: body.studentId ? String(body.studentId) : undefined
         });
 
-        await env.DB.prepare(
-          'INSERT INTO users (id, email, name, role, password_hash, allow_google, active, permissions_json, avatar, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(email) DO UPDATE SET name=excluded.name, role=excluded.role, password_hash=excluded.password_hash, allow_google=excluded.allow_google, active=excluded.active, permissions_json=excluded.permissions_json, updated_at=excluded.updated_at'
-        ).bind(id, cleanEmail, body.name || 'Staff', nextRole, pwHash, body.allow_google === false ? 0 : 1, nextActive, permsJson, body.avatar || 'NC', existing?.created_at || now, now).run();
+        if (existing) {
+          await env.DB.prepare(
+            'UPDATE users SET email = ?, name = ?, role = ?, password_hash = ?, allow_google = ?, active = ?, permissions_json = ?, avatar = ?, updated_at = ? WHERE id = ?'
+          ).bind(cleanEmail, body.name || existing.name || 'Staff', nextRole, pwHash, body.allow_google === false ? 0 : 1, nextActive, permsJson, body.avatar || existing.avatar || 'NC', now, existing.id).run();
+        } else {
+          await env.DB.prepare(
+            'INSERT INTO users (id, email, name, role, password_hash, allow_google, active, permissions_json, avatar, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          ).bind(id, cleanEmail, body.name || 'Staff', nextRole, pwHash, body.allow_google === false ? 0 : 1, nextActive, permsJson, body.avatar || 'NC', now, now).run();
+        }
         return json({ ok: true, id }, 200, secHeaders);
       }
 
@@ -483,13 +493,70 @@ export default {
           if (kv.key === '_bootstrap_done') return;
           try { settings[kv.key] = JSON.parse(kv.value); } catch (_) { settings[kv.key] = kv.value; }
         });
+
+        if (authUser.role === 'student') {
+          const cleanEmail = String(authUser.email || '').toLowerCase().trim();
+          const linkedStudentId = String(authUser.studentId || '').trim();
+          const myStudents = (collections.customers || []).filter(c =>
+            (linkedStudentId && String(c.id || '') === linkedStudentId) ||
+            (cleanEmail && String(c.email || '').toLowerCase().trim() === cleanEmail)
+          );
+          const myIds = new Set(myStudents.map(s => String(s.id || '')));
+          const myBranchIds = new Set(myStudents.map(s => String(s.branchId || '')).filter(Boolean));
+          const myBranchNames = new Set(myStudents.map(s => String(s.branchName || '').toLowerCase().trim()).filter(Boolean));
+
+          const scopedCollections = {
+            customers: myStudents,
+            orders: (collections.orders || []).filter(o =>
+              myIds.has(String(o.customerId || '')) ||
+              myIds.has(String(o.studentId || '')) ||
+              (cleanEmail && String(o.customerEmail || '').toLowerCase().trim() === cleanEmail)
+            ),
+            payments: (collections.payments || []).filter(p =>
+              myIds.has(String(p.customerId || '')) ||
+              myIds.has(String(p.studentId || ''))
+            ),
+            classSchedules: (collections.classSchedules || []).filter(cs => {
+              if (Array.isArray(cs.studentIds) && cs.studentIds.length > 0) {
+                return cs.studentIds.some(id => myIds.has(String(id)));
+              }
+              return myBranchIds.has(String(cs.branchId || '')) ||
+                myBranchNames.has(String(cs.branchName || '').toLowerCase().trim());
+            }),
+            attendanceSessions: (collections.attendanceSessions || []).map(sess => {
+              const recs = Array.isArray(sess.records)
+                ? sess.records.filter(r => myIds.has(String(r.studentId || r.id || '')))
+                : [];
+              const presentIds = Array.isArray(sess.presentIds)
+                ? sess.presentIds.filter(id => myIds.has(String(id)))
+                : undefined;
+              if (recs.length === 0 && !myBranchIds.has(String(sess.branchId || ''))) return null;
+              return { ...sess, records: recs, ...(presentIds ? { presentIds } : {}) };
+            }).filter(Boolean),
+            branches: collections.branches || [],
+            coaches: (collections.coaches || []).map(ch => ({
+              id: ch.id,
+              name: ch.name,
+              title: ch.title,
+              roleTitle: ch.roleTitle,
+              branchId: ch.branchId,
+              branchName: ch.branchName,
+              fideRating: ch.fideRating,
+              photo: ch.photo
+            })),
+            tournaments: collections.tournaments || []
+          };
+          const scopedSettings = settings.settings ? { settings: settings.settings } : {};
+          return json({ ok: true, collections: scopedCollections, settings: scopedSettings, ts: new Date().toISOString() }, 200, secHeaders);
+        }
+
         return json({ ok: true, collections, settings, ts: new Date().toISOString() }, 200, secHeaders);
       }
 
       if (path === '/api/sync/batch' && request.method === 'POST') {
-        if (authUser.role === 'viewer') {
-          await logSecurityEvent(env, { eventType: 'readonly_write_blocked', ip, country, path, email: authUser.email });
-          return json({ error: 'Read-Only Mode: viewer accounts cannot write.' }, 403, secHeaders);
+        if (authUser.role === 'viewer' || authUser.role === 'student') {
+          await logSecurityEvent(env, { eventType: 'readonly_write_blocked', ip, country, path, email: authUser.email, detail: authUser.role });
+          return json({ error: authUser.role === 'student' ? 'Student accounts are read-only.' : 'Read-Only Mode: viewer accounts cannot write.' }, 403, secHeaders);
         }
         const rl = await checkIpRateLimit(env, `ip_sync:${ip}`, 60, 600000);
         if (!rl.allowed) {

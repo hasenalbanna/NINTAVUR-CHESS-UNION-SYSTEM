@@ -68,6 +68,13 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
   };
   const activeBadge = systemBadges[currentSysKey] || systemBadges.solutions;
 
+  const isStudent = Boolean(store?.isStudent?.() || store?.currentUser?.role === 'student');
+  const isViewer = store?.currentUser?.role === 'viewer';
+  const canPos = !isStudent && !isViewer && (!store?.hasPermission || (store.hasPermission('shop_pos') && (!store?.can || store.can('pos.sell'))));
+  const canRecycle = !isStudent && !isViewer && (store?.can ? store.can('recycle.manage') : store?.currentUser?.role === 'admin');
+  const canAlerts = !isStudent && (!store?.hasPermission || store.hasPermission('customers'));
+  const canUndoRedo = !isStudent && !isViewer;
+
   container.innerHTML = `
     <header class="erp-top-header" style="height: 56px; padding: 0 1.25rem;">
       <div class="header-left-group" style="display: flex; align-items: center; gap: 0.75rem;">
@@ -79,24 +86,32 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
           </svg>
         </button>
 
-        <div class="header-search-bar" style="height: 38px; padding: 0 0.75rem 0 1rem; border-radius: 8px; display: flex; align-items: center; gap: 8px;">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="11" cy="11" r="8"></circle>
-            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-          </svg>
-          <input type="text" id="global-erp-search" placeholder="Search students, invoices, pages..." aria-label="Global ERP search" />
-          <button type="button" id="header-cmdk-trigger" title="Open Command Palette (Ctrl+K)" aria-label="Open Command Palette" style="display:inline-flex;align-items:center;gap:3px;padding:2px 6px;border-radius:5px;border:1px solid var(--ds-border);background:var(--ds-surface-2);color:var(--ds-text-muted);font-size:11px;font-weight:600;cursor:pointer;flex-shrink:0;">
-            <span>Ctrl</span><span>K</span>
-          </button>
-        </div>
+        ${!isStudent ? `
+          <div class="header-search-bar" style="height: 38px; padding: 0 0.75rem 0 1rem; border-radius: 8px; display: flex; align-items: center; gap: 8px;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input type="text" id="global-erp-search" placeholder="Search students, invoices, pages..." aria-label="Global ERP search" />
+            <button type="button" id="header-cmdk-trigger" title="Open Command Palette (Ctrl+K)" aria-label="Open Command Palette" style="display:inline-flex;align-items:center;gap:3px;padding:2px 6px;border-radius:5px;border:1px solid var(--ds-border);background:var(--ds-surface-2);color:var(--ds-text-muted);font-size:11px;font-weight:600;cursor:pointer;flex-shrink:0;">
+              <span>Ctrl</span><span>K</span>
+            </button>
+          </div>
+        ` : `
+          <div style="font-size:13px;font-weight:700;color:var(--ds-text);padding-left:4px;">Student Portal</div>
+        `}
       </div>
 
       <div class="header-right-group" style="display: flex; align-items: center; gap: 0.65rem;">
-        <button id="header-new-sale-btn" type="button" class="ds-btn ds-btn-primary ds-btn-sm" title="Open Fee Billing & Chess POS" aria-label="New Sale">
-          ${Icon('plus', { size: 14 })}
-          <span>New Sale</span>
-        </button>
-        ${store?.currentUser?.role === 'viewer' ? `
+        ${canPos ? `
+          <button id="header-new-sale-btn" type="button" class="ds-btn ds-btn-primary ds-btn-sm" title="Open Fee Billing & Chess POS" aria-label="New Sale">
+            ${Icon('plus', { size: 14 })}
+            <span>New Sale</span>
+          </button>
+        ` : ''}
+        ${isStudent ? `
+          <span style="padding:3px 9px;border-radius:99px;background:rgba(37,99,235,0.16);border:1px solid rgba(37,99,235,0.4);color:#2563eb;font-size:10.5px;font-weight:800;letter-spacing:0.04em;white-space:nowrap;">STUDENT PORTAL</span>
+        ` : isViewer ? `
           <span style="padding:3px 9px;border-radius:99px;background:rgba(245,158,11,0.16);border:1px solid rgba(245,158,11,0.4);color:#d97706;font-size:10.5px;font-weight:800;letter-spacing:0.04em;white-space:nowrap;">VIEW ONLY</span>
         ` : ''}
         
@@ -203,25 +218,29 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
           `;
         })()}
 
-        <!-- Quick Undo / Redo Toolbar (Icon-Only Buttons) -->
-        <div style="display: flex; align-items: center; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; overflow: hidden; height: 34px;">
-          <button id="header-undo-btn" title="Undo (Ctrl+Z)" aria-label="Undo" ${canUndo ? '' : 'disabled'} style="width: 32px; height: 100%; border: none; background: ${canUndo ? '#ffffff' : '#f8fafc'}; color: ${canUndo ? '#0f172a' : '#cbd5e1'}; cursor: ${canUndo ? 'pointer' : 'not-allowed'}; display: flex; align-items: center; justify-content: center;">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
-          </button>
-          <div style="width: 1px; height: 16px; background: #e2e8f0;"></div>
-          <button id="header-redo-btn" title="Redo (Ctrl+Y)" aria-label="Redo" ${canRedo ? '' : 'disabled'} style="width: 32px; height: 100%; border: none; background: ${canRedo ? '#ffffff' : '#f8fafc'}; color: ${canRedo ? '#0f172a' : '#cbd5e1'}; cursor: ${canRedo ? 'pointer' : 'not-allowed'}; display: flex; align-items: center; justify-content: center;">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></svg>
-          </button>
-        </div>
+        ${canUndoRedo ? `
+          <!-- Quick Undo / Redo Toolbar (Icon-Only Buttons) -->
+          <div style="display: flex; align-items: center; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; overflow: hidden; height: 34px;">
+            <button id="header-undo-btn" title="Undo (Ctrl+Z)" aria-label="Undo" ${canUndo ? '' : 'disabled'} style="width: 32px; height: 100%; border: none; background: ${canUndo ? '#ffffff' : '#f8fafc'}; color: ${canUndo ? '#0f172a' : '#cbd5e1'}; cursor: ${canUndo ? 'pointer' : 'not-allowed'}; display: flex; align-items: center; justify-content: center;">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+            </button>
+            <div style="width: 1px; height: 16px; background: #e2e8f0;"></div>
+            <button id="header-redo-btn" title="Redo (Ctrl+Y)" aria-label="Redo" ${canRedo ? '' : 'disabled'} style="width: 32px; height: 100%; border: none; background: ${canRedo ? '#ffffff' : '#f8fafc'}; color: ${canRedo ? '#0f172a' : '#cbd5e1'}; cursor: ${canRedo ? 'pointer' : 'not-allowed'}; display: flex; align-items: center; justify-content: center;">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></svg>
+            </button>
+          </div>
+        ` : ''}
 
-        <!-- Recycle Bin Button (Icon with Red Count Badge) -->
-        <button id="header-recycle-bin-btn" class="erp-btn erp-btn-outline erp-btn-sm" title="Recycle Bin (Deleted Items)" aria-label="Recycle Bin" style="height: 34px; padding: 0 9px; border-color: ${binCount > 0 ? '#fca5a5' : '#e2e8f0'}; background: ${binCount > 0 ? '#fff1f2' : '#ffffff'}; color: ${binCount > 0 ? '#e11d48' : '#64748b'}; display: flex; align-items: center; gap: 4px; border-radius: 6px;">
-          ${PREMIUM_ICONS.trash(15, binCount > 0 ? '#e11d48' : '#64748b')}
-          ${binCount > 0 ? `<span style="background: #e11d48; color: #fff; font-size: 0.65rem; padding: 1px 5px; border-radius: 4px; font-weight: 800;">${binCount}</span>` : ''}
-        </button>
+        ${canRecycle ? `
+          <!-- Recycle Bin Button (Icon with Red Count Badge) -->
+          <button id="header-recycle-bin-btn" class="erp-btn erp-btn-outline erp-btn-sm" title="Recycle Bin (Deleted Items)" aria-label="Recycle Bin" style="height: 34px; padding: 0 9px; border-color: ${binCount > 0 ? '#fca5a5' : '#e2e8f0'}; background: ${binCount > 0 ? '#fff1f2' : '#ffffff'}; color: ${binCount > 0 ? '#e11d48' : '#64748b'}; display: flex; align-items: center; gap: 4px; border-radius: 6px;">
+            ${PREMIUM_ICONS.trash(15, binCount > 0 ? '#e11d48' : '#64748b')}
+            ${binCount > 0 ? `<span style="background: #e11d48; color: #fff; font-size: 0.65rem; padding: 1px 5px; border-radius: 4px; font-weight: 800;">${binCount}</span>` : ''}
+          </button>
+        ` : ''}
 
         <!-- Student Alerts Notification Bell (Unpaid Fees & Low Attendance <75%) -->
-        ${(() => {
+        ${!canAlerts ? '' : (() => {
           const { unpaidStudents, lowAttStudents, totalCount } = computeStudentAlertNotifications(store);
           return `
             <div id="header-alerts-wrap" style="position: relative;">
@@ -308,8 +327,19 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
         <!-- User Area: Avatar Only with Dropdown -->
         ${(() => {
           const currentUser = store && store.currentUser ? store.currentUser : { name: 'Nintavur Chess User', role: 'admin', avatar: 'NC' };
-          const roleTitle = currentUser.role === 'super_admin' ? 'Super Admin' : (currentUser.role === 'admin' ? 'Admin' : (currentUser.role === 'cashier' ? 'Cashier' : 'Manager'));
-          const roleBg = currentUser.role === 'super_admin' ? '#f59e0b' : (currentUser.role === 'admin' ? '#2563eb' : (currentUser.role === 'cashier' ? '#10b981' : '#8b5cf6'));
+          const roleMap = {
+            super_admin: 'Super Admin',
+            admin: 'Admin',
+            manager: 'Manager',
+            coach: 'FIDE Coach',
+            cashier: 'Cashier',
+            stock_keeper: 'Stock Keeper',
+            accountant: 'Accountant',
+            viewer: 'Viewer (Read-Only)',
+            student: 'Student'
+          };
+          const roleTitle = roleMap[String(currentUser.role || '').toLowerCase()] || 'Staff Member';
+          const roleBg = currentUser.role === 'super_admin' ? '#f59e0b' : (currentUser.role === 'admin' ? '#2563eb' : (currentUser.role === 'student' ? '#0284c7' : (currentUser.role === 'cashier' ? '#10b981' : '#8b5cf6')));
           
           return `
             <div id="header-user-menu-wrap" style="position: relative;">
@@ -613,6 +643,7 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
       if (tag === 'input' || tag === 'textarea') return;
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        if (store?.isViewer?.() || store?.isStudent?.()) return;
         if (e.shiftKey) {
           if (store && store.redo()) {
             e.preventDefault();
@@ -625,6 +656,7 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
           }
         }
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        if (store?.isViewer?.() || store?.isStudent?.()) return;
         if (store && store.redo()) {
           e.preventDefault();
           if (onRefreshView) onRefreshView();

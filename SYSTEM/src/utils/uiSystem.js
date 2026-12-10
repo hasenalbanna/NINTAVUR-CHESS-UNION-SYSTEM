@@ -174,7 +174,8 @@ export function openCommandPalette(store, onNavigate) {
     return;
   }
 
-  const routes = [
+  const rawRoutes = [
+    { label: 'My Profile & Class Times', tab: 'student_portal', group: 'Student Portal', icon: 'user' },
     { label: 'Academy Dashboard & 3D', tab: 'dashboard', group: 'Navigate', icon: 'layout-dashboard' },
     { label: 'Fee Billing & Chess POS', tab: 'shop_pos', group: 'Navigate', icon: 'shopping-cart' },
     { label: 'Branches, Coaches & Tables', tab: 'branches_coaches', group: 'Navigate', icon: 'building' },
@@ -192,23 +193,30 @@ export function openCommandPalette(store, onNavigate) {
     { label: 'Canva Studio (Pro)', tab: 'invoice_customizer_beta', group: 'System', icon: 'sparkles' }
   ];
 
-  const students = (store?.customers || []).slice(0, 20).map(s => ({
-    label: `${s.name} (${s.studentNumber || 'Student'})`,
-    sub: `FIDE ${s.fideRating || 0} • ${s.branchName || 'Academy'}`,
-    tab: 'customers',
-    opts: { studentId: s.id },
-    group: 'Students',
-    icon: 'chess-pawn'
-  }));
+  const canAccess = tab => (store?.hasPermission ? store.hasPermission(tab) : true);
+  const routes = rawRoutes.filter(r => canAccess(r.tab));
 
-  const branches = (store?.branches || []).map(b => ({
-    label: b.name,
-    sub: b.location || 'Branch',
-    tab: 'branches_coaches',
-    opts: { branchId: b.id },
-    group: 'Branches',
-    icon: 'map-pin'
-  }));
+  const students = canAccess('customers')
+    ? (store?.customers || []).slice(0, 20).map(s => ({
+        label: `${s.name} (${s.studentNo || s.studentNumber || 'Student'})`,
+        sub: `FIDE ${s.rating || s.fideRating || 0} • ${s.branchName || 'Academy'}`,
+        tab: 'customers',
+        opts: { studentId: s.id },
+        group: 'Students',
+        icon: 'chess-pawn'
+      }))
+    : [];
+
+  const branches = canAccess('branches_coaches')
+    ? (store?.branches || []).map(b => ({
+        label: b.name,
+        sub: b.location || 'Branch',
+        tab: 'branches_coaches',
+        opts: { branchId: b.id },
+        group: 'Branches',
+        icon: 'map-pin'
+      }))
+    : [];
 
   const allItems = [...routes, ...students, ...branches];
 

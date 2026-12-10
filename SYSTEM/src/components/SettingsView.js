@@ -3,7 +3,15 @@
 // Clean, Tabbed, Light-Mode Architecture with Strict Feature Parity
 // ==========================================================================
 
-import { showToast, formatReceiptNumber } from '../utils/helpers.js';
+import { showToast, formatReceiptNumber, escapeHtml } from '../utils/helpers.js';
+import {
+  ALL_SYSTEM_PAGES,
+  ALL_ACTION_PERMISSIONS,
+  ROLE_PRESETS,
+  getRolePreset,
+  getAllowedPages,
+  getAllowedActions
+} from '../utils/permissions.js';
 import { openRecycleBinModal } from './RecycleBinModal.js';
 import { openCategoryManagerModal } from './CategoryManagerModal.js';
 import { openBackendDiagnosticsModal } from './BackendDiagnosticsModal.js';
@@ -30,6 +38,66 @@ import {
   saveCreatorsMedia
 } from '../utils/creatorsEngine.js';
 import { NAV_GROUPS, LUCIDE_ICONS } from './Sidebar.js';
+
+function renderAccessChecklistsHtml(prefix, selectedPages = [], selectedActions = [], isStudent = false) {
+  const pageSet = new Set(selectedPages);
+  const actionSet = new Set(selectedActions);
+  const pagesList = isStudent
+    ? [{ id: 'student_portal', label: 'Student Portal (Profile & Class Times Only)' }]
+    : ALL_SYSTEM_PAGES;
+
+  const groupedActions = ALL_ACTION_PERMISSIONS.reduce((acc, a) => {
+    const g = a.group || 'General';
+    if (!acc[g]) acc[g] = [];
+    acc[g].push(a);
+    return acc;
+  }, {});
+
+  return `
+    <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 0.85rem;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.65rem; padding-bottom: 0.5rem; border-bottom: 1px solid #E2E8F0; flex-wrap: wrap; gap: 0.5rem;">
+        <span style="font-size: 12px; font-weight: 700; color: #0F172A;">Page Access &amp; Restrictions (All ${pagesList.length} pages):</span>
+        <div style="display: flex; gap: 0.5rem;">
+          <button type="button" id="btn-${prefix}-page-all" class="tts-btn-outline" style="height: 24px; padding: 0 8px; font-size: 11px;">Check All Pages</button>
+          <button type="button" id="btn-${prefix}-page-none" class="tts-btn-outline" style="height: 24px; padding: 0 8px; font-size: 11px;">Uncheck All</button>
+        </div>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 0.45rem;">
+        ${pagesList.map(p => `
+          <label style="display: flex; align-items: center; gap: 0.45rem; font-size: 12.5px; color: #334155; cursor: pointer;">
+            <input type="checkbox" class="chk-${prefix}-page" value="${p.id}" ${pageSet.has(p.id) ? 'checked' : ''} />
+            <span>${escapeHtml(p.label)}</span>
+          </label>
+        `).join('')}
+      </div>
+    </div>
+
+    <div id="wrap-${prefix}-actions" style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 0.85rem;${isStudent ? 'display:none;' : ''}">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.65rem; padding-bottom: 0.5rem; border-bottom: 1px solid #E2E8F0; flex-wrap: wrap; gap: 0.5rem;">
+        <span style="font-size: 12px; font-weight: 700; color: #0F172A;">Action Permissions &amp; Restrictions (${ALL_ACTION_PERMISSIONS.length} controls):</span>
+        <div style="display: flex; gap: 0.5rem;">
+          <button type="button" id="btn-${prefix}-act-all" class="tts-btn-outline" style="height: 24px; padding: 0 8px; font-size: 11px;">Check All Actions</button>
+          <button type="button" id="btn-${prefix}-act-none" class="tts-btn-outline" style="height: 24px; padding: 0 8px; font-size: 11px;">Uncheck All</button>
+        </div>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0.75rem;">
+        ${Object.entries(groupedActions).map(([grp, items]) => `
+          <div style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 6px; padding: 0.6rem;">
+            <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: #475569; margin-bottom: 0.4rem;">${escapeHtml(grp)}</div>
+            <div style="display: flex; flex-direction: column; gap: 0.35rem;">
+              ${items.map(a => `
+                <label style="display: flex; align-items: center; gap: 0.45rem; font-size: 12px; color: #334155; cursor: pointer;">
+                  <input type="checkbox" class="chk-${prefix}-action" value="${a.id}" ${actionSet.has(a.id) ? 'checked' : ''} />
+                  <span>${escapeHtml(a.label)}</span>
+                </label>
+              `).join('')}
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
 
 let _cfUsersSyncedOnce = false;
 
@@ -1967,12 +2035,22 @@ export function renderSettings(container, store) {
                       <div>
                         <label class="tts-label">Role preset</label>
                         <select id="input-new-user-role" class="tts-select">
-                          <option value="cashier">Cashier preset</option>
-                          <option value="manager">Manager preset</option>
-                          <option value="admin">Admin preset (all pages)</option>
-                          <option value="custom">Custom permissions</option>
+                          ${Object.entries(ROLE_PRESETS).map(([key, preset]) => `
+                            <option value="${key}" ${key === 'cashier' ? 'selected' : ''}>${escapeHtml(preset.label)}</option>
+                          `).join('')}
                         </select>
                       </div>
+                    </div>
+
+                    <div id="new-user-student-wrap" style="display:none;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:8px;padding:0.75rem;">
+                      <label class="tts-label" style="color:#1E40AF;">Link to Existing Student Profile (optional)</label>
+                      <select id="input-new-user-student-id" class="tts-select">
+                        <option value="">-- Match automatically by Student Email --</option>
+                        ${(store.customers || []).map(stu => `
+                          <option value="${escapeHtml(stu.id)}">${escapeHtml(stu.name)} (${escapeHtml(stu.studentNo || 'Student')}${stu.email ? ' • ' + escapeHtml(stu.email) : ''})</option>
+                        `).join('')}
+                      </select>
+                      <div style="font-size:11.5px;color:#1E3A8A;margin-top:4px;">Student accounts can view ONLY their own profile, ratings, fee receipts &amp; class times.</div>
                     </div>
 
                     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem;">
@@ -1991,50 +2069,8 @@ export function renderSettings(container, store) {
                       <span>Allow Google Sign-In (staff member can log in with 1 click using this Gmail account)</span>
                     </label>
 
-                    <!-- Page Access Checklist -->
-                    <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 0.85rem;">
-                      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.65rem; padding-bottom: 0.5rem; border-bottom: 1px solid #E2E8F0;">
-                        <span style="font-size: 12px; font-weight: 700; color: #0F172A;">Page access permissions (select allowed):</span>
-                        <div style="display: flex; gap: 0.5rem;">
-                          <button type="button" id="btn-perm-check-all" class="tts-btn-outline" style="height: 24px; padding: 0 8px; font-size: 11px;">Check All</button>
-                          <button type="button" id="btn-perm-uncheck-all" class="tts-btn-outline" style="height: 24px; padding: 0 8px; font-size: 11px;">Uncheck All</button>
-                        </div>
-                      </div>
-
-                      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0.5rem;">
-                        <label style="display: flex; align-items: center; gap: 0.45rem; font-size: 13px; color: #334155; cursor: pointer;">
-                          <input type="checkbox" class="chk-new-user-page" value="dashboard" /> Dashboard
-                        </label>
-                        <label style="display: flex; align-items: center; gap: 0.45rem; font-size: 13px; color: #334155; cursor: pointer;">
-                          <input type="checkbox" class="chk-new-user-page" value="shop_pos" checked /> Shop POS & Billing
-                        </label>
-                        <label style="display: flex; align-items: center; gap: 0.45rem; font-size: 13px; color: #334155; cursor: pointer;">
-                          <input type="checkbox" class="chk-new-user-page" value="quotations" checked /> Quotations & Estimates
-                        </label>
-                        <label style="display: flex; align-items: center; gap: 0.45rem; font-size: 13px; color: #334155; cursor: pointer;">
-                          <input type="checkbox" class="chk-new-user-page" value="add_purchase" /> Add Purchase
-                        </label>
-                        <label style="display: flex; align-items: center; gap: 0.45rem; font-size: 13px; color: #334155; cursor: pointer;">
-                          <input type="checkbox" class="chk-new-user-page" value="inventory" /> Inventory
-                        </label>
-                        <label style="display: flex; align-items: center; gap: 0.45rem; font-size: 13px; color: #334155; cursor: pointer;">
-                          <input type="checkbox" class="chk-new-user-page" value="customers" /> Customers & CRM
-                        </label>
-                        <label style="display: flex; align-items: center; gap: 0.45rem; font-size: 13px; color: #334155; cursor: pointer;">
-                          <input type="checkbox" class="chk-new-user-page" value="payments" /> Payment History
-                        </label>
-                        <label style="display: flex; align-items: center; gap: 0.45rem; font-size: 13px; color: #334155; cursor: pointer;">
-                          <input type="checkbox" class="chk-new-user-page" value="purchase_history" /> Sales & Invoices
-                        </label>
-                        <label style="display: flex; align-items: center; gap: 0.45rem; font-size: 13px; color: #334155; cursor: pointer;">
-                          <input type="checkbox" class="chk-new-user-page" value="reports" /> Reports
-                        </label>
-
-                        <label style="display: flex; align-items: center; gap: 0.45rem; font-size: 13px; color: #334155; cursor: pointer;">
-                          <input type="checkbox" class="chk-new-user-page" value="settings" /> Settings
-                        </label>
-                      </div>
-                    </div>
+                    <!-- Page & Action Access Checklists -->
+                    ${renderAccessChecklistsHtml('new-user', ROLE_PRESETS.cashier.pages, ROLE_PRESETS.cashier.actions, false)}
 
                     <div style="display: flex; justify-content: flex-end;">
                       <button type="submit" class="tts-btn-primary">
@@ -2070,42 +2106,55 @@ export function renderSettings(container, store) {
                   </thead>
                   <tbody>
                     ${(store.users || []).map(u => {
-                      const pages = u.allowedPages || (u.role === 'admin' ? ['All Pages'] : ['shop_pos', 'quotations']);
-                      const pageLabels = pages.map(p => {
-                        const map = {
-                          dashboard: 'Dashboard', shop_pos: 'POS', quotations: 'Quotes', add_purchase: '+Purchase',
-                          inventory: 'Inventory', customers: 'CRM', payments: 'Payments', purchase_history: 'Sales',
-                          reports: 'Reports', settings: 'Settings'
-                        };
-                        return map[p] || p;
-                      });
+                      const roleLower = String(u.role || 'viewer').toLowerCase();
+                      const pages = getAllowedPages(u);
+                      const actions = getAllowedActions(u);
+                      const pageMap = Object.fromEntries([
+                        ...ALL_SYSTEM_PAGES.map(p => [p.id, p.label]),
+                        ['student_portal', 'Student Portal']
+                      ]);
+                      const pageLabels = roleLower === 'admin'
+                        ? ['All 17 Pages']
+                        : (pages.length > 0 ? pages.map(p => pageMap[p] || p) : ['No Pages Allowed']);
+                      const badgeStyle = roleLower === 'admin'
+                        ? 'background: #DBEAFE; color: #1E40AF;'
+                        : roleLower === 'student'
+                        ? 'background: #E0F2FE; color: #0369A1;'
+                        : roleLower === 'cashier'
+                        ? 'background: #DCFCE7; color: #166534;'
+                        : 'background: #F3E8FF; color: #6B21A8;';
 
                       return `
                         <tr>
-                          <td style="font-weight: 600; color: var(--text, #0F172A);">${u.name}</td>
-                          <td style="color: #1D68F0; font-family: monospace; font-size: 12px;">${u.email}</td>
+                          <td style="font-weight: 600; color: var(--text, #0F172A);">
+                            ${escapeHtml(u.name)}
+                            ${u.active === false ? '<span style="margin-left:6px;font-size:10px;background:#FEE2E2;color:#991B1B;padding:1px 6px;border-radius:4px;">DISABLED</span>' : ''}
+                          </td>
+                          <td style="color: #1D68F0; font-family: monospace; font-size: 12px;">${escapeHtml(u.email)}</td>
                           <td>
                             <div style="display: inline-flex; align-items: center; gap: 6px;">
-                              <span class="user-pwd-mask" data-user-id="${u.id}" style="font-family: monospace; color: #64748B; letter-spacing: 2px;">••••••••</span>
-                              <button type="button" class="btn-view-user-pwd" data-user-id="${u.id}" data-user-name="${u.name}" style="background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 4px; color: #475569; font-size: 11px; font-weight: 600; cursor: pointer; padding: 2px 7px; transition: all 0.15s ease;" title="View password with PIN 1234">View</button>
-                              <button type="button" class="btn-reset-user-pwd" data-user-id="${u.id}" data-user-name="${u.name}" style="background: transparent; border: none; color: #1D68F0; font-size: 11px; font-weight: 600; cursor: pointer; text-decoration: underline; padding: 0 2px;">Reset</button>
+                              <span class="user-pwd-mask" data-user-id="${escapeHtml(u.id)}" style="font-family: monospace; color: #64748B; letter-spacing: 2px;">••••••••</span>
+                              <button type="button" class="btn-view-user-pwd" data-user-id="${escapeHtml(u.id)}" data-user-name="${escapeHtml(u.name)}" style="background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 4px; color: #475569; font-size: 11px; font-weight: 600; cursor: pointer; padding: 2px 7px; transition: all 0.15s ease;" title="View password with PIN 1234">View</button>
+                              <button type="button" class="btn-reset-user-pwd" data-user-id="${escapeHtml(u.id)}" data-user-name="${escapeHtml(u.name)}" style="background: transparent; border: none; color: #1D68F0; font-size: 11px; font-weight: 600; cursor: pointer; text-decoration: underline; padding: 0 2px;">Reset</button>
                             </div>
                           </td>
                           <td>
-                            <span style="padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; ${u.role === 'admin' ? 'background: #DBEAFE; color: #1E40AF;' : (u.role === 'cashier' ? 'background: #DCFCE7; color: #166534;' : 'background: #F3E8FF; color: #6B21A8;')}">
-                              ${(u.role || 'user').toUpperCase()}
+                            <span style="padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; ${badgeStyle}">
+                              ${escapeHtml((u.role || 'user').toUpperCase())}
                             </span>
+                            <div style="font-size:10.5px;color:#64748B;margin-top:2px;">${actions.length} actions • ${u.allow_google !== false ? 'Google On' : 'Email Only'}</div>
                           </td>
                           <td>
-                            <div style="display: flex; flex-wrap: wrap; gap: 3px; max-width: 260px;">
-                              ${pageLabels.map(lbl => `<span style="background: #F1F5F9; border: 1px solid #CBD5E1; color: #334155; font-size: 11px; padding: 1px 6px; border-radius: 4px; font-weight: 600;">${lbl}</span>`).join('')}
+                            <div style="display: flex; flex-wrap: wrap; gap: 3px; max-width: 280px;">
+                              ${pageLabels.slice(0, 6).map(lbl => `<span style="background: #F1F5F9; border: 1px solid #CBD5E1; color: #334155; font-size: 11px; padding: 1px 6px; border-radius: 4px; font-weight: 600;">${escapeHtml(lbl)}</span>`).join('')}
+                              ${pageLabels.length > 6 ? `<span style="background: #E2E8F0; color: #0F172A; font-size: 11px; padding: 1px 6px; border-radius: 4px; font-weight: 700;">+${pageLabels.length - 6} more</span>` : ''}
                             </div>
                           </td>
                           <td style="text-align: right; white-space: nowrap;">
-                            <button class="btn-edit-user-access tts-btn-outline" data-user-id="${u.id}" style="height: 28px; padding: 0 8px; font-size: 11px; margin-right: 4px;">
+                            <button class="btn-edit-user-access tts-btn-outline" data-user-id="${escapeHtml(u.id)}" style="height: 28px; padding: 0 8px; font-size: 11px; margin-right: 4px;">
                               Edit Access
                             </button>
-                            <button class="btn-delete-company-user tts-btn-danger" data-user-id="${u.id}" style="height: 28px; padding: 0 8px; font-size: 11px;">
+                            <button class="btn-delete-company-user tts-btn-danger" data-user-id="${escapeHtml(u.id)}" style="height: 28px; padding: 0 8px; font-size: 11px;">
                               Delete
                             </button>
                           </td>
@@ -3475,33 +3524,32 @@ export function renderSettings(container, store) {
       };
     });
 
-    // 8. Staff Account Creation & Page Permissions
-    const checkAllBtn = container.querySelector('#btn-perm-check-all');
-    const uncheckAllBtn = container.querySelector('#btn-perm-uncheck-all');
+    // 8. Staff Account Creation & Granular Page + Action Restrictions
     const roleSelect = container.querySelector('#input-new-user-role');
+    const studentWrap = container.querySelector('#new-user-student-wrap');
+    const newPageAllBtn = container.querySelector('#btn-new-user-page-all');
+    const newPageNoneBtn = container.querySelector('#btn-new-user-page-none');
+    const newActAllBtn = container.querySelector('#btn-new-user-act-all');
+    const newActNoneBtn = container.querySelector('#btn-new-user-act-none');
 
-    if (checkAllBtn) {
-      checkAllBtn.onclick = () => {
-        container.querySelectorAll('.chk-new-user-page').forEach(cb => cb.checked = true);
-      };
-    }
-    if (uncheckAllBtn) {
-      uncheckAllBtn.onclick = () => {
-        container.querySelectorAll('.chk-new-user-page').forEach(cb => cb.checked = false);
-      };
-    }
+    if (newPageAllBtn) newPageAllBtn.onclick = () => container.querySelectorAll('.chk-new-user-page').forEach(cb => cb.checked = true);
+    if (newPageNoneBtn) newPageNoneBtn.onclick = () => container.querySelectorAll('.chk-new-user-page').forEach(cb => cb.checked = false);
+    if (newActAllBtn) newActAllBtn.onclick = () => container.querySelectorAll('.chk-new-user-action').forEach(cb => cb.checked = true);
+    if (newActNoneBtn) newActNoneBtn.onclick = () => container.querySelectorAll('.chk-new-user-action').forEach(cb => cb.checked = false);
 
     if (roleSelect) {
       roleSelect.onchange = (e) => {
         const role = e.target.value;
+        const isStu = role === 'student';
+        if (studentWrap) studentWrap.style.display = isStu ? 'block' : 'none';
+        const actWrap = container.querySelector('#wrap-new-user-actions');
+        if (actWrap) actWrap.style.display = isStu ? 'none' : 'block';
+        const preset = getRolePreset(role);
         container.querySelectorAll('.chk-new-user-page').forEach(cb => {
-          if (role === 'admin') {
-            cb.checked = true;
-          } else if (role === 'manager') {
-            cb.checked = cb.value !== 'settings';
-          } else if (role === 'cashier') {
-            cb.checked = ['shop_pos', 'quotations', 'ai_chat'].includes(cb.value);
-          }
+          cb.checked = preset.pages.includes(cb.value);
+        });
+        container.querySelectorAll('.chk-new-user-action').forEach(cb => {
+          cb.checked = preset.actions.includes(cb.value);
         });
       };
     }
@@ -3511,14 +3559,20 @@ export function renderSettings(container, store) {
       createCompanyUserForm.onsubmit = async (e) => {
         e.preventDefault();
         const name = container.querySelector('#input-new-user-name').value.trim();
-        const email = container.querySelector('#input-new-user-email').value.trim();
+        const email = container.querySelector('#input-new-user-email').value.trim().toLowerCase();
         const password = container.querySelector('#input-new-user-password').value.trim();
         const allow_google = container.querySelector('#chk-new-user-google')?.checked !== false;
         const role = container.querySelector('#input-new-user-role').value;
-        const allowedPages = Array.from(container.querySelectorAll('.chk-new-user-page:checked')).map(cb => cb.value);
+        const studentId = role === 'student' ? (container.querySelector('#input-new-user-student-id')?.value || undefined) : undefined;
+        const allowedPages = role === 'student'
+          ? ['student_portal']
+          : Array.from(container.querySelectorAll('.chk-new-user-page:checked')).map(cb => cb.value);
+        const allowedActions = role === 'student'
+          ? []
+          : Array.from(container.querySelectorAll('.chk-new-user-action:checked')).map(cb => cb.value);
 
         if (allowedPages.length === 0) {
-          showToast('Please select at least one page permission for this user.', 'error');
+          showToast('Select at least one allowed page (or create a Viewer/Student account).', 'error');
           return;
         }
         if (!password && !allow_google) {
@@ -3528,61 +3582,155 @@ export function renderSettings(container, store) {
 
         if (name && email) {
           try {
-            await store.addCompanyUser({ name, email, password, role, allowedPages, allow_google });
-            showToast(`Added ${name} (${allow_google ? 'Google Sign-In enabled, ' : ''}${allowedPages.length} pages granted)!`, 'success');
+            await store.addCompanyUser({
+              name,
+              email,
+              password,
+              role,
+              allowedPages,
+              allowedActions,
+              explicitPermissions: true,
+              studentId,
+              allow_google
+            });
+            showToast(`Added ${name} (${role.toUpperCase()} • ${allowedPages.length} pages, ${allowedActions.length} actions)!`, 'success');
             render();
           } catch (err) {
-            showToast(err.message || 'Could not create staff account.', 'error');
+            showToast(err.message || 'Could not create account.', 'error');
           }
         }
       };
     }
 
-    // Edit User Access Permissions
+    // Edit User Access & Restrictions Modal
     container.querySelectorAll('.btn-edit-user-access').forEach(btn => {
-      btn.onclick = async () => {
+      btn.onclick = () => {
         const userId = btn.getAttribute('data-user-id');
         const userObj = (store.users || []).find(u => u.id === userId);
         if (!userObj) return;
 
-        const allPageKeys = ['dashboard', 'shop_pos', 'quotations', 'add_purchase', 'inventory', 'customers', 'payments', 'purchase_history', 'reports', 'settings'];
-        const pageNames = {
-          dashboard: '1. Dashboard', shop_pos: '2. Shop POS & Billing', quotations: '3. Quotations & Estimates',
-          add_purchase: '4. Add Purchase', inventory: '5. Inventory', customers: '6. Customers & CRM',
-          payments: '7. Payment History', purchase_history: '8. Sales & Invoices', reports: '9. Reports',
-          settings: '11. Settings'
+        document.getElementById('modal-edit-user-access')?.remove();
+        const initRole = String(userObj.role || 'viewer').toLowerCase();
+        const initPages = getAllowedPages(userObj);
+        const initActions = getAllowedActions(userObj);
+        const isStu = initRole === 'student';
+
+        const modal = document.createElement('div');
+        modal.id = 'modal-edit-user-access';
+        modal.style.cssText = 'position:fixed;inset:0;z-index:99990;background:rgba(15,23,42,0.68);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;';
+        modal.innerHTML = `
+          <div style="background:#FFFFFF;border-radius:14px;width:min(860px,100%);max-height:90vh;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,0.35);overflow:hidden;">
+            <div style="padding:16px 20px;border-bottom:1px solid #E2E8F0;display:flex;justify-content:space-between;align-items:center;">
+              <div>
+                <h3 style="margin:0;font-size:16px;font-weight:800;color:#0F172A;">Edit Access &amp; Restrictions: ${escapeHtml(userObj.name)}</h3>
+                <div style="font-size:12px;color:#64748B;margin-top:2px;">${escapeHtml(userObj.email)} • Choose Role, Allowed Pages &amp; Action Restrictions</div>
+              </div>
+              <button type="button" id="btn-edit-access-close" class="tts-btn-outline" style="height:30px;padding:0 12px;">Close</button>
+            </div>
+            <div style="padding:18px 20px;overflow-y:auto;display:flex;flex-direction:column;gap:14px;">
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;">
+                <div>
+                  <label class="tts-label">Role Preset</label>
+                  <select id="edit-user-role" class="tts-select">
+                    ${Object.entries(ROLE_PRESETS).map(([key, preset]) => `
+                      <option value="${key}" ${initRole === key ? 'selected' : ''}>${escapeHtml(preset.label)}</option>
+                    `).join('')}
+                  </select>
+                </div>
+                <div style="display:flex;align-items:flex-end;gap:14px;padding-bottom:6px;">
+                  <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#0F172A;cursor:pointer;">
+                    <input type="checkbox" id="edit-user-active" ${userObj.active !== false ? 'checked' : ''} />
+                    <span>Account Active</span>
+                  </label>
+                  <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#0F172A;cursor:pointer;">
+                    <input type="checkbox" id="edit-user-google" ${userObj.allow_google !== false ? 'checked' : ''} />
+                    <span>Allow Google Login</span>
+                  </label>
+                </div>
+              </div>
+
+              <div id="edit-user-student-wrap" style="display:${isStu ? 'block' : 'none'};background:#EFF6FF;border:1px solid #BFDBFE;border-radius:8px;padding:0.75rem;">
+                <label class="tts-label" style="color:#1E40AF;">Linked Student Profile</label>
+                <select id="edit-user-student-id" class="tts-select">
+                  <option value="">-- Match by Email (${escapeHtml(userObj.email)}) --</option>
+                  ${(store.customers || []).map(stu => `
+                    <option value="${escapeHtml(stu.id)}" ${userObj.studentId === stu.id ? 'selected' : ''}>${escapeHtml(stu.name)} (${escapeHtml(stu.studentNo || 'Student')})</option>
+                  `).join('')}
+                </select>
+              </div>
+
+              <div id="edit-user-checklists-host">
+                ${renderAccessChecklistsHtml('edit-user', initPages, initActions, isStu)}
+              </div>
+            </div>
+            <div style="padding:14px 20px;border-top:1px solid #E2E8F0;display:flex;justify-content:flex-end;gap:10px;background:#F8FAFC;">
+              <button type="button" id="btn-edit-access-cancel" class="tts-btn-outline">Cancel</button>
+              <button type="button" id="btn-edit-access-save" class="tts-btn-primary">Save Access &amp; Restrictions</button>
+            </div>
+          </div>
+        `;
+        document.body.appendChild(modal);
+
+        const bindChecklistBtns = () => {
+          modal.querySelector('#btn-edit-user-page-all')?.addEventListener('click', () => modal.querySelectorAll('.chk-edit-user-page').forEach(cb => cb.checked = true));
+          modal.querySelector('#btn-edit-user-page-none')?.addEventListener('click', () => modal.querySelectorAll('.chk-edit-user-page').forEach(cb => cb.checked = false));
+          modal.querySelector('#btn-edit-user-act-all')?.addEventListener('click', () => modal.querySelectorAll('.chk-edit-user-action').forEach(cb => cb.checked = true));
+          modal.querySelector('#btn-edit-user-act-none')?.addEventListener('click', () => modal.querySelectorAll('.chk-edit-user-action').forEach(cb => cb.checked = false));
         };
+        bindChecklistBtns();
 
-        const currentAllowed = userObj.allowedPages || (userObj.role === 'admin' ? allPageKeys : ['shop_pos', 'quotations', 'ai_chat']);
-        
-        let promptMsg = `Edit Page Access Permissions for ${userObj.name} (${userObj.email}):\n\nEnter comma-separated numbers (1-11) of allowed pages:\n\n`;
-        allPageKeys.forEach((key, idx) => {
-          const num = idx + 1;
-          const isCheck = currentAllowed.includes(key) ? '[GRANTED]' : '[BLOCKED]';
-          promptMsg += `${num}. ${pageNames[key]} ${isCheck}\n`;
+        modal.querySelector('#edit-user-role')?.addEventListener('change', (ev) => {
+          const nextRole = ev.target.value;
+          const nextIsStu = nextRole === 'student';
+          const stuBox = modal.querySelector('#edit-user-student-wrap');
+          if (stuBox) stuBox.style.display = nextIsStu ? 'block' : 'none';
+          const preset = getRolePreset(nextRole);
+          const host = modal.querySelector('#edit-user-checklists-host');
+          if (host) {
+            host.innerHTML = renderAccessChecklistsHtml('edit-user', preset.pages, preset.actions, nextIsStu);
+            bindChecklistBtns();
+          }
         });
-        promptMsg += `\nExample input: 1,2,3,5 (grants Dashboard, POS, Quotes, Inventory)`;
 
-        const defaultNums = allPageKeys.map((k, idx) => currentAllowed.includes(k) ? (idx + 1) : null).filter(Boolean).join(',');
-        const inputStr = prompt(promptMsg, defaultNums);
+        const closeModal = () => modal.remove();
+        modal.querySelector('#btn-edit-access-close')?.addEventListener('click', closeModal);
+        modal.querySelector('#btn-edit-access-cancel')?.addEventListener('click', closeModal);
+        modal.addEventListener('click', (ev) => { if (ev.target === modal) closeModal(); });
 
-        if (inputStr !== null) {
-          const selectedNums = inputStr.split(',').map(n => parseInt(n.trim(), 10)).filter(n => n >= 1 && n <= 11);
-          const newAllowedPages = selectedNums.map(num => allPageKeys[num - 1]);
+        modal.querySelector('#btn-edit-access-save')?.addEventListener('click', async () => {
+          const nextRole = modal.querySelector('#edit-user-role')?.value || userObj.role;
+          const nextActive = Boolean(modal.querySelector('#edit-user-active')?.checked);
+          const nextGoogle = Boolean(modal.querySelector('#edit-user-google')?.checked);
+          const nextStudentId = nextRole === 'student' ? (modal.querySelector('#edit-user-student-id')?.value || userObj.studentId || undefined) : undefined;
+          const nextPages = nextRole === 'student'
+            ? ['student_portal']
+            : Array.from(modal.querySelectorAll('.chk-edit-user-page:checked')).map(cb => cb.value);
+          const nextActions = nextRole === 'student'
+            ? []
+            : Array.from(modal.querySelectorAll('.chk-edit-user-action:checked')).map(cb => cb.value);
 
-          if (newAllowedPages.length === 0) {
-            alert('User must be allowed access to at least 1 page!');
+          if (nextPages.length === 0) {
+            showToast('Select at least 1 allowed page for this user.', 'error');
             return;
           }
 
           try {
-            await store.updateCompanyUser(userId, { allowedPages: newAllowedPages });
-            showToast(`Updated permissions for ${userObj.name} (${newAllowedPages.length} pages granted)!`, 'success');
+            await store.updateCompanyUser(userId, {
+              role: nextRole,
+              active: nextActive,
+              allow_google: nextGoogle,
+              studentId: nextStudentId,
+              allowedPages: nextPages,
+              allowedActions: nextActions,
+              explicitPermissions: true
+            });
+            showToast(`Updated access & restrictions for ${userObj.name}.`, 'success');
+            closeModal();
             render();
           } catch (err) {
             showToast(err.message || 'Could not update permissions.', 'error');
           }
-        }
+        });
       };
     });
 

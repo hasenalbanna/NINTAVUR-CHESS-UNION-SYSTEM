@@ -21,7 +21,7 @@ import {
   clearLoginFailures,
   broadcastForceLogout
 } from '../utils/securityGuard.js';
-import { canAccessPage, canPerformAction, isAdminRole, getRolePreset } from '../utils/permissions.js';
+import { canAccessPage, canPerformAction, isAdminRole, isStudentRole, getRolePreset } from '../utils/permissions.js';
 // Unique Tab Session ID & User Activity Tracker for Multi-Tab Presence Deduplication
 const getTabSessionId = () => {
   if (typeof sessionStorage !== 'undefined') {
@@ -2531,8 +2531,24 @@ class Store {
     return this.currentUser?.role === 'viewer';
   }
 
+  isStudent() {
+    return isStudentRole(this.currentUser);
+  }
+
+  getMyStudentProfile() {
+    if (!this.currentUser) return null;
+    const sid = String(this.currentUser.studentId || '').trim();
+    const email = String(this.currentUser.email || '').toLowerCase().trim();
+    const list = Array.isArray(this.customers) ? this.customers : [];
+    return (
+      (sid ? list.find(c => String(c.id || '') === sid) : null) ||
+      (email ? list.find(c => String(c.email || '').toLowerCase().trim() === email) : null) ||
+      null
+    );
+  }
+
   persist(recordUndo = false, actionName = '', immediate = false) {
-    if (this.isViewer()) {
+    if (this.isViewer() || this.isStudent()) {
       return;
     }
     if (recordUndo) {
@@ -4240,7 +4256,11 @@ class Store {
       parentName: String(studentData.parentName || '').trim(),
       parentPhone: String(studentData.parentPhone || studentData.phone || '').trim(),
       whatsappPhone: String(studentData.whatsappPhone || studentData.parentPhone || studentData.phone || '').trim(),
-      email: String(studentData.email || '').trim(),
+      email: String(studentData.email || '').toLowerCase().trim(),
+      portalEnabled: studentData.portalEnabled !== undefined
+        ? Boolean(studentData.portalEnabled && String(studentData.email || '').trim())
+        : undefined,
+      portalAllowGoogle: studentData.portalAllowGoogle !== undefined ? Boolean(studentData.portalAllowGoogle) : undefined,
       address: String(studentData.address || '').trim(),
       school: String(studentData.school || '').trim(),
       monthlyFee: Number(studentData.monthlyFee) || 4500,
@@ -4266,6 +4286,8 @@ class Store {
       saved = {
         ...prev,
         ...normalized,
+        portalEnabled: normalized.portalEnabled !== undefined ? normalized.portalEnabled : (prev.portalEnabled !== false && Boolean(normalized.email || prev.email)),
+        portalAllowGoogle: normalized.portalAllowGoogle !== undefined ? normalized.portalAllowGoogle : (prev.portalAllowGoogle !== false),
         photoUrl: normalized.photoUrl !== undefined ? normalized.photoUrl : (prev.photoUrl || ''),
         feePayments: normalized.feePayments || prev.feePayments || [],
         tournamentsPlayed: normalized.tournamentsPlayed.length ? normalized.tournamentsPlayed : (prev.tournamentsPlayed || []),
@@ -6134,9 +6156,11 @@ class Store {
       name: googleUser.name || googleUser.displayName || email.split('@')[0],
       email,
       photoURL: googleUser.photoURL || null,
-      role: googleUser.role || (isMaster ? 'admin' : (isPrimary ? 'admin' : 'admin')),
+      role: googleUser.role || (isMaster || isSuperAdmin || isPrimary ? 'admin' : 'viewer'),
       allowedPages: Array.isArray(googleUser.allowedPages) ? googleUser.allowedPages : undefined,
       allowedActions: Array.isArray(googleUser.allowedActions) ? googleUser.allowedActions : undefined,
+      explicitPermissions: googleUser.explicitPermissions === true ? true : undefined,
+      studentId: googleUser.studentId || undefined,
       authProvider: googleUser.authProvider || 'google',
       avatar: googleUser.avatar || (googleUser.name || googleUser.displayName || email).substring(0, 2).toUpperCase()
     });
@@ -6317,14 +6341,18 @@ class Store {
     const pwHash = await hashPasswordPbkdf2(pw);
 
     const newUser = {
-      id: `user-${Date.now()}`,
+      id: userData.id || `user-${Date.now()}`,
       name: userData.name || 'Staff Member',
       email: (userData.email || '').toLowerCase().trim(),
       passwordHash: pwHash,
       role,
       active: userData.active !== false,
       allow_google: allowGoogle,
-      allowedPages: Array.isArray(userData.allowedPages) && userData.allowedPages.length > 0 ? userData.allowedPages : preset.pages,
+      explicitPermissions: Boolean(userData.explicitPermissions),
+      studentId: userData.studentId || undefined,
+      allowedPages: Array.isArray(userData.allowedPages)
+        ? ((userData.allowedPages.length > 0 || userData.explicitPermissions || role === 'custom') ? userData.allowedPages : preset.pages)
+        : preset.pages,
       allowedActions: Array.isArray(userData.allowedActions) ? userData.allowedActions : preset.actions,
       avatar: (userData.name || 'Staff').substring(0, 2).toUpperCase(),
       createdAt: new Date().toISOString(),
@@ -6346,6 +6374,8 @@ class Store {
         active: newUser.active,
         allowedPages: newUser.allowedPages,
         allowedActions: newUser.allowedActions,
+        explicitPermissions: newUser.explicitPermissions,
+        studentId: newUser.studentId,
         avatar: newUser.avatar
       });
     }
@@ -6404,13 +6434,97 @@ class Store {
         active: merged.active !== false,
         allowedPages: merged.allowedPages,
         allowedActions: merged.allowedActions,
+        explicitPermissions: merged.explicitPermissions === true ? true : undefined,
+        studentId: merged.studentId || undefined,
         avatar: merged.avatar
       });
     }
 
     this.users = (this.users || []).map(u => u.id === id ? merged : u);
-    this.logAuditAction('UPDATE_STAFF_USER', `Updated permissions/details for staff user '${target.email}'`, 'User Security & Access');
+    this.logAuditAction('UPDATE_STAFF_USER', `Updated permissions/details for user '${target.email}'`, 'User Security & Access');
     this.persist(true, 'Update Company User');
+  }
+
+  async syncStudentPortalAccount(student, options = {}) {
+    if (!student) return { status: 'none' };
+    const cleanEmail = String(student.email || '').toLowerCase().trim();
+    const prevEmail = String(options.previousEmail || '').toLowerCase().trim();
+    const portalEnabled = options.portalEnabled !== undefined
+      ? Boolean(options.portalEnabled)
+      : (student.portalEnabled !== false);
+    const allowGoogle = options.allowGoogle !== undefined
+      ? Boolean(options.allowGoogle)
+      : (student.portalAllowGoogle !== false);
+    const password = String(options.password || '').trim();
+
+    const usersList = Array.isArray(this.users) ? this.users : [];
+    const existingNonStudent = cleanEmail
+      ? usersList.find(u => (u.email || '').toLowerCase().trim() === cleanEmail && String(u.role || '').toLowerCase().trim() !== 'student')
+      : null;
+    if (existingNonStudent) {
+      throw new Error(`Email "${cleanEmail}" is already assigned to staff/admin "${existingNonStudent.name}". Use a separate email for student login.`);
+    }
+
+    const existingLinked = usersList.find(u => {
+      if (String(u.role || '').toLowerCase().trim() !== 'student') return false;
+      const uEmail = (u.email || '').toLowerCase().trim();
+      return (
+        (student.id && u.studentId === student.id) ||
+        (cleanEmail && uEmail === cleanEmail) ||
+        (prevEmail && uEmail === prevEmail)
+      );
+    });
+
+    if (!cleanEmail || !portalEnabled) {
+      if (existingLinked) {
+        await this.updateCompanyUser(existingLinked.id, {
+          name: student.name || existingLinked.name,
+          role: 'student',
+          studentId: student.id,
+          active: false,
+          allowedPages: ['student_portal'],
+          allowedActions: [],
+          explicitPermissions: true
+        });
+        return { status: 'disabled', userId: existingLinked.id };
+      }
+      return { status: 'none' };
+    }
+
+    if (existingLinked) {
+      await this.updateCompanyUser(existingLinked.id, {
+        email: cleanEmail,
+        name: student.name || existingLinked.name,
+        role: 'student',
+        studentId: student.id,
+        active: true,
+        allow_google: allowGoogle,
+        allowedPages: ['student_portal'],
+        allowedActions: [],
+        explicitPermissions: true,
+        ...(password ? { password } : {})
+      });
+      return { status: 'updated', email: cleanEmail, userId: existingLinked.id };
+    }
+
+    if (!password && !allowGoogle) {
+      throw new Error('Enable Google Sign-In or set an initial portal password (min 8 chars, mixed case + digit) for this student.');
+    }
+
+    const created = await this.addCompanyUser({
+      id: `stu-user-${student.id || Date.now()}`,
+      name: student.name || 'Student',
+      email: cleanEmail,
+      password,
+      role: 'student',
+      active: true,
+      allow_google: allowGoogle,
+      studentId: student.id,
+      allowedPages: ['student_portal'],
+      allowedActions: [],
+      explicitPermissions: true
+    });
+    return { status: 'created', email: cleanEmail, userId: created.id };
   }
 
   async deleteCompanyUser(id) {
