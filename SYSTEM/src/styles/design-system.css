@@ -1279,7 +1279,7 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
 }
 
 @media (max-width: 960px) {
-  .pkca-cal-layout {
+  .NCU-cal-layout {
     grid-template-columns: 1fr !important;
   }
 }
@@ -1327,7 +1327,7 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
     margin-bottom: 8px !important;
   }
 
-  .erp-viewport>div:not(.tts-dash-scope):not(.pkca-bento-scope):not(.pkca-pos-shell):not(.tts-settings-scope):not(.ds-page)>div:first-child {
+  .erp-viewport>div:not(.tts-dash-scope):not(.NCU-bento-scope):not(.NCU-pos-shell):not(.tts-settings-scope):not(.ds-page)>div:first-child {
     display: flex !important;
     flex-direction: row !important;
     flex-wrap: nowrap !important;
@@ -1393,14 +1393,14 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
   }
 
   .ds-page-head>div:first-child,
-  .erp-viewport>div:not(.tts-dash-scope):not(.pkca-bento-scope):not(.pkca-pos-shell)>div:first-child>div:first-child {
+  .erp-viewport>div:not(.tts-dash-scope):not(.NCU-bento-scope):not(.NCU-pos-shell)>div:first-child>div:first-child {
     min-width: 0 !important;
     flex: 1 1 auto !important;
   }
 
   .ds-breadcrumb,
   .ds-page-sub,
-  .erp-viewport>div:not(.tts-dash-scope):not(.pkca-bento-scope):not(.pkca-pos-shell)>div:first-child>div:first-child p,
+  .erp-viewport>div:not(.tts-dash-scope):not(.NCU-bento-scope):not(.NCU-pos-shell)>div:first-child>div:first-child p,
   .erp-viewport .page-subtitle {
     display: none !important;
   }
@@ -1426,7 +1426,7 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
     max-width: 100% !important;
   }
 
-  .erp-viewport>div:not(.tts-dash-scope):not(.pkca-bento-scope):not(.pkca-pos-shell):not(.ds-page)>div:first-child>div:last-child {
+  .erp-viewport>div:not(.tts-dash-scope):not(.NCU-bento-scope):not(.NCU-pos-shell):not(.ds-page)>div:first-child>div:last-child {
     display: flex !important;
     flex-direction: row !important;
     flex-wrap: nowrap !important;
@@ -1441,8 +1441,8 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
 
   .ds-page-actions>button,
   .ds-page-actions>a,
-  .erp-viewport>div:not(.tts-dash-scope):not(.pkca-bento-scope):not(.pkca-pos-shell)>div:first-child>div:last-child>button,
-  .erp-viewport>div:not(.tts-dash-scope):not(.pkca-bento-scope):not(.pkca-pos-shell)>div:first-child>div:last-child>a {
+  .erp-viewport>div:not(.tts-dash-scope):not(.NCU-bento-scope):not(.NCU-pos-shell)>div:first-child>div:last-child>button,
+  .erp-viewport>div:not(.tts-dash-scope):not(.NCU-bento-scope):not(.NCU-pos-shell)>div:first-child>div:last-child>a {
     width: auto !important;
     flex: 0 0 auto !important;
     padding: 5px 8px !important;
@@ -1795,7 +1795,7 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
   }
 
   /* 9. Dashboard Calendar: keep 7 columns in ONE single mobile screen */
-  .pkca-cal-toolbar {
+  .NCU-cal-toolbar {
     display: flex !important;
     flex-direction: row !important;
     flex-wrap: nowrap !important;
@@ -1805,20 +1805,20 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
     scrollbar-width: none;
   }
 
-  .pkca-cal-toolbar select {
+  .NCU-cal-toolbar select {
     min-width: 96px !important;
     height: 28px !important;
     font-size: 11px !important;
   }
 
-  .pkca-cal-weekdays,
-  .pkca-cal-days {
+  .NCU-cal-weekdays,
+  .NCU-cal-days {
     display: grid !important;
     grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
     gap: 0 !important;
   }
 
-  .pkca-cal-weekdays>div {
+  .NCU-cal-weekdays>div {
     padding: 4px 2px !important;
     font-size: 9px !important;
   }
@@ -1992,27 +1992,27 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
     word-break: break-word !important;
   }
 
-  .tts-dash-scope .pkca-hero-split {
+  .tts-dash-scope .NCU-hero-split {
     display: grid !important;
     grid-template-columns: minmax(0, 1fr) 138px !important;
     gap: 6px !important;
     align-items: stretch !important;
   }
 
-  .tts-dash-scope .pkca-hero-split > .ds-card:first-child {
+  .tts-dash-scope .NCU-hero-split > .ds-card:first-child {
     display: flex !important;
     flex-direction: column !important;
     height: 100% !important;
     margin-bottom: 0 !important;
   }
 
-  .tts-dash-scope .pkca-hero-split > .ds-card:first-child #campus3d-root,
-  .tts-dash-scope .pkca-hero-split > .ds-card:first-child .c3 {
+  .tts-dash-scope .NCU-hero-split > .ds-card:first-child #campus3d-root,
+  .tts-dash-scope .NCU-hero-split > .ds-card:first-child .c3 {
     flex: 1 1 auto !important;
     height: 100% !important;
   }
 
-  .tts-dash-scope .pkca-hero-cockpit,
+  .tts-dash-scope .NCU-hero-cockpit,
   .erp-viewport > div.tts-dash-scope > div:first-child > div:last-child {
     display: block !important;
     grid-template-columns: none !important;
@@ -2153,7 +2153,7 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
 
 /* Desktop Hero Split: 3D Campus (Left) + 4 Executive Cockpit Cards Stacked (Right) */
 @media (min-width: 901px) {
-  .pkca-hero-split {
+  .NCU-hero-split {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 310px;
     gap: 14px;
@@ -2161,20 +2161,20 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
     margin-bottom: 1.25rem;
   }
 
-  .pkca-hero-cockpit .tts-card,
-  .pkca-hero-cockpit>div {
+  .NCU-hero-cockpit .tts-card,
+  .NCU-hero-cockpit>div {
     margin-bottom: 0 !important;
   }
 
-  .pkca-hero-cockpit [style*="repeat(4, 1fr)"],
-  .pkca-hero-cockpit [style*="repeat(auto-fit"] {
+  .NCU-hero-cockpit [style*="repeat(4, 1fr)"],
+  .NCU-hero-cockpit [style*="repeat(auto-fit"] {
     display: grid !important;
     grid-template-columns: 1fr !important;
     gap: 8px !important;
   }
 
-  .pkca-hero-cockpit .erp-card,
-  .pkca-hero-cockpit .tts-dash-card {
+  .NCU-hero-cockpit .erp-card,
+  .NCU-hero-cockpit .tts-dash-card {
     padding: 10px 12px !important;
     min-height: 0 !important;
   }
@@ -2191,22 +2191,22 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
 
 /* Clearly Visible Chess & Guilloche Patterns on Executive Live Cockpit Cards */
 #wh-cockpit-sidebar [class*="cockpit-card-"],
-.pkca-hero-cockpit .tts-kpi-quad-grid > div,
-.pkca-hero-cockpit .erp-card,
-.pkca-hero-cockpit .tts-dash-card {
+.NCU-hero-cockpit .tts-kpi-quad-grid > div,
+.NCU-hero-cockpit .erp-card,
+.NCU-hero-cockpit .tts-dash-card {
   position: relative !important;
   overflow: hidden !important;
 }
 #wh-cockpit-sidebar [class*="cockpit-card-"] > *,
-.pkca-hero-cockpit .tts-kpi-quad-grid > div > *,
-.pkca-hero-cockpit .erp-card > *,
-.pkca-hero-cockpit .tts-dash-card > * {
+.NCU-hero-cockpit .tts-kpi-quad-grid > div > *,
+.NCU-hero-cockpit .erp-card > *,
+.NCU-hero-cockpit .tts-dash-card > * {
   position: relative;
   z-index: 1;
 }
 #wh-cockpit-sidebar [class*="cockpit-card-"]::before,
-.pkca-hero-cockpit .tts-kpi-quad-grid > div::before,
-.pkca-hero-cockpit .erp-card::before {
+.NCU-hero-cockpit .tts-kpi-quad-grid > div::before,
+.NCU-hero-cockpit .erp-card::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -2218,24 +2218,24 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
     repeating-linear-gradient(45deg, rgba(100, 116, 139, 0.08) 0px, rgba(100, 116, 139, 0.08) 1px, transparent 1px, transparent 9px);
 }
 #wh-cockpit-sidebar [class*="cockpit-card-"]:nth-child(2)::before,
-.pkca-hero-cockpit .tts-kpi-quad-grid > div:nth-child(2)::before,
-.pkca-hero-cockpit .erp-card:nth-child(2)::before {
+.NCU-hero-cockpit .tts-kpi-quad-grid > div:nth-child(2)::before,
+.NCU-hero-cockpit .erp-card:nth-child(2)::before {
   background-image:
     radial-gradient(circle at 90% 18%, rgba(14, 165, 233, 0.18) 0%, transparent 52%),
     conic-gradient(from 90deg at 1px 1px, transparent 90deg, rgba(100, 116, 139, 0.14) 0);
   background-size: 100% 100%, 14px 14px;
 }
 #wh-cockpit-sidebar [class*="cockpit-card-"]:nth-child(3)::before,
-.pkca-hero-cockpit .tts-kpi-quad-grid > div:nth-child(3)::before,
-.pkca-hero-cockpit .erp-card:nth-child(3)::before {
+.NCU-hero-cockpit .tts-kpi-quad-grid > div:nth-child(3)::before,
+.NCU-hero-cockpit .erp-card:nth-child(3)::before {
   background-image:
     radial-gradient(circle at 88% 20%, rgba(16, 185, 129, 0.16) 0%, transparent 52%),
     radial-gradient(rgba(100, 116, 139, 0.22) 1.2px, transparent 1.2px);
   background-size: 100% 100%, 11px 11px;
 }
 #wh-cockpit-sidebar [class*="cockpit-card-"]:nth-child(4)::before,
-.pkca-hero-cockpit .tts-kpi-quad-grid > div:nth-child(4)::before,
-.pkca-hero-cockpit .erp-card:nth-child(4)::before {
+.NCU-hero-cockpit .tts-kpi-quad-grid > div:nth-child(4)::before,
+.NCU-hero-cockpit .erp-card:nth-child(4)::before {
   background-image:
     radial-gradient(circle at 92% 16%, rgba(245, 158, 11, 0.18) 0%, transparent 52%),
     repeating-linear-gradient(-45deg, rgba(217, 119, 6, 0.12) 0px, rgba(217, 119, 6, 0.12) 1px, transparent 1px, transparent 8px);
@@ -2368,7 +2368,7 @@ html[data-theme="dark"] .tts-card,
 html[data-theme="dark"] .ds-stat-card,
 html[data-theme="dark"] .kpi-card-creative,
 html[data-theme="dark"] .erp-stat-card,
-html[data-theme="dark"] .pkca-bento-card,
+html[data-theme="dark"] .NCU-bento-card,
 html[data-theme="dark"] .NCU-bento-card,
 html[data-theme="dark"] .modal-content,
 html[data-theme="dark"] .ds-modal {
@@ -2462,7 +2462,7 @@ html[data-theme="dark"] .btn-secondary {
 html[data-theme="dark"] .ds-table-wrap,
 html[data-theme="dark"] .ds-table,
 html[data-theme="dark"] .erp-table,
-html[data-theme="dark"] .pkca-table,
+html[data-theme="dark"] .NCU-table,
 html[data-theme="dark"] .ds-table tbody,
 html[data-theme="dark"] .ds-table tbody tr,
 html[data-theme="dark"] .ds-table tbody td,
@@ -2476,7 +2476,7 @@ html[data-theme="dark"] .erp-table tbody td {
 
 html[data-theme="dark"] .ds-table thead th,
 html[data-theme="dark"] .erp-table thead th,
-html[data-theme="dark"] .pkca-table thead th {
+html[data-theme="dark"] .NCU-table thead th {
   background-color: rgba(10, 12, 16, 0.78) !important;
   color: #cbd5e1 !important;
   border-color: rgba(255, 255, 255, 0.10) !important;
@@ -2497,7 +2497,7 @@ html[data-theme="dark"] #att-remind-all-btn * {
    MOBILE ONE-VIEW COMPACT POLISH (<= 768px) — DASHBOARD & POS
    ========================================================================== */
 @media (max-width: 768px) {
-  .pkca-bento-scope {
+  .NCU-bento-scope {
     display: flex !important;
     flex-direction: column !important;
     gap: 8px !important;
@@ -2505,30 +2505,30 @@ html[data-theme="dark"] #att-remind-all-btn * {
     overflow-x: hidden !important;
   }
 
-  .erp-viewport > .pkca-bento-scope > .pkca-above-fold,
-  .erp-viewport > .pkca-bento-scope > .pkca-above-fold > .pkca-row1-grid {
+  .erp-viewport > .NCU-bento-scope > .NCU-above-fold,
+  .erp-viewport > .NCU-bento-scope > .NCU-above-fold > .NCU-row1-grid {
     display: contents !important;
   }
 
-  .erp-viewport > .pkca-bento-scope .pkca-greeting-bar {
+  .erp-viewport > .NCU-bento-scope .NCU-greeting-bar {
     order: 1 !important;
     width: 100% !important;
   }
 
-  .erp-viewport > .pkca-bento-scope .pkca-campus-wrap {
+  .erp-viewport > .NCU-bento-scope .NCU-campus-wrap {
     order: 2 !important;
     width: 100% !important;
     max-width: 100% !important;
     min-width: 0 !important;
   }
 
-  .erp-viewport > .pkca-bento-scope #pkca-class-calendar-root {
+  .erp-viewport > .NCU-bento-scope #NCU-class-calendar-root {
     order: 3 !important;
     width: 100% !important;
     max-width: 100% !important;
   }
 
-  .erp-viewport > .pkca-bento-scope #pkca-class-calendar-root h2.ds-section-title {
+  .erp-viewport > .NCU-bento-scope #NCU-class-calendar-root h2.ds-section-title {
     white-space: normal !important;
     overflow: visible !important;
     text-overflow: clip !important;
@@ -2536,31 +2536,31 @@ html[data-theme="dark"] #att-remind-all-btn * {
     line-height: 1.25 !important;
   }
 
-  .erp-viewport > .pkca-bento-scope .pkca-hero-right-col {
+  .erp-viewport > .NCU-bento-scope .NCU-hero-right-col {
     order: 4 !important;
     width: 100% !important;
     max-width: 100% !important;
     min-width: 0 !important;
   }
 
-  .erp-viewport > .pkca-bento-scope .pkca-row2-grid {
+  .erp-viewport > .NCU-bento-scope .NCU-row2-grid {
     order: 5 !important;
   }
 
-  .erp-viewport > .pkca-bento-scope .pkca-row3-grid {
+  .erp-viewport > .NCU-bento-scope .NCU-row3-grid {
     order: 6 !important;
   }
 
-  .erp-viewport > .pkca-bento-scope .pkca-row4-grid {
+  .erp-viewport > .NCU-bento-scope .NCU-row4-grid {
     order: 7 !important;
   }
 
-  .erp-viewport > .pkca-bento-scope .pkca-dash-footer {
+  .erp-viewport > .NCU-bento-scope .NCU-dash-footer {
     order: 99 !important;
   }
 
-  .erp-viewport .pkca-pos-shell [style*="repeat(4, 1fr)"],
-  .erp-viewport .pkca-pos-shell [style*="repeat(4,1fr)"] {
+  .erp-viewport .NCU-pos-shell [style*="repeat(4, 1fr)"],
+  .erp-viewport .NCU-pos-shell [style*="repeat(4,1fr)"] {
     display: grid !important;
     grid-auto-flow: row !important;
     grid-auto-columns: unset !important;
@@ -2569,7 +2569,7 @@ html[data-theme="dark"] #att-remind-all-btn * {
     gap: 4px !important;
   }
 
-  .pkca-pos-shell .pos-pay-btn {
+  .NCU-pos-shell .pos-pay-btn {
     min-width: 0 !important;
     width: 100% !important;
     font-size: 10.5px !important;
@@ -2578,123 +2578,123 @@ html[data-theme="dark"] #att-remind-all-btn * {
     text-overflow: ellipsis !important;
   }
 
-  .pkca-greeting-bar {
+  .NCU-greeting-bar {
     padding: 8px 10px !important;
     gap: 6px !important;
   }
 
-  .pkca-greeting-bar h1 {
+  .NCU-greeting-bar h1 {
     font-size: 14px !important;
   }
 
-  .pkca-row4-grid,
-  .pkca-row3-grid {
+  .NCU-row4-grid,
+  .NCU-row3-grid {
     display: grid !important;
     grid-template-columns: 1fr !important;
     gap: 7px !important;
     width: 100% !important;
   }
 
-  .pkca-row2-grid {
+  .NCU-row2-grid {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 7px !important;
     width: 100% !important;
   }
 
-  .pkca-campus-wrap {
+  .NCU-campus-wrap {
     padding: 6px !important;
   }
 
-  .pkca-campus-wrap #campus3d-root,
-  .pkca-campus-wrap .c3 {
+  .NCU-campus-wrap #campus3d-root,
+  .NCU-campus-wrap .c3 {
     height: 195px !important;
     min-height: 195px !important;
     max-height: 195px !important;
   }
 
-  .pkca-campus-strip {
+  .NCU-campus-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 5px !important;
   }
 
-  .pkca-hero-sub-split {
+  .NCU-hero-sub-split {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 6px !important;
   }
 
   /* Compact Mobile POS One-View 2-Column Arrangement */
-  .pkca-pos-shell {
+  .NCU-pos-shell {
     min-height: auto !important;
     gap: 6px !important;
   }
 
-  .pkca-pos-shell > .erp-card:first-child {
+  .NCU-pos-shell > .erp-card:first-child {
     padding: 6px 8px !important;
     gap: 5px !important;
     margin-bottom: 6px !important;
   }
 
-  .pkca-pos-shell > .erp-card:first-child .page-icon {
+  .NCU-pos-shell > .erp-card:first-child .page-icon {
     width: 24px !important;
     height: 24px !important;
   }
 
-  .pkca-pos-shell > .erp-card:first-child h2 {
+  .NCU-pos-shell > .erp-card:first-child h2 {
     font-size: 13px !important;
   }
 
-  .pkca-pos-shell .pk-pos-bottom-split {
+  .NCU-pos-shell .pk-pos-bottom-split {
     grid-template-columns: 1fr !important;
     gap: 6px !important;
   }
 
-  .pkca-pos-shell,
-  .pkca-pos-shell > div,
-  .pkca-pos-shell .erp-card {
+  .NCU-pos-shell,
+  .NCU-pos-shell > div,
+  .NCU-pos-shell .erp-card {
     max-width: 100% !important;
     min-width: 0 !important;
     box-sizing: border-box !important;
   }
 
-  .pkca-pos-shell .pos-form-row1,
-  .pkca-pos-shell .pos-form-row2 {
+  .NCU-pos-shell .pos-form-row1,
+  .NCU-pos-shell .pos-form-row2 {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 5px !important;
     margin-bottom: 5px !important;
   }
 
-  .pkca-pos-shell .pos-form-row1 > *,
-  .pkca-pos-shell .pos-form-row2 > * {
+  .NCU-pos-shell .pos-form-row1 > *,
+  .NCU-pos-shell .pos-form-row2 > * {
     grid-column: span 1 !important;
     min-width: 0 !important;
   }
 
-  .pkca-pos-shell .pkca-pos-catalog-bar {
+  .NCU-pos-shell .NCU-pos-catalog-bar {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 5px !important;
   }
 
-  .pkca-pos-shell .pkca-pos-catalog-bar #quick-catalog-picker {
+  .NCU-pos-shell .NCU-pos-catalog-bar #quick-catalog-picker {
     grid-column: span 2 !important;
     width: 100% !important;
   }
 
-  .pkca-pos-shell #pos-catalog-search-kw {
+  .NCU-pos-shell #pos-catalog-search-kw {
     padding-left: 28px !important;
   }
 
-  .pkca-pos-shell .erp-label span:last-child:not(:first-child) {
+  .NCU-pos-shell .erp-label span:last-child:not(:first-child) {
     display: none !important;
   }
 
-  .pkca-pos-shell .erp-card {
+  .NCU-pos-shell .erp-card {
     padding: 7px 8px !important;
   }
 
-  .pkca-pos-shell .erp-label {
+  .NCU-pos-shell .erp-label {
     font-size: 9.5px !important;
     margin-bottom: 1px !important;
     white-space: nowrap;
@@ -2702,8 +2702,8 @@ html[data-theme="dark"] #att-remind-all-btn * {
     text-overflow: ellipsis;
   }
 
-  .pkca-pos-shell .erp-input,
-  .pkca-pos-shell .erp-select {
+  .NCU-pos-shell .erp-input,
+  .NCU-pos-shell .erp-select {
     height: 28px !important;
     font-size: 11px !important;
     padding: 1px 6px !important;
@@ -2926,14 +2926,14 @@ html[data-theme="dark"] .kpi-card-creative:nth-child(4n + 4)::before {
 /* ==========================================================================
    COMPACT GLASSMORPHISM ACADEMY BRANCH CARDS (2 PER ROW ON MOBILE)
    ========================================================================== */
-.pkca-branch-grid {
+.NCU-branch-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
   gap: 12px;
   width: 100%;
 }
 
-.pkca-branch-glass-card {
+.NCU-branch-glass-card {
   position: relative;
   border-radius: 16px;
   overflow: hidden;
@@ -2946,16 +2946,16 @@ html[data-theme="dark"] .kpi-card-creative:nth-child(4n + 4)::before {
   min-width: 0;
 }
 
-.pkca-branch-glass-card:hover {
+.NCU-branch-glass-card:hover {
   transform: translateY(-2px);
   box-shadow: 0 14px 28px rgba(15, 23, 42, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.45);
 }
 
-.pkca-branch-glass-card:active {
+.NCU-branch-glass-card:active {
   transform: scale(0.985);
 }
 
-.pkca-br-bg-svg {
+.NCU-br-bg-svg {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -2965,7 +2965,7 @@ html[data-theme="dark"] .kpi-card-creative:nth-child(4n + 4)::before {
   display: block;
 }
 
-.pkca-branch-glass-inner {
+.NCU-branch-glass-inner {
   position: relative;
   z-index: 1;
   display: flex;
@@ -2974,39 +2974,36 @@ html[data-theme="dark"] .kpi-card-creative:nth-child(4n + 4)::before {
   gap: 10px;
   height: 100%;
   padding: 12px;
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.10) 0%, rgba(15, 23, 42, 0.36) 100%);
-  backdrop-filter: blur(4px) saturate(135%);
-  -webkit-backdrop-filter: blur(4px) saturate(135%);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.10) 0%, rgba(15, 23, 42, 0.44) 100%);
   color: #ffffff;
 }
 
-.pkca-br-top-row {
+.NCU-br-top-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 4px;
 }
 
-.pkca-br-code {
+.NCU-br-code {
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.04em;
   padding: 2px 7px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.22);
   border: 1px solid rgba(255, 255, 255, 0.32);
   color: #ffffff;
-  backdrop-filter: blur(6px);
   white-space: nowrap;
 }
 
-.pkca-br-actions {
+.NCU-br-actions {
   display: flex;
   align-items: center;
   gap: 4px;
 }
 
-.pkca-br-att {
+.NCU-br-att {
   font-size: 10px;
   font-weight: 800;
   padding: 2px 6px;
@@ -3017,7 +3014,7 @@ html[data-theme="dark"] .kpi-card-creative:nth-child(4n + 4)::before {
   white-space: nowrap;
 }
 
-.pkca-br-icon-btn {
+.NCU-br-icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3032,23 +3029,23 @@ html[data-theme="dark"] .kpi-card-creative:nth-child(4n + 4)::before {
   transition: background 0.15s ease;
 }
 
-.pkca-br-icon-btn:hover {
+.NCU-br-icon-btn:hover {
   background: rgba(255, 255, 255, 0.24);
 }
 
-.pkca-br-icon-del:hover {
+.NCU-br-icon-del:hover {
   background: rgba(239, 68, 68, 0.55);
   border-color: rgba(252, 165, 165, 0.6);
 }
 
-.pkca-br-body {
+.NCU-br-body {
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
 }
 
-.pkca-br-title {
+.NCU-br-title {
   margin: 0;
   font-size: 13.5px;
   font-weight: 800;
@@ -3061,13 +3058,13 @@ html[data-theme="dark"] .kpi-card-creative:nth-child(4n + 4)::before {
   overflow: hidden;
 }
 
-.pkca-br-meta {
+.NCU-br-meta {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
-.pkca-br-meta-line {
+.NCU-br-meta-line {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -3076,44 +3073,43 @@ html[data-theme="dark"] .kpi-card-creative:nth-child(4n + 4)::before {
   min-width: 0;
 }
 
-.pkca-br-meta-line span {
+.NCU-br-meta-line span {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.pkca-br-meta-line svg {
+.NCU-br-meta-line svg {
   flex-shrink: 0;
   opacity: 0.88;
 }
 
-.pkca-br-stats {
+.NCU-br-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 5px;
 }
 
-.pkca-br-stat-pill {
+.NCU-br-stat-pill {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   padding: 5px 2px;
   border-radius: 9px;
-  background: rgba(255, 255, 255, 0.15);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  backdrop-filter: blur(6px);
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.24);
   min-width: 0;
 }
 
-.pkca-br-stat-val {
+.NCU-br-stat-val {
   font-size: 11.5px;
   font-weight: 800;
   color: #ffffff;
   line-height: 1.15;
 }
 
-.pkca-br-stat-lbl {
+.NCU-br-stat-lbl {
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -3124,68 +3120,68 @@ html[data-theme="dark"] .kpi-card-creative:nth-child(4n + 4)::before {
 }
 
 @media (max-width: 768px) {
-  .erp-viewport .pkca-branch-grid {
+  .erp-viewport .NCU-branch-grid {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 8px !important;
   }
 
-  .erp-viewport .pkca-branch-glass-card {
+  .erp-viewport .NCU-branch-glass-card {
     border-radius: 13px !important;
   }
 
-  .erp-viewport .pkca-branch-glass-inner {
+  .erp-viewport .NCU-branch-glass-inner {
     padding: 9px 8px !important;
     gap: 7px !important;
   }
 
-  .erp-viewport .pkca-br-code {
+  .erp-viewport .NCU-br-code {
     font-size: 9px !important;
     padding: 1px 5px !important;
   }
 
-  .erp-viewport .pkca-br-att {
+  .erp-viewport .NCU-br-att {
     font-size: 9px !important;
     padding: 1px 5px !important;
   }
 
-  .erp-viewport .pkca-br-icon-btn {
+  .erp-viewport .NCU-br-icon-btn {
     width: 21px !important;
     height: 21px !important;
     border-radius: 6px !important;
   }
 
-  .erp-viewport .pkca-br-title {
+  .erp-viewport .NCU-br-title {
     font-size: 11.5px !important;
   }
 
-  .erp-viewport .pkca-br-meta-line {
+  .erp-viewport .NCU-br-meta-line {
     font-size: 9.5px !important;
   }
 
-  .erp-viewport .pkca-br-stats {
+  .erp-viewport .NCU-br-stats {
     display: grid !important;
     grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
     gap: 3px !important;
   }
 
-  .erp-viewport .pkca-br-stat-pill {
+  .erp-viewport .NCU-br-stat-pill {
     padding: 4px 1px !important;
     border-radius: 7px !important;
   }
 
-  .erp-viewport .pkca-br-stat-val {
+  .erp-viewport .NCU-br-stat-val {
     font-size: 10px !important;
   }
 
-  .erp-viewport .pkca-br-stat-lbl {
+  .erp-viewport .NCU-br-stat-lbl {
     font-size: 8px !important;
   }
 }
 
 /* Custom Interactive Branch Calendar Modal (always 7 columns on all viewports) */
-#pkca-branch-cal-modal .pkca-bcal-weekdays,
-#pkca-branch-cal-modal .pkca-bcal-days {
+#NCU-branch-cal-modal .NCU-bcal-weekdays,
+#NCU-branch-cal-modal .NCU-bcal-days {
   display: grid !important;
   grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
   width: 100% !important;
@@ -3212,7 +3208,7 @@ html[data-theme="dark"] .kpi-card-creative:nth-child(4n + 4)::before {
     overflow: hidden !important;
   }
 
-  .erp-viewport .pkca-pur-grid {
+  .erp-viewport .NCU-pur-grid {
     grid-template-columns: 1fr !important;
   }
 

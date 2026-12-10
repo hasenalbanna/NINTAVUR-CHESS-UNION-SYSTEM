@@ -433,8 +433,11 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               ${branchSchedules.map(c => `<option value="${escapeHtml(c.id)}" ${selectedClassId === c.id ? 'selected' : ''}>${escapeHtml(c.groupName)} (${escapeHtml(c.startTime || '')})</option>`).join('')}
             </select>
           </div>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:nowrap;">
-            <input type="text" id="att-topic-input" class="input" value="${escapeHtml(existingSession?.topic || activeSchedule?.groupName || 'Tactical Combinations, Endgames & Practice Games')}" placeholder="Today's lesson topic..." style="flex:1;min-width:0;height:30px;padding:0 10px;border-radius:7px;font-size:12px;" />
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <input type="text" id="att-topic-input" class="input" value="${escapeHtml(existingSession?.topic || activeSchedule?.groupName || 'Tactical Combinations, Endgames & Practice Games')}" placeholder="Today's lesson topic..." style="flex:1;min-width:160px;height:30px;padding:0 10px;border-radius:7px;font-size:12px;" />
+            <button type="button" id="att-add-stu-top-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="height:30px;white-space:nowrap;background:linear-gradient(135deg,#0284c7,#2563eb);border:none;">
+              ${Icon('user-plus', { size: 13 })}<span>+ Add Student</span>
+            </button>
             <button id="att-mark-all-present" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:30px;white-space:nowrap;">All Present</button>
             <button id="att-save-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="height:30px;white-space:nowrap;padding:0 14px;">Save Session</button>
           </div>
@@ -534,6 +537,9 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               <div class="ds-caption">Classes created in the Academy Calendar. Click any class row to view its branch students and tick Present / Absent.</div>
             </div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button type="button" id="att-add-stu-classes-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="background:linear-gradient(135deg,#059669,#10b981);border:none;">
+                ${Icon('user-plus', { size: 13 })}<span>+ Add Student</span>
+              </button>
               <button type="button" id="att-create-class-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="background:linear-gradient(135deg,#2563eb,#1d4ed8);border:none;">
                 ${Icon('plus', { size: 13 })}<span>Create Class</span>
               </button>
@@ -615,6 +621,9 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               </div>
             </div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button type="button" id="att-add-stu-table-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="background:linear-gradient(135deg,#0284c7,#2563eb);border:none;">
+                ${Icon('user-plus', { size: 13 })}<span>+ Add Student</span>
+              </button>
               <button type="button" id="att-remind-absent-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="color:var(--ds-warning);border-color:rgba(245,158,11,0.35);">
                 ${Icon('message-circle', { size: 14 })}
                 <span>Remind Absent (<span id="att-absent-count-badge">${absentCount}</span>)</span>
@@ -627,8 +636,11 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           </div>
 
           ${branchStudents.length === 0 ? `
-            <div style="padding:20px;text-align:center;color:var(--ds-text-muted);border:1px dashed var(--ds-border);border-radius:12px;">
-              No students assigned to this branch or class group yet.
+            <div style="padding:20px;text-align:center;color:var(--ds-text-muted);border:1px dashed var(--ds-border);border-radius:12px;display:flex;flex-direction:column;align-items:center;gap:10px;">
+              <div>No students assigned to this branch or class group yet.</div>
+              <button type="button" id="att-add-stu-empty-btn" class="ds-btn ds-btn-primary ds-btn-sm">
+                ${Icon('user-plus', { size: 13 })}<span>+ Add Student to ${escapeHtml(activeBranch?.name || 'Branch')}</span>
+              </button>
             </div>
           ` : `
             <div class="ds-table-wrap pk-att-table-wrap" style="overflow-x:auto;">
@@ -1030,6 +1042,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                       <span class="NCU-br-code ds-num">${escapeHtml(b.code || 'BR')}</span>
                       <div class="NCU-br-actions" onclick="event.stopPropagation()">
                         <span class="NCU-br-att ds-num">${avgAtt}%</span>
+                        <button type="button" class="NCU-br-icon-btn br-add-stu-btn" data-id="${escapeHtml(b.id)}" title="Add student to this branch" aria-label="Add student to branch" style="background:rgba(16,185,129,0.34);border-color:rgba(110,231,183,0.55);">${Icon('user-plus', { size: 12 })}</button>
                         <button type="button" class="NCU-br-icon-btn br-edit-btn" data-id="${escapeHtml(b.id)}" title="Edit branch" aria-label="Edit branch">${Icon('edit', { size: 12 })}</button>
                         <button type="button" class="NCU-br-icon-btn NCU-br-icon-del br-del-btn" data-id="${escapeHtml(b.id)}" title="Delete branch" aria-label="Delete branch">${Icon('trash', { size: 12 })}</button>
                       </div>
@@ -1276,8 +1289,155 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
   container.querySelector('#bc-tab-branches')?.addEventListener('click', () => { activeSubTab = 'branches'; renderBranchesCoachesView(container); });
   container.querySelector('#bc-tab-coaches')?.addEventListener('click', () => { activeSubTab = 'coaches'; renderBranchesCoachesView(container); });
 
+  const openAddStudentToBranchModal = (targetBranch) => {
+    const br = targetBranch || activeBranch || branches[0];
+    if (!br) {
+      showToast('Create a branch first before adding students.', 'warning');
+      return;
+    }
+    document.getElementById('NCU-add-branch-stu-modal')?.remove();
+    const modal = document.createElement('div');
+    modal.id = 'NCU-add-branch-stu-modal';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,0.68);display:flex;align-items:center;justify-content:center;padding:14px;';
+    modal.innerHTML = `
+      <div class="ds-card" style="max-width:520px;width:100%;max-height:90vh;overflow-y:auto;padding:18px 20px;border-radius:16px;border:1px solid var(--ds-border);box-shadow:0 24px 60px rgba(0,0,0,0.45);">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--ds-border);">
+          <div>
+            <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);">Add Student to ${escapeHtml(br.name)}</h3>
+            <p style="font-size:11.5px;color:var(--ds-text-muted);margin:3px 0 0;">Enrolls student in this branch, updates the 3D Branch Wall, and optionally enables Student Portal login.</p>
+          </div>
+          <button type="button" id="br-stu-close" class="ds-btn ds-btn-secondary ds-btn-sm" aria-label="Close modal">${Icon('x', { size: 15 })}</button>
+        </div>
+        <form id="br-stu-form" style="display:flex;flex-direction:column;gap:10px;">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Student Full Name *</label>
+              <input id="br-stu-name" class="ds-input" required placeholder="e.g. Ayaan Mohamed" />
+            </div>
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Contact / WhatsApp *</label>
+              <input id="br-stu-phone" class="ds-input ds-num" required placeholder="0771234567" />
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Attendance %</label>
+              <input id="br-stu-att" type="number" min="0" max="100" value="100" class="ds-input ds-num" />
+            </div>
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Batch / Level</label>
+              <select id="br-stu-batch" class="ds-select">
+                <option value="Beginner / Foundation">Beginner / Foundation</option>
+                <option value="Intermediate / FIDE Rated">Intermediate / FIDE Rated</option>
+                <option value="Advanced / Master Squad">Advanced / Master Squad</option>
+              </select>
+            </div>
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Monthly Fee (LKR)</label>
+              <input id="br-stu-fee" type="number" value="4500" class="ds-input ds-num" />
+            </div>
+          </div>
+          <div style="padding:10px 12px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);display:flex;flex-direction:column;gap:8px;">
+            <div style="font-size:11.5px;font-weight:700;color:var(--ds-text);">Optional Student Portal Login (Email &amp; Password / Google)</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <div>
+                <label class="ds-caption" style="display:block;margin-bottom:3px;">Student Login Email</label>
+                <input id="br-stu-email" type="email" class="ds-input" placeholder="student@gmail.com" />
+              </div>
+              <div>
+                <label class="ds-caption" style="display:block;margin-bottom:3px;">Portal Password (min 8 chars)</label>
+                <input id="br-stu-pwd" type="password" class="ds-input" placeholder="Optional if Google enabled" />
+              </div>
+            </div>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;color:var(--ds-text-muted);">
+              <input type="checkbox" id="br-stu-google" checked />
+              <span>Allow Google Sign-In for this student email</span>
+            </label>
+          </div>
+          <div id="br-stu-err" style="display:none;padding:8px 10px;border-radius:8px;background:var(--ds-danger-bg);color:var(--ds-danger);font-size:12px;"></div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:8px;border-top:1px solid var(--ds-border);">
+            <button type="button" id="br-stu-cancel" class="ds-btn ds-btn-secondary ds-btn-sm">Cancel</button>
+            <button type="submit" class="ds-btn ds-btn-primary ds-btn-sm" style="font-weight:800;">Save Student to Branch</button>
+          </div>
+        </form>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const closeModal = () => modal.remove();
+    modal.querySelector('#br-stu-close')?.addEventListener('click', closeModal);
+    modal.querySelector('#br-stu-cancel')?.addEventListener('click', closeModal);
+    modal.addEventListener('click', (ev) => { if (ev.target === modal) closeModal(); });
+
+    modal.querySelector('#br-stu-form')?.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const errEl = modal.querySelector('#br-stu-err');
+      if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+      const name = modal.querySelector('#br-stu-name')?.value?.trim() || '';
+      const rawPhone = modal.querySelector('#br-stu-phone')?.value?.trim() || '';
+      const cleanPhone = rawPhone.replace(/[^\d+]/g, '');
+      const attPct = Math.max(0, Math.min(100, Number(modal.querySelector('#br-stu-att')?.value) || 100));
+      const batch = modal.querySelector('#br-stu-batch')?.value || 'Beginner / Foundation';
+      const monthlyFee = Number(modal.querySelector('#br-stu-fee')?.value) || 4500;
+      const email = (modal.querySelector('#br-stu-email')?.value?.trim() || '').toLowerCase();
+      const password = modal.querySelector('#br-stu-pwd')?.value?.trim() || '';
+      const allowGoogle = Boolean(modal.querySelector('#br-stu-google')?.checked);
+
+      if (!name || !cleanPhone) {
+        if (errEl) { errEl.style.display = 'block'; errEl.textContent = 'Name and phone number are required.'; }
+        return;
+      }
+
+      const saved = store.saveStudent({
+        name,
+        phone: cleanPhone,
+        parentPhone: cleanPhone,
+        whatsappPhone: cleanPhone,
+        attendancePct: attPct,
+        batch,
+        monthlyFee,
+        branchId: br.id,
+        branchName: br.name,
+        email,
+        portalEnabled: Boolean(email),
+        portalAllowGoogle: allowGoogle
+      });
+
+      if (email) {
+        try {
+          await store.syncStudentPortalAccount(saved, {
+            portalEnabled: true,
+            password,
+            allowGoogle
+          });
+        } catch (portalErr) {
+          if (errEl) {
+            errEl.style.display = 'block';
+            errEl.textContent = `Student saved to ${br.name}, but portal login error: ${portalErr.message}`;
+          }
+          return;
+        }
+      }
+
+      if (activeSubTab === 'attendance' && activeSchedule && Array.isArray(activeSchedule.studentIds) && activeSchedule.studentIds.length > 0 && typeof store.saveClassSchedule === 'function') {
+        store.saveClassSchedule({
+          ...activeSchedule,
+          studentIds: Array.from(new Set([...activeSchedule.studentIds, saved.id]))
+        });
+      }
+
+      closeModal();
+      selectedBranchId = br.id;
+      showToast(`Added "${saved.name}" to ${br.name}!`, 'success');
+      renderBranchesCoachesView(container);
+    });
+  };
+
   // Attendance tab handlers
   if (activeSubTab === 'attendance') {
+    ['#att-add-stu-top-btn', '#att-add-stu-classes-btn', '#att-add-stu-table-btn', '#att-add-stu-empty-btn'].forEach(sel => {
+      container.querySelector(sel)?.addEventListener('click', () => openAddStudentToBranchModal(activeBranch));
+    });
     container.querySelectorAll('.pk-branch-subtab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         activeBranchSection = btn.dataset.section || 'attendance';
@@ -2163,6 +2323,14 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         attendanceStep = 'classes';
         activeSubTab = 'attendance';
         renderBranchesCoachesView(container);
+      });
+    });
+
+    container.querySelectorAll('.br-add-stu-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const b = branches.find(x => x.id === btn.dataset.id);
+        openAddStudentToBranchModal(b);
       });
     });
 
