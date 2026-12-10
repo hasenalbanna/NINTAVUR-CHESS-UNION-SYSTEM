@@ -423,6 +423,7 @@ class Store {
     this.primaryAdmins = DEFAULT_PRIMARY_ADMINS;
     this.users = DEFAULT_USERS;
     this.auditLogs = [];
+    this.coachAttendanceLogs = [];
     try {
       const cachedPresences = (typeof localStorage !== 'undefined') ? (localStorage.getItem('tts_user_presences_v2') || localStorage.getItem('tts_user_presences')) : null;
       this.userPresences = cachedPresences ? JSON.parse(cachedPresences) : {};
@@ -1330,6 +1331,10 @@ class Store {
       const mergedAtt = mergeById(this.attendanceSessions, cloudData.attendanceSessions, tombs, 'att');
       if (mergedAtt.length > 0) this.attendanceSessions = mergedAtt;
     }
+    if (cloudData.coachAttendanceLogs !== undefined) {
+      const mergedCoachAtt = mergeById(this.coachAttendanceLogs || [], cloudData.coachAttendanceLogs, tombs, 'catt');
+      this.coachAttendanceLogs = mergedCoachAtt;
+    }
     if (cloudData.classSchedules !== undefined) {
       const mergedCls = mergeById(this.classSchedules, cloudData.classSchedules, tombs, 'cls');
       if (mergedCls.length > 0) this.classSchedules = mergedCls;
@@ -1810,6 +1815,7 @@ class Store {
         coaches: toArray(this.coaches),
         tournaments: toArray(this.tournaments),
         attendanceSessions: toArray(this.attendanceSessions),
+        coachAttendanceLogs: toArray(this.coachAttendanceLogs),
         classSchedules: toArray(this.classSchedules),
         suppliers: toArray(this.suppliers),
         purchases: toArray(this.purchases),
@@ -1861,6 +1867,7 @@ class Store {
     this.coaches = JSON.parse(JSON.stringify(DEFAULT_COACHES));
     this.tournaments = JSON.parse(JSON.stringify(DEFAULT_TOURNAMENTS));
     this.attendanceSessions = JSON.parse(JSON.stringify(DEFAULT_ATTENDANCE));
+    this.coachAttendanceLogs = [];
     this.classSchedules = JSON.parse(JSON.stringify(RESTORED_CLASS_SCHEDULES));
 
     // Restore user modifications from LocalStorage immediately (prevents reset on refresh)
@@ -1921,6 +1928,9 @@ class Store {
         }
         if (Array.isArray(parsed.attendanceSessions) && parsed.attendanceSessions.length > 0) {
           this.attendanceSessions = parsed.attendanceSessions;
+        }
+        if (Array.isArray(parsed.coachAttendanceLogs)) {
+          this.coachAttendanceLogs = parsed.coachAttendanceLogs;
         }
         if (Array.isArray(parsed.classSchedules) && parsed.classSchedules.length > 0) {
           this.classSchedules = parsed.classSchedules;
@@ -2585,6 +2595,7 @@ class Store {
           coaches: toArray(this.coaches),
           tournaments: toArray(this.tournaments),
           attendanceSessions: toArray(this.attendanceSessions),
+          coachAttendanceLogs: toArray(this.coachAttendanceLogs),
           classSchedules: toArray(this.classSchedules),
           suppliers: toArray(this.suppliers),
           purchases: toArray(this.purchases),
@@ -2637,6 +2648,7 @@ class Store {
               coaches: this.coaches,
               tournaments: this.tournaments,
               attendanceSessions: this.attendanceSessions,
+              coachAttendanceLogs: toArray(this.coachAttendanceLogs),
               classSchedules: this.classSchedules,
               suppliers: this.suppliers,
               purchases: this.purchases,
@@ -4751,6 +4763,7 @@ class Store {
         whatsapp: String(coachData.whatsapp || coachData.phone || '').trim(),
         email: String(coachData.email || '').trim(),
         specialization: coachData.specialization || 'Chess Coaching & Union Administration',
+        photoUrl: coachData.photoUrl || '',
         assignedBatches: Array.isArray(coachData.assignedBatches) ? coachData.assignedBatches : ['Beginner / Foundation', 'Intermediate / FIDE Rated'],
         commissionPct: Number(coachData.commissionPct ?? 25),
         baseSalary: Number(coachData.baseSalary ?? 50000),
@@ -4823,6 +4836,55 @@ class Store {
     this.persist(true, `Attendance ${branchName} ${dateStr}`, true);
     this.notify();
     return sessionObj;
+  }
+
+  saveCoachAttendance(entry = {}) {
+    if (!Array.isArray(this.coachAttendanceLogs)) this.coachAttendanceLogs = [];
+    const nowIso = new Date().toISOString();
+    const coachObj = (this.coaches || []).find(c => c.id === entry.coachId) || {};
+    const branchObj = (this.branches || []).find(b => b.id === (entry.branchId || coachObj.branchId)) || {};
+    const id = entry.id || `catt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const dateStr = String(entry.date || nowIso.slice(0, 10)).slice(0, 10);
+    const timeFrom = String(entry.timeFrom || '16:00').trim();
+    const timeTo = String(entry.timeTo || '18:00').trim();
+    const teaches = String(entry.teaches || coachObj.specialization || 'Chess Coaching').trim();
+    const status = String(entry.status || 'Present');
+    const existingIdx = this.coachAttendanceLogs.findIndex(x => x && x.id === id);
+    const record = {
+      id,
+      coachId: entry.coachId || coachObj.id || '',
+      coachName: entry.coachName || coachObj.name || 'Coach',
+      post: entry.post || coachObj.post || 'FIDE Coach',
+      branchId: branchObj.id || entry.branchId || '',
+      branchName: branchObj.name || entry.branchName || coachObj.branchName || 'Nintavur Chess Union HQ',
+      date: dateStr,
+      timeFrom,
+      timeTo,
+      teaches,
+      status,
+      notes: String(entry.notes || '').trim(),
+      createdAt: existingIdx >= 0 ? (this.coachAttendanceLogs[existingIdx].createdAt || nowIso) : nowIso,
+      updatedAt: nowIso
+    };
+    if (existingIdx >= 0) {
+      this.coachAttendanceLogs[existingIdx] = record;
+    } else {
+      this.coachAttendanceLogs.unshift(record);
+    }
+    this.logAuditAction('MARK_COACH_ATTENDANCE', `${record.coachName}: ${status} on ${dateStr} (${timeFrom}–${timeTo}) — ${teaches}`, 'Branches & Coaches');
+    this.persist(true, `Coach Attendance ${record.coachName} ${dateStr}`, true);
+    this.notify();
+    return record;
+  }
+
+  deleteCoachAttendance(logId) {
+    if (!Array.isArray(this.coachAttendanceLogs)) return false;
+    const prev = this.coachAttendanceLogs.length;
+    this.coachAttendanceLogs = this.coachAttendanceLogs.filter(x => x && x.id !== logId);
+    if (this.coachAttendanceLogs.length === prev) return false;
+    this.persist(true, 'Delete Coach Attendance Log', true);
+    this.notify();
+    return true;
   }
 
   saveClassSchedule(scheduleData) {

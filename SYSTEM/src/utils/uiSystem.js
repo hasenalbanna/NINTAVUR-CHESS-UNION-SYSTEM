@@ -298,7 +298,50 @@ export function openCommandPalette(store, onNavigate) {
   };
 
   overlay.querySelector('#ds-cmdk-close').onclick = () => overlay.remove();
-  overlay.onclick = (e) => {
-    if (e.target === overlay) overlay.remove();
+  bindSafeBackdropClose(overlay, () => overlay.remove());
+}
+
+/**
+ * Only closes a modal/drawer backdrop when BOTH mousedown/pointerdown AND click
+ * originate on the backdrop itself (prevents closing when drag-selecting text in inputs).
+ */
+export function bindSafeBackdropClose(backdropEl, onClose) {
+  if (!backdropEl || typeof onClose !== 'function') return;
+  let startedOnBackdrop = false;
+  const markStart = (e) => {
+    startedOnBackdrop = (e.target === backdropEl);
   };
+  backdropEl.addEventListener('mousedown', markStart);
+  backdropEl.addEventListener('pointerdown', markStart);
+  backdropEl.addEventListener('click', (e) => {
+    const shouldClose = startedOnBackdrop && e.target === backdropEl;
+    startedOnBackdrop = false;
+    if (shouldClose) onClose(e);
+  });
+}
+
+/**
+ * Compresses an uploaded image File into a compact JPEG data URL for offline-first storage.
+ */
+export function resizeImageFileToDataUrl(file, { maxSide = 320, quality = 0.84 } = {}) {
+  return new Promise((resolve, reject) => {
+    if (!file) return reject(new Error('No file selected.'));
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read image file.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image file.'));
+      img.onload = () => {
+        const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
 }

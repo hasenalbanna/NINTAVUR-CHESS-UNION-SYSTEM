@@ -4,7 +4,7 @@
 import { store } from '../store/state.js';
 import { showToast, escapeHtml } from '../utils/helpers.js';
 import { generateSwissPairingsForRound, sendWhatsAppToStudent, sendSmsToStudent } from '../utils/chessAcademyEngine.js';
-import { Icon, renderPageHeader } from '../utils/uiSystem.js';
+import { Icon, renderPageHeader, bindSafeBackdropClose } from '../utils/uiSystem.js';
 import { cloudflareFetchFideTournamentUrl, isCloudflareConfigured } from '../store/cloudflareService.js';
 
 let selectedTournamentId = null;
@@ -598,23 +598,27 @@ export function renderTournamentsView(container, tabOptions = {}) {
     renderTournamentsView(container);
   });
 
+  if (typeof window !== 'undefined' && window._ncuTrnEscHandler) {
+    document.removeEventListener('keydown', window._ncuTrnEscHandler);
+    window._ncuTrnEscHandler = null;
+  }
+
   const closeCreateModal = () => {
+    if (typeof window !== 'undefined' && window._ncuTrnEscHandler) {
+      document.removeEventListener('keydown', window._ncuTrnEscHandler);
+      window._ncuTrnEscHandler = null;
+    }
     showCreateForm = false;
     renderTournamentsView(container);
   };
   container.querySelector('#trn-create-close')?.addEventListener('click', closeCreateModal);
   container.querySelector('#trn-create-cancel')?.addEventListener('click', closeCreateModal);
-  container.querySelector('#trn-create-modal')?.addEventListener('click', (e) => {
-    if (e.target.id === 'trn-create-modal') closeCreateModal();
-  });
-  if (showCreateForm) {
-    const onTrnEsc = (ev) => {
-      if (ev.key === 'Escape') {
-        document.removeEventListener('keydown', onTrnEsc);
-        closeCreateModal();
-      }
+  bindSafeBackdropClose(container.querySelector('#trn-create-modal'), closeCreateModal);
+  if (showCreateForm && typeof window !== 'undefined') {
+    window._ncuTrnEscHandler = (ev) => {
+      if (ev.key === 'Escape') closeCreateModal();
     };
-    document.addEventListener('keydown', onTrnEsc, { once: true });
+    document.addEventListener('keydown', window._ncuTrnEscHandler);
   }
 
   container.querySelector('#trn-create-save')?.addEventListener('click', () => {

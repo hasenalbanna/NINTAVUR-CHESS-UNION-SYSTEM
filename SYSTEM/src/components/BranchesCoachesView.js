@@ -4,11 +4,17 @@
 import { store } from '../store/state.js';
 import { showToast, escapeHtml } from '../utils/helpers.js';
 import { sendWhatsAppToStudent, sendSmsToStudent } from '../utils/chessAcademyEngine.js';
-import { Icon, renderPageHeader } from '../utils/uiSystem.js';
+import { Icon, renderPageHeader, bindSafeBackdropClose, resizeImageFileToDataUrl } from '../utils/uiSystem.js';
+import {
+  COACH_SECTION_STYLES,
+  renderCoachLuxuryCardHtml,
+  renderCoachProfileViewHtml,
+  renderBranchCoachesAttendanceTabHtml
+} from './CoachProfileSection.js';
 import { openInvoiceModal } from './InvoiceModal.js';
 
 let activeSubTab = 'branches'; // 'branches' | 'attendance' | 'coaches'
-let activeBranchSection = 'attendance'; // 'attendance' | 'payroll' | 'history' | 'prosuite'
+let activeBranchSection = 'attendance'; // 'attendance' | 'coaches' | 'payroll' | 'history' | 'prosuite'
 let attendanceStep = 'classes'; // 'classes' | 'students'
 let selectedBranchId = null;
 let selectedDate = new Date().toISOString().slice(0, 10);
@@ -18,6 +24,7 @@ let showBranchForm = false;
 let editingBranchId = null;
 let showCoachForm = false;
 let editingCoachId = null;
+let selectedCoachProfileId = null;
 
 function renderChessBackdropSvg(theme, uidKey) {
   const uid = `bg-${uidKey}`;
@@ -113,6 +120,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     if (tabOptions.editCoach) {
       editingCoachId = tabOptions.coachId;
       showCoachForm = true;
+    } else {
+      selectedCoachProfileId = tabOptions.coachId;
     }
   }
   if (tabOptions.branchId) selectedBranchId = tabOptions.branchId;
@@ -124,6 +133,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
   const coaches = Array.isArray(store.coaches) ? store.coaches : [];
   const students = Array.isArray(store.customers) ? store.customers : [];
   const sessions = Array.isArray(store.attendanceSessions) ? store.attendanceSessions : [];
+  const coachLogs = Array.isArray(store.coachAttendanceLogs) ? store.coachAttendanceLogs : [];
 
   if (!selectedBranchId || !branches.some(b => b.id === selectedBranchId)) {
     selectedBranchId = branches[0]?.id || null;
@@ -199,6 +209,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             flex-shrink: 0 !important;
           }
         }
+        ${COACH_SECTION_STYLES}
       </style>
       ${renderPageHeader({
         title: 'Branches, Coaches & Chess Tables',
@@ -245,7 +256,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           }
           .pk-branch-subtabs {
             display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
+            grid-template-columns: repeat(5, minmax(0, 1fr));
             gap: 4px;
             padding: 4px;
             border-radius: 12px;
@@ -387,47 +398,17 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               min-height: 24px !important;
               height: 24px !important;
             }
-          }
-          .pk-branch-subtabs {
-            display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 4px;
-            padding: 4px;
-            border-radius: 12px;
-            background: var(--ds-surface-2);
-            border: 1px solid var(--ds-border);
-          }
-          .pk-branch-subtab-btn {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 5px;
-            padding: 7px 6px;
-            border-radius: 8px;
-            border: 1px solid transparent;
-            background: transparent;
-            color: var(--ds-text-muted);
-            font-size: 12px;
-            font-weight: 700;
-            cursor: pointer;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-          }
-          .pk-branch-subtab-btn.is-active {
-            background: var(--ds-surface);
-            color: var(--ds-text);
-            border-color: var(--ds-border);
-            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
-          }
-          @media (max-width: 768px) {
             .pk-branch-subtabs {
+              display: flex !important;
+              flex-wrap: nowrap !important;
+              overflow-x: auto !important;
               padding: 3px !important;
               gap: 3px !important;
+              scrollbar-width: none;
             }
             .pk-branch-subtab-btn {
-              padding: 6px 3px !important;
+              flex: 1 0 auto !important;
+              padding: 6px 8px !important;
               font-size: 10.5px !important;
               gap: 3px !important;
             }
@@ -541,6 +522,9 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         <div class="pk-branch-subtabs" role="tablist" aria-label="Branch detail categories">
           <button type="button" role="tab" aria-selected="${activeBranchSection === 'attendance'}" class="pk-branch-subtab-btn ${activeBranchSection === 'attendance' ? 'is-active' : ''}" data-section="attendance">
             ${Icon('users', { size: 13 })}<span>Students</span>
+          </button>
+          <button type="button" role="tab" aria-selected="${activeBranchSection === 'coaches'}" class="pk-branch-subtab-btn ${activeBranchSection === 'coaches' ? 'is-active' : ''}" data-section="coaches">
+            ${Icon('award', { size: 13 })}<span>Coaches (${coaches.length})</span>
           </button>
           <button type="button" role="tab" aria-selected="${activeBranchSection === 'payroll'}" class="pk-branch-subtab-btn ${activeBranchSection === 'payroll' ? 'is-active' : ''}" data-section="payroll">
             ${Icon('wallet', { size: 13 })}<span>Payroll</span>
@@ -795,6 +779,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           `}
         </div>
         `) : ''}
+
+        ${activeBranchSection === 'coaches' ? renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, selectedDate, coachLogs) : ''}
 
         ${activeBranchSection === 'payroll' ? `
         <!-- SECTION 2 (FULL WIDTH): BRANCH COACHES & SALARY PAYMENT LEDGER -->
@@ -1108,6 +1094,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
 
       ${activeSubTab === 'coaches' ? (() => {
         const editCoach = editingCoachId ? coaches.find(x => x.id === editingCoachId) : null;
+        const profileCoach = selectedCoachProfileId ? coaches.find(x => x.id === selectedCoachProfileId) : null;
         const fideTitles = [
           'None / Executive Official',
           'GM (Grandmaster)',
@@ -1145,31 +1132,56 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           : 2;
         return `
         <div style="display:flex;flex-direction:column;gap:14px;">
+          ${!profileCoach ? `
           <!-- Coaches & Leadership Top Action Bar -->
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
             <div>
               <h3 style="margin:0;font-size:15px;font-weight:800;color:var(--ds-text);">Coaches &amp; Union Leadership (${coaches.length})</h3>
-              <div style="font-size:12px;color:var(--ds-text-muted);margin-top:2px;">Assign President, CEO, Board Officials, and Coaches to their transparent room floor in the 3D Nintavur Chess Union Tower.</div>
+              <div style="font-size:12px;color:var(--ds-text-muted);margin-top:2px;">Click any Coach profile card to open their full 360° profile &amp; Coach Attendance log.</div>
             </div>
             <button type="button" id="coa-toggle-form-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="font-weight:700;">
               ${Icon('plus', { size: 14 })}
               <span>New Official / Coach</span>
             </button>
           </div>
+          ` : ''}
 
           ${showCoachForm ? `
           <!-- Centered Modal Popup: Add / Edit Coach or Union Official -->
           <div id="coa-form-modal" class="NCU-modal-backdrop" style="position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,0.65);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:14px;">
-            <div class="ds-card" style="max-width:560px;width:100%;max-height:88vh;overflow-y:auto;padding:18px 20px;border-radius:16px;border:1px solid var(--ds-border);box-shadow:0 24px 60px rgba(0,0,0,0.35);">
+            <div class="ds-card" style="max-width:580px;width:100%;max-height:90vh;overflow-y:auto;padding:18px 20px;border-radius:16px;border:1px solid var(--ds-border);box-shadow:0 24px 60px rgba(0,0,0,0.35);">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--ds-border);">
                 <div>
                   <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);" id="coa-form-title">${editCoach ? `Edit Profile: ${escapeHtml(editCoach.name)}` : 'Add Official (President / CEO) or Coach'}</h3>
-                  <p style="font-size:11.5px;color:var(--ds-text-muted);margin:3px 0 0;">Assign Official Post and 3D Nintavur Chess Union Tower Floor — reflects live in the 3D Glass Tower.</p>
+                  <p style="font-size:11.5px;color:var(--ds-text-muted);margin:3px 0 0;">Upload portrait picture, assign Post &amp; 3D Tower Floor, and enter coaching details.</p>
                 </div>
                 <button type="button" id="coa-cancel-btn" class="ds-btn ds-btn-secondary ds-btn-sm" title="Close" aria-label="Close modal">${Icon('x', { size: 15 })}</button>
               </div>
               <input type="hidden" id="coa-id" value="${escapeHtml(editCoach?.id || '')}" />
               <div style="display:flex;flex-direction:column;gap:10px;">
+                <!-- Coach Portrait Photo Uploader -->
+                <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:10px 12px;border-radius:12px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
+                  <div id="coa-photo-preview" style="width:66px;height:78px;border-radius:10px;background:#111722;border:1.5px solid rgba(181,148,91,0.6);display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;color:#e2c179;font-weight:800;">
+                    ${editCoach?.photoUrl
+                      ? `<img src="${escapeHtml(editCoach.photoUrl)}" alt="Coach Preview" style="width:100%;height:100%;object-fit:cover;" />`
+                      : Icon('user', { size: 24 })
+                    }
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:6px;">
+                    <div style="font-size:11.5px;font-weight:800;color:var(--ds-text);">Coach Portrait Photo</div>
+                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                      <label for="coa-photo-input" class="ds-btn ds-btn-secondary ds-btn-sm" style="cursor:pointer;">
+                        ${Icon('upload', { size: 13 })}
+                        <span>Upload Photo</span>
+                      </label>
+                      <input id="coa-photo-input" type="file" accept="image/*" style="display:none;" />
+                      <button id="coa-photo-clear" type="button" class="ds-btn ds-btn-ghost ds-btn-sm" style="color:var(--ds-danger);${editCoach?.photoUrl ? '' : 'display:none;'}">Remove</button>
+                    </div>
+                    <div class="ds-caption">Displayed on the Coach Profile Card &amp; Directory</div>
+                  </div>
+                  <input type="hidden" id="coa-photo-data" value="${escapeHtml(editCoach?.photoUrl || '')}" />
+                </div>
+
                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;">
                   <div>
                     <label style="font-size:11px;font-weight:700;color:var(--ds-text-muted);">Official Post / Designation *</label>
@@ -1235,8 +1247,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                   </div>
                 </div>
                 <div>
-                  <label style="font-size:11px;font-weight:700;color:var(--ds-text-muted);">Specialization</label>
-                  <input id="coa-spec" class="input" value="${escapeHtml(editCoach?.specialization || '')}" placeholder="Openings, Endgames, Junior..." style="width:100%;padding:8px 10px;border-radius:8px;" />
+                  <label style="font-size:11px;font-weight:700;color:var(--ds-text-muted);">What He Teaches / Specialization</label>
+                  <input id="coa-spec" class="input" value="${escapeHtml(editCoach?.specialization || '')}" placeholder="Openings, Endgames, Tactical Calculation, Junior Batches..." style="width:100%;padding:8px 10px;border-radius:8px;" />
                 </div>
                 <div style="display:flex;gap:8px;margin-top:6px;padding-top:10px;border-top:1px solid var(--ds-border);justify-content:flex-end;">
                   <button type="button" id="coa-reset-btn" class="ds-btn ds-btn-secondary ds-btn-sm">Clear</button>
@@ -1247,62 +1259,15 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           </div>
           ` : ''}
 
-          <!-- Compact Glassmorphism Coaches Directory Grid (2 per row on mobile, auto-fit on desktop) -->
-          <div class="NCU-branch-grid">
-            ${coaches.map((c, idx) => {
-              const theme = BRANCH_CARD_THEMES[idx % BRANCH_CARD_THEMES.length];
-              const cStudents = students.filter(s => s.coachId === c.id);
-              const feeSum = cStudents.reduce((a, s) => a + (Number(s.monthlyFee) || 0), 0);
-              const estPay = (Number(c.baseSalary) || 0) + Math.round(feeSum * ((Number(c.commissionPct) || 0) / 100));
-              const shortTitle = (c.fideTitle || 'Coach').split(' ')[0];
-              const payLabel = estPay >= 1000 ? `${Math.round(estPay / 1000)}k` : `${estPay}`;
-              const assignedBranch = branches.find(b => b.id === c.branchId);
-              const branchLabel = assignedBranch?.name || c.branchName || 'Nintavur Chess Union HQ';
-              const postLabel = c.post || 'FIDE Coach';
-              const floorNum = Number(c.towerFloor) >= 1 && Number(c.towerFloor) <= 5 ? Number(c.towerFloor) : 2;
-              return `
-                <div class="NCU-branch-glass-card coa-card-clickable" data-id="${escapeHtml(c.id)}" data-branch-id="${escapeHtml(c.branchId || '')}" style="background-color:${theme.c1};border-color:${theme.border};" title="Click to manage ${escapeHtml(c.name)} (${escapeHtml(postLabel)} • Floor ${floorNum})">
-                  ${renderChessBackdropSvg(theme, `coa${idx}`)}
-                  <div class="NCU-branch-glass-inner">
-                    <!-- Top Row: Official Post + Tower Floor Badge + Actions -->
-                    <div class="NCU-br-top-row">
-                      <span class="NCU-br-code ds-num">${escapeHtml(postLabel.toUpperCase())} · FLOOR ${floorNum}</span>
-                      <div class="NCU-br-actions" onclick="event.stopPropagation()">
-                        <button type="button" class="NCU-br-icon-btn coa-wa-btn" data-phone="${escapeHtml(c.whatsapp || c.phone || '')}" data-name="${escapeHtml(c.name)}" title="WhatsApp" aria-label="WhatsApp">${Icon('message-circle', { size: 12 })}</button>
-                        <button type="button" class="NCU-br-icon-btn coa-edit-btn" data-id="${escapeHtml(c.id)}" title="Edit post &amp; floor" aria-label="Edit">${Icon('edit', { size: 12 })}</button>
-                        <button type="button" class="NCU-br-icon-btn NCU-br-icon-del coa-del-btn" data-id="${escapeHtml(c.id)}" title="Delete" aria-label="Delete">${Icon('trash', { size: 12 })}</button>
-                      </div>
-                    </div>
-
-                    <!-- Center: Name + Tower Floor + Branch/Specialization -->
-                    <div class="NCU-br-body">
-                      <h4 class="NCU-br-title">${escapeHtml(c.name)}</h4>
-                      <div class="NCU-br-meta">
-                        <span class="NCU-br-meta-line">${Icon('building', { size: 11 })}<span>NCU Tower Floor ${floorNum} • ${escapeHtml(branchLabel)}</span></span>
-                        <span class="NCU-br-meta-line">${Icon('trophy', { size: 11 })}<span>${escapeHtml(shortTitle !== 'None' ? `${shortTitle} · ` : '')}${escapeHtml(c.specialization || postLabel)}</span></span>
-                      </div>
-                    </div>
-
-                    <!-- Bottom: Frosted 3-Stat Glass Strip -->
-                    <div class="NCU-br-stats ds-num">
-                      <div class="NCU-br-stat-pill">
-                        <span class="NCU-br-stat-val">${cStudents.length}</span>
-                        <span class="NCU-br-stat-lbl">${Icon('users', { size: 10 })}Stu</span>
-                      </div>
-                      <div class="NCU-br-stat-pill">
-                        <span class="NCU-br-stat-val">${payLabel}</span>
-                        <span class="NCU-br-stat-lbl">${Icon('wallet', { size: 10 })}LKR</span>
-                      </div>
-                      <div class="NCU-br-stat-pill">
-                        <span class="NCU-br-stat-val">${Number(c.commissionPct) || 0}%</span>
-                        <span class="NCU-br-stat-lbl">${Icon('award', { size: 10 })}Com</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
+          ${profileCoach
+            ? renderCoachProfileViewHtml(profileCoach, branches, students, coachLogs, selectedDate)
+            : `
+              <!-- Luxury Portrait Coaches Directory Grid -->
+              <div class="ncu-coa-grid">
+                ${coaches.map(c => renderCoachLuxuryCardHtml(c, branches, students, coachLogs)).join('')}
+              </div>
+            `
+          }
         </div>
         `;
       })() : ''}
@@ -1312,7 +1277,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
   // Sub-tab switchers
   container.querySelector('#bc-tab-attendance')?.addEventListener('click', () => { activeSubTab = 'attendance'; renderBranchesCoachesView(container); });
   container.querySelector('#bc-tab-branches')?.addEventListener('click', () => { activeSubTab = 'branches'; renderBranchesCoachesView(container); });
-  container.querySelector('#bc-tab-coaches')?.addEventListener('click', () => { activeSubTab = 'coaches'; renderBranchesCoachesView(container); });
+  container.querySelector('#bc-tab-coaches')?.addEventListener('click', () => { activeSubTab = 'coaches'; selectedCoachProfileId = null; renderBranchesCoachesView(container); });
 
   const openAddStudentToBranchModal = (targetBranch) => {
     const br = targetBranch || activeBranch || branches[0];
@@ -1392,7 +1357,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     const closeModal = () => modal.remove();
     modal.querySelector('#br-stu-close')?.addEventListener('click', closeModal);
     modal.querySelector('#br-stu-cancel')?.addEventListener('click', closeModal);
-    modal.addEventListener('click', (ev) => { if (ev.target === modal) closeModal(); });
+    bindSafeBackdropClose(modal, closeModal);
 
     modal.querySelector('#br-stu-form')?.addEventListener('submit', async (ev) => {
       ev.preventDefault();
@@ -1466,6 +1431,41 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     container.querySelectorAll('.pk-branch-subtab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         activeBranchSection = btn.dataset.section || 'attendance';
+        renderBranchesCoachesView(container);
+      });
+    });
+    container.querySelectorAll('.br-coa-open-profile-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedCoachProfileId = btn.dataset.coachId || null;
+        activeSubTab = 'coaches';
+        renderBranchesCoachesView(container);
+      });
+    });
+    container.querySelectorAll('.br-coa-save-att-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const row = btn.closest('.br-coa-att-row');
+        const coachId = btn.dataset.coachId;
+        const cObj = coaches.find(x => x.id === coachId);
+        if (!row || !cObj) return;
+        const dateVal = row.querySelector('.br-coa-date-inp')?.value || selectedDate;
+        const timeFrom = row.querySelector('.br-coa-from-inp')?.value || '16:00';
+        const timeTo = row.querySelector('.br-coa-to-inp')?.value || '18:00';
+        const teaches = row.querySelector('.br-coa-teach-inp')?.value?.trim() || cObj.specialization || 'Chess Coaching';
+        const status = row.querySelector('.br-coa-status-sel')?.value || 'Present';
+        store.saveCoachAttendance({
+          id: btn.dataset.logId || undefined,
+          coachId: cObj.id,
+          coachName: cObj.name,
+          post: cObj.post,
+          branchId: activeBranch?.id || cObj.branchId || '',
+          branchName: activeBranch?.name || cObj.branchName || 'Nintavur Chess Union HQ',
+          date: dateVal,
+          timeFrom,
+          timeTo,
+          teaches,
+          status
+        });
+        showToast(`Saved ${cObj.name} (${status} · ${dateVal} ${timeFrom}–${timeTo})`, 'success');
         renderBranchesCoachesView(container);
       });
     });
@@ -1591,7 +1591,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       const closeModal = () => modal.remove();
       modal.querySelector('#cls-modal-close')?.addEventListener('click', closeModal);
       modal.querySelector('#cls-modal-cancel')?.addEventListener('click', closeModal);
-      modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+      bindSafeBackdropClose(modal, closeModal);
 
       const recBox = modal.querySelector('#cls-recurring-box');
       const sinBox = modal.querySelector('#cls-single-box');
@@ -1693,7 +1693,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       };
       const onEsc = (ev) => { if (ev.key === 'Escape') closeCalModal(); };
       document.addEventListener('keydown', onEsc);
-      modal.addEventListener('click', (ev) => { if (ev.target === modal) closeCalModal(); });
+      bindSafeBackdropClose(modal, closeCalModal);
 
       const renderCalModal = () => {
         const monthTitle = new Date(viewYear, viewMonth, 1).toLocaleString('en-US', { month: 'long', year: 'numeric' });
@@ -2283,30 +2283,29 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       renderBranchesCoachesView(container);
     });
 
-    container.querySelector('#br-cancel-btn')?.addEventListener('click', () => {
+    if (typeof window !== 'undefined' && window._ncuBrEscHandler) {
+      document.removeEventListener('keydown', window._ncuBrEscHandler);
+      window._ncuBrEscHandler = null;
+    }
+
+    const closeBrModal = () => {
+      if (typeof window !== 'undefined' && window._ncuBrEscHandler) {
+        document.removeEventListener('keydown', window._ncuBrEscHandler);
+        window._ncuBrEscHandler = null;
+      }
       showBranchForm = false;
       editingBranchId = null;
       renderBranchesCoachesView(container);
-    });
+    };
 
-    container.querySelector('#br-form-modal')?.addEventListener('click', (e) => {
-      if (e.target.id === 'br-form-modal') {
-        showBranchForm = false;
-        editingBranchId = null;
-        renderBranchesCoachesView(container);
-      }
-    });
+    container.querySelector('#br-cancel-btn')?.addEventListener('click', closeBrModal);
+    bindSafeBackdropClose(container.querySelector('#br-form-modal'), closeBrModal);
 
-    if (showBranchForm) {
-      const onBrEsc = (ev) => {
-        if (ev.key === 'Escape') {
-          document.removeEventListener('keydown', onBrEsc);
-          showBranchForm = false;
-          editingBranchId = null;
-          renderBranchesCoachesView(container);
-        }
+    if (showBranchForm && typeof window !== 'undefined') {
+      window._ncuBrEscHandler = (ev) => {
+        if (ev.key === 'Escape') closeBrModal();
       };
-      document.addEventListener('keydown', onBrEsc, { once: true });
+      document.addEventListener('keydown', window._ncuBrEscHandler);
     }
 
     container.querySelector('#br-save-btn')?.addEventListener('click', () => {
@@ -2393,30 +2392,29 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       renderBranchesCoachesView(container);
     });
 
-    container.querySelector('#coa-cancel-btn')?.addEventListener('click', () => {
+    if (typeof window !== 'undefined' && window._ncuCoaEscHandler) {
+      document.removeEventListener('keydown', window._ncuCoaEscHandler);
+      window._ncuCoaEscHandler = null;
+    }
+
+    const closeCoaModal = () => {
+      if (typeof window !== 'undefined' && window._ncuCoaEscHandler) {
+        document.removeEventListener('keydown', window._ncuCoaEscHandler);
+        window._ncuCoaEscHandler = null;
+      }
       showCoachForm = false;
       editingCoachId = null;
       renderBranchesCoachesView(container);
-    });
+    };
 
-    container.querySelector('#coa-form-modal')?.addEventListener('click', (e) => {
-      if (e.target.id === 'coa-form-modal') {
-        showCoachForm = false;
-        editingCoachId = null;
-        renderBranchesCoachesView(container);
-      }
-    });
+    container.querySelector('#coa-cancel-btn')?.addEventListener('click', closeCoaModal);
+    bindSafeBackdropClose(container.querySelector('#coa-form-modal'), closeCoaModal);
 
-    if (showCoachForm) {
-      const onCoaEsc = (ev) => {
-        if (ev.key === 'Escape') {
-          document.removeEventListener('keydown', onCoaEsc);
-          showCoachForm = false;
-          editingCoachId = null;
-          renderBranchesCoachesView(container);
-        }
+    if (showCoachForm && typeof window !== 'undefined') {
+      window._ncuCoaEscHandler = (ev) => {
+        if (ev.key === 'Escape') closeCoaModal();
       };
-      document.addEventListener('keydown', onCoaEsc, { once: true });
+      document.addEventListener('keydown', window._ncuCoaEscHandler);
     }
 
     container.querySelector('#coa-post')?.addEventListener('change', (e) => {
@@ -2430,16 +2428,44 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       else floorSel.value = '2';
     });
 
+    container.querySelector('#coa-photo-input')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const dataUrl = await resizeImageFileToDataUrl(file, { maxSide: 420, quality: 0.85 });
+        const dataInput = container.querySelector('#coa-photo-data');
+        const prev = container.querySelector('#coa-photo-preview');
+        const clr = container.querySelector('#coa-photo-clear');
+        if (dataInput) dataInput.value = dataUrl;
+        if (prev) prev.innerHTML = `<img src="${dataUrl}" alt="Coach Preview" style="width:100%;height:100%;object-fit:cover;" />`;
+        if (clr) clr.style.display = 'inline-flex';
+      } catch (err) {
+        showToast(err?.message || 'Could not load image.', 'error');
+      }
+    });
+
+    container.querySelector('#coa-photo-clear')?.addEventListener('click', () => {
+      const dataInput = container.querySelector('#coa-photo-data');
+      const fileInput = container.querySelector('#coa-photo-input');
+      const prev = container.querySelector('#coa-photo-preview');
+      const clr = container.querySelector('#coa-photo-clear');
+      if (dataInput) dataInput.value = '';
+      if (fileInput) fileInput.value = '';
+      if (prev) prev.innerHTML = Icon('user', { size: 24 });
+      if (clr) clr.style.display = 'none';
+    });
+
     container.querySelector('#coa-save-btn')?.addEventListener('click', () => {
       const name = container.querySelector('#coa-name')?.value?.trim();
       if (!name) return showToast('Please enter Full Name.', 'error');
       const post = container.querySelector('#coa-post')?.value || 'FIDE Coach';
       const towerFloor = Number(container.querySelector('#coa-floor')?.value) || 2;
-      store.saveCoach({
+      const savedCoa = store.saveCoach({
         id: container.querySelector('#coa-id')?.value || undefined,
         name,
         post,
         towerFloor,
+        photoUrl: container.querySelector('#coa-photo-data')?.value ?? '',
         fideTitle: container.querySelector('#coa-title')?.value || 'FI (FIDE Instructor)',
         branchId: container.querySelector('#coa-branch')?.value || '',
         fideId: container.querySelector('#coa-fide')?.value?.trim() || '',
@@ -2452,6 +2478,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       });
       showCoachForm = false;
       editingCoachId = null;
+      if (selectedCoachProfileId && savedCoa?.id) selectedCoachProfileId = savedCoa.id;
       showToast(`${post} "${name}" assigned to Tower Floor ${towerFloor}!`, 'success');
       renderBranchesCoachesView(container);
     });
@@ -2464,21 +2491,72 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       if (container.querySelector('#coa-phone')) container.querySelector('#coa-phone').value = '';
       if (container.querySelector('#coa-email')) container.querySelector('#coa-email').value = '';
       if (container.querySelector('#coa-spec')) container.querySelector('#coa-spec').value = '';
-      if (container.querySelector('#coa-form-title')) container.querySelector('#coa-form-title').textContent = 'Add FIDE Coach / Instructor';
+      if (container.querySelector('#coa-photo-data')) container.querySelector('#coa-photo-data').value = '';
+      if (container.querySelector('#coa-photo-preview')) container.querySelector('#coa-photo-preview').innerHTML = Icon('user', { size: 24 });
+      if (container.querySelector('#coa-photo-clear')) container.querySelector('#coa-photo-clear').style.display = 'none';
+      if (container.querySelector('#coa-form-title')) container.querySelector('#coa-form-title').textContent = 'Add Official (President / CEO) or Coach';
     });
 
     container.querySelectorAll('.coa-card-clickable').forEach(card => {
       card.addEventListener('click', () => {
-        const bId = card.dataset.branchId;
-        if (bId) {
-          selectedBranchId = bId;
-          selectedClassId = 'ALL';
-          attendanceStep = 'classes';
-          activeSubTab = 'attendance';
-          renderBranchesCoachesView(container);
-        } else {
-          editingCoachId = card.dataset.id;
-          showCoachForm = true;
+        selectedCoachProfileId = card.dataset.id || null;
+        renderBranchesCoachesView(container);
+      });
+    });
+
+    // Coach Profile View Handlers
+    container.querySelector('#coa-prof-back')?.addEventListener('click', () => {
+      selectedCoachProfileId = null;
+      renderBranchesCoachesView(container);
+    });
+    container.querySelector('#coa-prof-edit')?.addEventListener('click', () => {
+      if (!selectedCoachProfileId) return;
+      editingCoachId = selectedCoachProfileId;
+      showCoachForm = true;
+      renderBranchesCoachesView(container);
+    });
+    container.querySelector('#coa-prof-wa')?.addEventListener('click', () => {
+      const c = coaches.find(x => x.id === selectedCoachProfileId);
+      if (!c) return;
+      sendWhatsAppToStudent(c.whatsapp || c.phone, `*NINTAVUR CHESS UNION*\nHello Coach ${c.name}, checking in regarding upcoming training sessions.`);
+    });
+    container.querySelector('#coa-prof-branch-att')?.addEventListener('click', () => {
+      const c = coaches.find(x => x.id === selectedCoachProfileId);
+      if (c?.branchId) selectedBranchId = c.branchId;
+      activeBranchSection = 'coaches';
+      activeSubTab = 'attendance';
+      renderBranchesCoachesView(container);
+    });
+    container.querySelector('#coa-att-save-btn')?.addEventListener('click', () => {
+      const c = coaches.find(x => x.id === selectedCoachProfileId);
+      if (!c) return;
+      const dateVal = container.querySelector('#coa-att-date')?.value || selectedDate;
+      const timeFrom = container.querySelector('#coa-att-from')?.value || '16:00';
+      const timeTo = container.querySelector('#coa-att-to')?.value || '18:00';
+      const teaches = container.querySelector('#coa-att-teaches')?.value?.trim() || c.specialization || 'Chess Coaching';
+      const status = container.querySelector('#coa-att-status')?.value || 'Present';
+      const branchIdVal = container.querySelector('#coa-att-branch')?.value || '';
+      const brObj = branches.find(b => b.id === branchIdVal);
+      store.saveCoachAttendance({
+        coachId: c.id,
+        coachName: c.name,
+        post: c.post,
+        branchId: branchIdVal,
+        branchName: brObj?.name || 'Nintavur Chess Union HQ',
+        date: dateVal,
+        timeFrom,
+        timeTo,
+        teaches,
+        status
+      });
+      showToast(`Coach attendance saved for ${c.name} (${dateVal} · ${timeFrom}–${timeTo})`, 'success');
+      renderBranchesCoachesView(container);
+    });
+    container.querySelectorAll('.coa-att-del-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (confirm('Delete this coach attendance log?')) {
+          store.deleteCoachAttendance(btn.dataset.logId);
+          showToast('Attendance log deleted.', 'info');
           renderBranchesCoachesView(container);
         }
       });

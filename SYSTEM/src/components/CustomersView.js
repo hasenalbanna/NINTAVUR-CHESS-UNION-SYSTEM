@@ -16,7 +16,8 @@ import {
   renderPageHeader,
   renderStatCard,
   renderBadge,
-  renderEmptyState
+  renderEmptyState,
+  bindSafeBackdropClose
 } from '../utils/uiSystem.js';
 
 export function detectCustomerGender(customerOrTitle) {
@@ -1328,9 +1329,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
   container.querySelector('#stu-empty-add')?.addEventListener('click', () => openDrawer(null));
   container.querySelector('#stu-drawer-close')?.addEventListener('click', closeDrawer);
   container.querySelector('#sf-cancel-btn')?.addEventListener('click', closeDrawer);
-  container.querySelector('#stu-drawer-backdrop')?.addEventListener('click', (e) => {
-    if (e.target.id === 'stu-drawer-backdrop') closeDrawer();
-  });
+  bindSafeBackdropClose(container.querySelector('#stu-drawer-backdrop'), closeDrawer);
 
   container.querySelector('#sf-photo-input')?.addEventListener('change', (e) => {
     const file = e.target.files?.[0];

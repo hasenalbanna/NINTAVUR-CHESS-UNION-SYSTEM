@@ -360,10 +360,10 @@ async function initApp() {
       return;
     }
 
-    // 1. If any modal dialog is currently open anywhere in the app, NEVER re-render viewport
+    // 1. If any modal dialog or form drawer is currently open anywhere in the app, NEVER re-render viewport
     const isAnyModalOpen = Boolean(
       document.querySelector(
-        '.modal-backdrop, #invoice-modal-wrapper, #quotation-modal-wrapper, #quotation-modal-box > *, #edit-inv-number-modal, #product-modal-container > *, #customer-modal-container > *, [id$="-modal-container"] > *, [id*="modal-overlay"], .erp-modal-overlay'
+        '.modal-backdrop, .NCU-modal-backdrop, #stu-drawer-backdrop, #br-form-modal, #coa-form-modal, #br-add-student-modal, #NCU-branch-cal-modal, #NCU-create-class-modal, #trn-create-modal, #modal-edit-user-access, .c3-drawer.open, #invoice-modal-wrapper, #quotation-modal-wrapper, #quotation-modal-box > *, #edit-inv-number-modal, #product-modal-container > *, #customer-modal-container > *, [id$="-modal-container"] > *, [id*="modal-overlay"], .erp-modal-overlay, [role="dialog"]'
       )
     );
     // 2. If the user is actively typing in an input, textarea or select, NEVER wipe the DOM
