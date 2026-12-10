@@ -353,6 +353,57 @@ function calcDurationLabel(fromStr = '', toStr = '') {
   return h > 0 ? (m > 0 ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
 }
 
+function formatSchedDayLabel(dateStr = '') {
+  const d = new Date(`${String(dateStr).slice(0, 10)}T12:00:00`);
+  if (isNaN(d.getTime())) return String(dateStr || '');
+  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: '2-digit', year: 'numeric' });
+}
+
+function getCoachScheduledOptions(coach, branch, classSchedules = [], coachLogs = []) {
+  const all = (Array.isArray(classSchedules) ? classSchedules : []).filter(s => s && s.date);
+  let filtered = all;
+  if (branch?.id) {
+    const branchMatched = all.filter(s => s.branchId === branch.id);
+    if (branchMatched.length > 0) filtered = branchMatched;
+  } else if (coach) {
+    const coachOrBranchMatched = all.filter(s =>
+      (s.coachId && s.coachId === coach.id) ||
+      (coach.branchId && s.branchId === coach.branchId)
+    );
+    if (coachOrBranchMatched.length > 0) filtered = coachOrBranchMatched;
+  }
+  const sorted = [...filtered].sort((a, b) =>
+    String(b.date || '').localeCompare(String(a.date || '')) ||
+    String(b.startTime || '').localeCompare(String(a.startTime || ''))
+  );
+  return sorted.map(sched => {
+    const matchedLog = coach
+      ? (coachLogs || []).find(l => l && l.coachId === coach.id && (
+          (l.scheduleId && l.scheduleId === sched.id) ||
+          (l.date === sched.date && (!sched.branchId || !l.branchId || l.branchId === sched.branchId))
+        ))
+      : null;
+    const isMarked = Boolean(matchedLog);
+    const timeFrom = matchedLog?.timeFrom || sched.startTime || '16:00';
+    const timeTo = matchedLog?.timeTo || sched.endTime || '18:00';
+    const teaches = matchedLog?.teaches || sched.groupName || coach?.specialization || 'Chess Coaching';
+    const status = matchedLog?.status || 'Present';
+    const markTag = isMarked ? `● MARKED (${status})` : '● NOT MARKED';
+    const dayLbl = formatSchedDayLabel(sched.date);
+    const text = `${markTag} · ${dayLbl} · ${sched.groupName || 'Class'} (${sched.startTime || '16:00'}–${sched.endTime || '18:00'})`;
+    return {
+      sched,
+      matchedLog,
+      isMarked,
+      timeFrom,
+      timeTo,
+      teaches,
+      status,
+      text
+    };
+  });
+}
+
 export function renderCoachLuxuryCardHtml(c, branches, students, coachLogs = []) {
   const cStudents = students.filter(s => s.coachId === c.id);
   const feeSum = cStudents.reduce((a, s) => a + (Number(s.monthlyFee) || 0), 0);
@@ -413,7 +464,7 @@ export function renderCoachLuxuryCardHtml(c, branches, students, coachLogs = [])
   `;
 }
 
-export function renderCoachProfileViewHtml(coach, branches, students, coachLogs = [], selectedDate = '') {
+export function renderCoachProfileViewHtml(coach, branches, students, coachLogs = [], selectedDate = '', classSchedules = [], selectedScheduleId = '') {
   const assignedBranch = branches.find(b => b.id === coach.branchId);
   const branchLabel = assignedBranch?.name || coach.branchName || 'Nintavur Chess Union HQ';
   const floorNum = Number(coach.towerFloor) >= 1 && Number(coach.towerFloor) <= 5 ? Number(coach.towerFloor) : 2;
@@ -422,7 +473,13 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
   const feeSum = cStudents.reduce((a, s) => a + (Number(s.monthlyFee) || 0), 0);
   const estPay = (Number(coach.baseSalary) || 0) + Math.round(feeSum * ((Number(coach.commissionPct) || 0) / 100));
   const yearVal = String(coach.createdAt || new Date().toISOString()).slice(0, 4) || String(new Date().getFullYear());
-  const defaultDate = selectedDate || new Date().toISOString().slice(0, 10);
+
+  const schedOptions = getCoachScheduledOptions(coach, assignedBranch || null, classSchedules, coachLogs);
+  const activeOpt = (selectedScheduleId && schedOptions.find(o => o.sched.id === selectedScheduleId))
+    || schedOptions.find(o => o.sched.date === selectedDate)
+    || schedOptions[0]
+    || null;
+  const defaultStatus = activeOpt?.matchedLog?.status === 'Absent' ? 'Absent' : 'Present';
 
   const myLogs = coachLogs
     .filter(x => x && x.coachId === coach.id)
@@ -491,66 +548,101 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
         </div>
       </div>
 
-      <!-- Coach Attendance Marking Card (3 Glowing Colored Highlighted Fields) -->
+      <!-- Coach Attendance Marking Card (Scheduled Class Days Only + Green/Red Status + Present/Absent + Time) -->
       <div class="ds-card" style="padding:16px 18px;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
           <div>
             <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);">Mark Coach Attendance &amp; Teaching Session</h3>
-            <div class="ds-caption">Record scheduled date, exact from–to time present, and what topic/curriculum ${escapeHtml(coach.name)} taught.</div>
+            <div class="ds-caption">Select a scheduled class day (Green = Already Marked, Red = Not Marked), set Time From–To, and mark Present or Absent.</div>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <span class="ncu-glow-pill ncu-pill-date">1. Date</span>
+            <span class="ncu-glow-pill ncu-pill-date">1. Scheduled Class</span>
             <span class="ncu-glow-pill ncu-pill-time">2. Time From – To</span>
             <span class="ncu-glow-pill ncu-pill-teaches">3. What He Teaches</span>
           </div>
         </div>
 
+        ${schedOptions.length === 0 ? `
+          <div style="padding:18px;border-radius:12px;border:1px dashed rgba(239,68,68,0.45);background:rgba(239,68,68,0.06);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+            <div>
+              <div style="font-size:13.5px;font-weight:800;color:#ef4444;">No Scheduled Class Days Found</div>
+              <div class="ds-caption" style="margin-top:2px;">Coach attendance can only be marked on scheduled class days. Create a class schedule first in Branches → Table &amp; Attendance.</div>
+            </div>
+            <button type="button" id="coa-prof-go-sched" class="ds-btn ds-btn-primary ds-btn-sm" style="font-weight:800;">
+              ${Icon('calendar', { size: 13 })}<span>Schedule a Class →</span>
+            </button>
+          </div>
+        ` : `
         <div class="ncu-glow-grid">
-          <!-- Field 1: Scheduled Date (Cyan Glow) -->
-          <div class="ncu-glow-box ncu-glow-date">
-            <label class="ncu-glow-lbl" for="coa-att-date">${Icon('calendar', { size: 13 })}<span>Scheduled Date *</span></label>
-            <input id="coa-att-date" type="date" class="ds-input ds-num" value="${escapeHtml(defaultDate)}" style="border-color:rgba(56,189,248,0.55);font-weight:700;" />
+          <!-- Field 1: Scheduled Class Day Dropdown (Green = Marked, Red = Not Marked) -->
+          <div class="ncu-glow-box ncu-glow-date" style="border-color:${activeOpt.isMarked ? '#10b981' : '#ef4444'};box-shadow:0 0 18px ${activeOpt.isMarked ? 'rgba(16,185,129,0.28)' : 'rgba(239,68,68,0.28)'};background:${activeOpt.isMarked ? 'rgba(16,185,129,0.09)' : 'rgba(239,68,68,0.08)'};" id="coa-att-sched-box">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+              <label class="ncu-glow-lbl" for="coa-att-schedule" style="color:${activeOpt.isMarked ? '#10b981' : '#ef4444'};">${Icon('calendar', { size: 13 })}<span>Scheduled Class Day *</span></label>
+              <span id="coa-att-sched-badge" style="padding:2px 8px;border-radius:999px;font-size:10px;font-weight:800;background:${activeOpt.isMarked ? 'rgba(16,185,129,0.20)' : 'rgba(239,68,68,0.18)'};color:${activeOpt.isMarked ? '#10b981' : '#ef4444'};border:1px solid ${activeOpt.isMarked ? '#10b981' : '#ef4444'};">
+                ${activeOpt.isMarked ? `✓ Marked (${escapeHtml(activeOpt.status)})` : '● Not Marked'}
+              </span>
+            </div>
+            <select id="coa-att-schedule" class="ds-select ds-num" style="border-color:${activeOpt.isMarked ? '#10b981' : '#ef4444'};font-weight:700;color:${activeOpt.isMarked ? '#10b981' : '#ef4444'};">
+              ${schedOptions.map(opt => `
+                <option value="${escapeHtml(opt.sched.id)}"
+                  data-date="${escapeHtml(opt.sched.date)}"
+                  data-from="${escapeHtml(opt.timeFrom)}"
+                  data-to="${escapeHtml(opt.timeTo)}"
+                  data-teaches="${escapeHtml(opt.teaches)}"
+                  data-branch-id="${escapeHtml(opt.sched.branchId || coach.branchId || '')}"
+                  data-status="${escapeHtml(opt.status)}"
+                  data-log-id="${escapeHtml(opt.matchedLog?.id || '')}"
+                  data-marked="${opt.isMarked ? '1' : '0'}"
+                  ${activeOpt && activeOpt.sched.id === opt.sched.id ? 'selected' : ''}
+                  style="color:${opt.isMarked ? '#15803d' : '#dc2626'};background:${opt.isMarked ? '#ecfdf5' : '#fef2f2'};font-weight:700;">
+                  ${escapeHtml(opt.text)}
+                </option>
+              `).join('')}
+            </select>
+            <input type="hidden" id="coa-att-date" value="${escapeHtml(activeOpt.sched.date)}" />
+            <input type="hidden" id="coa-att-log-id" value="${escapeHtml(activeOpt.matchedLog?.id || '')}" />
           </div>
 
           <!-- Field 2: Time From - To (Emerald Glow) -->
           <div class="ncu-glow-box ncu-glow-time">
             <label class="ncu-glow-lbl">${Icon('clock', { size: 13 })}<span>Time From – To *</span></label>
             <div style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:4px;">
-              <input id="coa-att-from" type="time" class="ds-input ds-num" value="16:00" style="border-color:rgba(16,185,129,0.55);font-weight:700;min-width:0;width:100%;" />
+              <input id="coa-att-from" type="time" class="ds-input ds-num" value="${escapeHtml(activeOpt.timeFrom)}" style="border-color:rgba(16,185,129,0.55);font-weight:700;min-width:0;width:100%;" />
               <span style="font-size:12px;font-weight:800;color:#10b981;">→</span>
-              <input id="coa-att-to" type="time" class="ds-input ds-num" value="18:00" style="border-color:rgba(16,185,129,0.55);font-weight:700;min-width:0;width:100%;" />
+              <input id="coa-att-to" type="time" class="ds-input ds-num" value="${escapeHtml(activeOpt.timeTo)}" style="border-color:rgba(16,185,129,0.55);font-weight:700;min-width:0;width:100%;" />
             </div>
           </div>
 
           <!-- Field 3: What He Teaches (Amber Gold Glow) -->
           <div class="ncu-glow-box ncu-glow-teaches">
             <label class="ncu-glow-lbl" for="coa-att-teaches">${Icon('award', { size: 13 })}<span>What He Teaches *</span></label>
-            <input id="coa-att-teaches" type="text" class="ds-input" value="${escapeHtml(coach.specialization || 'Tactical Combinations & Endgames')}" placeholder="e.g. Sicilian Defense, Endgame Mastery..." style="border-color:rgba(245,158,11,0.55);font-weight:700;" />
+            <input id="coa-att-teaches" type="text" class="ds-input" value="${escapeHtml(activeOpt.teaches)}" placeholder="e.g. Sicilian Defense, Endgame Mastery..." style="border-color:rgba(245,158,11,0.55);font-weight:700;" />
           </div>
         </div>
 
         <div style="display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--ds-border);">
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;flex:1 1 200px;min-width:0;width:100%;">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;flex:1 1 220px;min-width:0;width:100%;">
             <div style="min-width:0;">
-              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Status</label>
-              <select id="coa-att-status" class="ds-select" style="font-weight:700;width:100%;">
-                <option value="Present" selected>Present (Full Session)</option>
-                <option value="Late">Late Arrival</option>
-                <option value="Absent">Absent</option>
-              </select>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Action (Present / Absent) *</label>
+              <input type="hidden" id="coa-att-status" value="${defaultStatus}" />
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                <button type="button" class="coa-status-choice-btn" data-status="Present" style="height:36px;border-radius:9px;font-size:12.5px;font-weight:800;cursor:pointer;border:1.5px solid #10b981;background:${defaultStatus === 'Present' ? '#10b981' : 'rgba(16,185,129,0.10)'};color:${defaultStatus === 'Present' ? '#ffffff' : '#10b981'};">✓ Present</button>
+                <button type="button" class="coa-status-choice-btn" data-status="Absent" style="height:36px;border-radius:9px;font-size:12.5px;font-weight:800;cursor:pointer;border:1.5px solid #ef4444;background:${defaultStatus === 'Absent' ? '#ef4444' : 'rgba(239,68,68,0.10)'};color:${defaultStatus === 'Absent' ? '#ffffff' : '#ef4444'};">✕ Absent</button>
+              </div>
             </div>
             <div style="min-width:0;">
               <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Branch Location</label>
               <select id="coa-att-branch" class="ds-select" style="width:100%;">
-                ${branches.map(b => `<option value="${escapeHtml(b.id)}" ${coach.branchId === b.id ? 'selected' : ''}>${escapeHtml(b.name)}</option>`).join('')}
+                ${branches.map(b => `<option value="${escapeHtml(b.id)}" ${(activeOpt.sched.branchId || coach.branchId) === b.id ? 'selected' : ''}>${escapeHtml(b.name)}</option>`).join('')}
                 <option value="">Nintavur Chess Union HQ</option>
               </select>
             </div>
           </div>
           <button type="button" id="coa-att-save-btn" class="ds-btn ds-btn-primary" style="font-weight:800;padding:0 18px;height:38px;">
-            ${Icon('check', { size: 15 })}<span>Save Coach Attendance</span>
+            ${Icon('check', { size: 15 })}<span>${activeOpt.isMarked ? 'Update Coach Attendance' : 'Save Coach Attendance'}</span>
           </button>
         </div>
+        `}
       </div>
 
       <!-- Coach Teaching & Attendance Log History -->
@@ -605,7 +697,7 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
   `;
 }
 
-export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, selectedDate, coachLogs = []) {
+export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, selectedDate, coachLogs = [], classSchedules = [], selectedScheduleByCoach = {}) {
   const dateStr = selectedDate || new Date().toISOString().slice(0, 10);
   const branchLogs = coachLogs
     .filter(x => x && x.date === dateStr && (!activeBranch || !x.branchId || x.branchId === activeBranch.id))
@@ -615,11 +707,11 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
     <div class="ds-card" style="padding:14px 16px;margin:0;width:100%;max-width:100%;min-width:0;box-sizing:border-box;display:flex;flex-direction:column;gap:14px;">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
         <div>
-          <h3 class="ds-section-title" style="margin:0;">Coach Attendance Marking — ${escapeHtml(activeBranch?.name || 'Academy')} (${escapeHtml(dateStr)})</h3>
-          <div class="ds-caption">Mark each coach's Scheduled Date, From–To Time, and What He Teaches, or open their full Coach Profile.</div>
+          <h3 class="ds-section-title" style="margin:0;">Coach Attendance Marking — ${escapeHtml(activeBranch?.name || 'Academy')}</h3>
+          <div class="ds-caption">Select a scheduled class day (Green = Marked, Red = Not Marked), check From–To Time, and click Present or Absent.</div>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <span class="ncu-glow-pill ncu-pill-date">Date</span>
+          <span class="ncu-glow-pill ncu-pill-date">Scheduled Class</span>
           <span class="ncu-glow-pill ncu-pill-time">Time From – To</span>
           <span class="ncu-glow-pill ncu-pill-teaches">What He Teaches</span>
         </div>
@@ -632,11 +724,17 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
       ` : `
         <div style="display:flex;flex-direction:column;gap:12px;">
           ${coaches.map(c => {
-            const todayEntry = coachLogs.find(l => l && l.coachId === c.id && l.date === dateStr);
-            const curFrom = todayEntry?.timeFrom || '16:00';
-            const curTo = todayEntry?.timeTo || '18:00';
-            const curTeach = todayEntry?.teaches || c.specialization || 'Tactical Training & Chess Openings';
-            const curStatus = todayEntry?.status || 'Present';
+            const schedOptions = getCoachScheduledOptions(c, activeBranch || null, classSchedules, coachLogs);
+            const chosenId = selectedScheduleByCoach?.[c.id] || '';
+            const activeOpt = (chosenId && schedOptions.find(o => o.sched.id === chosenId))
+              || schedOptions.find(o => o.sched.date === dateStr)
+              || schedOptions[0]
+              || null;
+            const curFrom = activeOpt?.timeFrom || '16:00';
+            const curTo = activeOpt?.timeTo || '18:00';
+            const curTeach = activeOpt?.teaches || c.specialization || 'Tactical Training & Chess Openings';
+            const curStatus = activeOpt?.matchedLog?.status || 'Present';
+            const isMarked = Boolean(activeOpt?.isMarked);
             return `
               <div class="br-coa-att-row" data-coach-id="${escapeHtml(c.id)}" style="padding:12px 14px;border-radius:12px;border:1px solid var(--ds-border);background:var(--ds-surface-2);display:flex;flex-direction:column;gap:10px;">
                 <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
@@ -645,32 +743,58 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
                       ${c.photoUrl ? `<img src="${escapeHtml(c.photoUrl)}" alt="${escapeHtml(c.name)}" style="width:100%;height:100%;object-fit:cover;" />` : escapeHtml(getCoachInitials(c.name))}
                     </div>
                     <div>
-                      <div style="font-size:14px;font-weight:800;color:var(--ds-text);">${escapeHtml(c.name)}</div>
+                      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                        <span style="font-size:14px;font-weight:800;color:var(--ds-text);">${escapeHtml(c.name)}</span>
+                        ${activeOpt ? `
+                          <span class="br-coa-row-badge" style="padding:1px 7px;border-radius:999px;font-size:10px;font-weight:800;background:${isMarked ? 'rgba(16,185,129,0.18)' : 'rgba(239,68,68,0.16)'};color:${isMarked ? '#10b981' : '#ef4444'};border:1px solid ${isMarked ? '#10b981' : '#ef4444'};">
+                            ${isMarked ? `✓ Marked (${escapeHtml(curStatus)})` : '● Not Marked'}
+                          </span>
+                        ` : ''}
+                      </div>
                       <div class="ds-caption">${escapeHtml(c.post || 'FIDE Coach')} · Tower Floor ${Number(c.towerFloor) || 2} · ★ ${Number(c.fideRating) || 2000}</div>
                     </div>
                   </div>
                   <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                     <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm br-coa-open-profile-btn" data-coach-id="${escapeHtml(c.id)}">
-                      ${Icon('user', { size: 12 })}<span>Coach Profile →</span>
+                      ${Icon('user', { size: 12 })}<span>Profile</span>
                     </button>
-                    <select class="ds-select br-coa-status-sel" style="width:auto;min-width:110px;height:30px;font-size:12px;font-weight:700;">
-                      <option value="Present" ${curStatus === 'Present' ? 'selected' : ''}>Present</option>
-                      <option value="Late" ${curStatus === 'Late' ? 'selected' : ''}>Late</option>
-                      <option value="Absent" ${curStatus === 'Absent' ? 'selected' : ''}>Absent</option>
-                    </select>
-                    <button type="button" class="ds-btn ds-btn-primary ds-btn-sm br-coa-save-att-btn" data-coach-id="${escapeHtml(c.id)}" data-log-id="${escapeHtml(todayEntry?.id || '')}" style="font-weight:800;">
-                      ${Icon('check', { size: 13 })}<span>${todayEntry ? 'Update' : 'Mark Present'}</span>
-                    </button>
+                    ${activeOpt ? `
+                      <button type="button" class="ds-btn ds-btn-sm br-coa-act-btn" data-coach-id="${escapeHtml(c.id)}" data-status="Present" data-log-id="${escapeHtml(activeOpt.matchedLog?.id || '')}" style="font-weight:800;border:1.5px solid #10b981;background:${isMarked && curStatus === 'Present' ? '#10b981' : 'rgba(16,185,129,0.12)'};color:${isMarked && curStatus === 'Present' ? '#ffffff' : '#10b981'};">
+                        ✓ Present
+                      </button>
+                      <button type="button" class="ds-btn ds-btn-sm br-coa-act-btn" data-coach-id="${escapeHtml(c.id)}" data-status="Absent" data-log-id="${escapeHtml(activeOpt.matchedLog?.id || '')}" style="font-weight:800;border:1.5px solid #ef4444;background:${isMarked && curStatus === 'Absent' ? '#ef4444' : 'rgba(239,68,68,0.12)'};color:${isMarked && curStatus === 'Absent' ? '#ffffff' : '#ef4444'};">
+                        ✕ Absent
+                      </button>
+                    ` : ''}
                   </div>
                 </div>
 
+                ${!activeOpt ? `
+                  <div style="padding:10px 12px;border-radius:10px;border:1px dashed rgba(239,68,68,0.4);background:rgba(239,68,68,0.06);font-size:12px;color:#ef4444;font-weight:700;">
+                    No scheduled class days found for this branch. Add a class schedule in the Students subtab first.
+                  </div>
+                ` : `
                 <div class="ncu-glow-grid">
-                  <div class="ncu-glow-box ncu-glow-date" style="padding:7px 10px;">
-                    <label class="ncu-glow-lbl">${Icon('calendar', { size: 12 })}<span>Date</span></label>
-                    <input type="date" class="ds-input ds-num br-coa-date-inp" value="${escapeHtml(dateStr)}" style="height:32px;font-size:12px;font-weight:700;" />
+                  <div class="ncu-glow-box ncu-glow-date" style="padding:7px 10px;border-color:${isMarked ? '#10b981' : '#ef4444'};background:${isMarked ? 'rgba(16,185,129,0.09)' : 'rgba(239,68,68,0.08)'};box-shadow:0 0 14px ${isMarked ? 'rgba(16,185,129,0.22)' : 'rgba(239,68,68,0.22)'};">
+                    <label class="ncu-glow-lbl" style="color:${isMarked ? '#10b981' : '#ef4444'};">${Icon('calendar', { size: 12 })}<span>Scheduled Class Day</span></label>
+                    <select class="ds-select ds-num br-coa-sched-sel" data-coach-id="${escapeHtml(c.id)}" style="height:32px;font-size:11.5px;font-weight:700;border-color:${isMarked ? '#10b981' : '#ef4444'};color:${isMarked ? '#10b981' : '#ef4444'};">
+                      ${schedOptions.map(opt => `
+                        <option value="${escapeHtml(opt.sched.id)}"
+                          data-date="${escapeHtml(opt.sched.date)}"
+                          data-from="${escapeHtml(opt.timeFrom)}"
+                          data-to="${escapeHtml(opt.timeTo)}"
+                          data-teaches="${escapeHtml(opt.teaches)}"
+                          data-log-id="${escapeHtml(opt.matchedLog?.id || '')}"
+                          data-marked="${opt.isMarked ? '1' : '0'}"
+                          ${activeOpt.sched.id === opt.sched.id ? 'selected' : ''}
+                          style="color:${opt.isMarked ? '#15803d' : '#dc2626'};background:${opt.isMarked ? '#ecfdf5' : '#fef2f2'};font-weight:700;">
+                          ${escapeHtml(opt.text)}
+                        </option>
+                      `).join('')}
+                    </select>
                   </div>
                   <div class="ncu-glow-box ncu-glow-time" style="padding:7px 10px;">
-                    <label class="ncu-glow-lbl">${Icon('clock', { size: 12 })}<span>From – To</span></label>
+                    <label class="ncu-glow-lbl">${Icon('clock', { size: 12 })}<span>Time From – To</span></label>
                     <div style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:4px;">
                       <input type="time" class="ds-input ds-num br-coa-from-inp" value="${escapeHtml(curFrom)}" style="height:32px;font-size:12px;font-weight:700;min-width:0;width:100%;" />
                       <span style="font-size:11px;font-weight:800;color:#10b981;">→</span>
@@ -682,6 +806,7 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
                     <input type="text" class="ds-input br-coa-teach-inp" value="${escapeHtml(curTeach)}" placeholder="Curriculum / Topic taught" style="height:32px;font-size:12px;font-weight:700;" />
                   </div>
                 </div>
+                `}
               </div>
             `;
           }).join('')}

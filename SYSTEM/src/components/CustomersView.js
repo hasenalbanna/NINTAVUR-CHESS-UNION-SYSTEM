@@ -1066,15 +1066,6 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                         <button type="button" class="ds-btn ds-btn-ghost ds-btn-icon stu-sms-btn" data-id="${escapeHtml(s.id)}" title="Send SMS Report" aria-label="Send SMS Report">${Icon('message-square', { size: 15 })}</button>
                         <button type="button" class="ds-btn ds-btn-ghost ds-btn-icon stu-menu-btn" data-id="${escapeHtml(s.id)}" title="More actions" aria-label="More student actions">${Icon('more-horizontal', { size: 15 })}</button>
                       </div>
-                      ${openRowMenuId === s.id ? `
-                        <div class="ds-card" style="position:absolute;right:14px;top:46px;z-index:30;width:180px;padding:6px;box-shadow:var(--ds-shadow-md);text-align:left;">
-                          <button type="button" class="ds-cmdk-item stu-open-btn" data-id="${escapeHtml(s.id)}"><span>${Icon('eye', { size: 14 })} View profile</span></button>
-                          <button type="button" class="ds-cmdk-item stu-edit-btn" data-id="${escapeHtml(s.id)}"><span>${Icon('edit', { size: 14 })} Edit student</span></button>
-                          <button type="button" class="ds-cmdk-item stu-bill-btn" data-id="${escapeHtml(s.id)}"><span>${Icon('wallet', { size: 14 })} Record payment</span></button>
-                          <button type="button" class="ds-cmdk-item stu-wa-btn" data-id="${escapeHtml(s.id)}"><span>${Icon('message-circle', { size: 14 })} Send WhatsApp</span></button>
-                          <button type="button" class="ds-cmdk-item stu-archive-btn" data-id="${escapeHtml(s.id)}" style="color:var(--ds-danger);"><span>${Icon('archive', { size: 14 })} Archive</span></button>
-                        </div>
-                      ` : ''}
                     </td>
                   </tr>
                 `;
@@ -1689,10 +1680,94 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
       }
     });
   });
+  document.getElementById('stu-floating-row-menu')?.remove();
+
+  const closeFloatingRowMenu = () => {
+    document.getElementById('stu-floating-row-menu')?.remove();
+    openRowMenuId = null;
+  };
+
   container.querySelectorAll('.stu-menu-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      openRowMenuId = openRowMenuId === btn.dataset.id ? null : btn.dataset.id;
-      renderCustomersView(container, store, switchTab);
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const stuId = btn.dataset.id;
+      const wasOpen = openRowMenuId === stuId && Boolean(document.getElementById('stu-floating-row-menu'));
+      closeFloatingRowMenu();
+      if (wasOpen) return;
+
+      const stu = students.find(s => s.id === stuId);
+      if (!stu) return;
+      openRowMenuId = stuId;
+
+      const rect = btn.getBoundingClientRect();
+      const menu = document.createElement('div');
+      menu.id = 'stu-floating-row-menu';
+      menu.className = 'ds-card';
+      menu.style.cssText = 'position:fixed;z-index:99995;width:190px;padding:6px;box-shadow:0 14px 36px rgba(2,6,23,0.38);text-align:left;visibility:hidden;';
+      menu.innerHTML = `
+        <button type="button" class="ds-cmdk-item" data-act="view"><span>${Icon('eye', { size: 14 })} View profile</span></button>
+        <button type="button" class="ds-cmdk-item" data-act="edit"><span>${Icon('edit', { size: 14 })} Edit student</span></button>
+        <button type="button" class="ds-cmdk-item" data-act="bill"><span>${Icon('wallet', { size: 14 })} Record payment</span></button>
+        <button type="button" class="ds-cmdk-item" data-act="wa"><span>${Icon('message-circle', { size: 14 })} Send WhatsApp</span></button>
+        <button type="button" class="ds-cmdk-item" data-act="archive" style="color:var(--ds-danger);"><span>${Icon('archive', { size: 14 })} Archive</span></button>
+      `;
+      document.body.appendChild(menu);
+
+      const mH = menu.offsetHeight || 195;
+      const mW = menu.offsetWidth || 190;
+      const openAbove = rect.bottom + mH + 12 > window.innerHeight && rect.top - mH - 8 > 8;
+      const topPos = openAbove ? Math.max(8, rect.top - mH - 6) : Math.min(window.innerHeight - mH - 8, rect.bottom + 6);
+      const leftPos = Math.max(8, Math.min(window.innerWidth - mW - 8, rect.right - mW));
+      menu.style.top = `${Math.round(topPos)}px`;
+      menu.style.left = `${Math.round(leftPos)}px`;
+      menu.style.visibility = 'visible';
+
+      menu.addEventListener('click', (ev) => ev.stopPropagation());
+      menu.querySelector('[data-act="view"]')?.addEventListener('click', () => {
+        closeFloatingRowMenu();
+        openProfile(stu.id);
+      });
+      menu.querySelector('[data-act="edit"]')?.addEventListener('click', () => {
+        closeFloatingRowMenu();
+        openDrawer(stu.id);
+      });
+      menu.querySelector('[data-act="bill"]')?.addEventListener('click', () => {
+        closeFloatingRowMenu();
+        const draft = store.getPosDraft();
+        draft.cxName = stu.name;
+        draft.cxPhone = stu.whatsappPhone || stu.parentPhone || stu.phone || '';
+        draft.cxAddress = stu.address || '';
+        draft.activeCustomerRecord = stu;
+        if (typeof window.__navigateToTab === 'function') window.__navigateToTab('shop_pos');
+        else if (typeof switchTab === 'function') switchTab('shop_pos');
+      });
+      menu.querySelector('[data-act="wa"]')?.addEventListener('click', () => {
+        closeFloatingRowMenu();
+        sendWhatsAppToStudent(stu, buildStudentProgressReportMessage(stu, store));
+      });
+      menu.querySelector('[data-act="archive"]')?.addEventListener('click', () => {
+        closeFloatingRowMenu();
+        store.saveStudent({ ...stu, status: 'Inactive', archived: true });
+        showToast(`Archived ${stu.name}.`, 'info');
+        renderCustomersView(container, store, switchTab);
+      });
+
+      const onOutsideClick = () => {
+        closeFloatingRowMenu();
+        document.removeEventListener('click', onOutsideClick);
+        window.removeEventListener('keydown', onEsc);
+      };
+      const onEsc = (kev) => {
+        if (kev.key === 'Escape') {
+          closeFloatingRowMenu();
+          document.removeEventListener('click', onOutsideClick);
+          window.removeEventListener('keydown', onEsc);
+        }
+      };
+      setTimeout(() => {
+        document.addEventListener('click', onOutsideClick);
+        window.addEventListener('keydown', onEsc);
+      }, 0);
     });
   });
   container.querySelectorAll('.stu-wa-btn').forEach(btn => {

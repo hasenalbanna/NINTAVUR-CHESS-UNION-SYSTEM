@@ -226,6 +226,7 @@ let isSidebarCollapsed = typeof localStorage !== 'undefined' && localStorage.get
 let isViewingHub = false;
 let _lastDashboardDataSig = "";
 let _lastViewDataSig = "";
+let _lastUserPermSig = "";
 
 if (typeof window !== 'undefined') {
   window.__store = store;
@@ -357,7 +358,23 @@ async function initApp() {
   store.subscribe(() => {
     syncSecurityMonitors();
     if (!store.currentUser) {
+      _lastUserPermSig = "";
       return;
+    }
+
+    const nextPermSig = JSON.stringify({
+      id: store.currentUser?.id || '',
+      role: store.currentUser?.role || '',
+      exp: store.currentUser?.explicitPermissions === true,
+      pages: Array.isArray(store.currentUser?.allowedPages) ? store.currentUser.allowedPages : null,
+      actions: Array.isArray(store.currentUser?.allowedActions) ? store.currentUser.allowedActions : null
+    });
+    if (nextPermSig !== _lastUserPermSig) {
+      const hadPrev = _lastUserPermSig !== "";
+      _lastUserPermSig = nextPermSig;
+      if (hadPrev && typeof window.__refreshSidebarAndCreators === 'function') {
+        window.__refreshSidebarAndCreators();
+      }
     }
 
     // 1. If any modal dialog or form drawer is currently open anywhere in the app, NEVER re-render viewport
@@ -716,6 +733,14 @@ function renderActiveView() {
 
 if (typeof window !== 'undefined') {
   window.__refreshSidebarAndCreators = () => {
+    if (store.currentUser && store.hasPermission && !store.hasPermission(activeTab)) {
+      const fallback = getDefaultPageForUser(store.currentUser);
+      if (fallback && fallback !== activeTab) {
+        activeTab = fallback;
+        syncHashAndStorage(activeTab, false);
+        renderActiveView();
+      }
+    }
     const sidebarContainer = document.getElementById('sidebar-container');
     if (sidebarContainer) {
       renderSidebar(
@@ -734,6 +759,7 @@ if (typeof window !== 'undefined') {
     if (headerContainer) {
       updateTopHeader(headerContainer, store);
     }
+    renderMobileBottomNav();
     try {
       applyCreatorsBrandAndPageStyle(store, activeTab);
     } catch (e) {}

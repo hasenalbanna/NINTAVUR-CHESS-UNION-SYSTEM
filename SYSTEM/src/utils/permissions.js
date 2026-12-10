@@ -18,7 +18,7 @@ export const ALL_SYSTEM_PAGES = [
   { id: 'suppliers', label: 'Suppliers' },
   { id: 'analytics', label: 'Business Analytics' },
   { id: 'reports', label: 'Reports & Statements' },
-  { id: 'market_planner', label: 'Market Analysis' },
+  { id: 'market_planner', label: 'Print Registers & Market Analysis' },
   { id: 'equipment_service_report', label: 'Equipment Service Report' },
   { id: 'invoice_customizer_beta', label: 'Canva Studio (Pro)' },
   { id: 'settings', label: 'Settings & Creators Creation' }

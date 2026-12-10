@@ -1339,6 +1339,24 @@ class Store {
       const mergedCls = mergeById(this.classSchedules, cloudData.classSchedules, tombs, 'cls');
       if (mergedCls.length > 0) this.classSchedules = mergedCls;
     }
+    if (cloudData.currentUser && this.currentUser) {
+      const cu = cloudData.currentUser;
+      const curEmail = (this.currentUser.email || '').toLowerCase().trim();
+      const cloudEmail = (cu.email || '').toLowerCase().trim();
+      if (cu.id === this.currentUser.id || (curEmail && curEmail === cloudEmail)) {
+        this.currentUser = signSessionUser({
+          ...this.currentUser,
+          name: cu.name || this.currentUser.name,
+          role: cu.role || this.currentUser.role,
+          allow_google: cu.allow_google,
+          allowedPages: Array.isArray(cu.allowedPages) ? cu.allowedPages : this.currentUser.allowedPages,
+          allowedActions: Array.isArray(cu.allowedActions) ? cu.allowedActions : this.currentUser.allowedActions,
+          explicitPermissions: cu.explicitPermissions === true ? true : undefined,
+          studentId: cu.studentId || undefined
+        });
+        this.saveCurrentUserSession(this.currentUser);
+      }
+    }
     if (cloudData.recycleBin !== undefined) {
       this.recycleBin = mergeById(this.recycleBin, cloudData.recycleBin, tombs, 'bin', (l, c) => c);
     }
@@ -4849,13 +4867,26 @@ class Store {
     const timeTo = String(entry.timeTo || '18:00').trim();
     const teaches = String(entry.teaches || coachObj.specialization || 'Chess Coaching').trim();
     const status = String(entry.status || 'Present');
-    const existingIdx = this.coachAttendanceLogs.findIndex(x => x && x.id === id);
+    const scheduleId = String(entry.scheduleId || '').trim();
+    const coachId = entry.coachId || coachObj.id || '';
+    const branchId = branchObj.id || entry.branchId || '';
+    let existingIdx = entry.id ? this.coachAttendanceLogs.findIndex(x => x && x.id === id) : -1;
+    if (existingIdx < 0 && coachId) {
+      existingIdx = this.coachAttendanceLogs.findIndex(x =>
+        x && x.coachId === coachId && (
+          (scheduleId && x.scheduleId === scheduleId) ||
+          (!scheduleId && x.date === dateStr && (!branchId || !x.branchId || x.branchId === branchId))
+        )
+      );
+    }
+    const finalId = existingIdx >= 0 ? this.coachAttendanceLogs[existingIdx].id : id;
     const record = {
-      id,
-      coachId: entry.coachId || coachObj.id || '',
+      id: finalId,
+      scheduleId,
+      coachId,
       coachName: entry.coachName || coachObj.name || 'Coach',
       post: entry.post || coachObj.post || 'FIDE Coach',
-      branchId: branchObj.id || entry.branchId || '',
+      branchId,
       branchName: branchObj.name || entry.branchName || coachObj.branchName || 'Nintavur Chess Union HQ',
       date: dateStr,
       timeFrom,

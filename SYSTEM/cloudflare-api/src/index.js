@@ -552,10 +552,10 @@ export default {
             scopedCollections.categories = collections.categories || [];
           }
           const scopedSettings = settings.settings ? { settings: settings.settings } : {};
-          return json({ ok: true, collections: scopedCollections, settings: scopedSettings, ts: new Date().toISOString() }, 200, secHeaders);
+          return json({ ok: true, user: authUser, collections: scopedCollections, settings: scopedSettings, ts: new Date().toISOString() }, 200, secHeaders);
         }
 
-        return json({ ok: true, collections, settings, ts: new Date().toISOString() }, 200, secHeaders);
+        return json({ ok: true, user: authUser, collections, settings, ts: new Date().toISOString() }, 200, secHeaders);
       }
 
       if (path === '/api/sync/batch' && request.method === 'POST') {

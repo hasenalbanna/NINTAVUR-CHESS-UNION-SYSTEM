@@ -3838,6 +3838,9 @@ export function renderSettings(container, store) {
               explicitPermissions: true
             });
             showToast(`Updated access & restrictions for ${userObj.name}.`, 'success');
+            if (typeof window !== 'undefined' && typeof window.__refreshSidebarAndCreators === 'function') {
+              window.__refreshSidebarAndCreators();
+            }
             closeModal();
             render();
           } catch (err) {

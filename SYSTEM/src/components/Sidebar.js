@@ -279,7 +279,8 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
       <div class="sidebar-scroll-area" id="sidebar-scroll-area">
         <nav class="sidebar-nav" id="sidebar-nav-container">
           ${filteredGroups.map(group => {
-            const isSectionCollapsed = !isCollapsed && typeof localStorage !== 'undefined' && localStorage.getItem(`tts_nav_section_${group.id}`) === 'collapsed';
+            const totalVisibleItems = filteredGroups.reduce((sum, g) => sum + (g.items?.length || 0), 0);
+            const isSectionCollapsed = totalVisibleItems > 6 && !isCollapsed && typeof localStorage !== 'undefined' && localStorage.getItem(`tts_nav_section_${group.id}`) === 'collapsed';
             return `
               <div class="sidebar-nav-group ${isSectionCollapsed ? 'group-collapsed' : ''}" data-group-id="${group.id}">
                 <div class="sidebar-group-header" data-toggle-group="${group.id}" role="button" tabindex="0" aria-expanded="${!isSectionCollapsed}">
@@ -407,49 +408,59 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
   // 4. EVENT LISTENERS
   // ==========================================================================
 
-  // Reliable delegated click handler for all sidebar navigation items
-  container.addEventListener('click', (e) => {
-    const brandWrap = e.target.closest('#sidebar-brand-btn');
-    if (brandWrap) {
+  // Reliable single-bound delegated click handler for sidebar navigation items
+  container.__sidebarCtx = { onTabChange, activeTab, store };
+  if (!container.dataset.ncuSidebarClickBound) {
+    container.dataset.ncuSidebarClickBound = '1';
+    container.addEventListener('click', (e) => {
+      const ctx = container.__sidebarCtx || {};
+      const curStore = ctx.store;
+      const curOnTabChange = ctx.onTabChange;
+      const curActiveTab = ctx.activeTab;
+
+      const brandWrap = e.target.closest('#sidebar-brand-btn');
+      if (brandWrap) {
+        e.preventDefault();
+        e.stopPropagation();
+        const homeTab = getDefaultPageForUser(curStore?.currentUser);
+        if (typeof curOnTabChange === 'function') curOnTabChange(homeTab);
+        else if (typeof window.switchTab === 'function') window.switchTab(homeTab);
+        else window.location.hash = '#/' + homeTab;
+        return;
+      }
+
+      const navBtn = e.target.closest('[data-tab]');
+      if (!navBtn) return;
       e.preventDefault();
       e.stopPropagation();
-      const homeTab = getDefaultPageForUser(store?.currentUser);
-      if (typeof onTabChange === 'function') onTabChange(homeTab);
-      else if (typeof window.switchTab === 'function') window.switchTab(homeTab);
-      else window.location.hash = '#/' + homeTab;
-      return;
-    }
+      const tab = navBtn.getAttribute('data-tab');
+      const action = navBtn.getAttribute('data-action');
 
-    const navBtn = e.target.closest('[data-tab]');
-    if (!navBtn) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const tab = navBtn.getAttribute('data-tab');
-    const action = navBtn.getAttribute('data-action');
-
-    if (action === 'recycle_bin') {
-      if (store && store.hasPermission && !store.hasPermission('settings')) {
-        showAccessDeniedToast('Only Admins and Managers can access the Recycle Bin.');
+      if (action === 'recycle_bin') {
+        const canBin = curStore?.can ? curStore.can('recycle.manage') : (!curStore?.hasPermission || curStore.hasPermission('settings'));
+        if (!canBin) {
+          showAccessDeniedToast('You do not have permission to access the Recycle Bin.');
+          return;
+        }
+        openRecycleBinModal(curStore, () => curOnTabChange?.(curActiveTab));
         return;
       }
-      openRecycleBinModal(store, () => onTabChange(activeTab));
-      return;
-    }
 
-    if (tab) {
-      if (store && store.hasPermission && !store.hasPermission(tab)) {
-        showAccessDeniedToast(`Your role cannot access ${tab.toUpperCase()}.`);
-        return;
+      if (tab) {
+        if (curStore && curStore.hasPermission && !curStore.hasPermission(tab)) {
+          showAccessDeniedToast(`Your role cannot access ${tab.toUpperCase()}.`);
+          return;
+        }
+        if (typeof curOnTabChange === 'function') {
+          curOnTabChange(tab);
+        } else if (typeof window.switchTab === 'function') {
+          window.switchTab(tab);
+        } else {
+          window.location.hash = '#/' + tab;
+        }
       }
-      if (typeof onTabChange === 'function') {
-        onTabChange(tab);
-      } else if (typeof window.switchTab === 'function') {
-        window.switchTab(tab);
-      } else {
-        window.location.hash = '#/' + tab;
-      }
-    }
-  });
+    });
+  }
 
   // Tooltips on hover
   container.querySelectorAll('.sidebar-nav-item[data-tab]').forEach(btn => {

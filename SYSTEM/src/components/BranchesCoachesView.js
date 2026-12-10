@@ -25,6 +25,8 @@ let editingBranchId = null;
 let showCoachForm = false;
 let editingCoachId = null;
 let selectedCoachProfileId = null;
+let selectedCoachProfileScheduleId = '';
+let selectedBranchCoachScheduleMap = {};
 
 function renderChessBackdropSvg(theme, uidKey) {
   const uid = `bg-${uidKey}`;
@@ -134,6 +136,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
   const students = Array.isArray(store.customers) ? store.customers : [];
   const sessions = Array.isArray(store.attendanceSessions) ? store.attendanceSessions : [];
   const coachLogs = Array.isArray(store.coachAttendanceLogs) ? store.coachAttendanceLogs : [];
+  const classSchedules = Array.isArray(store.classSchedules) ? store.classSchedules : [];
 
   if (!selectedBranchId || !branches.some(b => b.id === selectedBranchId)) {
     selectedBranchId = branches[0]?.id || null;
@@ -794,7 +797,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         </div>
         `) : ''}
 
-        ${activeBranchSection === 'coaches' ? renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, selectedDate, coachLogs) : ''}
+        ${activeBranchSection === 'coaches' ? renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, selectedDate, coachLogs, classSchedules, selectedBranchCoachScheduleMap) : ''}
 
         ${activeBranchSection === 'payroll' ? `
         <!-- SECTION 2 (FULL WIDTH): BRANCH COACHES & SALARY PAYMENT LEDGER -->
@@ -1274,7 +1277,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           ` : ''}
 
           ${profileCoach
-            ? renderCoachProfileViewHtml(profileCoach, branches, students, coachLogs, selectedDate)
+            ? renderCoachProfileViewHtml(profileCoach, branches, students, coachLogs, selectedDate, classSchedules, selectedCoachProfileScheduleId)
             : `
               <!-- Luxury Portrait Coaches Directory Grid -->
               <div class="ncu-coa-grid">
@@ -1451,23 +1454,36 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     container.querySelectorAll('.br-coa-open-profile-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         selectedCoachProfileId = btn.dataset.coachId || null;
+        selectedCoachProfileScheduleId = selectedBranchCoachScheduleMap[selectedCoachProfileId] || '';
         activeSubTab = 'coaches';
         renderBranchesCoachesView(container);
       });
     });
-    container.querySelectorAll('.br-coa-save-att-btn').forEach(btn => {
+    container.querySelectorAll('.br-coa-sched-sel').forEach(sel => {
+      sel.addEventListener('change', () => {
+        const cid = sel.dataset.coachId;
+        if (cid) selectedBranchCoachScheduleMap[cid] = sel.value;
+        renderBranchesCoachesView(container);
+      });
+    });
+    container.querySelectorAll('.br-coa-act-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const row = btn.closest('.br-coa-att-row');
         const coachId = btn.dataset.coachId;
         const cObj = coaches.find(x => x.id === coachId);
         if (!row || !cObj) return;
-        const dateVal = row.querySelector('.br-coa-date-inp')?.value || selectedDate;
+        const schedSel = row.querySelector('.br-coa-sched-sel');
+        const selOpt = schedSel?.selectedOptions?.[0];
+        const schedId = schedSel?.value || '';
+        const dateVal = selOpt?.dataset?.date || selectedDate;
         const timeFrom = row.querySelector('.br-coa-from-inp')?.value || '16:00';
         const timeTo = row.querySelector('.br-coa-to-inp')?.value || '18:00';
         const teaches = row.querySelector('.br-coa-teach-inp')?.value?.trim() || cObj.specialization || 'Chess Coaching';
-        const status = row.querySelector('.br-coa-status-sel')?.value || 'Present';
+        const status = btn.dataset.status || 'Present';
+        if (coachId && schedId) selectedBranchCoachScheduleMap[coachId] = schedId;
         store.saveCoachAttendance({
-          id: btn.dataset.logId || undefined,
+          id: selOpt?.dataset?.logId || btn.dataset.logId || undefined,
+          scheduleId: schedId,
           coachId: cObj.id,
           coachName: cObj.name,
           post: cObj.post,
@@ -1479,7 +1495,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           teaches,
           status
         });
-        showToast(`Saved ${cObj.name} (${status} · ${dateVal} ${timeFrom}–${timeTo})`, 'success');
+        showToast(`Marked ${cObj.name} ${status} (${dateVal} · ${timeFrom}–${timeTo})`, status === 'Absent' ? 'info' : 'success');
         renderBranchesCoachesView(container);
       });
     });
@@ -2514,6 +2530,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     container.querySelectorAll('.coa-card-clickable').forEach(card => {
       card.addEventListener('click', () => {
         selectedCoachProfileId = card.dataset.id || null;
+        selectedCoachProfileScheduleId = '';
         renderBranchesCoachesView(container);
       });
     });
@@ -2521,6 +2538,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     // Coach Profile View Handlers
     container.querySelector('#coa-prof-back')?.addEventListener('click', () => {
       selectedCoachProfileId = null;
+      selectedCoachProfileScheduleId = '';
       renderBranchesCoachesView(container);
     });
     container.querySelector('#coa-prof-edit')?.addEventListener('click', () => {
@@ -2541,17 +2559,53 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       activeSubTab = 'attendance';
       renderBranchesCoachesView(container);
     });
+    container.querySelector('#coa-prof-go-sched')?.addEventListener('click', () => {
+      const c = coaches.find(x => x.id === selectedCoachProfileId);
+      if (c?.branchId) selectedBranchId = c.branchId;
+      activeBranchSection = 'attendance';
+      attendanceStep = 'classes';
+      activeSubTab = 'attendance';
+      renderBranchesCoachesView(container);
+    });
+    container.querySelector('#coa-att-schedule')?.addEventListener('change', (e) => {
+      selectedCoachProfileScheduleId = e.target.value || '';
+      renderBranchesCoachesView(container);
+    });
+    container.querySelectorAll('.coa-status-choice-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const nextSt = btn.dataset.status || 'Present';
+        const hid = container.querySelector('#coa-att-status');
+        if (hid) hid.value = nextSt;
+        container.querySelectorAll('.coa-status-choice-btn').forEach(b => {
+          const isP = b.dataset.status === 'Present';
+          const isAct = b.dataset.status === nextSt;
+          const col = isP ? '#10b981' : '#ef4444';
+          b.style.background = isAct ? col : (isP ? 'rgba(16,185,129,0.10)' : 'rgba(239,68,68,0.10)');
+          b.style.color = isAct ? '#ffffff' : col;
+        });
+      });
+    });
     container.querySelector('#coa-att-save-btn')?.addEventListener('click', () => {
       const c = coaches.find(x => x.id === selectedCoachProfileId);
       if (!c) return;
-      const dateVal = container.querySelector('#coa-att-date')?.value || selectedDate;
+      const schedSel = container.querySelector('#coa-att-schedule');
+      const selOpt = schedSel?.selectedOptions?.[0];
+      const schedId = schedSel?.value || '';
+      const dateVal = selOpt?.dataset?.date || container.querySelector('#coa-att-date')?.value || '';
+      if (!schedId || !dateVal) {
+        return showToast('Please select a scheduled class day first.', 'warning');
+      }
+      const logIdVal = selOpt?.dataset?.logId || container.querySelector('#coa-att-log-id')?.value || '';
       const timeFrom = container.querySelector('#coa-att-from')?.value || '16:00';
       const timeTo = container.querySelector('#coa-att-to')?.value || '18:00';
       const teaches = container.querySelector('#coa-att-teaches')?.value?.trim() || c.specialization || 'Chess Coaching';
       const status = container.querySelector('#coa-att-status')?.value || 'Present';
       const branchIdVal = container.querySelector('#coa-att-branch')?.value || '';
       const brObj = branches.find(b => b.id === branchIdVal);
+      selectedCoachProfileScheduleId = schedId;
       store.saveCoachAttendance({
+        id: logIdVal || undefined,
+        scheduleId: schedId,
         coachId: c.id,
         coachName: c.name,
         post: c.post,
@@ -2563,7 +2617,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         teaches,
         status
       });
-      showToast(`Coach attendance saved for ${c.name} (${dateVal} · ${timeFrom}–${timeTo})`, 'success');
+      showToast(`Coach attendance saved for ${c.name} (${status} · ${dateVal} · ${timeFrom}–${timeTo})`, status === 'Absent' ? 'info' : 'success');
       renderBranchesCoachesView(container);
     });
     container.querySelectorAll('.coa-att-del-btn').forEach(btn => {

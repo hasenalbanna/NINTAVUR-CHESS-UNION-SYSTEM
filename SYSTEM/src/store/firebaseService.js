@@ -15,6 +15,7 @@ const SYNC_COLLECTIONS = [
   'coaches',
   'tournaments',
   'attendanceSessions',
+  'coachAttendanceLogs',
   'classSchedules',
   'coachPayments',
   'categories',
@@ -146,6 +147,7 @@ export async function fetchFromFirestore() {
     const kv = res.settings || {};
     return {
       ...cols,
+      ...(res.user ? { currentUser: res.user } : {}),
       ...(kv.settings ? { settings: kv.settings } : {}),
       ...(Array.isArray(kv.superAdmins) ? { superAdmins: kv.superAdmins } : {}),
       updatedAt: lastCloudSyncAt
