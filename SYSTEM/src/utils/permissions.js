@@ -1,0 +1,151 @@
+// ==========================================================================
+// NINTAVUR CHESS UNION — ROLE-BASED ACCESS CONTROL (SINGLE SOURCE)
+// 8 Role Presets • 17 System Pages • 23 Fine-Grained Actions
+// Fail-Closed when unauthenticated
+// ==========================================================================
+
+export const ALL_SYSTEM_PAGES = [
+  { id: 'dashboard', label: 'Academy Dashboard & 3D' },
+  { id: 'shop_pos', label: 'Fee Billing & Chess POS' },
+  { id: 'branches_coaches', label: 'Branches, Coaches & Tables' },
+  { id: 'tournaments', label: 'Tournaments & Pairings' },
+  { id: 'customers', label: 'Students & FIDE CRM' },
+  { id: 'quotations', label: 'Quotations & Estimates' },
+  { id: 'purchase_history', label: 'Sales & Invoices' },
+  { id: 'payments', label: 'Payments History' },
+  { id: 'inventory', label: 'Inventory Catalog' },
+  { id: 'add_purchase', label: 'Add Purchase' },
+  { id: 'suppliers', label: 'Suppliers' },
+  { id: 'analytics', label: 'Business Analytics' },
+  { id: 'reports', label: 'Reports & Statements' },
+  { id: 'market_planner', label: 'Market Analysis' },
+  { id: 'equipment_service_report', label: 'Equipment Service Report' },
+  { id: 'invoice_customizer_beta', label: 'Canva Studio (Pro)' },
+  { id: 'settings', label: 'Settings & Creators Creation' }
+];
+
+export const ALL_ACTION_PERMISSIONS = [
+  // Sales & Billing
+  { id: 'pos.sell', label: 'Create Fee Bills & POS Sales', group: 'Sales & Billing' },
+  { id: 'pos.discount', label: 'Apply POS Discounts', group: 'Sales & Billing' },
+  { id: 'pos.price_edit', label: 'Override Item / Fee Prices', group: 'Sales & Billing' },
+  { id: 'invoice.edit', label: 'Edit Invoices & Quotations', group: 'Sales & Billing' },
+  { id: 'invoice.delete', label: 'Delete Invoices (Recycle Bin)', group: 'Sales & Billing' },
+  { id: 'invoice.refund', label: 'Issue Refunds / Void Bills', group: 'Sales & Billing' },
+  // Stock & Purchasing
+  { id: 'inventory.manage', label: 'Add / Edit Inventory & Courses', group: 'Stock & Purchasing' },
+  { id: 'inventory.delete', label: 'Delete Inventory Items', group: 'Stock & Purchasing' },
+  { id: 'stock.adjust', label: 'Adjust Stock Quantities', group: 'Stock & Purchasing' },
+  { id: 'purchase.create', label: 'Record Stock Purchases', group: 'Stock & Purchasing' },
+  { id: 'purchase.delete', label: 'Delete Purchase Records', group: 'Stock & Purchasing' },
+  { id: 'suppliers.manage', label: 'Manage Suppliers', group: 'Stock & Purchasing' },
+  // Academy, Students & Coaches
+  { id: 'customers.manage', label: 'Add / Edit Students & Parents', group: 'Academy & People' },
+  { id: 'customers.delete', label: 'Delete Student Records', group: 'Academy & People' },
+  { id: 'branches.manage', label: 'Manage Branches & Attendance', group: 'Academy & People' },
+  { id: 'coaches.manage', label: 'Manage FIDE Coaches & Payroll', group: 'Academy & People' },
+  { id: 'tournaments.manage', label: 'Manage Tournaments & Pairings', group: 'Academy & People' },
+  // Finance & Reports
+  { id: 'finance.view_cost', label: 'View Cost Prices & Margins', group: 'Finance & Reports' },
+  { id: 'reports.export', label: 'Export / Print Financial Reports', group: 'Finance & Reports' },
+  // System Administration
+  { id: 'settings.edit', label: 'Edit Academy Settings & Branding', group: 'System' },
+  { id: 'backup.download', label: 'Download & Restore Snapshots', group: 'System' },
+  { id: 'recycle.manage', label: 'Manage & Empty Recycle Bin', group: 'System' },
+  { id: 'users.manage', label: 'Manage Staff Accounts & Roles (Admin)', group: 'System' }
+];
+
+const ALL_PAGE_IDS = ALL_SYSTEM_PAGES.map(p => p.id);
+const ALL_ACTION_IDS = ALL_ACTION_PERMISSIONS.map(a => a.id);
+const NON_ADMIN_ACTIONS = ALL_ACTION_IDS.filter(a => a !== 'users.manage');
+
+export const ROLE_PRESETS = {
+  admin: {
+    label: 'Administrator',
+    pages: [...ALL_PAGE_IDS],
+    actions: [...ALL_ACTION_IDS]
+  },
+  manager: {
+    label: 'Academy Manager',
+    pages: [...ALL_PAGE_IDS],
+    actions: [...NON_ADMIN_ACTIONS]
+  },
+  coach: {
+    label: 'FIDE Coach / Instructor',
+    pages: ['dashboard', 'branches_coaches', 'tournaments', 'customers', 'shop_pos', 'quotations'],
+    actions: ['branches.manage', 'tournaments.manage', 'customers.manage', 'pos.sell']
+  },
+  cashier: {
+    label: 'Cashier / Fee Counter',
+    pages: ['dashboard', 'shop_pos', 'quotations', 'purchase_history', 'payments', 'customers'],
+    actions: ['pos.sell', 'pos.discount', 'customers.manage', 'invoice.edit']
+  },
+  stock_keeper: {
+    label: 'Stock & Gear Keeper',
+    pages: ['dashboard', 'inventory', 'add_purchase', 'suppliers', 'equipment_service_report'],
+    actions: ['inventory.manage', 'stock.adjust', 'purchase.create', 'suppliers.manage']
+  },
+  accountant: {
+    label: 'Accountant',
+    pages: ['dashboard', 'purchase_history', 'payments', 'analytics', 'reports', 'market_planner'],
+    actions: ['finance.view_cost', 'reports.export', 'backup.download']
+  },
+  custom: {
+    label: 'Custom Access',
+    pages: ['dashboard'],
+    actions: []
+  },
+  viewer: {
+    label: 'Viewer (Read-Only)',
+    pages: ALL_PAGE_IDS.filter(id => id !== 'invoice_customizer_beta'),
+    actions: []
+  }
+};
+
+export function isAdminRole(user) {
+  if (!user) return false;
+  const r = String(user.role || '').toLowerCase().trim();
+  return r === 'admin' || r === 'super_admin' || r === 'master_owner' || r === 'primary_owner' || r === 'root';
+}
+
+export function getRolePreset(role) {
+  const r = String(role || 'viewer').toLowerCase().trim();
+  return ROLE_PRESETS[r] || ROLE_PRESETS.viewer;
+}
+
+export function getAllowedPages(user) {
+  if (!user) return [];
+  if (isAdminRole(user)) return [...ALL_PAGE_IDS];
+  if (Array.isArray(user.allowedPages) && user.allowedPages.length > 0) {
+    return user.allowedPages;
+  }
+  return getRolePreset(user.role).pages;
+}
+
+export function getAllowedActions(user) {
+  if (!user) return [];
+  if (isAdminRole(user)) return [...ALL_ACTION_IDS];
+  if (String(user.role || '').toLowerCase().trim() === 'viewer') return [];
+  if (Array.isArray(user.allowedActions) && user.allowedActions.length > 0) {
+    return user.allowedActions.filter(a => a !== 'users.manage');
+  }
+  return getRolePreset(user.role).actions;
+}
+
+export function canAccessPage(user, pageId) {
+  if (!user) return false; // Fail-closed when unauthenticated
+  if (!pageId) return true;
+  const clean = String(pageId).toLowerCase().trim();
+  if (clean === 'dashboard' || clean === 'home') return true;
+  if (isAdminRole(user)) return true;
+  if (clean.startsWith('custom_page_')) return true;
+  return getAllowedPages(user).includes(clean);
+}
+
+export function canPerformAction(user, actionId) {
+  if (!user) return false; // Fail-closed when unauthenticated
+  if (!actionId) return false;
+  if (isAdminRole(user)) return true;
+  if (String(user.role || '').toLowerCase().trim() === 'viewer') return false;
+  return getAllowedActions(user).includes(actionId);
+}

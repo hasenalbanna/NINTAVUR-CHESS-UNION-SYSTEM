@@ -1,0 +1,731 @@
+// ==========================================================================
+// TECH TRIBE SOLUTIONS - MODERN PREMIUM ENTERPRISE SIDEBAR
+// Security & IT ERP - Exact Pixel-Perfect Match with Brand Standard
+// ==========================================================================
+import { openRecycleBinModal } from './RecycleBinModal.js';
+import { showToast, formatCurrency } from '../utils/helpers.js';
+import { getCreatorsConfig, getEffectiveNavGroups, getCompanyLogoUrl } from '../utils/creatorsEngine.js';
+
+// ==========================================================================
+// 1. LUCIDE VECTOR ICONS (Consistent 20px, 1.75 stroke)
+// ==========================================================================
+export const LUCIDE_ICONS = {
+  'layout-dashboard': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>`,
+  'shopping-cart': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>`,
+  'file-text': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>`,
+  'receipt': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/></svg>`,
+  'credit-card': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>`,
+  'package-plus': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16h6"/><path d="M19 13v6"/><path d="M21 10V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l2-1.14"/><path d="m7.5 4.27 9 5.15"/><polyline points="3.29 7 12 12 20.71 7"/><line x1="12" x2="12" y1="22" y2="12"/></svg>`,
+  'boxes': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z"/><path d="m7 16.5-4.74-2.85"/><path d="m7 16.5 5-3"/><path d="M7 16.5v5.17"/><path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z"/><path d="m17 16.5-5-3"/><path d="m17 16.5 4.74-2.85"/><path d="M17 16.5v5.17"/><path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z"/><path d="M12 8 7.26 5.15"/><path d="m12 8 4.74-2.85"/><path d="M12 13.5V8"/></svg>`,
+  'users': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
+  'wrench': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`,
+  'trending-up': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>`,
+  'sparkles': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>`,
+  'settings': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
+  'trash-2': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>`,
+  'search': `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`,
+  'panel-left-close': `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></svg>`,
+  'panel-left-open': `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></svg>`,
+  'plus': `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" x2="12" y1="5" y2="19"/><line x1="5" x2="19" y1="12" y2="12"/></svg>`,
+  'file-plus': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><line x1="12" x2="12" y1="11" y2="17"/><line x1="9" x2="15" y1="14" y2="14"/></svg>`,
+  'chevron-down': `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`,
+  'chevron-right': `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>`,
+  'user-plus': `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="16" x2="22" y1="11" y2="11"/></svg>`,
+  'clock': `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`,
+  'user': `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`,
+  'moon': `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`,
+  'sun': `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>`,
+  'log-out': `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>`,
+  'more-vertical': `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>`,
+  'switch': `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>`,
+  'bar-chart-3': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>`,
+  'truck': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18.5" r="2.5"/><circle cx="7" cy="18.5" r="2.5"/></svg>`,
+  'building': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/></svg>`,
+  'trophy': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>`,
+  'chess-knight': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5v-2a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v2Z"/><path d="M8 17c.5-3.5 1-5.5 3-7.5l-2.5.5-2-2.5 2-4 3-1 1.5 1.5c2.5 0 5 2.5 5 6.5 0 2.5-1 4.5-2 6.5"/><circle cx="10.5" cy="6.5" r="0.5"/></svg>`
+};
+
+// ==========================================================================
+// 2. CONFIG-DRIVEN NAVIGATION MODEL (Identical to Screenshot 2)
+// ==========================================================================
+export const NAV_GROUPS = [
+  {
+    id: 'main',
+    label: 'ACADEMY',
+    items: [
+      { id: 'dashboard', label: 'Dashboard & 3D', icon: 'layout-dashboard', tooltip: 'Academy Dashboard & 3D Arena' },
+      {
+        id: 'customers',
+        label: 'Students',
+        tooltip: 'Students, Parents & FIDE CRM',
+        icon: 'chess-knight',
+        badgeType: 'neutral',
+        getBadge: (store) => {
+          const count = (store?.customers || []).length;
+          return count > 0 ? { count, type: 'neutral', title: `${count} Registered Students` } : null;
+        }
+      },
+      {
+        id: 'branches_coaches',
+        label: 'Branches & Coaches',
+        tooltip: 'Branches, Coaches & Chess Tables',
+        icon: 'building',
+        getBadge: (store) => {
+          const count = (store?.branches || []).length;
+          return count > 0 ? { count, type: 'success', title: `${count} Active Branches` } : null;
+        }
+      },
+      {
+        id: 'tournaments',
+        label: 'Tournaments',
+        tooltip: 'Tournaments & Swiss Pairings',
+        icon: 'trophy',
+        getBadge: (store) => {
+          const count = (store?.tournaments || []).length;
+          return count > 0 ? { count, type: 'warning', title: `${count} Chess Tournaments` } : null;
+        }
+      }
+    ]
+  },
+  {
+    id: 'sales',
+    label: 'BILLING & SALES',
+    items: [
+      { id: 'shop_pos', label: 'Fee Billing & POS', icon: 'shopping-cart', badgeText: 'POS', badgeType: 'pos', tooltip: 'Fee Billing & Chess POS' },
+      {
+        id: 'purchase_history',
+        label: 'Sales & Invoices',
+        icon: 'receipt',
+        badgeType: 'neutral',
+        getBadge: (store) => {
+          const count = (store?.orders || []).filter(o => o.paymentStatus !== 'Refunded').length;
+          return count > 0 ? { count, type: 'neutral', title: `${count} Total Invoices` } : null;
+        }
+      },
+      {
+        id: 'payments',
+        label: 'Payments History',
+        icon: 'credit-card',
+        badgeType: 'danger',
+        getBadge: (store) => {
+          const count = (store?.orders || []).filter(o => 
+            ((Number(o.balancePayment) > 0) || ((Number(o.grandTotal) || 0) - (Number(o.paidAmount || o.advancePayment || 0)) > 1)) && 
+            o.paymentStatus !== 'Refunded'
+          ).length;
+          return count > 0 ? { count, type: 'danger', title: `${count} Balance Due Orders` } : null;
+        }
+      }
+    ]
+  },
+  {
+    id: 'stock',
+    label: 'STOCK',
+    items: [
+      {
+        id: 'inventory',
+        label: 'Inventory',
+        icon: 'boxes',
+        getBadge: (store) => {
+          const total = (store?.products || []).length;
+          const low = (store?.products || []).filter(p => (Number(p.stock) || 0) <= (Number(p.minStock) || 5)).length;
+          const badges = [];
+          if (total > 0) badges.push({ count: total, type: 'success', title: `${total} Total Products in Catalog` });
+          if (low > 0) badges.push({ count: low, type: 'danger', title: `${low} Low Stock Alert Items` });
+          return badges.length > 0 ? badges : null;
+        }
+      },
+      {
+        id: 'add_purchase',
+        label: 'Add Purchase',
+        icon: 'package-plus',
+        badgeType: 'danger',
+        getBadge: (store) => {
+          const low = (store?.products || []).filter(p => (Number(p.stock) || 0) <= (Number(p.minStock) || 5)).length;
+          return low > 0 ? { count: low, type: 'danger', title: `${low} Low Stock Items to Purchase` } : null;
+        }
+      }
+    ]
+  },
+  {
+    id: 'insights',
+    label: 'INSIGHTS & REPORTS',
+    items: [
+      { id: 'analytics', label: 'Business Analytics', icon: 'bar-chart-3' },
+      { id: 'market_planner', label: 'Print Registers', icon: 'file-text' }
+    ]
+  },
+  {
+    id: 'system',
+    label: 'SYSTEM',
+    items: [
+      { id: 'settings', label: 'Settings', icon: 'settings' },
+      { id: 'invoice_customizer_beta', label: 'Canva Studio', icon: 'sparkles', badgeText: 'Pro', badgeType: 'pos' },
+      {
+        id: 'recycle_bin',
+        label: 'Recycle Bin',
+        icon: 'trash-2',
+        isAction: true,
+        badgeType: 'danger',
+        getBadge: (store) => {
+          const count = store?.recycleBin?.length || 0;
+          return count > 0 ? { count, type: 'danger' } : null;
+        }
+      }
+    ]
+  }
+];
+
+// Helper for access denied
+function showAccessDeniedToast(message) {
+  showToast(message, 'warning');
+}
+
+// Floating Tooltip for Collapsed Sidebar
+function showSidebarTooltip(btn, text, badgeText = '') {
+  let tip = document.getElementById('sidebar-floating-tooltip');
+  if (!tip) {
+    tip = document.createElement('div');
+    tip.id = 'sidebar-floating-tooltip';
+    tip.className = 'sidebar-floating-tooltip';
+    document.body.appendChild(tip);
+  }
+  const rect = btn.getBoundingClientRect();
+  tip.innerHTML = `<span>${text}</span>${badgeText ? `<span class="tip-badge">${badgeText}</span>` : ''}`;
+  tip.style.top = `${rect.top + (rect.height / 2)}px`;
+  tip.style.left = `${rect.right + 12}px`;
+  tip.style.display = 'flex';
+  tip.style.opacity = '1';
+}
+
+function hideSidebarTooltip() {
+  const tip = document.getElementById('sidebar-floating-tooltip');
+  if (tip) {
+    tip.style.opacity = '0';
+    tip.style.display = 'none';
+  }
+}
+
+// ==========================================================================
+// 3. MAIN RENDER FUNCTION
+// ==========================================================================
+export function renderSidebar(container, activeTab, onTabChange, store, isCollapsed = false, onOpenHub = null) {
+  const creatorsCfg = getCreatorsConfig(store);
+  const brandTitle = creatorsCfg.brand?.companyName || store?.settings?.companyName || 'NINTAVUR CHESS UNION';
+  const brandSubtitle = creatorsCfg.brand?.subtitle || store?.settings?.brandSubtitle || 'ACADEMY MANAGEMENT';
+  const brandLogoUrl = getCompanyLogoUrl(store);
+  const effectiveGroups = getEffectiveNavGroups(NAV_GROUPS, store);
+
+  // Current user details
+  const currentUser = store?.currentUser || {
+    name: creatorsCfg.brand?.adminDisplayName || 'Nintavur Chess Admin',
+    email: 'admin@nintavurchess.lk',
+    role: 'admin'
+  };
+  const avatarInitials = creatorsCfg.brand?.avatarInitials || currentUser.avatar || 'PK';
+
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+
+  container.innerHTML = `
+    <aside class="erp-sidebar ${isCollapsed ? 'collapsed' : ''}" id="app-erp-sidebar" role="navigation" aria-label="Main Navigation">
+      
+      <!-- 1. HEADER (Logo, Brand Title, Subtitle, Collapse Button) -->
+      <div class="sidebar-header-section" style="padding: 14px 14px 10px;">
+        <div class="sidebar-header-row">
+          <div class="sidebar-brand-wrap" id="sidebar-brand-btn" role="button" tabindex="0" title="${brandTitle} — ${brandSubtitle}">
+            <div class="sidebar-brand-logo" style="width: 36px; height: 36px; border-radius: 10px; background: var(--ds-accent-soft); border: 1px solid var(--ds-accent-border); color: var(--ds-accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden; position: relative;">
+              <span class="NCU-logo-fallback" style="display: flex; align-items: center; justify-content: center;">${LUCIDE_ICONS['chess-knight']}</span>
+              ${brandLogoUrl ? `<img src="${brandLogoUrl}" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none;" onload="this.style.display='block'; this.previousElementSibling.style.display='none';" onerror="this.style.display='none';" />` : ''}
+            </div>
+            <div class="sidebar-brand-info" style="min-width: 0;">
+              <h1 class="sidebar-brand-title" style="font-family: var(--ds-font); font-size: 13px; font-weight: 600; line-height: 1.25; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${brandTitle}">${brandTitle}</h1>
+              <p class="sidebar-brand-subtitle" style="font-family: var(--ds-font); font-size: 10.5px; font-weight: 500; line-height: 1.2; margin: 1px 0 0 0; color: var(--ds-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${brandSubtitle}">${brandSubtitle}</p>
+            </div>
+          </div>
+          <button type="button" class="sidebar-toggle-btn" id="sidebar-collapse-toggle-btn" aria-label="${isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}" title="${isCollapsed ? 'Expand Sidebar (Ctrl+\\)' : 'Collapse Sidebar (Ctrl+\\)'}">
+            ${isCollapsed ? LUCIDE_ICONS['panel-left-open'] : LUCIDE_ICONS['panel-left-close']}
+          </button>
+        </div>
+      </div>
+
+      <!-- 3. SCROLLABLE NAVIGATION (Full height, flex-1, thin scrollbar, zero blank gaps) -->
+      <div class="sidebar-scroll-area" id="sidebar-scroll-area">
+        <nav class="sidebar-nav" id="sidebar-nav-container">
+          ${effectiveGroups.map(group => {
+            const isSectionCollapsed = !isCollapsed && typeof localStorage !== 'undefined' && localStorage.getItem(`tts_nav_section_${group.id}`) === 'collapsed';
+            return `
+              <div class="sidebar-nav-group ${isSectionCollapsed ? 'group-collapsed' : ''}" data-group-id="${group.id}">
+                <div class="sidebar-group-header" data-toggle-group="${group.id}" role="button" tabindex="0" aria-expanded="${!isSectionCollapsed}">
+                  <span class="sidebar-group-label">${group.label}</span>
+                  <span class="sidebar-group-chevron">${isSectionCollapsed ? LUCIDE_ICONS['chevron-right'] : LUCIDE_ICONS['chevron-down']}</span>
+                </div>
+                <div class="sidebar-group-items" style="${!isCollapsed && isSectionCollapsed ? 'display:none;' : ''}">
+                  ${group.items.map(item => {
+                    const isActive = activeTab === item.id;
+                    const isAiItem = item.isAi || item.id === 'ai_chat';
+                    let badgeHtml = '';
+                    if (item.badgeText) {
+                      badgeHtml = `<span class="sidebar-badge badge-${item.badgeType}">${item.badgeText}</span>`;
+                    } else if (item.isAi) {
+                      badgeHtml = `<span class="sidebar-badge badge-ai">AI</span>`;
+                    } else if (item.getBadge) {
+                      const b = item.getBadge(store);
+                      if (b) {
+                        if (Array.isArray(b)) {
+                          badgeHtml = b.map(x => `<span class="sidebar-badge badge-${x.type}" title="${x.title || ''}">${x.count}</span>`).join('');
+                        } else if (b.count > 0) {
+                          badgeHtml = `<span class="sidebar-badge badge-${b.type}" title="${b.title || ''}">${b.count}</span>`;
+                        }
+                      }
+                    }
+
+                    return `
+                      <button 
+                        type="button" 
+                        class="sidebar-nav-item ${isActive ? 'active' : ''} ${isAiItem ? 'sidebar-nav-item-ai' : ''}" 
+                        data-tab="${item.id}"
+                        ${item.isAction ? `data-action="${item.id}"` : ''}
+                        data-title="${item.tooltip || item.label}"
+                        title="${item.tooltip || item.label}"
+                        aria-label="${item.tooltip || item.label}"
+                        tabindex="0"
+                      >
+                        <span class="sidebar-active-indicator"></span>
+                        ${isAiItem ? `
+                          <span class="ai-dust-aurora" aria-hidden="true"></span>
+                          <span class="ai-dust-field" aria-hidden="true">
+                            <span class="ai-dust-particle pink dp-1"></span>
+                            <span class="ai-dust-particle black dp-2"></span>
+                            <span class="ai-dust-particle pink dp-3"></span>
+                            <span class="ai-dust-particle black dp-4"></span>
+                            <span class="ai-dust-particle pink dp-5"></span>
+                            <span class="ai-dust-particle black dp-6"></span>
+                            <span class="ai-dust-particle pink dp-7"></span>
+                            <span class="ai-dust-particle black dp-8"></span>
+                            <span class="ai-dust-particle pink dp-9"></span>
+                            <span class="ai-dust-particle black dp-10"></span>
+                            <span class="ai-dust-particle pink dp-11"></span>
+                            <span class="ai-dust-particle black dp-12"></span>
+                          </span>
+                        ` : ''}
+                        <span class="sidebar-nav-icon">${LUCIDE_ICONS[item.icon] || LUCIDE_ICONS['boxes']}</span>
+                        <span class="sidebar-nav-label">${item.label}</span>
+                        <span class="sidebar-badge-wrap">${badgeHtml}</span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </nav>
+      </div>
+
+      <!-- 4. USER PROFILE FOOTER (Fixed at Bottom with TT Avatar, ROYAL Chip, Three-dot Menu) -->
+      <div class="sidebar-user-footer">
+        
+        <!-- Upward Profile Dropdown Menu -->
+        <div class="sidebar-user-dropdown" id="sidebar-user-dropdown" style="display: none;" role="menu">
+          <div class="dropdown-header">
+            <div class="dropdown-avatar">${avatarInitials}</div>
+            <div class="dropdown-details">
+              <div class="dropdown-name">${currentUser.name || 'Nintavur Chess Admin'}</div>
+              <div class="dropdown-email">${currentUser.email || 'admin@nintavurchess.lk'}</div>
+            </div>
+          </div>
+          <div class="dropdown-divider"></div>
+          <button type="button" class="dropdown-item" id="sidebar-menu-profile" role="menuitem">
+            ${LUCIDE_ICONS.user}
+            <span>Profile &amp; Account</span>
+          </button>
+          <button type="button" class="dropdown-item" id="sidebar-menu-switch" role="menuitem">
+            ${LUCIDE_ICONS.switch}
+            <span>Switch Account</span>
+          </button>
+          <button type="button" class="dropdown-item" id="sidebar-menu-theme" role="menuitem">
+            ${isDark ? LUCIDE_ICONS.sun : LUCIDE_ICONS.moon}
+            <span id="sidebar-theme-text">${isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</span>
+          </button>
+          <div class="dropdown-divider"></div>
+          <button type="button" class="dropdown-item dropdown-logout-btn" id="sidebar-menu-logout" role="menuitem">
+            ${LUCIDE_ICONS['log-out']}
+            <span>Log Out</span>
+          </button>
+        </div>
+
+        <!-- User Row Bar -->
+        <div class="sidebar-user-row" id="sidebar-user-row" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false" title="Account settings">
+          <div class="sidebar-user-avatar-wrap">
+            <div class="sidebar-user-avatar">
+              ${avatarInitials}
+            </div>
+            <span class="user-online-dot" title="Online"></span>
+          </div>
+          <div class="sidebar-user-info">
+            <div class="sidebar-user-name">${currentUser.name || 'Nintavur Chess Admin'}</div>
+            <div class="sidebar-user-role">${currentUser.role || 'admin'}</div>
+          </div>
+          <div class="sidebar-user-chip" title="Enterprise Tier">ROYAL</div>
+          <button type="button" class="sidebar-user-dots" id="sidebar-user-dots-btn" aria-label="Account options">
+            ${LUCIDE_ICONS['more-vertical']}
+          </button>
+        </div>
+
+      </div>
+
+    </aside>
+  `;
+
+  // ==========================================================================
+  // 4. EVENT LISTENERS
+  // ==========================================================================
+
+  // Reliable delegated click handler for all sidebar navigation items
+  container.addEventListener('click', (e) => {
+    const brandWrap = e.target.closest('#sidebar-brand-btn');
+    if (brandWrap) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof onTabChange === 'function') onTabChange('dashboard');
+      else if (typeof window.switchTab === 'function') window.switchTab('dashboard');
+      else window.location.hash = '#/dashboard';
+      return;
+    }
+
+    const navBtn = e.target.closest('[data-tab]');
+    if (!navBtn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const tab = navBtn.getAttribute('data-tab');
+    const action = navBtn.getAttribute('data-action');
+
+    if (action === 'recycle_bin') {
+      if (store && store.hasPermission && !store.hasPermission('settings')) {
+        showAccessDeniedToast('Only Admins and Managers can access the Recycle Bin.');
+        return;
+      }
+      openRecycleBinModal(store, () => onTabChange(activeTab));
+      return;
+    }
+
+    if (tab) {
+      if (store && store.hasPermission && !store.hasPermission(tab)) {
+        showAccessDeniedToast(`Your role cannot access ${tab.toUpperCase()}.`);
+        return;
+      }
+      if (typeof onTabChange === 'function') {
+        onTabChange(tab);
+      } else if (typeof window.switchTab === 'function') {
+        window.switchTab(tab);
+      } else {
+        window.location.hash = '#/' + tab;
+      }
+    }
+  });
+
+  // Tooltips on hover
+  container.querySelectorAll('.sidebar-nav-item[data-tab]').forEach(btn => {
+    btn.addEventListener('mouseenter', () => {
+      const sidebar = document.getElementById('app-erp-sidebar');
+      if (sidebar && sidebar.classList.contains('collapsed')) {
+        const title = btn.getAttribute('data-title');
+        const badge = btn.querySelector('.sidebar-badge')?.textContent || '';
+        showSidebarTooltip(btn, title, badge);
+      }
+    });
+    btn.addEventListener('mouseleave', hideSidebarTooltip);
+  });
+
+  // Quick Action Buttons
+  const qaNewSale = container.querySelector('#sidebar-qa-new-sale');
+  if (qaNewSale) {
+    qaNewSale.onclick = () => onTabChange('shop_pos');
+  }
+  const qaNewSaleMini = container.querySelector('#sidebar-qa-new-sale-mini');
+  if (qaNewSaleMini) {
+    qaNewSaleMini.onclick = () => onTabChange('shop_pos');
+    qaNewSaleMini.addEventListener('mouseenter', () => showSidebarTooltip(qaNewSaleMini, 'New Sale (POS)'));
+    qaNewSaleMini.addEventListener('mouseleave', hideSidebarTooltip);
+  }
+  const qaAddPurchase = container.querySelector('#sidebar-qa-add-purchase');
+  if (qaAddPurchase) {
+    qaAddPurchase.onclick = () => onTabChange('add_purchase');
+  }
+
+  // Brand Logo Click -> Go to Dashboard
+  const brandBtn = container.querySelector('#sidebar-brand-btn');
+  if (brandBtn) {
+    brandBtn.onclick = (e) => {
+      const sidebar = document.getElementById('app-erp-sidebar');
+      if (sidebar && sidebar.classList.contains('collapsed')) {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        if (typeof window.ttsToggleSidebar === 'function') {
+          window.ttsToggleSidebar();
+        }
+        return;
+      }
+      if (typeof onTabChange === 'function') {
+        onTabChange('dashboard');
+      } else if (typeof window.switchTab === 'function') {
+        window.switchTab('dashboard');
+      } else {
+        window.location.hash = '#/dashboard';
+      }
+    };
+  }
+
+  // Collapse / Expand Button
+  const collapseBtn = container.querySelector('#sidebar-collapse-toggle-btn');
+  if (collapseBtn) {
+    collapseBtn.onclick = (e) => {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
+      if (typeof window.ttsToggleSidebar === 'function') {
+        window.ttsToggleSidebar();
+      } else {
+        const toggle = document.getElementById('sidebar-hamburger-btn') || document.getElementById('mobile-sidebar-toggle') || document.querySelector('.header-menu-toggle');
+        if (toggle) toggle.click();
+      }
+    };
+  }
+
+  // Collapsible Section Accordions
+  container.querySelectorAll('.sidebar-group-header[data-toggle-group]').forEach(hdr => {
+    hdr.addEventListener('click', () => {
+      const groupId = hdr.getAttribute('data-toggle-group');
+      const groupEl = container.querySelector(`.sidebar-nav-group[data-group-id="${groupId}"]`);
+      if (!groupEl) return;
+      
+      const isCurrentlyCollapsed = groupEl.classList.contains('group-collapsed');
+      const itemsContainer = groupEl.querySelector('.sidebar-group-items');
+      const chevron = hdr.querySelector('.sidebar-group-chevron');
+
+      if (isCurrentlyCollapsed) {
+        groupEl.classList.remove('group-collapsed');
+        if (itemsContainer) itemsContainer.style.display = 'flex';
+        if (chevron) chevron.innerHTML = LUCIDE_ICONS['chevron-down'];
+        try { localStorage.setItem(`tts_nav_section_${groupId}`, 'expanded'); } catch (_) {}
+      } else {
+        groupEl.classList.add('group-collapsed');
+        if (itemsContainer) itemsContainer.style.display = 'none';
+        if (chevron) chevron.innerHTML = LUCIDE_ICONS['chevron-right'];
+        try { localStorage.setItem(`tts_nav_section_${groupId}`, 'collapsed'); } catch (_) {}
+      }
+    });
+  });
+
+  // Search Input Live Filter
+  const searchInput = container.querySelector('#sidebar-global-search');
+  if (searchInput) {
+    searchInput.addEventListener('input', (e) => {
+      const term = e.target.value.toLowerCase().trim();
+      container.querySelectorAll('.sidebar-nav-group').forEach(group => {
+        let visibleCount = 0;
+        group.querySelectorAll('.sidebar-nav-item').forEach(item => {
+          const title = (item.getAttribute('data-title') || '').toLowerCase();
+          if (!term || title.includes(term)) {
+            item.style.display = 'flex';
+            visibleCount++;
+          } else {
+            item.style.display = 'none';
+          }
+        });
+        group.style.display = (!term || visibleCount > 0) ? 'flex' : 'none';
+      });
+    });
+  }
+
+  // User Dropdown Menu
+  const userRow = container.querySelector('#sidebar-user-row');
+  const userDropdown = container.querySelector('#sidebar-user-dropdown');
+  const userDotsBtn = container.querySelector('#sidebar-user-dots-btn');
+
+  const toggleDropdown = (e) => {
+    e.stopPropagation();
+    const isVisible = userDropdown.style.display !== 'none';
+    userDropdown.style.display = isVisible ? 'none' : 'block';
+    userRow.setAttribute('aria-expanded', String(!isVisible));
+  };
+
+  if (userRow && userDropdown) {
+    userRow.onclick = toggleDropdown;
+    if (userDotsBtn) {
+      userDotsBtn.onclick = toggleDropdown;
+    }
+
+    const handleSidebarUserOutsideClick = (e) => {
+      if (!container.isConnected) {
+        document.removeEventListener('click', handleSidebarUserOutsideClick);
+        return;
+      }
+      if (!userRow.contains(e.target) && !userDropdown.contains(e.target)) {
+        userDropdown.style.display = 'none';
+        userRow.setAttribute('aria-expanded', 'false');
+      }
+    };
+    document.addEventListener('click', handleSidebarUserOutsideClick);
+
+    const menuProfile = container.querySelector('#sidebar-menu-profile');
+    if (menuProfile) {
+      menuProfile.onclick = () => {
+        userDropdown.style.display = 'none';
+        onTabChange('settings');
+      };
+    }
+
+    const menuSwitch = container.querySelector('#sidebar-menu-switch');
+    if (menuSwitch) {
+      menuSwitch.onclick = () => {
+        userDropdown.style.display = 'none';
+        showToast('Switching profile...', 'info');
+        onTabChange('settings');
+      };
+    }
+
+    const menuTheme = container.querySelector('#sidebar-menu-theme');
+    if (menuTheme) {
+      menuTheme.onclick = () => {
+        userDropdown.style.display = 'none';
+        if (typeof window.__ttsToggleTheme === 'function') {
+          window.__ttsToggleTheme();
+        } else {
+          const current = document.documentElement.getAttribute('data-theme') || 'dark';
+          const next = current === 'dark' ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          document.documentElement.classList.toggle('dark-theme', next === 'dark');
+          document.body?.classList.toggle('dark-theme', next === 'dark');
+          try { localStorage.setItem('tts_theme_mode', next); } catch (_) {}
+          renderSidebar(container, activeTab, onTabChange, store, isCollapsed, onOpenHub);
+        }
+      };
+    }
+
+    const menuLogout = container.querySelector('#sidebar-menu-logout');
+    if (menuLogout) {
+      menuLogout.onclick = () => {
+        userDropdown.style.display = 'none';
+        if (store && store.logout) {
+          store.logout();
+        } else {
+          try {
+            localStorage.removeItem('tech_tribe_current_user');
+            sessionStorage.removeItem('tech_tribe_current_user');
+          } catch (_) {}
+          window.location.reload();
+        }
+      };
+    }
+  }
+
+  // Global Ctrl+K handler
+  if (!window._sidebarCtrlKBound) {
+    window._sidebarCtrlKBound = true;
+    window.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        const searchInp = document.getElementById('sidebar-global-search');
+        if (searchInp) {
+          e.preventDefault();
+          searchInp.focus();
+          searchInp.select();
+        }
+      }
+    });
+  }
+}
+
+// ==========================================================================
+// 5. EXTERNAL API HELPERS
+// ==========================================================================
+export function updateSidebarActiveTab(activeTab) {
+  const sidebar = document.getElementById('app-erp-sidebar');
+  if (!sidebar) return;
+  sidebar.querySelectorAll('.sidebar-nav-item[data-tab]').forEach(btn => {
+    const tab = btn.getAttribute('data-tab');
+    if (tab === activeTab) {
+      btn.classList.add('active');
+    } else {
+      btn.classList.remove('active');
+    }
+  });
+}
+
+export function updateSidebarBadge(store) {
+  const sidebar = document.getElementById('app-erp-sidebar');
+  if (!sidebar) return;
+
+  const quoteItem = sidebar.querySelector('.sidebar-nav-item[data-tab="quotations"]');
+  if (quoteItem) {
+    const pendingQuotes = (store?.quotations || []).filter(q => q.status === 'Pending').length;
+    const badgeEl = quoteItem.querySelector('.sidebar-badge-wrap');
+    if (badgeEl) {
+      badgeEl.innerHTML = pendingQuotes > 0 ? `<span class="sidebar-badge badge-warning" title="${pendingQuotes} Pending Quotations">${pendingQuotes}</span>` : '';
+    }
+  }
+
+  const salesItem = sidebar.querySelector('.sidebar-nav-item[data-tab="purchase_history"]');
+  if (salesItem) {
+    const totalInvoices = (store?.orders || []).filter(o => o.paymentStatus !== 'Refunded').length;
+    const badgeEl = salesItem.querySelector('.sidebar-badge-wrap');
+    if (badgeEl) {
+      badgeEl.innerHTML = totalInvoices > 0 ? `<span class="sidebar-badge badge-neutral" title="${totalInvoices} Total Invoices">${totalInvoices}</span>` : '';
+    }
+  }
+
+  const paymentsItem = sidebar.querySelector('.sidebar-nav-item[data-tab="payments"]');
+  if (paymentsItem) {
+    const unpaidOrders = (store?.orders || []).filter(o => 
+      ((Number(o.balancePayment) > 0) || ((Number(o.grandTotal) || 0) - (Number(o.paidAmount || o.advancePayment || 0)) > 1)) && 
+      o.paymentStatus !== 'Refunded'
+    ).length;
+    const badgeEl = paymentsItem.querySelector('.sidebar-badge-wrap');
+    if (badgeEl) {
+      badgeEl.innerHTML = unpaidOrders > 0 ? `<span class="sidebar-badge badge-danger" title="${unpaidOrders} Balance Due Orders">${unpaidOrders}</span>` : '';
+    }
+  }
+
+  const purchaseItem = sidebar.querySelector('.sidebar-nav-item[data-tab="add_purchase"]');
+  if (purchaseItem) {
+    const restockCount = (store?.products || []).filter(p => (Number(p.stock) || 0) <= (Number(p.minStock) || 5)).length;
+    const badgeEl = purchaseItem.querySelector('.sidebar-badge-wrap');
+    if (badgeEl) {
+      badgeEl.innerHTML = restockCount > 0 ? `<span class="sidebar-badge badge-danger" title="${restockCount} Items to Restock">${restockCount}</span>` : '';
+    }
+  }
+
+  const invItem = sidebar.querySelector('.sidebar-nav-item[data-tab="inventory"]');
+  if (invItem) {
+    const total = (store?.products || []).length;
+    const lowStock = (store?.products || []).filter(p => (Number(p.stock) || 0) <= (Number(p.minStock) || 5)).length;
+    const badgeEl = invItem.querySelector('.sidebar-badge-wrap');
+    if (badgeEl) {
+      let html = '';
+      if (total > 0) html += `<span class="sidebar-badge badge-success" title="${total} Total Products">${total}</span>`;
+      if (lowStock > 0) html += `<span class="sidebar-badge badge-danger" title="${lowStock} Low Stock Alert">${lowStock}</span>`;
+      badgeEl.innerHTML = html;
+    }
+  }
+
+  const custItem = sidebar.querySelector('.sidebar-nav-item[data-tab="customers"]');
+  if (custItem) {
+    const custCount = (store?.customers || []).length;
+    const badgeEl = custItem.querySelector('.sidebar-badge-wrap');
+    if (badgeEl) {
+      badgeEl.innerHTML = custCount > 0 ? `<span class="sidebar-badge badge-neutral" title="${custCount} Registered Clients">${custCount}</span>` : '';
+    }
+  }
+
+  const recycleItem = sidebar.querySelector('.sidebar-nav-item[data-tab="recycle_bin"]');
+  if (recycleItem) {
+    const binCount = (store?.recycleBin || []).length;
+    const badgeEl = recycleItem.querySelector('.sidebar-badge-wrap');
+    if (badgeEl) {
+      badgeEl.innerHTML = binCount > 0 ? `<span class="sidebar-badge badge-danger" title="${binCount} Items in Recycle Bin">${binCount}</span>` : '';
+    }
+  }
+
+  const serviceItem = sidebar.querySelector('.sidebar-nav-item[data-tab="equipment_service_report"]');
+  if (serviceItem) {
+    const badgeEl = serviceItem.querySelector('.sidebar-badge-wrap');
+    if (badgeEl) {
+      badgeEl.innerHTML = '';
+    }
+  }
+}

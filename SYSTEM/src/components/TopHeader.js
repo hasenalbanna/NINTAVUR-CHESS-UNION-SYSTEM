@@ -1,0 +1,726 @@
+// ==========================================================================
+// TECH TRIBE SOLUTIONS / EVENTS / TOURS - DYNAMIC MULTI-SYSTEM TOP HEADER
+// ==========================================================================
+import { openRecycleBinModal } from './RecycleBinModal.js';
+import { PREMIUM_ICONS } from '../utils/premiumIcons.js';
+import { openChangePasswordModal } from './ChangePasswordModal.js';
+import { openUserSessionHistoryModal } from './UserSessionHistoryModal.js';
+import { SYSTEMS_META } from './PortalHubView.js';
+import { openCommandPalette, Icon } from '../utils/uiSystem.js';
+
+let keyboardListenerAttached = false;
+
+function computeStudentAlertNotifications(store) {
+  const students = Array.isArray(store?.customers) ? store.customers : [];
+  const active = students.filter(s => s && s.status !== 'Left');
+  const unpaidStudents = active.filter(s => s.feeStatus === 'Due');
+  const lowAttStudents = active.filter(s => s.attendancePct !== undefined && s.attendancePct !== null && Number(s.attendancePct) < 75);
+  return {
+    unpaidStudents,
+    lowAttStudents,
+    totalCount: unpaidStudents.length + lowAttStudents.length
+  };
+}
+
+function escapeHeaderHtml(str) {
+  return String(str ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+export function renderTopHeader(container, onToggleSidebar, onSearch, store, onRefreshView) {
+  const currentSysKey = store?.activeSystem || 'solutions';
+  const binCount = store && store.recycleBin ? store.recycleBin.length : 0;
+  const canUndo = store ? store.canUndo() : false;
+  const canRedo = store ? store.canRedo() : false;
+  const isOnline = store ? store.isOnline : true;
+  const isSaving = store ? store.isSaving : false;
+  const isCloudSynced = store ? store.isCloudSynced : false;
+
+  const currentTheme = (typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme')) || 
+    (typeof localStorage !== 'undefined' && localStorage.getItem('tts_theme_mode')) || 
+    'dark';
+  const isDark = currentTheme === 'dark';
+
+  const systemBadges = {
+    solutions: { 
+      name: 'Solutions ERP', 
+      port: ':5173', 
+      icon: (color) => PREMIUM_ICONS.solutionsBuilding(15, color), 
+      color: '#1d68f0', 
+      bg: '#eff6ff', 
+      border: '#bfdbfe' 
+    },
+    events: { 
+      name: 'Events ERP', 
+      port: ':5175', 
+      icon: (color) => PREMIUM_ICONS.eventsStage(15, color), 
+      color: '#7c3aed', 
+      bg: '#faf5ff', 
+      border: '#d8b4fe' 
+    },
+    tours: { 
+      name: 'Tours ERP', 
+      port: ':5174', 
+      icon: (color) => PREMIUM_ICONS.toursPlane(15, color), 
+      color: '#059669', 
+      bg: '#f0fdf4', 
+      border: '#a7f3d0' 
+    }
+  };
+  const activeBadge = systemBadges[currentSysKey] || systemBadges.solutions;
+
+  container.innerHTML = `
+    <header class="erp-top-header" style="height: 56px; padding: 0 1.25rem;">
+      <div class="header-left-group" style="display: flex; align-items: center; gap: 0.75rem;">
+        <button id="sidebar-hamburger-btn" class="header-toggle-btn" title="Toggle Navigation Sidebar" aria-label="Toggle navigation sidebar" style="width: 36px; height: 36px; padding: 0;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
+
+        <div class="header-search-bar" style="height: 38px; padding: 0 0.75rem 0 1rem; border-radius: 8px; display: flex; align-items: center; gap: 8px;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input type="text" id="global-erp-search" placeholder="Search students, invoices, pages..." aria-label="Global ERP search" />
+          <button type="button" id="header-cmdk-trigger" title="Open Command Palette (Ctrl+K)" aria-label="Open Command Palette" style="display:inline-flex;align-items:center;gap:3px;padding:2px 6px;border-radius:5px;border:1px solid var(--ds-border);background:var(--ds-surface-2);color:var(--ds-text-muted);font-size:11px;font-weight:600;cursor:pointer;flex-shrink:0;">
+            <span>Ctrl</span><span>K</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="header-right-group" style="display: flex; align-items: center; gap: 0.65rem;">
+        <button id="header-new-sale-btn" type="button" class="ds-btn ds-btn-primary ds-btn-sm" title="Open Fee Billing & Chess POS" aria-label="New Sale">
+          ${Icon('plus', { size: 14 })}
+          <span>New Sale</span>
+        </button>
+        ${store?.currentUser?.role === 'viewer' ? `
+          <span style="padding:3px 9px;border-radius:99px;background:rgba(245,158,11,0.16);border:1px solid rgba(245,158,11,0.4);color:#d97706;font-size:10.5px;font-weight:800;letter-spacing:0.04em;white-space:nowrap;">VIEW ONLY</span>
+        ` : ''}
+        
+        <!-- Merged Single Status Indicator (Online, Auto-Saved & Active Users) -->
+        ${(() => {
+          const onlineUsers = store && store.getOnlineUsers ? store.getOnlineUsers() : [];
+          const activeCount = onlineUsers.filter(u => u.onlineStatus === 'online').length;
+          const currentU = store && store.currentUser ? store.currentUser : {};
+          const isStaffOrAdmin = currentU.role === 'super_admin' || currentU.role === 'admin';
+          return `
+            <div id="header-status-indicator-wrap" style="position: relative;">
+              <button id="header-status-indicator-btn" 
+                style="display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--ds-border); background: var(--ds-surface); cursor: pointer; transition: all 0.15s ease;" 
+                title="System Status: ${isOnline ? (isCloudSynced ? 'Cloud Synced' : 'Online') : 'Offline'} · ${activeCount} Online · Click for details"
+                aria-label="System status and active sessions indicator"
+                aria-expanded="false">
+                <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${isOnline ? '#22c55e' : '#f97316'}; box-shadow: 0 0 6px ${isOnline ? 'rgba(34,197,94,0.6)' : 'rgba(249,115,22,0.6)'}; flex-shrink: 0;"></span>
+              </button>
+
+              <!-- Status Popover -->
+              <div id="status-details-popover" style="display: none; position: absolute; top: calc(100% + 8px); right: 0; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.18); width: 340px; z-index: 1001; padding: 0.85rem;">
+                <div style="font-weight: 800; font-size: 0.82rem; color: #0f172a; margin-bottom: 0.65rem; padding-bottom: 0.45rem; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center;">
+                  <span style="display: flex; align-items: center; gap: 6px;">
+                    <span style="width: 8px; height: 8px; border-radius: 50%; background: ${isOnline ? '#10b981' : '#f97316'}; display: inline-block;"></span>
+                    <span>System Status & Cloud Sync</span>
+                  </span>
+                  <span style="font-size: 0.68rem; color: ${activeBadge.color}; font-weight: 700;">Live Engine</span>
+                </div>
+
+                <!-- Connectivity details -->
+                <div style="display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; border-radius: 6px; background: #f8fafc; border: 1px solid #f1f5f9; margin-bottom: 0.45rem;">
+                  <div style="display: flex; align-items: center; gap: 7px;">
+                    <span style="width: 7px; height: 7px; border-radius: 50%; background: ${isOnline ? '#22c55e' : '#f97316'};"></span>
+                    <div>
+                      <div style="font-weight: 700; font-size: 0.78rem; color: #0f172a;">${isOnline ? 'Firebase Cloud Connected' : 'Offline Mode'}</div>
+                      <div style="font-size: 0.68rem; color: #64748b;">${isOnline ? (isCloudSynced ? 'Realtime Firestore Cloud Replication' : 'Cloud Sync Active') : 'All records saved locally in IndexedDB'}</div>
+                    </div>
+                  </div>
+                  <span style="font-size: 0.65rem; font-weight: 800; padding: 2px 6px; border-radius: 4px; background: ${isOnline ? '#dcfce7' : '#fed7aa'}; color: ${isOnline ? '#166534' : '#9a3412'};">
+                    ${isOnline ? 'LIVE' : 'LOCAL'}
+                  </span>
+                </div>
+
+                <!-- Auto-Save status -->
+                <div style="display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; border-radius: 6px; background: #f8fafc; border: 1px solid #f1f5f9; margin-bottom: 0.55rem;">
+                  <div style="display: flex; align-items: center; gap: 7px;">
+                    ${isSaving ? `<svg class="animate-spin" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--primary-blue)" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-linecap="round"></circle></svg>` : PREMIUM_ICONS.check(13, '#10b981')}
+                    <div>
+                      <div style="font-weight: 700; font-size: 0.78rem; color: #0f172a;">${isSaving ? 'Saving Changes...' : 'Auto-Save Engine'}</div>
+                      <div style="font-size: 0.68rem; color: #64748b;">Continuous local snapshot & zero data loss</div>
+                    </div>
+                  </div>
+                  <span style="font-size: 0.65rem; font-weight: 800; padding: 2px 6px; border-radius: 4px; background: #dcfce7; color: #166534;">AUTO</span>
+                </div>
+
+                <!-- Active users section -->
+                <div style="font-weight: 700; font-size: 0.75rem; color: #475569; margin-bottom: 0.45rem; display: flex; justify-content: space-between; align-items: center;">
+                  <span>Team Sessions (${activeCount} Online • ${onlineUsers.length - activeCount} Away)</span>
+                  <span style="font-size: 0.68rem; color: #10b981; font-weight: 800;">● Live Real-Time</span>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 0.45rem; max-height: 180px; overflow-y: auto;">
+                  ${(onlineUsers.length > 0 ? onlineUsers : [{ name: currentU.name || 'Nintavur Chess Admin', email: currentU.email || 'admin@nintavurchess.lk', role: currentU.role || 'admin', timeLabel: 'Online Now', onlineStatus: 'online', sessionDurationLabel: '< 1 min', todayDurationLabel: '< 1 min', startedAtFormatted: 'Just now', device: 'Windows PC', avatar: 'PK' }]).map(u => `
+                    <div class="header-online-user-item" data-user-email="${u.email || ''}" title="Click to view online session timeline & time spent" style="display: flex; flex-direction: column; gap: 5px; padding: 7px 10px; border-radius: 8px; background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 1px 4px rgba(0,0,0,0.03); cursor: pointer; transition: transform 0.15s ease, border-color 0.15s ease;">
+                      <div style="display: flex; align-items: center; justify-content: space-between;">
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                          <div style="position: relative; width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, #090f1d, #1e40af); color: #ffffff; font-weight: 800; font-size: 0.7rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: 0 2px 6px rgba(10, 42, 102, 0.25);">
+                            ${u.avatar || (u.name || 'US').slice(0,2).toUpperCase()}
+                            <span style="position: absolute; bottom: -1px; right: -1px; width: 8px; height: 8px; border-radius: 50%; background: ${u.onlineStatus === 'online' ? '#10b981' : '#f59e0b'}; border: 1.5px solid #ffffff;"></span>
+                          </div>
+                          <div>
+                            <div style="font-weight: 800; font-size: 0.78rem; color: #0f172a; line-height: 1.1;">${u.name}</div>
+                            <div style="font-size: 0.64rem; color: #64748b;">${u.email} • <strong style="text-transform: uppercase;">${u.role || 'user'}</strong></div>
+                          </div>
+                        </div>
+                        <span style="font-size: 0.62rem; font-weight: 800; padding: 2px 7px; border-radius: 10px; background: ${u.onlineStatus === 'online' ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)'}; color: ${u.onlineStatus === 'online' ? '#059669' : '#b45309'}; border: 1px solid ${u.onlineStatus === 'online' ? 'rgba(16, 185, 129, 0.3)' : 'rgba(245, 158, 11, 0.3)'}; white-space: nowrap; text-transform: uppercase; letter-spacing: 0.3px;">
+                          ${u.onlineStatus === 'online' ? 'Active' : 'Away'}
+                        </span>
+                      </div>
+                      <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.66rem; color: #475569; padding-top: 4px; border-top: 1px dashed #e2e8f0;">
+                        <span style="color: #047857; font-weight: 700; display: inline-flex; align-items: center; gap: 3px;">
+                          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                          <span>24h: <strong>${u.active24hLabel || u.todayDurationLabel || '< 1 min'}</strong> <span style="color:#4338ca;">(${u.sessions24hCount || 1}x)</span></span>
+                        </span>
+                        <span style="display: inline-flex; align-items: center; gap: 3px; color: #1d68f0; font-weight: 700;">
+                          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                          <span>Session: <strong>${u.sessionDurationLabel || '< 1 min'}</strong></span>
+                        </span>
+                        <span style="color: #64748b;">${u.startedAtFormatted ? `Since ${u.startedAtFormatted}` : ''}</span>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+
+                ${isStaffOrAdmin ? `
+                  <div style="margin-top: 0.55rem; padding-top: 0.45rem; border-top: 1px solid #e2e8f0; text-align: center;">
+                    <button id="popover-open-audit-btn" style="background: none; border: none; color: var(--primary-blue); font-size: 0.72rem; font-weight: 800; cursor: pointer; text-decoration: underline; display: inline-flex; align-items: center; gap: 4px;">
+                      <span>Open Admin Activity & Security Monitor</span>
+                      ${PREMIUM_ICONS.arrowRight(11, 'var(--primary-blue)')}
+                    </button>
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+          `;
+        })()}
+
+        <!-- Quick Undo / Redo Toolbar (Icon-Only Buttons) -->
+        <div style="display: flex; align-items: center; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; overflow: hidden; height: 34px;">
+          <button id="header-undo-btn" title="Undo (Ctrl+Z)" aria-label="Undo" ${canUndo ? '' : 'disabled'} style="width: 32px; height: 100%; border: none; background: ${canUndo ? '#ffffff' : '#f8fafc'}; color: ${canUndo ? '#0f172a' : '#cbd5e1'}; cursor: ${canUndo ? 'pointer' : 'not-allowed'}; display: flex; align-items: center; justify-content: center;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+          </button>
+          <div style="width: 1px; height: 16px; background: #e2e8f0;"></div>
+          <button id="header-redo-btn" title="Redo (Ctrl+Y)" aria-label="Redo" ${canRedo ? '' : 'disabled'} style="width: 32px; height: 100%; border: none; background: ${canRedo ? '#ffffff' : '#f8fafc'}; color: ${canRedo ? '#0f172a' : '#cbd5e1'}; cursor: ${canRedo ? 'pointer' : 'not-allowed'}; display: flex; align-items: center; justify-content: center;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></svg>
+          </button>
+        </div>
+
+        <!-- Recycle Bin Button (Icon with Red Count Badge) -->
+        <button id="header-recycle-bin-btn" class="erp-btn erp-btn-outline erp-btn-sm" title="Recycle Bin (Deleted Items)" aria-label="Recycle Bin" style="height: 34px; padding: 0 9px; border-color: ${binCount > 0 ? '#fca5a5' : '#e2e8f0'}; background: ${binCount > 0 ? '#fff1f2' : '#ffffff'}; color: ${binCount > 0 ? '#e11d48' : '#64748b'}; display: flex; align-items: center; gap: 4px; border-radius: 6px;">
+          ${PREMIUM_ICONS.trash(15, binCount > 0 ? '#e11d48' : '#64748b')}
+          ${binCount > 0 ? `<span style="background: #e11d48; color: #fff; font-size: 0.65rem; padding: 1px 5px; border-radius: 4px; font-weight: 800;">${binCount}</span>` : ''}
+        </button>
+
+        <!-- Student Alerts Notification Bell (Unpaid Fees & Low Attendance <75%) -->
+        ${(() => {
+          const { unpaidStudents, lowAttStudents, totalCount } = computeStudentAlertNotifications(store);
+          return `
+            <div id="header-alerts-wrap" style="position: relative;">
+              <button id="header-alerts-btn"
+                type="button"
+                style="position: relative; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--ds-border); background: var(--ds-surface); color: var(--ds-text); cursor: pointer;"
+                title="Student Notifications: ${unpaidStudents.length} Fee Due · ${lowAttStudents.length} Low Attendance (<75%)"
+                aria-label="Student notifications"
+                aria-expanded="false">
+                ${Icon('bell', { size: 16 })}
+                <span id="header-alerts-badge" style="display: ${totalCount > 0 ? 'inline-flex' : 'none'}; position: absolute; top: -5px; right: -5px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: #ef4444; color: #ffffff; font-size: 10px; font-weight: 800; align-items: center; justify-content: center; border: 1.5px solid var(--ds-bg, #090a0f); line-height: 1;">${totalCount}</span>
+              </button>
+
+              <div id="header-alerts-dropdown" style="display: none; position: fixed; top: 58px; right: 12px; width: 340px; max-width: calc(100vw - 24px); max-height: 74vh; overflow-y: auto; background: var(--ds-surface, #ffffff); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border: 1px solid var(--ds-border-strong, #cbd5e1); border-radius: 14px; box-shadow: 0 18px 44px rgba(0,0,0,0.35); z-index: 1050; padding: 12px;">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--ds-border);">
+                  <div>
+                    <div style="font-size: 13px; font-weight: 800; color: var(--ds-text);">Student Alerts</div>
+                    <div style="font-size: 11px; color: var(--ds-text-muted);">${unpaidStudents.length} Fee Due · ${lowAttStudents.length} Low Attendance (&lt;75%)</div>
+                  </div>
+                  <button type="button" id="header-alerts-close-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="padding: 3px 7px; min-height: 24px;" aria-label="Close notifications">${Icon('x', { size: 13 })}</button>
+                </div>
+
+                ${totalCount === 0 ? `
+                  <div style="padding: 18px 8px; text-align: center; font-size: 12px; color: var(--ds-text-muted);">
+                    All active students have settled fees and &ge;75% attendance.
+                  </div>
+                ` : `
+                  ${unpaidStudents.length > 0 ? `
+                    <div style="margin-top: 10px;">
+                      <div style="font-size: 10.5px; font-weight: 800; color: #f59e0b; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">
+                        Non-Paid / Fee Due (${unpaidStudents.length})
+                      </div>
+                      <div style="display: flex; flex-direction: column; gap: 6px;">
+                        ${unpaidStudents.map(s => `
+                          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 9px; border-radius: 9px; background: var(--ds-surface-2); border: 1px solid var(--ds-border);">
+                            <div style="min-width: 0; flex: 1;">
+                              <div style="font-size: 12px; font-weight: 700; color: var(--ds-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHeaderHtml(s.name)}</div>
+                              <div style="font-size: 10.5px; color: var(--ds-text-muted);">${escapeHeaderHtml(s.branchName || 'Academy')} · Rs. ${(Number(s.monthlyFee) || 4500).toLocaleString()} Due</div>
+                            </div>
+                            <button type="button" class="hdr-alert-open-stu ds-btn ds-btn-secondary ds-btn-sm" data-stu="${escapeHeaderHtml(s.id)}" style="padding: 3px 8px; font-size: 10.5px; min-height: 24px; flex-shrink: 0;">View</button>
+                          </div>
+                        `).join('')}
+                      </div>
+                    </div>
+                  ` : ''}
+
+                  ${lowAttStudents.length > 0 ? `
+                    <div style="margin-top: 12px;">
+                      <div style="font-size: 10.5px; font-weight: 800; color: #ef4444; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">
+                        Low Attendance &lt;75% (${lowAttStudents.length})
+                      </div>
+                      <div style="display: flex; flex-direction: column; gap: 6px;">
+                        ${lowAttStudents.map(s => `
+                          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 9px; border-radius: 9px; background: var(--ds-surface-2); border: 1px solid var(--ds-border);">
+                            <div style="min-width: 0; flex: 1;">
+                              <div style="font-size: 12px; font-weight: 700; color: var(--ds-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHeaderHtml(s.name)}</div>
+                              <div style="font-size: 10.5px; color: #ef4444; font-weight: 700;">${Number(s.attendancePct)}% Attendance · ${escapeHeaderHtml(s.branchName || 'Academy')}</div>
+                            </div>
+                            <button type="button" class="hdr-alert-open-stu ds-btn ds-btn-secondary ds-btn-sm" data-stu="${escapeHeaderHtml(s.id)}" style="padding: 3px 8px; font-size: 10.5px; min-height: 24px; flex-shrink: 0;">View</button>
+                          </div>
+                        `).join('')}
+                      </div>
+                    </div>
+                  ` : ''}
+                `}
+              </div>
+            </div>
+          `;
+        })()}
+
+        <!-- Icon-Only Dark / Light Mode Header Toggle Button -->
+        <button id="header-theme-toggle-btn" 
+          onclick="window.__ttsToggleTheme && window.__ttsToggleTheme(event)"
+          type="button" 
+          role="switch"
+          aria-checked="${isDark ? 'true' : 'false'}"
+          title="Switch to ${isDark ? 'Light' : 'Dark'} Mode"
+          aria-label="Toggle dark mode or light mode"
+          class="ds-btn ds-btn-icon"
+          style="width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--ds-border); background: var(--ds-surface); color: var(--ds-text-secondary);">
+          ${isDark ? Icon('sun', { size: 16 }) : Icon('moon', { size: 16 })}
+        </button>
+
+        <!-- User Area: Avatar Only with Dropdown -->
+        ${(() => {
+          const currentUser = store && store.currentUser ? store.currentUser : { name: 'Pro Knights User', role: 'admin', avatar: 'PK' };
+          const roleTitle = currentUser.role === 'super_admin' ? 'Super Admin' : (currentUser.role === 'admin' ? 'Admin' : (currentUser.role === 'cashier' ? 'Cashier' : 'Manager'));
+          const roleBg = currentUser.role === 'super_admin' ? '#f59e0b' : (currentUser.role === 'admin' ? '#2563eb' : (currentUser.role === 'cashier' ? '#10b981' : '#8b5cf6'));
+          
+          return `
+            <div id="header-user-menu-wrap" style="position: relative;">
+              <button id="header-user-avatar-btn" 
+                style="background: transparent; border: none; padding: 2px; cursor: pointer; display: flex; align-items: center; border-radius: 50%; transition: transform 0.15s ease;" 
+                title="User Menu: ${currentUser.name} (${roleTitle})"
+                aria-label="User profile menu"
+                aria-expanded="false">
+                ${currentUser.photoURL ? `
+                  <img src="${currentUser.photoURL}" alt="${currentUser.name}" style="width: 32px; height: 32px; border-radius: 50%; object-fit: cover; border: 2px solid ${roleBg};" />
+                ` : `
+                  <div class="user-avatar-circle" style="width: 32px; height: 32px; font-size: 0.75rem; background: ${roleBg}; color: #ffffff; font-weight: 800; border: 1.5px solid #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,0.15);">${currentUser.avatar || 'AD'}</div>
+                `}
+              </button>
+
+              <!-- User Dropdown Menu -->
+              <div id="header-user-dropdown" style="display: none; position: absolute; top: calc(100% + 8px); right: 0; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.18); width: 230px; z-index: 1000; padding: 0.75rem;">
+                <div style="display: flex; align-items: center; gap: 0.6rem; padding-bottom: 0.65rem; border-bottom: 1px solid #f1f5f9;">
+                  ${currentUser.photoURL ? `
+                    <img src="${currentUser.photoURL}" alt="${currentUser.name}" style="width: 36px; height: 36px; border-radius: 50%; object-fit: cover;" />
+                  ` : `
+                    <div style="width: 36px; height: 36px; border-radius: 50%; background: ${roleBg}; color: #ffffff; font-weight: 800; font-size: 0.85rem; display: flex; align-items: center; justify-content: center;">${currentUser.avatar || 'AD'}</div>
+                  `}
+                  <div style="min-width: 0; flex: 1;">
+                    <div style="font-weight: 800; font-size: 0.84rem; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${currentUser.name}</div>
+                    <div style="font-size: 0.7rem; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${currentUser.email || ''}</div>
+                    <div style="margin-top: 3px;">
+                      <span style="font-size: 0.65rem; font-weight: 800; background: ${roleBg}18; color: ${roleBg}; border: 1px solid ${roleBg}40; padding: 1px 6px; border-radius: 4px;">${roleTitle}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div style="padding-top: 0.5rem; display: flex; flex-direction: column; gap: 4px;">
+                  ${currentUser.authProvider === 'company' ? `
+                    <button id="user-menu-change-pwd-btn" style="width: 100%; text-align: left; background: none; border: none; padding: 6px 8px; border-radius: 6px; font-size: 0.78rem; font-weight: 600; color: #334155; cursor: pointer; display: flex; align-items: center; gap: 6px; transition: background 0.15s ease;">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                      <span>Change Password</span>
+                    </button>
+                  ` : ''}
+
+                  <button id="user-menu-logout-btn" style="width: 100%; text-align: left; background: none; border: none; padding: 6px 8px; border-radius: 6px; font-size: 0.78rem; font-weight: 700; color: #ef4444; cursor: pointer; display: flex; align-items: center; gap: 6px; transition: background 0.15s ease;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+                    <span>Sign Out / Lock</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          `;
+        })()}
+
+      </div>
+    </header>
+  `;
+
+  // Attach Toggle Sidebar Click
+  const hamburgerBtn = container.querySelector('#sidebar-hamburger-btn');
+  if (hamburgerBtn && onToggleSidebar) {
+    hamburgerBtn.onclick = () => onToggleSidebar();
+  }
+
+  const homeBtn = container.querySelector('#header-home-btn');
+  if (homeBtn) {
+    homeBtn.onclick = () => {
+      if (typeof window.switchTab === 'function') {
+        window.switchTab('dashboard');
+      } else {
+        window.location.hash = '#/dashboard';
+      }
+    };
+  }
+
+  // Merged Status Indicator Popover Toggle
+  const statusBtn = container.querySelector('#header-status-indicator-btn');
+  const statusPopover = container.querySelector('#status-details-popover');
+  const statusWrap = container.querySelector('#header-status-indicator-wrap');
+  if (statusBtn && statusPopover && statusWrap) {
+    statusBtn.onclick = (e) => {
+      e.stopPropagation();
+      const isVisible = statusPopover.style.display === 'block';
+      statusPopover.style.display = isVisible ? 'none' : 'block';
+      statusBtn.setAttribute('aria-expanded', !isVisible);
+    };
+
+    statusWrap.onmouseenter = () => {
+      statusPopover.style.display = 'block';
+      statusBtn.setAttribute('aria-expanded', 'true');
+    };
+
+    statusWrap.onmouseleave = () => {
+      statusPopover.style.display = 'none';
+      statusBtn.setAttribute('aria-expanded', 'false');
+    };
+
+    const handleStatusOutsideClick = (e) => {
+      if (!container.isConnected) {
+        document.removeEventListener('click', handleStatusOutsideClick);
+        return;
+      }
+      if (!statusWrap.contains(e.target)) {
+        statusPopover.style.display = 'none';
+        statusBtn.setAttribute('aria-expanded', 'false');
+      }
+    };
+    document.addEventListener('click', handleStatusOutsideClick);
+  }
+
+  // Online Team Members inside Popover -> open session history modal
+  container.querySelectorAll('.header-online-user-item').forEach(item => {
+    item.onclick = (e) => {
+      e.stopPropagation();
+      const email = item.getAttribute('data-user-email');
+      if (email) openUserSessionHistoryModal(store, email);
+    };
+  });
+
+  // User Profile Avatar Dropdown Toggle
+  const userAvatarBtn = container.querySelector('#header-user-avatar-btn');
+  const userDropdown = container.querySelector('#header-user-dropdown');
+  if (userAvatarBtn && userDropdown) {
+    userAvatarBtn.onclick = (e) => {
+      e.stopPropagation();
+      const isVisible = userDropdown.style.display === 'block';
+      userDropdown.style.display = isVisible ? 'none' : 'block';
+      userAvatarBtn.setAttribute('aria-expanded', !isVisible);
+    };
+    const handleUserOutsideClick = (e) => {
+      if (!container.isConnected) {
+        document.removeEventListener('click', handleUserOutsideClick);
+        return;
+      }
+      if (!userDropdown.contains(e.target) && e.target !== userAvatarBtn && !userAvatarBtn.contains(e.target)) {
+        userDropdown.style.display = 'none';
+        userAvatarBtn.setAttribute('aria-expanded', 'false');
+      }
+    };
+    document.addEventListener('click', handleUserOutsideClick);
+  }
+
+  // Change Password Modal from Dropdown
+  const changePwdBtn = container.querySelector('#user-menu-change-pwd-btn');
+  if (changePwdBtn && store) {
+    changePwdBtn.onclick = () => {
+      if (userDropdown) userDropdown.style.display = 'none';
+      openChangePasswordModal(store, onRefreshView);
+    };
+  }
+
+  // Logout Handlers (from dropdown and global header)
+  const handleLogout = () => {
+    if (confirm('Are you sure you want to sign out from the ERP terminal?')) {
+      store.logoutUser();
+      if (typeof onRefreshView === 'function') {
+        onRefreshView();
+      }
+    }
+  };
+
+  const userLogoutBtn = container.querySelector('#user-menu-logout-btn');
+  if (userLogoutBtn && store) {
+    userLogoutBtn.onclick = handleLogout;
+  }
+
+  const legacyLogoutBtn = container.querySelector('#header-logout-btn');
+  if (legacyLogoutBtn && store) {
+    legacyLogoutBtn.onclick = handleLogout;
+  }
+
+  const searchInput = container.querySelector('#global-erp-search');
+  if (searchInput && onSearch) {
+    searchInput.oninput = (e) => onSearch(e.target.value);
+  }
+
+  const undoBtn = container.querySelector('#header-undo-btn');
+  if (undoBtn && store) {
+    undoBtn.onclick = () => {
+      if (store.undo()) {
+        if (onRefreshView) onRefreshView();
+      }
+    };
+  }
+
+  const redoBtn = container.querySelector('#header-redo-btn');
+  if (redoBtn && store) {
+    redoBtn.onclick = () => {
+      if (store.redo()) {
+        if (onRefreshView) onRefreshView();
+      }
+    };
+  }
+
+  const binBtn = container.querySelector('#header-recycle-bin-btn');
+  if (binBtn && store) {
+    binBtn.onclick = () => {
+      openRecycleBinModal(store, onRefreshView);
+    };
+  }
+
+  // Student Alerts Notification Bell Handler
+  const alertsBtn = container.querySelector('#header-alerts-btn');
+  const alertsDropdown = container.querySelector('#header-alerts-dropdown');
+  const alertsCloseBtn = container.querySelector('#header-alerts-close-btn');
+  if (alertsBtn && alertsDropdown) {
+    alertsBtn.onclick = (e) => {
+      e.stopPropagation();
+      const isOpen = alertsDropdown.style.display === 'block';
+      alertsDropdown.style.display = isOpen ? 'none' : 'block';
+      alertsBtn.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
+    };
+    alertsCloseBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      alertsDropdown.style.display = 'none';
+      alertsBtn.setAttribute('aria-expanded', 'false');
+    });
+    alertsDropdown.querySelectorAll('.hdr-alert-open-stu').forEach(btn => {
+      btn.addEventListener('click', () => {
+        alertsDropdown.style.display = 'none';
+        alertsBtn.setAttribute('aria-expanded', 'false');
+        if (typeof window.__navigateToTab === 'function') {
+          window.__navigateToTab('customers', { studentId: btn.dataset.stu });
+        }
+      });
+    });
+    document.addEventListener('click', (ev) => {
+      if (!alertsDropdown.contains(ev.target) && ev.target !== alertsBtn && !alertsBtn.contains(ev.target)) {
+        alertsDropdown.style.display = 'none';
+        alertsBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+
+  // Animated Dark / Light Mode Toggle Click Handler
+  const themeToggleBtn = container.querySelector('#header-theme-toggle-btn');
+  if (themeToggleBtn) {
+    themeToggleBtn.onclick = (e) => {
+      if (typeof window !== 'undefined' && typeof window.__ttsToggleTheme === 'function') {
+        window.__ttsToggleTheme(e);
+        return;
+      }
+
+      const activeTheme = document.documentElement.getAttribute('data-theme') || 'dark';
+      const targetTheme = activeTheme === 'dark' ? 'light' : 'dark';
+
+      document.documentElement.setAttribute('data-theme', targetTheme);
+      if (targetTheme === 'dark') {
+        document.documentElement.classList.add('dark-theme');
+        document.body?.classList.add('dark-theme');
+      } else {
+        document.documentElement.classList.remove('dark-theme');
+        document.body?.classList.remove('dark-theme');
+      }
+
+      try {
+        localStorage.setItem('tts_theme_mode', targetTheme);
+      } catch (err) {}
+
+      window.dispatchEvent(new CustomEvent('tts-theme-changed', { detail: { theme: targetTheme } }));
+
+      // Re-render header to refresh theme button and active states
+      renderTopHeader(container, onToggleSidebar, onSearch, store, onRefreshView);
+      if (typeof onRefreshView === 'function') {
+        onRefreshView();
+      }
+    };
+  }
+
+  const newSaleBtn = container.querySelector('#header-new-sale-btn');
+  if (newSaleBtn) {
+    newSaleBtn.onclick = () => {
+      if (typeof window !== 'undefined' && window.__navigateToTab) {
+        window.__navigateToTab('shop_pos');
+      }
+    };
+  }
+
+  const cmdkTrigger = container.querySelector('#header-cmdk-trigger');
+  if (cmdkTrigger) {
+    cmdkTrigger.onclick = () => {
+      openCommandPalette(store, (tab, opts) => {
+        if (typeof window !== 'undefined' && window.__navigateToTab) {
+          window.__navigateToTab(tab, opts);
+        }
+      });
+    };
+  }
+
+  // Attach global keyboard shortcuts (Ctrl+K, Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z) once
+  if (!keyboardListenerAttached && typeof window !== 'undefined') {
+    keyboardListenerAttached = true;
+    window.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        openCommandPalette(store, (tab, opts) => {
+          if (typeof window !== 'undefined' && window.__navigateToTab) {
+            window.__navigateToTab(tab, opts);
+          }
+        });
+        return;
+      }
+
+      const tag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
+      if (tag === 'input' || tag === 'textarea') return;
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        if (e.shiftKey) {
+          if (store && store.redo()) {
+            e.preventDefault();
+            if (onRefreshView) onRefreshView();
+          }
+        } else {
+          if (store && store.undo()) {
+            e.preventDefault();
+            if (onRefreshView) onRefreshView();
+          }
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        if (store && store.redo()) {
+          e.preventDefault();
+          if (onRefreshView) onRefreshView();
+        }
+      }
+    });
+  }
+}
+
+
+/**
+ * In-Place Top Header Dynamic Patch (Zero DOM tearing, Zero Profile Avatar Blinking)
+ */
+export function updateTopHeader(container, store) {
+  if (!container) return;
+  const header = container.querySelector('.erp-top-header');
+  if (!header) {
+    renderTopHeader(container, null, null, store);
+    return;
+  }
+
+  // 1. Update online status pill without re-creating DOM
+  const isOnline = store ? store.isOnline : true;
+  const isCloudSynced = store ? store.isCloudSynced : false;
+  const onlineUsers = store && store.getOnlineUsers ? store.getOnlineUsers() : [];
+  const activeCount = onlineUsers.filter(u => u.onlineStatus === 'online').length;
+  
+  const statusBtn = header.querySelector('#header-status-indicator-btn');
+  if (statusBtn) {
+    statusBtn.title = `System Status: ${isOnline ? (isCloudSynced ? 'Cloud Synced' : 'Online') : 'Offline'} · ${activeCount} Online · Click for details`;
+    statusBtn.style.borderColor = isOnline ? '#bbf7d0' : '#fed7aa';
+    statusBtn.style.background = isOnline ? '#f0fdf4' : '#fff7ed';
+    statusBtn.style.color = isOnline ? '#166534' : '#9a3412';
+    
+    const dot = statusBtn.querySelector('span:first-child');
+    if (dot) {
+      dot.style.background = isOnline ? '#22c55e' : '#f97316';
+      dot.style.boxShadow = `0 0 6px ${isOnline ? 'rgba(34,197,94,0.6)' : 'rgba(249,115,22,0.6)'}`;
+    }
+  }
+
+  // 2. Update recycle bin badge
+  const binCount = store && store.recycleBin ? store.recycleBin.length : 0;
+  const binBtn = header.querySelector('#recycle-bin-top-header-btn');
+  if (binBtn) {
+    const existingBadge = binBtn.querySelector('span');
+    if (binCount > 0) {
+      if (existingBadge) {
+        existingBadge.textContent = String(binCount);
+      } else {
+        binBtn.insertAdjacentHTML('beforeend', `<span style="background: #e11d48; color: #fff; font-size: 0.65rem; padding: 1px 5px; border-radius: 4px; font-weight: 800;">${binCount}</span>`);
+      }
+    } else if (existingBadge) {
+      existingBadge.remove();
+    }
+  }
+
+  // 3. Update Undo / Redo buttons
+  const undoBtn = header.querySelector('#header-undo-btn');
+  if (undoBtn) {
+    const canUndo = store ? store.canUndo() : false;
+    undoBtn.disabled = !canUndo;
+    undoBtn.style.opacity = canUndo ? '1' : '0.4';
+    undoBtn.style.cursor = canUndo ? 'pointer' : 'not-allowed';
+  }
+  const redoBtn = header.querySelector('#header-redo-btn');
+  if (redoBtn) {
+    const canRedo = store ? store.canRedo() : false;
+    redoBtn.disabled = !canRedo;
+    redoBtn.style.opacity = canRedo ? '1' : '0.4';
+    redoBtn.style.cursor = canRedo ? 'pointer' : 'not-allowed';
+  }
+
+  // 4. Update avatar ONLY IF photo URL changed
+  const avatarWrap = header.querySelector('#header-user-avatar-btn');
+  if (avatarWrap && store.currentUser) {
+    const currentImg = avatarWrap.querySelector('img');
+    const newPhoto = store.currentUser.photoURL || '';
+    if (newPhoto) {
+      if (!currentImg) {
+        avatarWrap.innerHTML = `<img src="${newPhoto}" alt="${store.currentUser.name || 'User'}" style="width: 32px; height: 32px; border-radius: 50%; object-fit: cover; border: 2px solid #2563eb;" />`;
+      } else if (currentImg.src !== newPhoto) {
+        currentImg.src = newPhoto;
+      }
+    }
+  }
+
+  // 5. Update Student Alerts Notification Bell Badge
+  const alertsBadge = header.querySelector('#header-alerts-badge');
+  const alertsBtnEl = header.querySelector('#header-alerts-btn');
+  if (alertsBadge && store) {
+    const { unpaidStudents, lowAttStudents, totalCount } = computeStudentAlertNotifications(store);
+    alertsBadge.textContent = String(totalCount);
+    alertsBadge.style.display = totalCount > 0 ? 'inline-flex' : 'none';
+    if (alertsBtnEl) {
+      alertsBtnEl.title = `Student Notifications: ${unpaidStudents.length} Fee Due · ${lowAttStudents.length} Low Attendance (<75%)`;
+    }
+  }
+}

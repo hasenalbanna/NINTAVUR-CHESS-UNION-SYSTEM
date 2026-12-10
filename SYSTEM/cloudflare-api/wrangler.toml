@@ -1,0 +1,17 @@
+name = "nintavur-chess-union-api"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "nintavur-chess-union-db"
+database_id = "YOUR_NEW_NINTAVUR_D1_DATABASE_ID"
+
+[triggers]
+crons = ["0 20 * * *"]
+
+[vars]
+JWT_TTL_SECONDS = "36000"
+GEO_ALLOW_COUNTRIES = "LK"
+GOOGLE_CLIENT_ID = ""
+ALLOWED_ORIGINS = "https://nintavur-chess-union.pages.dev,http://localhost:5185,http://127.0.0.1:5185"

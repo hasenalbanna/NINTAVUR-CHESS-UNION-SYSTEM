@@ -1,0 +1,720 @@
+// ==========================================================================
+// NINTAVUR CHESS UNION — HARDENED CLOUDFLARE WORKER + D1 SQLITE API
+// PBKDF2-SHA256 • Constant-Time Verify • 10h Live-Checked HMAC-SHA256 JWT
+// Strict CORS • LK Geo-Fence • Scanner Shield • D1 Rate Limits & Lockouts
+// Collection Whitelist • Append-Only Audit Logs • Automated SQL Snapshots
+// ==========================================================================
+
+const ALLOWED_COLLECTIONS = new Set([
+  'products',
+  'customers',
+  'orders',
+  'quotations',
+  'purchases',
+  'suppliers',
+  'payments',
+  'branches',
+  'coaches',
+  'tournaments',
+  'attendanceSessions',
+  'classSchedules',
+  'coachPayments',
+  'categories',
+  'auditLogs',
+  'recycleBin'
+]);
+
+const ALLOWED_KV_KEYS = new Set([
+  'settings',
+  'creators',
+  'templates',
+  'superAdmins'
+]);
+
+const SCANNER_PATH_RE = /(\/\.env|\/\.git|\/wp-admin|\/wp-login|\/xmlrpc\.php|\/phpmyadmin|\/phpinfo|actual_backup|\.(sql|bak|zip|tar|gz|log|ini)$)/i;
+
+function getAllowedOrigins(env) {
+  return String(env.ALLOWED_ORIGINS || 'http://localhost:5185,http://127.0.0.1:5185')
+    .split(',')
+    .map(s => s.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+}
+
+function buildSecurityHeaders(origin, allowOrigin) {
+  const h = {
+    'X-Frame-Options': 'DENY',
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'no-store',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization'
+  };
+  if (allowOrigin && origin) {
+    h['Access-Control-Allow-Origin'] = origin;
+    h['Vary'] = 'Origin';
+  }
+  return h;
+}
+
+function json(data, status = 200, secHeaders = {}, extraHeaders = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json', ...secHeaders, ...extraHeaders }
+  });
+}
+
+function toB64Url(bytes) {
+  let str = '';
+  const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  for (let i = 0; i < arr.length; i++) str += String.fromCharCode(arr[i]);
+  return btoa(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function fromB64Url(str) {
+  const pad = str.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((str.length + 3) % 4);
+  const bin = atob(pad);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function constantTimeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+async function hashPassword(password, saltHex = '') {
+  const enc = new TextEncoder();
+  const salt = saltHex
+    ? new Uint8Array(saltHex.match(/.{2}/g).map(h => parseInt(h, 16)))
+    : crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey('raw', enc.encode(String(password || '')), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' }, key, 256);
+  const sHex = Array.from(salt).map(b => b.toString(16).padStart(2, '0')).join('');
+  const hHex = Array.from(new Uint8Array(bits)).map(b => b.toString(16).padStart(2, '0')).join('');
+  return `pbkdf2$${sHex}$${hHex}`;
+}
+
+async function verifyPassword(password, stored) {
+  if (!stored || !String(stored).startsWith('pbkdf2$')) return false;
+  const parts = String(stored).split('$');
+  if (parts.length !== 3) return false;
+  const [, saltHex, hashHex] = parts;
+  const candidate = await hashPassword(password, saltHex);
+  return constantTimeEqual(candidate, `pbkdf2$${saltHex}$${hashHex}`);
+}
+
+function validatePasswordPolicy(pw) {
+  const s = String(pw || '');
+  if (s.length < 8 || s.length > 128) {
+    return 'Password must be between 8 and 128 characters.';
+  }
+  return null;
+}
+
+async function signJwt(payload, secret, ttlSec = 36000) {
+  if (!secret) throw new Error('JWT_SECRET is not configured in Worker Secrets.');
+  const enc = new TextEncoder();
+  const header = toB64Url(enc.encode(JSON.stringify({ alg: 'HS256', typ: 'JWT' })));
+  const exp = Math.floor(Date.now() / 1000) + ttlSec;
+  const body = toB64Url(enc.encode(JSON.stringify({ ...payload, exp })));
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(`${header}.${body}`));
+  return `${header}.${body}.${toB64Url(sig)}`;
+}
+
+async function verifyJwt(token, secret) {
+  if (!token || !secret) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  const ok = await crypto.subtle.verify('HMAC', key, fromB64Url(parts[2]), enc.encode(`${parts[0]}.${parts[1]}`));
+  if (!ok) return null;
+  const payload = JSON.parse(new TextDecoder().decode(fromB64Url(parts[1])));
+  if (payload.exp && payload.exp < Math.floor(Date.now() / 1000)) return null;
+  return payload;
+}
+
+function sanitizeUser(row) {
+  if (!row) return null;
+  let perms = {};
+  try { perms = row.permissions_json ? JSON.parse(row.permissions_json) : {}; } catch (_) {}
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    role: row.role,
+    allow_google: row.allow_google,
+    active: row.active,
+    allowedPages: Array.isArray(perms.allowedPages) ? perms.allowedPages : undefined,
+    allowedActions: Array.isArray(perms.allowedActions) ? perms.allowedActions : undefined,
+    avatar: row.avatar,
+    created_at: row.created_at,
+    updated_at: row.updated_at
+  };
+}
+
+async function logSecurityEvent(env, { eventType, ip = '', country = '', path = '', email = '', detail = '' }) {
+  try {
+    const id = `sec-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    await env.DB.prepare(
+      'INSERT INTO security_events (id, event_type, ip, country, path, email, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    ).bind(id, eventType, ip, country, path, email, detail, new Date().toISOString()).run();
+  } catch (_) {}
+}
+
+async function checkIpRateLimit(env, key, maxRequests, windowMs) {
+  const now = Date.now();
+  const row = await env.DB.prepare('SELECT count, window_start FROM rate_limits WHERE key = ?').bind(key).first();
+  if (!row || (now - Number(row.window_start || 0)) >= windowMs) {
+    await env.DB.prepare(
+      'INSERT INTO rate_limits (key, count, window_start, locked_until) VALUES (?, 1, ?, 0) ON CONFLICT(key) DO UPDATE SET count=1, window_start=excluded.window_start, locked_until=0'
+    ).bind(key, now).run();
+    return { allowed: true };
+  }
+  const nextCount = Number(row.count || 0) + 1;
+  await env.DB.prepare('UPDATE rate_limits SET count = ? WHERE key = ?').bind(nextCount, key).run();
+  if (nextCount > maxRequests) {
+    const retrySec = Math.max(1, Math.ceil((windowMs - (now - Number(row.window_start))) / 1000));
+    return { allowed: false, retryAfter: retrySec };
+  }
+  return { allowed: true };
+}
+
+async function checkEmailLockout(env, email) {
+  const key = `lock:${email}`;
+  const now = Date.now();
+  const row = await env.DB.prepare('SELECT count, locked_until FROM rate_limits WHERE key = ?').bind(key).first();
+  if (row && Number(row.locked_until || 0) > now) {
+    const retrySec = Math.ceil((Number(row.locked_until) - now) / 1000);
+    return { locked: true, retryAfter: retrySec };
+  }
+  return { locked: false };
+}
+
+async function recordEmailFailure(env, email) {
+  const key = `lock:${email}`;
+  const now = Date.now();
+  const row = await env.DB.prepare('SELECT count, window_start FROM rate_limits WHERE key = ?').bind(key).first();
+  const resetWindow = !row || (now - Number(row.window_start || 0)) > 600000;
+  const nextCount = resetWindow ? 1 : Number(row.count || 0) + 1;
+  const lockedUntil = nextCount >= 5 ? now + 300000 : 0; // 5 attempts -> 5 min lockout
+  await env.DB.prepare(
+    'INSERT INTO rate_limits (key, count, window_start, locked_until) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET count=excluded.count, window_start=excluded.window_start, locked_until=excluded.locked_until'
+  ).bind(key, nextCount, resetWindow ? now : Number(row.window_start), lockedUntil).run();
+  return { locked: Boolean(lockedUntil), count: nextCount };
+}
+
+async function clearEmailFailures(env, email) {
+  await env.DB.prepare('DELETE FROM rate_limits WHERE key = ?').bind(`lock:${email}`).run();
+}
+
+async function ensureSeedUsers(env) {
+  const done = await env.DB.prepare('SELECT value FROM kv_settings WHERE key = ?').bind('_bootstrap_done').first();
+  if (done) return;
+  const { results } = await env.DB.prepare('SELECT COUNT(*) AS cnt FROM users').all();
+  const now = new Date().toISOString();
+  if ((results?.[0]?.cnt || 0) === 0) {
+    const adminHash = await hashPassword(env.INITIAL_ADMIN_PASSWORD || 'NintavurChess#2026!');
+    await env.DB.prepare(
+      'INSERT INTO users (id, email, name, role, password_hash, allow_google, active, permissions_json, avatar, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?)'
+    ).bind('user-admin', 'admin@nintavurchess.lk', 'Nintavur Chess Admin', 'admin', adminHash, '{}', 'NC', now, now).run();
+  }
+  await env.DB.prepare('INSERT OR IGNORE INTO kv_settings (key, value, updated_at) VALUES (?, ?, ?)').bind('_bootstrap_done', '"true"', now).run();
+}
+
+async function requireAuth(request, env) {
+  const hdr = request.headers.get('Authorization') || '';
+  const token = hdr.startsWith('Bearer ') ? hdr.slice(7).trim() : '';
+  const payload = await verifyJwt(token, env.JWT_SECRET);
+  if (!payload || !payload.id) return null;
+  // Live D1 verification for instant revocation on delete/deactivate/role change
+  const liveRow = await env.DB.prepare('SELECT id, email, name, role, active, permissions_json, allow_google, avatar FROM users WHERE id = ?').bind(payload.id).first();
+  if (!liveRow || Number(liveRow.active) !== 1) return null;
+  return sanitizeUser(liveRow);
+}
+
+async function countOtherActiveAdmins(env, excludeId) {
+  const row = await env.DB.prepare("SELECT COUNT(*) AS cnt FROM users WHERE role = 'admin' AND active = 1 AND id != ?").bind(excludeId).first();
+  return Number(row?.cnt || 0);
+}
+
+async function runSnapshot(env, kind = 'manual', createdBy = 'system') {
+  const snapId = `snap_${Date.now()}`;
+  const now = new Date().toISOString();
+  const recCntRow = await env.DB.prepare('SELECT COUNT(*) AS cnt FROM records').first();
+  const kvCntRow = await env.DB.prepare('SELECT COUNT(*) AS cnt FROM kv_settings').first();
+  const usrCntRow = await env.DB.prepare('SELECT COUNT(*) AS cnt FROM users').first();
+
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO backup_index (id, kind, created_by, record_count, kv_count, user_count, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .bind(snapId, kind, createdBy, Number(recCntRow?.cnt || 0), Number(kvCntRow?.cnt || 0), Number(usrCntRow?.cnt || 0), now),
+    env.DB.prepare('INSERT INTO backup_records (snapshot_id, collection, id, data, updated_at, deleted) SELECT ?, collection, id, data, updated_at, deleted FROM records').bind(snapId),
+    env.DB.prepare('INSERT INTO backup_kv (snapshot_id, key, value, updated_at) SELECT ?, key, value, updated_at FROM kv_settings').bind(snapId),
+    env.DB.prepare('INSERT INTO backup_users (snapshot_id, id, email, name, role, password_hash, allow_google, active, permissions_json, avatar, created_at, updated_at) SELECT ?, id, email, name, role, password_hash, allow_google, active, permissions_json, avatar, created_at, updated_at FROM users').bind(snapId)
+  ]);
+
+  // Prune snapshots beyond latest 14
+  const { results: snaps } = await env.DB.prepare('SELECT id FROM backup_index ORDER BY created_at DESC').all();
+  const toDelete = (snaps || []).slice(14);
+  if (toDelete.length > 0) {
+    const pruneStmts = [];
+    for (const s of toDelete) {
+      pruneStmts.push(env.DB.prepare('DELETE FROM backup_records WHERE snapshot_id = ?').bind(s.id));
+      pruneStmts.push(env.DB.prepare('DELETE FROM backup_kv WHERE snapshot_id = ?').bind(s.id));
+      pruneStmts.push(env.DB.prepare('DELETE FROM backup_users WHERE snapshot_id = ?').bind(s.id));
+      pruneStmts.push(env.DB.prepare('DELETE FROM backup_index WHERE id = ?').bind(s.id));
+    }
+    await env.DB.batch(pruneStmts);
+  }
+  return { id: snapId, kind, createdBy, createdAt: now };
+}
+
+export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(runSnapshot(env, 'scheduled', 'cron'));
+  },
+
+  async fetch(request, env) {
+    const origin = (request.headers.get('Origin') || '').replace(/\/+$/, '');
+    const allowedOrigins = getAllowedOrigins(env);
+    const originAllowed = !origin || allowedOrigins.includes(origin);
+    const secHeaders = buildSecurityHeaders(origin, originAllowed);
+
+    const ip = request.headers.get('CF-Connecting-IP') || '';
+    const country = request.cf?.country || '';
+    const url = new URL(request.url);
+    const path = url.pathname;
+
+    if (request.method === 'OPTIONS') {
+      if (!originAllowed) return new Response(null, { status: 403, headers: secHeaders });
+      return new Response(null, { status: 204, headers: secHeaders });
+    }
+
+    try {
+      // 1. Scanner & Exploit Path Blocker
+      if (SCANNER_PATH_RE.test(path)) {
+        await logSecurityEvent(env, { eventType: 'scanner_blocked', ip, country, path });
+        return json({ error: 'Forbidden' }, 403, secHeaders);
+      }
+
+      // 2. Strict Origin Lock
+      if (origin && !originAllowed) {
+        await logSecurityEvent(env, { eventType: 'origin_blocked', ip, country, path, detail: origin });
+        return json({ error: 'Forbidden: Origin not allowlisted.' }, 403, secHeaders);
+      }
+
+      // 3. Health check (exempt from geo-fence)
+      if (path === '/api/health' && request.method === 'GET') {
+        return json({ ok: true, engine: 'cloudflare-d1', ts: new Date().toISOString() }, 200, secHeaders);
+      }
+
+      // 4. Edge Geo-Fence (LK by default when cf.country is present)
+      const geoAllow = String(env.GEO_ALLOW_COUNTRIES || 'LK').split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+      if (country && geoAllow.length > 0 && !geoAllow.includes(country.toUpperCase())) {
+        await logSecurityEvent(env, { eventType: 'country_blocked', ip, country, path });
+        return json({ error: 'Forbidden: Region restricted.' }, 403, secHeaders);
+      }
+
+      await ensureSeedUsers(env);
+
+      // 5. Auth Routes (IP Rate-Limited: 12 req / 10 min)
+      if ((path === '/api/auth/login' || path === '/api/auth/google') && request.method === 'POST') {
+        const rl = await checkIpRateLimit(env, `ip_auth:${ip}`, 12, 600000);
+        if (!rl.allowed) {
+          await logSecurityEvent(env, { eventType: 'rate_limited', ip, country, path });
+          return json({ error: 'Too many login requests. Please try again shortly.' }, 429, secHeaders, { 'Retry-After': String(rl.retryAfter) });
+        }
+      }
+
+      if (path === '/api/auth/login' && request.method === 'POST') {
+        const { email, password, turnstileToken } = await request.json();
+        const cleanEmail = String(email || '').toLowerCase().trim();
+
+        if (env.TURNSTILE_SECRET) {
+          const tsRes = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: String(turnstileToken || ''), remoteip: ip })
+          });
+          const tsData = await tsRes.json();
+          if (!tsData.success) {
+            await logSecurityEvent(env, { eventType: 'turnstile_failed', ip, country, path, email: cleanEmail });
+            return json({ error: 'Bot verification failed.' }, 403, secHeaders);
+          }
+        }
+
+        const lock = await checkEmailLockout(env, cleanEmail);
+        if (lock.locked) {
+          return json({ error: `Account locked due to failed attempts. Retry in ${lock.retryAfter}s.` }, 429, secHeaders, { 'Retry-After': String(lock.retryAfter) });
+        }
+
+        const userRow = await env.DB.prepare('SELECT * FROM users WHERE email = ? AND active = 1').bind(cleanEmail).first();
+        if (!userRow || !(await verifyPassword(String(password || ''), userRow.password_hash))) {
+          const fail = await recordEmailFailure(env, cleanEmail);
+          if (fail.locked) await logSecurityEvent(env, { eventType: 'login_locked', ip, country, path, email: cleanEmail });
+          return json({ error: 'Invalid email or password.' }, 401, secHeaders);
+        }
+
+        await clearEmailFailures(env, cleanEmail);
+        const user = sanitizeUser(userRow);
+        const token = await signJwt({ id: user.id, email: user.email, role: user.role }, env.JWT_SECRET, Number(env.JWT_TTL_SECONDS) || 36000);
+        return json({ token, user }, 200, secHeaders);
+      }
+
+      if (path === '/api/auth/google' && request.method === 'POST') {
+        const { idToken } = await request.json();
+        if (!idToken) return json({ error: 'Missing Google ID token.' }, 400, secHeaders);
+        const verifyRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
+        if (!verifyRes.ok) return json({ error: 'Invalid Google token.' }, 401, secHeaders);
+        const gInfo = await verifyRes.json();
+        if (env.GOOGLE_CLIENT_ID && gInfo.aud !== env.GOOGLE_CLIENT_ID) {
+          await logSecurityEvent(env, { eventType: 'google_aud_mismatch', ip, country, path, email: gInfo.email || '' });
+          return json({ error: 'Google token audience mismatch.' }, 403, secHeaders);
+        }
+        if (String(gInfo.email_verified) !== 'true') {
+          return json({ error: 'Google email is not verified.' }, 403, secHeaders);
+        }
+        const cleanEmail = String(gInfo.email || '').toLowerCase().trim();
+        const userRow = await env.DB.prepare('SELECT * FROM users WHERE email = ? AND allow_google = 1 AND active = 1').bind(cleanEmail).first();
+        if (!userRow) {
+          await logSecurityEvent(env, { eventType: 'google_unlisted_blocked', ip, country, path, email: cleanEmail });
+          return json({ error: 'Account is not allowlisted in D1 users.' }, 403, secHeaders);
+        }
+        const user = sanitizeUser(userRow);
+        const token = await signJwt({ id: user.id, email: user.email, role: user.role }, env.JWT_SECRET, Number(env.JWT_TTL_SECONDS) || 36000);
+        return json({ token, user }, 200, secHeaders);
+      }
+
+      // 6. All Protected Routes Require Live-Verified Auth User
+      const authUser = await requireAuth(request, env);
+      if (!authUser) return json({ error: 'Unauthorized' }, 401, secHeaders);
+
+      if (path === '/api/auth/change-password' && request.method === 'POST') {
+        const { currentPassword, newPassword } = await request.json();
+        const pwErr = validatePasswordPolicy(newPassword);
+        if (pwErr) return json({ error: pwErr }, 400, secHeaders);
+        const row = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(authUser.id).first();
+        if (!row || !(await verifyPassword(String(currentPassword || ''), row.password_hash))) {
+          return json({ error: 'Current password is incorrect.' }, 401, secHeaders);
+        }
+        const nextHash = await hashPassword(newPassword);
+        await env.DB.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?').bind(nextHash, new Date().toISOString(), authUser.id).run();
+        return json({ ok: true }, 200, secHeaders);
+      }
+
+      if (path === '/api/users' && request.method === 'GET') {
+        if (authUser.role !== 'admin') return json({ error: 'Admin access required.' }, 403, secHeaders);
+        const { results } = await env.DB.prepare('SELECT id, email, name, role, allow_google, active, permissions_json, avatar, created_at, updated_at FROM users').all();
+        return json({ users: (results || []).map(sanitizeUser) }, 200, secHeaders);
+      }
+
+      if (path === '/api/users' && request.method === 'POST') {
+        if (authUser.role !== 'admin') return json({ error: 'Admin access required.' }, 403, secHeaders);
+        const body = await request.json();
+        const cleanEmail = String(body.email || '').toLowerCase().trim();
+        if (!cleanEmail) return json({ error: 'Email is required.' }, 400, secHeaders);
+
+        const existing = await env.DB.prepare('SELECT * FROM users WHERE email = ? OR id = ?').bind(cleanEmail, body.id || '').first();
+        const nextRole = body.role || existing?.role || 'viewer';
+        const nextActive = body.active === undefined ? (existing ? Number(existing.active) : 1) : (body.active ? 1 : 0);
+
+        if (existing && existing.id === authUser.id && (nextRole !== 'admin' || nextActive !== 1)) {
+          return json({ error: 'Anti-Lockout: Cannot demote or deactivate your own Admin account.' }, 400, secHeaders);
+        }
+        if (existing && existing.role === 'admin' && (nextRole !== 'admin' || nextActive !== 1)) {
+          if ((await countOtherActiveAdmins(env, existing.id)) === 0) {
+            return json({ error: 'Anti-Lockout: Cannot demote or deactivate the last active Admin.' }, 400, secHeaders);
+          }
+        }
+
+        let pwHash = existing?.password_hash || '';
+        if (body.password || !existing) {
+          const pwErr = validatePasswordPolicy(body.password);
+          if (pwErr) return json({ error: pwErr }, 400, secHeaders);
+          pwHash = await hashPassword(body.password);
+        }
+
+        const now = new Date().toISOString();
+        const id = existing?.id || body.id || `user-${Date.now()}`;
+        const permsJson = JSON.stringify({
+          allowedPages: Array.isArray(body.allowedPages) ? body.allowedPages : undefined,
+          allowedActions: Array.isArray(body.allowedActions) ? body.allowedActions : undefined
+        });
+
+        await env.DB.prepare(
+          'INSERT INTO users (id, email, name, role, password_hash, allow_google, active, permissions_json, avatar, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(email) DO UPDATE SET name=excluded.name, role=excluded.role, password_hash=excluded.password_hash, allow_google=excluded.allow_google, active=excluded.active, permissions_json=excluded.permissions_json, updated_at=excluded.updated_at'
+        ).bind(id, cleanEmail, body.name || 'Staff', nextRole, pwHash, body.allow_google === false ? 0 : 1, nextActive, permsJson, body.avatar || 'PK', existing?.created_at || now, now).run();
+        return json({ ok: true, id }, 200, secHeaders);
+      }
+
+      if (path.startsWith('/api/users/') && request.method === 'DELETE') {
+        if (authUser.role !== 'admin') return json({ error: 'Admin access required.' }, 403, secHeaders);
+        const targetParam = decodeURIComponent(path.slice('/api/users/'.length));
+        const target = await env.DB.prepare('SELECT * FROM users WHERE id = ? OR email = ?').bind(targetParam, targetParam.toLowerCase()).first();
+        if (!target) return json({ error: 'User not found.' }, 404, secHeaders);
+        if (target.id === authUser.id) return json({ error: 'Anti-Lockout: Cannot delete your own active account.' }, 400, secHeaders);
+        if (target.role === 'admin' && Number(target.active) === 1 && (await countOtherActiveAdmins(env, target.id)) === 0) {
+          return json({ error: 'Anti-Lockout: Cannot delete the last active Administrator.' }, 400, secHeaders);
+        }
+        await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(target.id).run();
+        return json({ ok: true }, 200, secHeaders);
+      }
+
+      if (path === '/api/security/events' && request.method === 'GET') {
+        if (authUser.role !== 'admin') return json({ error: 'Admin access required.' }, 403, secHeaders);
+        const { results } = await env.DB.prepare('SELECT * FROM security_events ORDER BY created_at DESC LIMIT 100').all();
+        return json({ events: results || [] }, 200, secHeaders);
+      }
+
+      if (path === '/api/sync/bootstrap' && request.method === 'GET') {
+        const { results: recRows } = await env.DB.prepare('SELECT collection, id, data, updated_at, deleted FROM records WHERE deleted = 0').all();
+        const { results: kvRows } = await env.DB.prepare('SELECT key, value FROM kv_settings').all();
+        const collections = {};
+        (recRows || []).forEach(r => {
+          if (!collections[r.collection]) collections[r.collection] = [];
+          try { collections[r.collection].push(JSON.parse(r.data)); } catch (_) {}
+        });
+        const settings = {};
+        (kvRows || []).forEach(kv => {
+          if (kv.key === '_bootstrap_done') return;
+          try { settings[kv.key] = JSON.parse(kv.value); } catch (_) { settings[kv.key] = kv.value; }
+        });
+        return json({ ok: true, collections, settings, ts: new Date().toISOString() }, 200, secHeaders);
+      }
+
+      if (path === '/api/sync/batch' && request.method === 'POST') {
+        if (authUser.role === 'viewer') {
+          await logSecurityEvent(env, { eventType: 'readonly_write_blocked', ip, country, path, email: authUser.email });
+          return json({ error: 'Read-Only Mode: viewer accounts cannot write.' }, 403, secHeaders);
+        }
+        const rl = await checkIpRateLimit(env, `ip_sync:${ip}`, 60, 600000);
+        if (!rl.allowed) {
+          return json({ error: 'Sync rate limit exceeded.' }, 429, secHeaders, { 'Retry-After': String(rl.retryAfter) });
+        }
+        const rawText = await request.text();
+        if (rawText.length > 4 * 1024 * 1024) {
+          return json({ error: 'Payload exceeds 4 MB limit.' }, 413, secHeaders);
+        }
+        const { upserts = [], deletes = [], settings = {} } = JSON.parse(rawText || '{}');
+        if (upserts.length + deletes.length > 250) {
+          return json({ error: 'Batch operation limit (250) exceeded.' }, 400, secHeaders);
+        }
+
+        const now = new Date().toISOString();
+        const stmts = [];
+        for (const item of upserts) {
+          if (!item?.collection || !item?.id) continue;
+          const col = String(item.collection);
+          if (!ALLOWED_COLLECTIONS.has(col)) continue;
+          if (col === 'auditLogs') {
+            stmts.push(
+              env.DB.prepare('INSERT OR IGNORE INTO records (collection, id, data, updated_at, deleted) VALUES (?, ?, ?, ?, 0)')
+                .bind(col, String(item.id), JSON.stringify(item.data || {}), item.updatedAt || now)
+            );
+          } else {
+            stmts.push(
+              env.DB.prepare(
+                'INSERT INTO records (collection, id, data, updated_at, deleted) VALUES (?, ?, ?, ?, 0) ON CONFLICT(collection, id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at, deleted=0'
+              ).bind(col, String(item.id), JSON.stringify(item.data || {}), item.updatedAt || now)
+            );
+          }
+        }
+        for (const del of deletes) {
+          if (!del?.collection || !del?.id) continue;
+          const col = String(del.collection);
+          if (col === 'auditLogs') {
+            await logSecurityEvent(env, { eventType: 'audit_tamper_blocked', ip, country, path, email: authUser.email, detail: String(del.id) });
+            continue;
+          }
+          if (!ALLOWED_COLLECTIONS.has(col)) continue;
+          stmts.push(
+            env.DB.prepare('UPDATE records SET deleted = 1, updated_at = ? WHERE collection = ? AND id = ?')
+              .bind(now, col, String(del.id))
+          );
+        }
+        for (const [k, v] of Object.entries(settings || {})) {
+          const key = String(k);
+          if (!ALLOWED_KV_KEYS.has(key)) continue;
+          if ((key === 'superAdmins' || key === 'primaryAdmins') && authUser.role !== 'admin') {
+            await logSecurityEvent(env, { eventType: 'privilege_tamper_blocked', ip, country, path, email: authUser.email, detail: key });
+            continue;
+          }
+          stmts.push(
+            env.DB.prepare('INSERT INTO kv_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at')
+              .bind(key, JSON.stringify(v), now)
+          );
+        }
+        if (stmts.length > 0) await env.DB.batch(stmts);
+        return json({ ok: true, applied: stmts.length, ts: now }, 200, secHeaders);
+      }
+
+      // 7. Cloud D1 Snapshots & Backup / Restore
+      if (path === '/api/backup/snapshots' && request.method === 'GET') {
+        if (authUser.role !== 'admin') return json({ error: 'Admin access required.' }, 403, secHeaders);
+        const { results } = await env.DB.prepare('SELECT * FROM backup_index ORDER BY created_at DESC LIMIT 20').all();
+        return json({ snapshots: results || [] }, 200, secHeaders);
+      }
+
+      if (path === '/api/backup/run' && request.method === 'POST') {
+        if (authUser.role !== 'admin') return json({ error: 'Admin access required.' }, 403, secHeaders);
+        const rl = await checkIpRateLimit(env, `ip_snap:${ip}`, 10, 3600000);
+        if (!rl.allowed) return json({ error: 'Snapshot rate limit exceeded.' }, 429, secHeaders);
+        const snap = await runSnapshot(env, 'manual', authUser.email);
+        return json({ ok: true, snapshot: snap }, 200, secHeaders);
+      }
+
+      if (path === '/api/backup/restore' && request.method === 'POST') {
+        if (authUser.role !== 'admin') return json({ error: 'Admin access required.' }, 403, secHeaders);
+        const { snapshotId } = await request.json();
+        const exists = await env.DB.prepare('SELECT id FROM backup_index WHERE id = ?').bind(String(snapshotId || '')).first();
+        if (!exists) return json({ error: 'Snapshot not found.' }, 404, secHeaders);
+        // Take pre-restore safety snapshot first
+        const preSnap = await runSnapshot(env, 'pre-restore', authUser.email);
+        await env.DB.batch([
+          env.DB.prepare('DELETE FROM records'),
+          env.DB.prepare('INSERT INTO records (collection, id, data, updated_at, deleted) SELECT collection, id, data, updated_at, deleted FROM backup_records WHERE snapshot_id = ?').bind(exists.id),
+          env.DB.prepare("DELETE FROM kv_settings WHERE key != '_bootstrap_done'"),
+          env.DB.prepare("INSERT OR REPLACE INTO kv_settings (key, value, updated_at) SELECT key, value, updated_at FROM backup_kv WHERE snapshot_id = ? AND key != '_bootstrap_done'").bind(exists.id)
+        ]);
+        return json({ ok: true, restored: exists.id, preRestoreSnapshot: preSnap.id }, 200, secHeaders);
+      }
+
+      if (path.startsWith('/api/backup/download/') && request.method === 'GET') {
+        if (authUser.role !== 'admin') return json({ error: 'Admin access required.' }, 403, secHeaders);
+        const snapId = decodeURIComponent(path.slice('/api/backup/download/'.length));
+        const { results: recRows } = await env.DB.prepare('SELECT collection, id, data, updated_at, deleted FROM backup_records WHERE snapshot_id = ?').bind(snapId).all();
+        const { results: kvRows } = await env.DB.prepare('SELECT key, value, updated_at FROM backup_kv WHERE snapshot_id = ?').bind(snapId).all();
+        return json({ snapshotId: snapId, exportedAt: new Date().toISOString(), records: recRows || [], settings: kvRows || [] }, 200, secHeaders);
+      }
+
+      if (path === '/api/backup/export' && request.method === 'GET') {
+        if (authUser.role !== 'admin') return json({ error: 'Admin access required.' }, 403, secHeaders);
+        const { results: recRows } = await env.DB.prepare('SELECT collection, id, data, updated_at FROM records WHERE deleted = 0').all();
+        const { results: kvRows } = await env.DB.prepare('SELECT key, value FROM kv_settings').all();
+        return json({ exportedAt: new Date().toISOString(), records: recRows || [], settings: kvRows || [] }, 200, secHeaders);
+      }
+
+      // 8. Official FIDE Ratings & Tournament Proxy (CORS-free server fetch + 24h D1 cache)
+      if (path.startsWith('/api/fide/player/') && request.method === 'GET') {
+        const fideId = decodeURIComponent(path.slice('/api/fide/player/'.length)).replace(/\D/g, '');
+        if (!fideId || fideId.length < 5 || fideId.length > 12) {
+          return json({ error: 'Invalid FIDE ID (must be 5-12 digits).' }, 400, secHeaders);
+        }
+        const cacheKey = `fide_cache_${fideId}`;
+        const cached = await env.DB.prepare('SELECT value, updated_at FROM kv_settings WHERE key = ?').bind(cacheKey).first();
+        if (cached && (Date.now() - Date.parse(cached.updated_at || '')) < 24 * 60 * 60 * 1000) {
+          try { return json({ ok: true, cached: true, ...JSON.parse(cached.value) }, 200, secHeaders); } catch (_) {}
+        }
+
+        const stripTags = (s) => String(s || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        const [profRes, calcRes] = await Promise.all([
+          fetch(`https://ratings.fide.com/profile/${fideId}`, { headers: { 'User-Agent': 'NintavurChessUnion/1.0' } }),
+          fetch(`https://ratings.fide.com/profile/${fideId}/calculations`, { headers: { 'User-Agent': 'NintavurChessUnion/1.0' } }).catch(() => null)
+        ]);
+        if (!profRes.ok) return json({ error: `FIDE profile not found (${profRes.status}).` }, 404, secHeaders);
+
+        const html = await profRes.text();
+        const nameMatch = html.match(/<div[^>]*class="[^"]*profile-top-title[^"]*"[^>]*>([\s\S]*?)<\/div>/i) || html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
+        const name = nameMatch ? stripTags(nameMatch[1]) : `FIDE Player ${fideId}`;
+        const fedMatch = html.match(/Federation[\s\S]{0,120}?<div[^>]*class="[^"]*profile-top-info__block__row__data[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
+        const titleMatch = html.match(/FIDE\s*title[\s\S]{0,120}?<div[^>]*class="[^"]*profile-top-info__block__row__data[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
+        const birthMatch = html.match(/B-Year[\s\S]{0,120}?<div[^>]*class="[^"]*profile-top-info__block__row__data[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
+
+        const extractRating = (label) => {
+          const re = new RegExp(`${label}[\\s\\S]{0,180}?<p[^>]*>\\s*(\\d{3,4}|Not rated)\\s*<\\/p>`, 'i');
+          const m = html.match(re);
+          const v = m ? parseInt(m[1], 10) : 0;
+          return Number.isFinite(v) ? v : 0;
+        };
+        const standard = extractRating('std|Standard');
+        const rapid = extractRating('rapid|Rapid');
+        const blitz = extractRating('blitz|Blitz');
+
+        const tournaments = [];
+        if (calcRes && calcRes.ok) {
+          const calcHtml = await calcRes.text();
+          const rowRe = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
+          let rm;
+          while ((rm = rowRe.exec(calcHtml)) !== null) {
+            const cells = [...rm[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map(c => stripTags(c[1]));
+            if (cells.length >= 3 && cells[0] && !/period|tournament|event/i.test(cells[0])) {
+              tournaments.push({
+                tournamentName: cells[0],
+                date: cells[1] || '',
+                games: Number(cells[2]) || 0,
+                ratingChange: cells[3] || '',
+                source: 'FIDE'
+              });
+            }
+          }
+        }
+
+        const profile = {
+          fideId,
+          name,
+          federation: fedMatch ? stripTags(fedMatch[1]) : '',
+          title: titleMatch ? stripTags(titleMatch[1]) : '',
+          birthYear: birthMatch ? stripTags(birthMatch[1]) : '',
+          standard,
+          rapid,
+          blitz,
+          rating: standard || rapid || blitz || 1200,
+          tournaments: tournaments.slice(0, 40),
+          profileUrl: `https://ratings.fide.com/profile/${fideId}`
+        };
+
+        await env.DB.prepare(
+          'INSERT INTO kv_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at'
+        ).bind(cacheKey, JSON.stringify(profile), new Date().toISOString()).run();
+
+        return json({ ok: true, cached: false, ...profile }, 200, secHeaders);
+      }
+
+      if (path === '/api/fide/tournament' && request.method === 'POST') {
+        const { url: targetUrl } = await request.json();
+        let parsed;
+        try { parsed = new URL(String(targetUrl || '').trim()); } catch (_) { parsed = null; }
+        if (!parsed || !['ratings.fide.com', 'chess-results.com', 'www.chess-results.com'].includes(parsed.hostname.toLowerCase())) {
+          return json({ error: 'Only official ratings.fide.com or chess-results.com tournament URLs are supported.' }, 400, secHeaders);
+        }
+
+        const tRes = await fetch(parsed.toString(), { headers: { 'User-Agent': 'NintavurChessUnion/1.0' } });
+        if (!tRes.ok) return json({ error: `Could not fetch tournament page (${tRes.status}).` }, 404, secHeaders);
+        const html = await tRes.text();
+        const stripTags = (s) => String(s || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        const titleM = html.match(/<h[123][^>]*>([\s\S]*?)<\/h[123]>/i) || html.match(/<title>([\s\S]*?)<\/title>/i);
+        const tournamentName = titleM ? stripTags(titleM[1]) : 'FIDE Rated Tournament';
+
+        const rows = [];
+        const rowRe = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
+        let rm;
+        while ((rm = rowRe.exec(html)) !== null) {
+          const cells = [...rm[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map(c => stripTags(c[1]));
+          if (cells.length < 3) continue;
+          const fideCell = cells.find(c => /^\d{6,10}$/.test(c.trim()));
+          const nameCell = cells.find(c => /[A-Za-z]{3,}/.test(c) && !/^(SRI|IND|USA|GM|IM|FM|WFM|CM)$/i.test(c));
+          const ptsCell = [...cells].reverse().find(c => /^\d+(\.\d+)?$/.test(c.trim()) && Number(c) <= 20);
+          if (nameCell) {
+            rows.push({
+              playerName: nameCell,
+              fideId: fideCell || '',
+              rating: Number(cells.find(c => /^\d{4}$/.test(c.trim()) && Number(c) >= 1000 && Number(c) <= 2900)) || 1200,
+              points: ptsCell ? Number(ptsCell) : 0,
+              category: 'Open',
+              achievement: ''
+            });
+          }
+        }
+        return json({ ok: true, tournamentName, rows: rows.slice(0, 200) }, 200, secHeaders);
+      }
+
+      return json({ error: 'Not Found' }, 404, secHeaders);
+    } catch (err) {
+      return json({ error: err.message || 'Internal Worker Error' }, 500, secHeaders);
+    }
+  }
+};

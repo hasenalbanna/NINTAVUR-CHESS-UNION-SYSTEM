@@ -1,0 +1,7140 @@
+// ==========================================================================
+// TECH TRIBE SOLUTIONS - REACTIVE DATA STORE (FIREBASE-ONLY PERSISTENCE)
+// ==========================================================================
+// ALL local databases (IndexedDB, localStorage) have been REMOVED.
+// Firebase Firestore is the SINGLE SOURCE OF TRUTH for all data.
+// Real-time sync ensures all browsers/devices see the same data instantly.
+// ==========================================================================
+import { dbEngine } from './databaseEngine.js';
+import { safeLocalStorageSet, evictQuotaBuffer } from '../utils/storageGuard.js';
+import { formatReceiptNumber } from '../utils/helpers.js';
+import { initFirebase, syncToFirestore, fetchFromFirestore, subscribeToFirestore, subscribeFastCollections, publishLive, subscribeLive, syncPresenceToFirestore, subscribePresence, getFirebaseStatus, logoutFirebaseAuth } from './firebaseService.js';
+import { clearCloudflareToken, cloudflareChangePassword, cloudflareDeleteUser, cloudflareListUsers, cloudflareUpsertUser, getCloudflareConfig, isCloudflareConfigured } from './cloudflareService.js';
+import {
+  signSessionUser,
+  verifySessionUser,
+  validatePasswordStrength,
+  hashPasswordPbkdf2,
+  verifyPasswordPbkdf2,
+  checkLoginLockout,
+  recordLoginFailure,
+  clearLoginFailures,
+  broadcastForceLogout
+} from '../utils/securityGuard.js';
+import { canAccessPage, canPerformAction, isAdminRole, getRolePreset } from '../utils/permissions.js';
+// Unique Tab Session ID & User Activity Tracker for Multi-Tab Presence Deduplication
+const getTabSessionId = () => {
+  if (typeof sessionStorage !== 'undefined') {
+    try {
+      let id = sessionStorage.getItem('tts_tab_session_id');
+      if (!id) {
+        id = 'sess_' + Math.random().toString(36).substring(2, 9) + '_' + Date.now();
+        sessionStorage.setItem('tts_tab_session_id', id);
+      }
+      return id;
+    } catch (_) {}
+  }
+  return 'sess_' + Date.now();
+};
+const CURRENT_TAB_SESSION_ID = getTabSessionId();
+let _lastLocalUserActivityTime = Date.now();
+if (typeof window !== 'undefined') {
+  const onActivity = () => { _lastLocalUserActivityTime = Date.now(); };
+  ['pointerdown', 'keydown', 'mousemove', 'scroll', 'click', 'touchstart'].forEach(evt => {
+    window.addEventListener(evt, onActivity, { passive: true });
+  });
+}
+
+import { RESTORED_PRODUCTS, RESTORED_CUSTOMERS, RESTORED_ORDERS, RESTORED_QUOTATIONS, RESTORED_CATEGORIES, RESTORED_TEMPLATES, RESTORED_BRANCHES, RESTORED_COACHES, RESTORED_TOURNAMENTS, RESTORED_ATTENDANCE, RESTORED_CLASS_SCHEDULES } from './restoredDefaults.js';
+
+function toArray(val, fallback = []) {
+  if (val === null || val === undefined) return fallback;
+  if (Array.isArray(val)) return val;
+  if (typeof val === 'object') return Object.values(val);
+  return fallback;
+}
+
+// ==========================================================================
+// TOMBSTONES (permanent deletions across every device / tab / browser cache)
+// A record is stored in settings.deletedIds as  "<prefix>:<id>" -> "D|ISO" (deleted) or "A|ISO" (alive/restored/saved).
+// Records merge last-writer-wins, so a stale browser cache or another admin's old copy can never bring a deleted item back.
+// ==========================================================================
+const tombKey = (k) => String(k).replace(/[.#$\[\]\/]/g, '_');
+
+function parseTomb(rec) {
+  if (typeof rec !== 'string') return null;
+  const i = rec.indexOf('|');
+  if (i < 1) return null;
+  const t = Date.parse(rec.slice(i + 1));
+  return { state: rec.slice(0, i), t: isNaN(t) ? 0 : t };
+}
+
+function mergeTombstones(a, b) {
+  const out = { ...(a && typeof a === 'object' ? a : {}) };
+  const other = b && typeof b === 'object' ? b : {};
+  Object.keys(other).forEach(k => {
+    const cur = parseTomb(out[k]);
+    const inc = parseTomb(other[k]);
+    if (!inc) return;
+    if (!cur || inc.t >= cur.t) out[k] = other[k];
+  });
+  // prune very old "alive" markers (deleted markers are kept for a year)
+  const now = Date.now();
+  Object.keys(out).forEach(k => {
+    const r = parseTomb(out[k]);
+    if (!r) { delete out[k]; return; }
+    const age = now - r.t;
+    if ((r.state === 'A' && age > 14 * 86400000) || (r.state === 'D' && age > 400 * 86400000)) delete out[k];
+  });
+  return out;
+}
+
+function isTombstoned(tombs, key, updatedAt) {
+  const r = parseTomb((tombs || {})[tombKey(key)]);
+  if (!r || r.state !== 'D') return false;
+  const u = Date.parse(updatedAt) || 0;
+  return u <= r.t;
+}
+
+// Union two id-keyed lists. Newest updatedAt wins; tombstoned ids are dropped; local-only (not yet synced) items are kept.
+function mergeById(localArr, cloudArr, tombs, prefix, pick) {
+  const local = toArray(localArr).filter(i => i && typeof i === 'object');
+  const cloud = toArray(cloudArr).filter(i => i && typeof i === 'object');
+  const resolve = pick || ((l, c) => {
+    const lt = Date.parse(l.updatedAt) || 0;
+    const ct = Date.parse(c.updatedAt) || 0;
+    return lt > ct ? l : c;
+  });
+  const cloudById = new Map();
+  cloud.forEach(c => { if (c.id !== undefined) cloudById.set(c.id, c); });
+  const localById = new Map();
+  local.forEach(l => { if (l.id !== undefined) localById.set(l.id, l); });
+  const alive = (item) => item.id === undefined || !isTombstoned(tombs, `${prefix}:${item.id}`, item.updatedAt);
+
+  const out = [];
+  local.forEach(l => {
+    if (l.id !== undefined && cloudById.has(l.id)) return;
+    if (alive(l)) out.push(l);
+  });
+  cloud.forEach(c => {
+    const l = c.id !== undefined ? localById.get(c.id) : null;
+    const chosen = l ? resolve(l, c) : c;
+    if (alive(chosen)) out.push(chosen);
+  });
+  return out;
+}
+
+const LEGACY_BLOCKED_EMAILS = new Set([
+  'oshadhavl@gmail.com',
+  'oshadhavl@itn.lk',
+  'hasenalbanna123@gmail.com',
+  'haenalbanna123@gmail.com',
+  'cashier@techtribe.lk',
+  'admin@techtribe.lk',
+  'staff@techtribe.lk',
+  'guest@techtribe.lk',
+  'techtribesolutionssrilanka@gmail.com',
+  'techtribesolutions@gmail.com',
+  'techtribesolutions1234@gmail.com',
+  'techtribetours@gmail.com',
+  'techtribeevents@gmail.com'
+]);
+
+function isLegacyBlockedEmail(email) {
+  const clean = String(email || '').toLowerCase().trim();
+  if (!clean) return false;
+  return LEGACY_BLOCKED_EMAILS.has(clean) || clean.endsWith('@techtribe.lk');
+}
+
+export const ROOT_MASTER_ADMINS = [
+  'admin@nintavurchess.lk'
+];
+
+const DEFAULT_SUPER_ADMINS = [
+  'admin@nintavurchess.lk'
+];
+
+const DEFAULT_PRIMARY_ADMINS = [
+  'admin@nintavurchess.lk'
+];
+
+const DEFAULT_USERS = [
+  {
+    id: 'user-admin',
+    name: 'Nintavur Chess Admin',
+    email: 'admin@nintavurchess.lk',
+    passwordHash: 'pbkdf2$6ee39b6c90ff0c6fabfec7756980f530$38fe54d2c9efaa63c19da49f3e114daf5cc79b0461d105eb70bd3d0e8120e42b',
+    role: 'admin',
+    active: true,
+    allow_google: true,
+    allowedPages: ['dashboard', 'shop_pos', 'branches_coaches', 'tournaments', 'add_purchase', 'inventory', 'customers', 'payments', 'purchase_history', 'reports', 'market_planner', 'settings', 'invoice_customizer_beta'],
+    avatar: 'PK',
+    createdAt: '2026-01-01T00:00:00.000Z'
+  }
+];
+
+
+// NINTAVUR CHESS UNION Baseline Datasets
+const DEFAULT_PRODUCTS = RESTORED_PRODUCTS;
+const DEFAULT_CUSTOMERS = RESTORED_CUSTOMERS;
+const DEFAULT_ORDERS = RESTORED_ORDERS;
+const DEFAULT_CATEGORIES = RESTORED_CATEGORIES;
+const DEFAULT_QUOTATIONS = RESTORED_QUOTATIONS;
+const DEFAULT_PAYMENTS = [];
+const DEFAULT_SUPPLIERS = [];
+const DEFAULT_BRANCHES = RESTORED_BRANCHES;
+const DEFAULT_COACHES = RESTORED_COACHES;
+const DEFAULT_TOURNAMENTS = RESTORED_TOURNAMENTS;
+const DEFAULT_ATTENDANCE = RESTORED_ATTENDANCE;
+
+// Clean Default Configuration for NINTAVUR CHESS UNION
+const DEFAULT_SETTINGS = {
+  companyName: 'NINTAVUR CHESS UNION',
+  regNo: '',
+  tagline: '',
+  address: '',
+  branches: '',
+  phone: '',
+  email: '',
+  website: '',
+  currencySymbol: 'LKR',
+  defaultTaxRate: 0,
+  invoicePrefix: `INV-${new Date().getFullYear()}-`,
+  nextInvoiceSeq: 1,
+  invoiceDigits: 5,
+  quotationPrefix: `QT-${new Date().getFullYear()}-`,
+  nextQuotationSeq: 1,
+  quotationDigits: 5,
+  receiptDigits: 6,
+  quotationTemplate: 'tpl-tech-tribe-official-final',
+  termsList: [],
+  bankAccountName: '',
+  bankAccountNumber: '',
+  bankName: '',
+  signatoryTitle: 'Authorized Signatory',
+  activeTemplateMode: 'exact_excel_design',
+  invoiceCustomizer: {
+    fontFamily: 'Arial, sans-serif',
+    baseFontSize: '11px',
+    titleFontSize: '19px',
+    headerColor: '#0b1428',
+    tableHeaderBg: '#0b1428',
+    tableHeaderColor: '#ffffff',
+    accentColor: '#1d68f0',
+    logoWidth: 58,
+    stampWidth: 85,
+    signatureWidth: 95,
+    tableDensity: 'compact', // compact | standard | relaxed
+    paperPadding: 20,
+    paperBorder: 'solid', // solid | double | borderless
+    paperSize: 'a4_portrait', // 'a4_portrait' | 'a4_landscape' | 'a5_portrait' | 'a5_landscape' | 'letter_portrait' | 'letter_landscape' | 'pos_80mm'
+    canvasElements: [], // Canva-style shapes, rectangles, lines, banners, custom images
+    elementRegistry: {}, // Canva-style element default position overrides
+    uploadsLibrary: [
+      {
+        id: 'upl-group-logo-lightmood',
+        name: 'group of company logo LIGHTMOOD.jpeg',
+        url: '/assets/group_of_company_logo_lightmood.jpeg',
+        uploadedAt: '2026-10-20T07:00:00.000Z',
+        size: 97685
+      }
+    ],
+    showLogo: true,
+    showStamp: false,
+    showSignature: false,
+    showSerialNo: true,
+    showTerms: true,
+    showBankDetails: true,
+    showWatermark: false,
+    enableAiRobot: true,
+    enable3DWarehouse: true,
+    watermarkUrl: '/assets/watermark.jpeg',
+    watermarkOpacity: 0.08,
+    watermarkSize: 420,
+    watermarkRotation: -20,
+    logoOffsetX: 0,
+    logoOffsetY: 0,
+    titleOffsetX: 0,
+    titleOffsetY: 0,
+    companyInfoOffsetX: 0,
+    companyInfoOffsetY: 0,
+    customerBoxOffsetX: 0,
+    customerBoxOffsetY: 0,
+    tableOffsetX: 0,
+    tableOffsetY: 0,
+    totalsOffsetX: 0,
+    totalsOffsetY: 0,
+    balanceDisplayOffsetX: 0,
+    balanceDisplayOffsetY: 0,
+    termsOffsetX: 0,
+    termsOffsetY: 0,
+    termsTitleOffsetX: 0,
+    termsTitleOffsetY: 0,
+    termsBodyOffsetX: 0,
+    termsBodyOffsetY: 0,
+    bankOffsetX: 0,
+    bankOffsetY: 0,
+    docMetaOffsetX: 0,
+    docMetaOffsetY: 0,
+    regNoOffsetX: 0,
+    regNoOffsetY: 0,
+    signatoryTitleOffsetX: 0,
+    signatoryTitleOffsetY: 0,
+    issuedByOffsetX: 0,
+    issuedByOffsetY: 0,
+    footerMsgOffsetX: 0,
+    footerMsgOffsetY: 0,
+    stampOffsetX: 0,
+    stampOffsetY: 0,
+    signatureOffsetX: 0,
+    signatureOffsetY: 0,
+    footerOffsetX: 0,
+    footerOffsetY: 0,
+    footerImageUrl: '/assets/invoice_footer.png',
+    showBrandLogos: true,
+    freeDragMode: true,
+    sectionsOrder: [
+      'company_header',
+      'customer_box',
+      'items_table',
+      'totals_section',
+      'terms_section',
+      'bank_signature_section'
+    ],
+    categoryTemplates: {
+      'cat-cctv': {
+        name: 'CCTV Security Systems',
+        title: 'INVOICE',
+        badgeColor: '#1d68f0',
+        tableHeaderBg: '#0b1428',
+        equipmentFieldLabel: 'CCTV Equipment / DVR Channels:',
+        terms: [
+          '2 Years Company Warranty for IP/HD Cameras and DVR/NVR units.',
+          'Power adapters, physical surge damage, and cabling carry 6 months limited warranty.',
+          'Warranty is void if safety stickers are peeled, burnt, or altered.',
+          'Free remote mobile monitoring support configuration within first 30 days.'
+        ]
+      },
+      'cat-laptops': {
+        name: 'Laptops & Computers',
+        title: 'INVOICE',
+        badgeColor: '#4f46e5',
+        tableHeaderBg: '#1e1b4b',
+        equipmentFieldLabel: 'Laptop Specs / S/N & Charger:',
+        terms: [
+          '1 Year Comprehensive Hardware Motherboard and Display Warranty.',
+          '06 Months warranty for Laptop Battery pack and Original Power Adapter.',
+          'Software issues, virus infections, and OS corruptions are not covered under hardware warranty.',
+          'Physical screen breakage, liquid spillages, or drop impact voids company warranty.'
+        ]
+      },
+      'cat-machines': {
+        name: 'Office Machines & Hardware',
+        title: 'INVOICE',
+        badgeColor: '#059669',
+        tableHeaderBg: '#064e3b',
+        equipmentFieldLabel: 'Machine Model / Meter Count & Contract:',
+        terms: [
+          '1 Year Comprehensive Company Warranty on Machine Mechanism and Sensors.',
+          'Free 1st preventive maintenance servicing and sensor calibration within 6 months.',
+          'Consumable components (toner, rollers, thermal printheads) subject to operational wear.',
+          'Routine maintenance contracts available upon completion of warranty term.'
+        ]
+      },
+      'cat-accessories': {
+        name: 'Networking & Accessories',
+        title: 'INVOICE',
+        badgeColor: '#0284c7',
+        tableHeaderBg: '#082f49',
+        equipmentFieldLabel: 'Hardware / Peripheral Reference:',
+        terms: [
+          '6 Months to 1 Year replacement warranty against manufacturing defects.',
+          'Burnt, physically broken, or moisture damaged components are strictly void.',
+          'Original box and warranty receipt must be produced for warranty replacement.'
+        ]
+      }
+    }
+  },
+  activeBetaTemplate: 'sample',
+  betaInvoiceTemplates: {},
+  customTemplates: RESTORED_TEMPLATES
+};
+
+export const SYSTEM_DEFAULTS = {
+  solutions: {
+    system: "NINTAVUR CHESS UNION ERP",
+    name: "NINTAVUR CHESS UNION",
+    badge: "ACADEMY & ENTERPRISE ERP",
+    tagline: "",
+    dbNamespace: "erp_data",
+    themeColor: "#1d68f0",
+    categories: DEFAULT_CATEGORIES,
+    settings: DEFAULT_SETTINGS
+  },
+  tours: {
+    system: "TOURS ERP",
+    name: "TOURS & TRAVELS",
+    badge: "TRAVEL & TOURS ERP",
+    tagline: "",
+    dbNamespace: "tours_erp_data",
+    themeColor: "#059669",
+    categories: [],
+    settings: {
+      ...DEFAULT_SETTINGS,
+      companyName: 'NINTAVUR CHESS UNION',
+      invoicePrefix: `TR-${new Date().getFullYear()}-`,
+      quotationPrefix: `TR-QT-${new Date().getFullYear()}-`,
+      signatoryTitle: 'Authorized Signatory'
+    }
+  },
+  events: {
+    system: "EVENTS ERP",
+    name: "EVENTS & PRODUCTIONS",
+    badge: "EVENTS & PRODUCTION ERP",
+    tagline: "",
+    dbNamespace: "events_erp_data",
+    themeColor: "#7c3aed",
+    categories: [],
+    settings: {
+      ...DEFAULT_SETTINGS,
+      companyName: 'NINTAVUR CHESS UNION',
+      invoicePrefix: `EV-${new Date().getFullYear()}-`,
+      quotationPrefix: `EV-QT-${new Date().getFullYear()}-`,
+      signatoryTitle: 'Authorized Signatory'
+    }
+  }
+};
+
+class Store {
+  constructor() {
+    this.listeners = [];
+    this.recycleBin = [];
+    this.undoStack = [];
+    this.redoStack = [];
+    this.isSaving = false;
+    this.lastSavedAt = null;
+    this.isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+    this.isCloudSynced = false;
+    this._firebaseReady = false; // Guard: prevent Firebase writes until initial data is loaded
+    this._ownSentTimestamps = new Set();
+    this._lastQuoteReconcileAt = 0;
+    this._lastLegacyDateRepairAt = 0;
+    this.activeSystem = (typeof localStorage !== 'undefined' && localStorage.getItem('tt_active_system')) || 'solutions';
+    this._unsubFirestore = null;
+    this.superAdmins = DEFAULT_SUPER_ADMINS;
+    this.primaryAdmins = DEFAULT_PRIMARY_ADMINS;
+    this.users = DEFAULT_USERS;
+    this.auditLogs = [];
+    try {
+      const cachedPresences = (typeof localStorage !== 'undefined') ? (localStorage.getItem('tts_user_presences_v2') || localStorage.getItem('tts_user_presences')) : null;
+      this.userPresences = cachedPresences ? JSON.parse(cachedPresences) : {};
+    } catch (_) {
+      this.userPresences = {};
+    }
+    this.posDraft = null;
+    this.currentUser = this.loadCurrentUserSession();
+    if (this.currentUser) {
+      this.updateUserPresence(this.currentUser, 'ACTIVE');
+    }
+
+    // Periodic Heartbeat & Live Presence Tracking across all online devices
+    if (typeof window !== 'undefined') {
+      // Subscribe to real-time presence updates broadcast from other devices/browsers
+      if (this._unsubPresence) {
+        try { this._unsubPresence(); } catch (_) {}
+      }
+      this._unsubPresence = subscribePresence(this.getDbNamespace(), (cloudPresences) => {
+        if (cloudPresences && typeof cloudPresences === 'object') {
+          const merged = { ...(this.userPresences || {}) };
+          Object.keys(cloudPresences).forEach(key => {
+            const incoming = cloudPresences[key];
+            if (!incoming || typeof incoming !== 'object') return;
+            const existing = merged[key];
+            if (!existing) {
+              merged[key] = incoming;
+            } else {
+              merged[key] = {
+                ...incoming,
+                ...existing,
+                sessions: {
+                  ...(incoming.sessions || {}),
+                  ...(existing.sessions || {})
+                },
+                lastHeartbeat: Math.max(Number(existing.lastHeartbeat || 0), Number(incoming.lastHeartbeat || 0)),
+                lastActive: Math.max(Number(existing.lastActive || 0), Number(incoming.lastActive || 0))
+              };
+            }
+          });
+          this.userPresences = merged;
+          this.notify();
+        }
+      });
+
+      // Heartbeat every 20 seconds to keep live presence updated (suppressed when hardware offline)
+      setInterval(() => {
+        if (this.currentUser && this.isOnline && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+          if (!document.hidden) {
+            this.updateUserPresence(this.currentUser, 'ACTIVE');
+            syncPresenceToFirestore(this.userPresences, this.getDbNamespace());
+          }
+        }
+      }, 30000);
+
+      // User activity listeners (mouse, keyboard, scroll, click, touch) to keep user accurately Online
+      let lastActivityTouch = 0;
+      const handleUserActivity = () => {
+        const now = Date.now();
+        if (now - lastActivityTouch < 15000) return; // Throttle to once every 15s
+        lastActivityTouch = now;
+
+        if (this.currentUser && this.isOnline) {
+          this.updateUserPresence(this.currentUser, 'ACTIVE');
+          syncPresenceToFirestore(this.userPresences, this.getDbNamespace());
+        }
+      };
+
+      ['pointerdown', 'keydown', 'mousemove', 'scroll', 'click', 'touchstart'].forEach(evt => {
+        window.addEventListener(evt, handleUserActivity, { passive: true });
+      });
+
+      // Window focus and tab visibility change: immediately touch and broadcast presence
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && this.currentUser && this.isOnline) {
+          this.updateUserPresence(this.currentUser, 'ACTIVE');
+          syncPresenceToFirestore(this.userPresences, this.getDbNamespace());
+          this.notify();
+        }
+      });
+      window.addEventListener('focus', () => {
+        if (this.currentUser && this.isOnline) {
+          this.updateUserPresence(this.currentUser, 'ACTIVE');
+          syncPresenceToFirestore(this.userPresences, this.getDbNamespace());
+          this.notify();
+        }
+      });
+    }
+
+    // Listen for online/offline events
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', () => {
+        this.isOnline = true;
+        if (this.currentUser) this.updateUserPresence(this.currentUser, 'ACTIVE');
+        this.syncCloud();
+        this.notify();
+      });
+      window.addEventListener('offline', () => {
+        this.isOnline = false;
+        this.notify();
+      });
+    }
+
+    this.loadState();
+    this.initAsyncDatabases();
+
+    // Clear any legacy local storage keys on startup
+    this.clearLegacyLocalStorage();
+  }
+
+  getDbNamespace() {
+    return SYSTEM_DEFAULTS[this.activeSystem]?.dbNamespace || 'erp_data';
+  }
+
+  getSystemMeta() {
+    return SYSTEM_DEFAULTS[this.activeSystem] || SYSTEM_DEFAULTS.solutions;
+  }
+
+  canAccessSystem(systemId) {
+    if (!this.currentUser) return true; // Can view login screen for system
+    if (this.currentUser.role === 'super_admin' || this.isSuperAdmin(this.currentUser.email)) return true;
+    if (Array.isArray(this.currentUser.allowedSystems) && this.currentUser.allowedSystems.length > 0) {
+      return this.currentUser.allowedSystems.includes(systemId);
+    }
+    return true; // Default to accessible if not restricted
+  }
+
+  async switchSystem(systemId) {
+    if (!SYSTEM_DEFAULTS[systemId]) return false;
+    if (!this.canAccessSystem(systemId)) {
+      console.warn(`[Store] Access denied to system: ${systemId}`);
+      return false;
+    }
+
+    console.info(`[Store]  Switching active system from ${this.activeSystem} to ${systemId}...`);
+    this.activeSystem = systemId;
+    try {
+      localStorage.setItem('tt_active_system', systemId);
+    } catch (e) {}
+
+    // Unsubscribe from previous system's cloud listener
+    if (typeof this._unsubFirestore === 'function') {
+      try {
+        this._unsubFirestore();
+      } catch (e) {}
+      this._unsubFirestore = null;
+    }
+    if (typeof this._unsubFastCollections === 'function') {
+      try { this._unsubFastCollections(); } catch (e) {}
+      this._unsubFastCollections = null;
+    }
+    if (typeof this._unsubFastOps === 'function') {
+      try { this._unsubFastOps(); } catch (e) {}
+      this._unsubFastOps = null;
+    }
+    if (this._fastBroadcastChannel) {
+      try { this._fastBroadcastChannel.close(); } catch (e) {}
+      this._fastBroadcastChannel = null;
+    }
+
+    // Reset local in-memory state with this system's defaults
+    this._firebaseReady = false;
+    this.loadState();
+    this.notify();
+
+    // Re-initialize async database subscriptions for new namespace
+    await this.initAsyncDatabases();
+    this.notify();
+    return true;
+  }
+
+  clearLegacyLocalStorage() {
+    const LEGACY_KEYS = [
+      'cctv_stock_system_db_v1',
+      'cctv_stock_system_db_v2',
+      'cctv_stock_system_db_v3',
+      'cctv_stock_system_db_v4',
+      'tech_tribe_state_cache'
+    ];
+    LEGACY_KEYS.forEach(k => {
+      try { localStorage.removeItem(k); } catch (e) {}
+    });
+  }
+
+  loadCurrentUserSession() {
+    try {
+      // Security: Clear any legacy localStorage user session keys
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem('tech_tribe_current_user');
+        localStorage.removeItem('ncu_current_user');
+      }
+      if (typeof sessionStorage !== 'undefined') {
+        const raw = sessionStorage.getItem('ncu_current_user') || sessionStorage.getItem('tech_tribe_current_user');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const verified = verifySessionUser(parsed);
+          if (verified) return verified;
+          sessionStorage.removeItem('ncu_current_user');
+          sessionStorage.removeItem('tech_tribe_current_user');
+        }
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  saveCurrentUserSession(user) {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem('tech_tribe_current_user');
+        localStorage.removeItem('ncu_current_user');
+      }
+      if (typeof sessionStorage !== 'undefined') {
+        if (user) {
+          const signed = signSessionUser(user);
+          sessionStorage.setItem('ncu_current_user', JSON.stringify(signed));
+          sessionStorage.removeItem('tech_tribe_current_user');
+        } else {
+          sessionStorage.removeItem('ncu_current_user');
+          sessionStorage.removeItem('tech_tribe_current_user');
+        }
+      }
+    } catch (e) {}
+  }
+
+  _markOwnTimestamp(ts) {
+    if (!ts) return;
+    if (!this._ownSentTimestamps) this._ownSentTimestamps = new Set();
+    this._ownSentTimestamps.add(ts);
+    if (this._ownSentTimestamps.size > 30) {
+      const oldest = this._ownSentTimestamps.values().next().value;
+      this._ownSentTimestamps.delete(oldest);
+    }
+  }
+
+  _fastClone(val) {
+    if (val === null || val === undefined || typeof val !== 'object') return val;
+    try {
+      if (typeof structuredClone === 'function') return structuredClone(val);
+    } catch (_) {}
+    return JSON.parse(JSON.stringify(val));
+  }
+
+  _persistTombstonesSync() {
+    try {
+      const tombs = this.settings?.deletedIds || {};
+      localStorage.setItem(`tts_deleted_tombstones_${this.activeSystem}`, JSON.stringify(tombs));
+    } catch (_) {}
+  }
+
+  _purgeOrderFromPersistentCache(orderId = null, invoiceNumber = null) {
+    try {
+      const tombs = this.settings?.deletedIds || {};
+      const rawBackup = localStorage.getItem('tts_orders_persistent_cache');
+      if (rawBackup) {
+        const orderList = JSON.parse(rawBackup);
+        if (Array.isArray(orderList)) {
+          const cleaned = orderList.filter(po => {
+            if (!po) return false;
+            if (orderId && po.id === orderId) return false;
+            if (invoiceNumber && po.invoiceNumber === invoiceNumber) return false;
+            if (po.id && isTombstoned(tombs, `ord:${po.id}`, po.updatedAt)) return false;
+            return true;
+          });
+          if (cleaned.length !== orderList.length) {
+            safeLocalStorageSet('tts_orders_persistent_cache', cleaned);
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  _broadcastFastOp(opPayload) {
+    if (!opPayload) return;
+    const ns = this.getDbNamespace();
+    const packet = {
+      ...opPayload,
+      opId: `${CURRENT_TAB_SESSION_ID}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      senderSession: CURRENT_TAB_SESSION_ID,
+      emittedAt: Date.now()
+    };
+    try {
+      if (this._fastBroadcastChannel) {
+        this._fastBroadcastChannel.postMessage(packet);
+      }
+    } catch (_) {}
+    try {
+      publishLive(ns, 'fast_ops', packet, { rtdbOnly: true }).catch(() => {});
+    } catch (_) {}
+  }
+
+  _applyIncomingFastOp(packet) {
+    if (!packet || typeof packet !== 'object') return;
+    if (packet.senderSession === CURRENT_TAB_SESSION_ID) return;
+    // Ignore stale replay packets older than 45 seconds on initial subscription mount
+    if (packet.emittedAt && Math.abs(Date.now() - Number(packet.emittedAt)) > 45000) return;
+    if (!this._seenFastOpIds) this._seenFastOpIds = new Set();
+    if (packet.opId && this._seenFastOpIds.has(packet.opId)) return;
+    if (packet.opId) {
+      this._seenFastOpIds.add(packet.opId);
+      if (this._seenFastOpIds.size > 60) {
+        const first = this._seenFastOpIds.values().next().value;
+        this._seenFastOpIds.delete(first);
+      }
+    }
+
+    let changed = false;
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+
+    if (packet.tombsPatch && typeof packet.tombsPatch === 'object') {
+      this.settings.deletedIds = mergeTombstones(this.settings.deletedIds || {}, packet.tombsPatch);
+      this._persistTombstonesSync();
+      changed = true;
+    }
+
+    const tombs = this.settings.deletedIds || {};
+
+    if (packet.kind === 'delete') {
+      if (packet.prefix === 'ord' && packet.id) {
+        const beforeLen = (this.orders || []).length;
+        this.orders = (this.orders || []).filter(o => o && o.id !== packet.id);
+        if (this.orders.length !== beforeLen) changed = true;
+        this._purgeOrderFromPersistentCache(packet.id, packet.invoiceNumber || null);
+        if (Array.isArray(this.payments) && packet.id) {
+          this.payments = this.payments.filter(p => p && p.orderId !== packet.id && (!packet.invoiceNumber || p.invoiceNumber !== packet.invoiceNumber));
+        }
+      } else if (packet.prefix === 'quo' && packet.id) {
+        const beforeLen = (this.quotations || []).length;
+        this.quotations = (this.quotations || []).filter(q => q && q.id !== packet.id);
+        if (this.quotations.length !== beforeLen) changed = true;
+      } else if (packet.prefix === 'prod' && packet.id) {
+        const beforeLen = (this.products || []).length;
+        this.products = (this.products || []).filter(p => p && p.id !== packet.id);
+        if (this.products.length !== beforeLen) changed = true;
+      } else if (packet.prefix === 'cust' && packet.id) {
+        const beforeLen = (this.customers || []).length;
+        this.customers = (this.customers || []).filter(c => c && c.id !== packet.id);
+        if (this.customers.length !== beforeLen) changed = true;
+      } else if (packet.prefix === 'supp' && packet.id) {
+        const beforeLen = (this.suppliers || []).length;
+        this.suppliers = (this.suppliers || []).filter(s => s && s.id !== packet.id);
+        if (this.suppliers.length !== beforeLen) changed = true;
+      }
+      if (packet.binEntry && packet.binEntry.id && !(this.recycleBin || []).some(b => b && b.id === packet.binEntry.id)) {
+        this.recycleBin = [packet.binEntry, ...(this.recycleBin || [])];
+        changed = true;
+      }
+    }
+
+    if (Array.isArray(packet.stockPatches) && packet.stockPatches.length > 0) {
+      packet.stockPatches.forEach(sp => {
+        if (!sp || !sp.id) return;
+        const prod = (this.products || []).find(p => p && p.id === sp.id);
+        if (prod) {
+          prod.stock = sp.stock;
+          if (sp.updatedAt) prod.updatedAt = sp.updatedAt;
+          changed = true;
+        }
+      });
+    }
+
+    if (packet.orderUpsert && packet.orderUpsert.id) {
+      if (!isTombstoned(tombs, `ord:${packet.orderUpsert.id}`, packet.orderUpsert.updatedAt)) {
+        const idx = (this.orders || []).findIndex(o => o && o.id === packet.orderUpsert.id);
+        if (idx >= 0) {
+          this.orders[idx] = { ...this.orders[idx], ...packet.orderUpsert };
+        } else {
+          this.orders = [packet.orderUpsert, ...(this.orders || [])];
+        }
+        changed = true;
+      }
+    }
+
+    if (packet.quoteUpsert && packet.quoteUpsert.id) {
+      if (!isTombstoned(tombs, `quo:${packet.quoteUpsert.id}`, packet.quoteUpsert.updatedAt)) {
+        const idx = (this.quotations || []).findIndex(q => q && q.id === packet.quoteUpsert.id);
+        if (idx >= 0) {
+          this.quotations[idx] = { ...this.quotations[idx], ...packet.quoteUpsert };
+        } else {
+          this.quotations = [packet.quoteUpsert, ...(this.quotations || [])];
+        }
+        changed = true;
+      }
+    }
+
+    if (packet.supplierUpsert && packet.supplierUpsert.id) {
+      if (!isTombstoned(tombs, `supp:${packet.supplierUpsert.id}`, packet.supplierUpsert.updatedAt)) {
+        const idx = (this.suppliers || []).findIndex(s => s && s.id === packet.supplierUpsert.id);
+        if (idx >= 0) {
+          this.suppliers[idx] = { ...this.suppliers[idx], ...packet.supplierUpsert };
+        } else {
+          this.suppliers = [packet.supplierUpsert, ...(this.suppliers || [])];
+        }
+        changed = true;
+      }
+    }
+
+    if (packet.purchaseUpsert && packet.purchaseUpsert.id) {
+      if (!isTombstoned(tombs, `pur:${packet.purchaseUpsert.id}`, packet.purchaseUpsert.updatedAt)) {
+        const idx = (this.purchases || []).findIndex(p => p && p.id === packet.purchaseUpsert.id);
+        if (idx >= 0) {
+          this.purchases[idx] = { ...this.purchases[idx], ...packet.purchaseUpsert };
+        } else {
+          this.purchases = [packet.purchaseUpsert, ...(this.purchases || [])];
+        }
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      this._snapshotKnownIds();
+      this.notify();
+    }
+  }
+
+  async initAsyncDatabases() {
+    try {
+      await dbEngine.init();
+
+      const currentNamespace = this.getDbNamespace();
+
+      // Instant same-browser tab sync via BroadcastChannel (~1ms latency)
+      if (typeof BroadcastChannel !== 'undefined') {
+        try {
+          if (this._fastBroadcastChannel) this._fastBroadcastChannel.close();
+          this._fastBroadcastChannel = new BroadcastChannel(`tts_fast_ops_${currentNamespace}`);
+          this._fastBroadcastChannel.onmessage = (evt) => {
+            if (evt && evt.data) this._applyIncomingFastOp(evt.data);
+          };
+        } catch (_) {}
+      }
+
+      // Instant cross-browser mutation stream (~40-100ms WebSocket latency)
+      try {
+        if (this._unsubFastOps) this._unsubFastOps();
+        this._unsubFastOps = subscribeLive(currentNamespace, 'fast_ops', (packet) => {
+          this._applyIncomingFastOp(packet);
+        });
+      } catch (_) {}
+
+      // Fast modular RTDB listeners for deletedIds, orders, and quotations (resolves Hard Refresh in ~60-120ms without waiting for multi-MB main_store)
+      try {
+        if (this._unsubFastCollections) this._unsubFastCollections();
+        this._unsubFastCollections = subscribeFastCollections((fastSnap) => {
+          if (!fastSnap) return;
+          if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+
+          if (fastSnap.type === 'deletedIds' && fastSnap.deletedIds) {
+            this.settings.deletedIds = mergeTombstones(this.settings.deletedIds || {}, fastSnap.deletedIds);
+            this._persistTombstonesSync();
+            const tombs = this.settings.deletedIds;
+            this.orders = (this.orders || []).filter(o => !o?.id || !isTombstoned(tombs, `ord:${o.id}`, o.updatedAt));
+            this.quotations = (this.quotations || []).filter(q => !q?.id || !isTombstoned(tombs, `quo:${q.id}`, q.updatedAt));
+            this.products = (this.products || []).filter(p => !p?.id || !isTombstoned(tombs, `prod:${p.id}`, p.updatedAt));
+            this.customers = (this.customers || []).filter(c => !c?.id || !isTombstoned(tombs, `cust:${c.id}`, c.updatedAt));
+            this._purgeOrderFromPersistentCache();
+            this._snapshotKnownIds();
+            this.notify();
+          } else if (fastSnap.type === 'orders' && Array.isArray(fastSnap.orders)) {
+            if (fastSnap.updatedAt && this._ownSentTimestamps && this._ownSentTimestamps.has(fastSnap.updatedAt) && this._firebaseReady) {
+              return;
+            }
+            const tombs = this.settings.deletedIds || {};
+            this.orders = mergeById(this.orders, fastSnap.orders, tombs, 'ord');
+            this._purgeOrderFromPersistentCache();
+            this._snapshotKnownIds();
+            this.notify();
+          } else if (fastSnap.type === 'quotations' && Array.isArray(fastSnap.quotations)) {
+            if (fastSnap.updatedAt && this._ownSentTimestamps && this._ownSentTimestamps.has(fastSnap.updatedAt) && this._firebaseReady) {
+              return;
+            }
+            const tombs = this.settings.deletedIds || {};
+            this.quotations = mergeById(this.quotations, fastSnap.quotations, tombs, 'quo', (l, c) => {
+              const lt = Math.max(Date.parse(l.updatedAt) || 0, Date.parse(l.convertedAt) || 0);
+              const ct = Math.max(Date.parse(c.updatedAt) || 0, Date.parse(c.convertedAt) || 0);
+              if (lt !== ct) return lt > ct ? { ...c, ...l } : { ...l, ...c };
+              if (l.status === 'Converted' && c.status !== 'Converted') return { ...c, ...l };
+              if (c.status === 'Converted' && l.status !== 'Converted') return { ...l, ...c };
+              return { ...l, ...c };
+            });
+            this._snapshotKnownIds();
+            this.notify();
+          } else if (fastSnap.type === 'suppliers' && Array.isArray(fastSnap.suppliers)) {
+            if (fastSnap.updatedAt && this._ownSentTimestamps && this._ownSentTimestamps.has(fastSnap.updatedAt) && this._firebaseReady) {
+              return;
+            }
+            const tombs = this.settings.deletedIds || {};
+            const cleanCloud = fastSnap.suppliers.filter(s => s && s.id && !String(s.id).startsWith('supp-00'));
+            this.suppliers = mergeById(this.suppliers || [], cleanCloud, tombs, 'supp');
+            this._snapshotKnownIds();
+            this.notify();
+          } else if (fastSnap.type === 'purchases' && Array.isArray(fastSnap.purchases)) {
+            if (fastSnap.updatedAt && this._ownSentTimestamps && this._ownSentTimestamps.has(fastSnap.updatedAt) && this._firebaseReady) {
+              return;
+            }
+            const tombs = this.settings.deletedIds || {};
+            this.purchases = mergeById(this.purchases || [], fastSnap.purchases, tombs, 'pur');
+            this._snapshotKnownIds();
+            this.notify();
+          }
+        }, currentNamespace);
+      } catch (_) {}
+
+      // Pre-hydrate from high-capacity IndexedDB (bypasses 5MB localStorage quota limit)
+      try {
+        const idbState = await dbEngine.loadLatest();
+        if (idbState && (Array.isArray(idbState.orders) || Array.isArray(idbState.products))) {
+          console.info(`[Store : ${currentNamespace}]  Pre-hydrated state from local IndexedDB cache (${idbState.orders?.length || 0} orders, ${idbState.products?.length || 0} products).`);
+          this.applyCloudData(idbState);
+          this.notify();
+        }
+      } catch (idbErr) {
+        console.warn('[Store] IndexedDB pre-hydration note:', idbErr);
+      }
+
+      let firstSnapshotReceived = false;
+
+      try {
+        this._unsubFirestore = subscribeToFirestore((cloudData) => {
+          if (cloudData) {
+            const isFirst = !firstSnapshotReceived;
+            firstSnapshotReceived = true;
+
+            // Skip redundant full re-merge when receiving the echo of our own tab's write
+            if (!isFirst && cloudData.updatedAt && this._ownSentTimestamps && this._ownSentTimestamps.has(cloudData.updatedAt)) {
+              this.isCloudSynced = true;
+              return;
+            }
+
+            if (isFirst) {
+              console.info(`[Store : ${currentNamespace}]  Initial Firebase data loaded via RTDB/Firestore snapshot.`);
+            } else {
+              console.info(`[Store : ${currentNamespace}]  Real-time cloud snapshot update received.`);
+            }
+
+            this.applyCloudData(cloudData);
+            this.ensureA4PortraitAndCustomizerFields();
+
+            // Enable writes AFTER the first real data snapshot arrives
+            if (!this._firebaseReady) {
+              this._firebaseReady = true;
+              console.info(`[Store : ${currentNamespace}]  Firebase ready — writes are now enabled.`);
+            }
+            this.flushDeferredSave();
+
+            this.notify();
+          }
+        }, currentNamespace);
+      } catch (e) {
+        console.warn(`[Store : ${currentNamespace}] Snapshot subscriber notice:`, e);
+      }
+
+      // Fallback: If no snapshot arrives within 4 seconds, fetch the cloud copy directly.
+      // Writes stay disabled until that copy has been merged (prevents overwriting the cloud with stale/default data).
+      setTimeout(() => {
+        if (!this._firebaseReady) {
+          console.info(`[Store : ${currentNamespace}]  Firebase timeout fallback — fetching latest data directly.`);
+          fetchFromFirestore(currentNamespace).then(cloudData => {
+            if (cloudData) {
+              console.info(`[Store : ${currentNamespace}]  Late fetch succeeded — applying Firebase data.`);
+              this.applyCloudData(cloudData);
+              this.ensureA4PortraitAndCustomizerFields();
+            }
+            this._firebaseReady = true;
+            this.flushDeferredSave();
+            this.notify();
+          }).catch(() => {});
+        }
+      }, 4000);
+
+    } catch (e) {
+      console.warn('[Store] DB async init warning:', e);
+      this._firebaseReady = true;
+    }
+  }
+
+  // Push any save that was postponed while the cloud copy was still loading.
+  flushDeferredSave() {
+    if (this._cloudSaveDeferred && this._firebaseReady) {
+      this._cloudSaveDeferred = false;
+      this.persist(false, '', true);
+    }
+  }
+
+  // ----- Tombstone helpers -----
+  markTemplateDeleted(name) {
+    if (!name) return;
+    const lower = String(name).toLowerCase();
+    if (
+      lower === 'official authentic a4 print' ||
+      lower === 'official a4 print' ||
+      name.includes('\u2705') ||
+      name.includes('') ||
+      lower.includes('no seal')
+    ) {
+      if (!lower.includes('copy')) return;
+    }
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    const t = { ...(this.settings.deletedIds || {}) };
+    const nowIso = new Date().toISOString();
+    const cleanKey = tombKey(name);
+    const slug = String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    t[`tpl:${cleanKey}`] = `D|${nowIso}`;
+    t[`tpl:${name}`] = `D|${nowIso}`;
+    t[`tpl:${slug}`] = `D|${nowIso}`;
+    t[`ctpl:${cleanKey}`] = `D|${nowIso}`;
+    t[`ctpl:tpl-beta-${slug}`] = `D|${nowIso}`;
+    this.settings.deletedIds = t;
+  }
+
+  markTemplateSaved(name) {
+    if (!name) return;
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    const t = { ...(this.settings.deletedIds || {}) };
+    const nowIso = new Date().toISOString();
+    const cleanKey = tombKey(name);
+    const slug = String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    
+    // Purge any delete tombstones across all aliases
+    delete t[`tpl:${cleanKey}`];
+    delete t[`tpl:${name}`];
+    delete t[`tpl:${slug}`];
+    delete t[`tpl:${tombKey(slug)}`];
+    delete t[`ctpl:${cleanKey}`];
+    delete t[`ctpl:${name}`];
+    delete t[`ctpl:${slug}`];
+    delete t[`ctpl:tpl-beta-${slug}`];
+
+    // Explicitly record as active / alive
+    t[`tpl:${cleanKey}`] = `A|${nowIso}`;
+    t[`tpl:${name}`] = `A|${nowIso}`;
+    t[`ctpl:tpl-beta-${slug}`] = `A|${nowIso}`;
+    this.settings.deletedIds = t;
+  }
+
+  isTemplateDeleted(name, customTombs = null) {
+    if (!name) return false;
+    const lower = String(name).toLowerCase();
+    // The official flagship and main templates can NEVER be marked deleted
+    if (
+      lower === 'official authentic a4 print' ||
+      lower === 'official a4 print' ||
+      lower === 'official a4 print (authentic)' ||
+      name.includes('\u2705') ||
+      name.includes('') ||
+      lower.includes('no seal')
+    ) {
+      if (!lower.includes('copy')) return false;
+    }
+    const cleanKey = tombKey(name);
+    const slug = String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const ids = customTombs || this.settings?.deletedIds || {};
+    
+    const candidates = [
+      ids[`tpl:${cleanKey}`],
+      ids[`tpl:${name}`],
+      ids[`tpl:${slug}`],
+      ids[`ctpl:tpl-beta-${slug}`],
+      ids[`ctpl:${cleanKey}`],
+      ids[`ctpl:${name}`]
+    ];
+    
+    const recs = candidates.map(parseTomb).filter(Boolean);
+    if (recs.length === 0) return false;
+    // Newest tombstone operation wins
+    recs.sort((a, b) => b.t - a.t);
+    return recs[0].state === 'D';
+  }
+
+  markSuperAdminDeleted(email) {
+    if (!email) return;
+    const clean = String(email).toLowerCase().trim();
+    if (ROOT_MASTER_ADMINS.includes(clean)) return;
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    const t = { ...(this.settings.deletedIds || {}) };
+    const nowIso = new Date().toISOString();
+    t[`sa:${clean}`] = `D|${nowIso}`;
+    this.settings.deletedIds = t;
+  }
+
+  markSuperAdminSaved(email) {
+    if (!email) return;
+    const clean = String(email).toLowerCase().trim();
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    const t = { ...(this.settings.deletedIds || {}) };
+    const nowIso = new Date().toISOString();
+    delete t[`sa:${clean}`];
+    t[`sa:${clean}`] = `A|${nowIso}`;
+    this.settings.deletedIds = t;
+  }
+
+  isSuperAdminDeleted(email, customTombs = null) {
+    if (!email) return false;
+    const clean = String(email).toLowerCase().trim();
+    if (ROOT_MASTER_ADMINS.includes(clean)) return false;
+    const ids = customTombs || this.settings?.deletedIds || {};
+    const rec = parseTomb(ids[`sa:${clean}`]);
+    return rec ? rec.state === 'D' : false;
+  }
+
+  _currentIdSets() {
+    const ids = (arr) => new Set(toArray(arr).filter(i => i && i.id !== undefined).map(i => tombKey(i.id)));
+    return {
+      prod: ids(this.products),
+      cust: ids(this.customers),
+      supp: ids(this.suppliers),
+      pur: ids(this.purchases),
+      ord: ids(this.orders),
+      quo: ids(this.quotations),
+      pay: ids(this.payments),
+      bin: ids(this.recycleBin),
+      upl: ids(this.settings?.invoiceCustomizer?.uploadsLibrary)
+    };
+  }
+
+  // Remember what exists right now so later removals can be recorded as permanent deletions.
+  _snapshotKnownIds() {
+    this._knownIds = this._currentIdSets();
+  }
+
+  // Called before every save: anything that vanished since the last snapshot becomes a "D" tombstone,
+  // anything explicitly restored with a newer updatedAt becomes "A". Makes every delete path permanent.
+  // NOTE: Custom templates are NEVER auto-tombstoned here because template definitions must only be deleted by explicit user action.
+  reconcileTombstones() {
+    if (!this._knownIds) { this._snapshotKnownIds(); return; }
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    const nowIso = new Date().toISOString();
+    const tombs = { ...(this.settings.deletedIds || {}) };
+    const current = this._currentIdSets();
+    const updatedMapByPrefix = {
+      prod: new Map(toArray(this.products).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
+      cust: new Map(toArray(this.customers).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
+      supp: new Map(toArray(this.suppliers).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
+      pur: new Map(toArray(this.purchases).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
+      ord: new Map(toArray(this.orders).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
+      quo: new Map(toArray(this.quotations).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
+      pay: new Map(toArray(this.payments).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
+      upl: new Map(toArray(this.settings?.invoiceCustomizer?.uploadsLibrary).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0]))
+    };
+    let changed = false;
+    Object.keys(current).forEach(prefix => {
+      if (prefix === 'ctpl' || prefix === 'bin') return; // Do not auto-tombstone templates or bin items on array diffs
+      const before = this._knownIds[prefix] || new Set();
+      const after = current[prefix];
+      const itemTimes = updatedMapByPrefix[prefix];
+      before.forEach(id => {
+        if (!after.has(id)) { tombs[`${prefix}:${id}`] = `D|${nowIso}`; changed = true; }
+      });
+      after.forEach(id => {
+        const r = parseTomb(tombs[`${prefix}:${id}`]);
+        if (r && r.state === 'D') {
+          const itemTs = itemTimes ? (itemTimes.get(id) || 0) : 0;
+          // Only mark alive if the item's explicit updatedAt is strictly newer than the delete tombstone
+          if (itemTs > r.t) {
+            tombs[`${prefix}:${id}`] = `A|${nowIso}`;
+            changed = true;
+          }
+        }
+      });
+    });
+    if (changed) {
+      this.settings.deletedIds = tombs;
+      this.settings.updatedAt = nowIso;
+      this._persistTombstonesSync();
+    }
+    this._knownIds = current;
+  }
+
+  // Apply cloud data snapshot to in-memory state.
+  // Union merge with last-writer-wins + tombstones: deleted items can never come back from a stale cache,
+  // another device, or another tab; unsynced local items are never lost.
+  applyCloudData(cloudData) {
+    if (!cloudData || typeof cloudData !== 'object') return;
+
+    const cloudSettings = (cloudData.settings && typeof cloudData.settings === 'object') ? cloudData.settings : null;
+    let fastLocalTombs = {};
+    try {
+      const rawFastTombs = localStorage.getItem(`tts_deleted_tombstones_${this.activeSystem}`);
+      if (rawFastTombs) fastLocalTombs = JSON.parse(rawFastTombs) || {};
+    } catch (_) {}
+    const localTombs = mergeTombstones(this.settings?.deletedIds || {}, fastLocalTombs);
+    const cloudTombs = cloudSettings?.deletedIds || {};
+    const tombs = mergeTombstones(localTombs, cloudTombs);
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    this.settings.deletedIds = tombs;
+    this._persistTombstonesSync();
+    this._purgeOrderFromPersistentCache();
+
+    if (cloudData.products !== undefined) {
+      this.products = mergeById(this.products, cloudData.products, tombs, 'prod', (l, c) => {
+        const lt = Date.parse(l.updatedAt) || 0;
+        const ct = Date.parse(c.updatedAt) || 0;
+        const baseChosen = lt > ct ? { ...c, ...l } : { ...l, ...c };
+
+        const isDefaultCam = (url) => !url || url === '/assets/thumb_cctv_camera.jpg';
+        const localHasCustom = !isDefaultCam(l.imageUrl);
+        const cloudHasCustom = !isDefaultCam(c.imageUrl);
+
+        if (localHasCustom && !cloudHasCustom) {
+          baseChosen.imageUrl = l.imageUrl;
+        } else if (cloudHasCustom && !localHasCustom) {
+          baseChosen.imageUrl = c.imageUrl;
+        } else if (localHasCustom && cloudHasCustom) {
+          baseChosen.imageUrl = lt >= ct ? l.imageUrl : c.imageUrl;
+        }
+        return baseChosen;
+      });
+
+      // Protect custom product images from being overwritten by stale cloud snapshot
+      try {
+        const rawCustomImgs = localStorage.getItem('tts_custom_product_images');
+        if (rawCustomImgs) {
+          const customImgs = JSON.parse(rawCustomImgs);
+          if (customImgs && typeof customImgs === 'object') {
+            this.products.forEach(p => {
+              const savedImg = customImgs[p.id] || (p.sku ? customImgs[p.sku] : null);
+              if (savedImg && savedImg.trim() && savedImg !== '/assets/thumb_cctv_camera.jpg') {
+                p.imageUrl = savedImg;
+              }
+            });
+          }
+        }
+      } catch (_) {}
+    }
+    if (cloudData.customers !== undefined) {
+      this.customers = mergeById(this.customers, cloudData.customers, tombs, 'cust');
+      this.ensureStudentMonthlyFeeHistory();
+    }
+    if (cloudData.suppliers !== undefined) {
+      const cleanCloud = Array.isArray(cloudData.suppliers) ? cloudData.suppliers.filter(s => s && s.id && !String(s.id).startsWith('supp-00')) : [];
+      this.suppliers = mergeById(this.suppliers || [], cleanCloud, tombs, 'supp');
+    }
+    if (cloudData.purchases !== undefined) {
+      this.purchases = mergeById(this.purchases || [], cloudData.purchases, tombs, 'pur');
+    }
+    if (cloudData.orders !== undefined) {
+      const fixed = toArray(cloudData.orders).map(o => {
+        // Automatically repair legacy 12:00 PM timestamps if ID contains creation timestamp
+        if (o && o.date && (o.date.includes('T12:00:00') || o.date.includes('T00:00:00')) && o.id && String(o.id).startsWith('ord-')) {
+          const rawTs = parseInt(String(o.id).replace('ord-', ''), 10);
+          if (!isNaN(rawTs) && rawTs > 1700000000000) o.date = new Date(rawTs).toISOString();
+        }
+        return o;
+      });
+      this.orders = mergeById(this.orders, fixed, tombs, 'ord');
+    }
+    if (cloudData.quotations !== undefined) {
+      this.quotations = mergeById(this.quotations, cloudData.quotations, tombs, 'quo', (l, c) => {
+        const lt = Math.max(Date.parse(l.updatedAt) || 0, Date.parse(l.convertedAt) || 0);
+        const ct = Math.max(Date.parse(c.updatedAt) || 0, Date.parse(c.convertedAt) || 0);
+        if (lt !== ct) {
+          return lt > ct ? { ...c, ...l } : { ...l, ...c };
+        }
+        if (l.status === 'Converted' && c.status !== 'Converted') return { ...c, ...l };
+        if (c.status === 'Converted' && l.status !== 'Converted') return { ...l, ...c };
+        return { ...l, ...c };
+      });
+    }
+    // Reconcile quotations that have an active converted invoice in this.orders (heals race-condition reverts)
+    if (Array.isArray(this.quotations) && Array.isArray(this.orders)) {
+      let repairedAny = false;
+      this.quotations = this.quotations.map(q => {
+        if (!q || q.status === 'Rejected') return q;
+        const linkedOrder = this.orders.find(o =>
+          o && o.paymentStatus !== 'Refunded' && (
+            (o.linkedQuotationId && o.linkedQuotationId === q.id) ||
+            (q.quotationNumber && o.linkedQuotationNumber && o.linkedQuotationNumber === q.quotationNumber) ||
+            (q.linkedInvoiceId && o.id === q.linkedInvoiceId)
+          )
+        );
+        if (linkedOrder && (q.status !== 'Converted' || q.linkedInvoiceNumber !== linkedOrder.invoiceNumber || q.linkedInvoiceId !== linkedOrder.id)) {
+          repairedAny = true;
+          return {
+            ...q,
+            status: 'Converted',
+            linkedInvoiceId: linkedOrder.id,
+            linkedInvoiceNumber: linkedOrder.invoiceNumber,
+            convertedAt: q.convertedAt || linkedOrder.date || new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          };
+        }
+        return q;
+      });
+      if (repairedAny && this._firebaseReady && Date.now() - (this._lastQuoteReconcileAt || 0) > 30000) {
+        this._lastQuoteReconcileAt = Date.now();
+        setTimeout(() => { try { this.persist(false, 'Reconcile converted quotation links'); } catch (_) {} }, 500);
+      }
+    }
+    if (cloudData.payments !== undefined) {
+      this.payments = mergeById(this.payments, cloudData.payments, tombs, 'pay');
+      this.normalizePaymentReceiptNumbers();
+    }
+    if (cloudData.branches !== undefined) {
+      const mergedBranches = mergeById(this.branches, cloudData.branches, tombs, 'br');
+      if (mergedBranches.length > 0) this.branches = mergedBranches;
+    }
+    if (cloudData.coaches !== undefined) {
+      const mergedCoaches = mergeById(this.coaches, cloudData.coaches, tombs, 'coa');
+      if (mergedCoaches.length > 0) this.coaches = mergedCoaches;
+    }
+    if (cloudData.tournaments !== undefined) {
+      const mergedTrn = mergeById(this.tournaments, cloudData.tournaments, tombs, 'trn');
+      if (mergedTrn.length > 0) this.tournaments = mergedTrn;
+    }
+    if (cloudData.attendanceSessions !== undefined) {
+      const mergedAtt = mergeById(this.attendanceSessions, cloudData.attendanceSessions, tombs, 'att');
+      if (mergedAtt.length > 0) this.attendanceSessions = mergedAtt;
+    }
+    if (cloudData.classSchedules !== undefined) {
+      const mergedCls = mergeById(this.classSchedules, cloudData.classSchedules, tombs, 'cls');
+      if (mergedCls.length > 0) this.classSchedules = mergedCls;
+    }
+    if (cloudData.recycleBin !== undefined) {
+      this.recycleBin = mergeById(this.recycleBin, cloudData.recycleBin, tombs, 'bin', (l, c) => c);
+    }
+
+    const cloudTemplates = toArray(cloudData.customTemplates || cloudSettings?.customTemplates);
+    const mergedTemplates = mergeById(this.settings?.customTemplates, cloudTemplates, tombs, 'ctpl', (lt, ct) => {
+      const ltHasElements = Array.isArray(lt.config?.canvasElements) && lt.config.canvasElements.length > 0;
+      const ctHasElements = Array.isArray(ct.config?.canvasElements) && ct.config.canvasElements.length > 0;
+      if (ltHasElements && !ctHasElements) return lt;
+      if (lt.updatedAt && ct.updatedAt && new Date(lt.updatedAt).getTime() > new Date(ct.updatedAt).getTime()) return lt;
+      return ct;
+    }).filter(t => !this.isTemplateDeleted(t.name || t.title || t.id, tombs));
+
+    if (cloudSettings) {
+      const localUploads = toArray(this.settings?.invoiceCustomizer?.uploadsLibrary);
+      const cloudUploads = toArray(cloudSettings.invoiceCustomizer?.uploadsLibrary);
+      const uploadKey = (u) => (u && (u.id !== undefined ? u.id : u.name));
+      const withId = (arr) => arr.filter(u => u && typeof u === 'object').map(u => (u.id !== undefined ? u : { ...u, id: u.name }));
+      const mergedUploads = mergeById(withId(localUploads), withId(cloudUploads), tombs, 'upl', (l, c) => c)
+        .filter(u => uploadKey(u) !== undefined);
+
+      const localElements = toArray(this.settings?.invoiceCustomizer?.canvasElements);
+      const cloudElements = toArray(cloudSettings.invoiceCustomizer?.canvasElements);
+      const mergedElements = localElements.length > 0 && cloudElements.length === 0 ? localElements : (cloudElements.length > 0 ? cloudElements : localElements);
+
+      // ----- Beta invoice templates (keyed by name; names normalised so "a/b" and "a_b" are the same template) -----
+      let localSavedBeta = {};
+      try { localSavedBeta = JSON.parse(localStorage.getItem('inv-custom-templates') || '{}') || {}; } catch (_) {}
+      const localBeta = { ...(this.settings?.betaInvoiceTemplates || {}), ...localSavedBeta };
+      const cloudBeta = cloudSettings.betaInvoiceTemplates || cloudSettings.betaTemplates || {};
+      const groups = new Map();
+      Object.keys(cloudBeta).forEach(k => {
+        groups.set(tombKey(k), { cloudName: k, cloud: cloudBeta[k] });
+      });
+      Object.keys(localBeta).forEach(k => {
+        const n = tombKey(k);
+        const g = groups.get(n) || {};
+        g.localName = k; g.local = localBeta[k];
+        groups.set(n, g);
+      });
+      const mergedBetaTemplates = {};
+      groups.forEach((g, n) => {
+        const templateName = g.localName || g.cloudName || n;
+        if (this.isTemplateDeleted(templateName)) return; // permanently deleted
+        let chosen;
+        if (g.cloud !== undefined && g.local !== undefined) {
+          const lr = parseTomb(localTombs[`tpl:${n}`]);
+          const cr = parseTomb(cloudTombs[`tpl:${n}`]);
+          const isActiveTpl = (this.settings?.activeBetaTemplate === templateName || this.settings?.activeBetaTemplate === g.localName || this.settings?.activeBetaTemplate === g.cloudName);
+          const activeTime = isActiveTpl ? Number(this.settings?.activeBetaDesignUpdatedAt || 0) : 0;
+          const localTime = Math.max(lr && lr.state === 'A' ? lr.t : 0, activeTime);
+          const cloudTime = cr && cr.state === 'A' ? cr.t : 0;
+          const localNewer = localTime > 0 && localTime >= cloudTime;
+          // Prefer local if newer, or if actively being worked on, or if cloud data has fewer elements
+          if (localNewer || isActiveTpl) {
+            chosen = g.local;
+          } else if (Array.isArray(g.local) && g.local.length > 0 && (!Array.isArray(g.cloud) || g.cloud.length === 0)) {
+            chosen = g.local;
+          } else {
+            chosen = (cloudTime > 0 ? g.cloud : g.local);
+          }
+        } else {
+          chosen = g.cloud !== undefined ? g.cloud : g.local;
+        }
+        if (chosen === null || chosen === undefined) return;
+        const primaryKey = g.localName || g.cloudName || n;
+        mergedBetaTemplates[primaryKey] = chosen;
+        if (g.cloudName && g.cloudName !== primaryKey) {
+          mergedBetaTemplates[g.cloudName] = chosen;
+        }
+        if (g.localName && g.localName !== primaryKey) {
+          mergedBetaTemplates[g.localName] = chosen;
+        }
+      });
+
+      // Guarantee any non-deleted localSavedBeta items are preserved under their original keys
+      Object.keys(localSavedBeta).forEach(k => {
+        if (!this.isTemplateDeleted(k) && (!mergedBetaTemplates[k] || (Array.isArray(localSavedBeta[k]) && localSavedBeta[k].length > 0 && Array.isArray(mergedBetaTemplates[k]) && mergedBetaTemplates[k].length === 0))) {
+          mergedBetaTemplates[k] = localSavedBeta[k];
+        }
+      });
+
+      if (this._betaTplCacheTimer) clearTimeout(this._betaTplCacheTimer);
+      this._betaTplCacheTimer = setTimeout(() => {
+        this._betaTplCacheTimer = null;
+        try {
+          localStorage.setItem('inv-custom-templates', JSON.stringify(this.settings?.betaInvoiceTemplates || mergedBetaTemplates));
+        } catch (_) {}
+      }, 1000);
+
+      // Check if local has a more recent activeBetaDesign than cloud (protect against hard refresh override)
+      let localActiveDesign = this.settings?.activeBetaDesign;
+      let localActiveTpl = this.settings?.activeBetaTemplate;
+      let localActiveTime = Number(this.settings?.activeBetaDesignUpdatedAt || 0);
+      try {
+        const rawLocal = localStorage.getItem('inv-design');
+        const rawTpl = localStorage.getItem('inv-design-tpl');
+        const rawTime = Number(localStorage.getItem('inv-design-time') || 0);
+        if (rawLocal) {
+          const parsedLocal = JSON.parse(rawLocal);
+          if (Array.isArray(parsedLocal) && parsedLocal.length > 0) {
+            if (rawTime >= localActiveTime || !localActiveDesign) {
+              localActiveDesign = parsedLocal;
+              if (rawTpl) localActiveTpl = rawTpl;
+              localActiveTime = Math.max(localActiveTime, rawTime);
+            }
+          }
+        }
+      } catch (_) {}
+
+      const cloudActiveTime = Number(cloudSettings.activeBetaDesignUpdatedAt || 0);
+      const useLocal = Array.isArray(localActiveDesign) && localActiveDesign.length > 0 && (localActiveTime >= cloudActiveTime || !cloudSettings.activeBetaDesign);
+
+      const resolvedActiveDesign = useLocal ? localActiveDesign : (cloudSettings.activeBetaDesign || localActiveDesign || null);
+      const resolvedActiveTpl = useLocal ? (localActiveTpl || cloudSettings.activeBetaTemplate || 'sample') : (cloudSettings.activeBetaTemplate || localActiveTpl || 'sample');
+      const resolvedActiveTime = Math.max(localActiveTime, cloudActiveTime);
+
+      let localQuotationTpl = this.settings?.quotationTemplate;
+      let localDefaultQuotationTpl = this.settings?.defaultQuotationTemplate;
+      let localDefaultInvTpl = this.settings?.defaultInvoiceTemplate;
+      let localInvoiceTpl = this.settings?.invoiceTemplate;
+      try {
+        const rawDefInv = localStorage.getItem('tts_default_inv_tpl');
+        if (rawDefInv !== null && rawDefInv !== undefined && rawDefInv !== '') {
+          localDefaultInvTpl = rawDefInv;
+          localInvoiceTpl = rawDefInv;
+        }
+        const rawDefQuote = localStorage.getItem('tts_default_quote_tpl');
+        if (rawDefQuote !== null && rawDefQuote !== undefined && rawDefQuote !== '') {
+          localQuotationTpl = rawDefQuote;
+          localDefaultQuotationTpl = rawDefQuote;
+        }
+      } catch (_) {}
+
+      let localAllowedInv = this.settings?.allowedInvoiceTemplates;
+      if (!Array.isArray(localAllowedInv)) {
+        try {
+          const raw = localStorage.getItem('tts_allowed_inv_tpls');
+          if (raw) localAllowedInv = JSON.parse(raw);
+        } catch (_) {}
+      }
+      let localAllowedQuote = this.settings?.allowedQuotationTemplates;
+      if (!Array.isArray(localAllowedQuote)) {
+        try {
+          const raw = localStorage.getItem('tts_allowed_quote_tpls');
+          if (raw) localAllowedQuote = JSON.parse(raw);
+        } catch (_) {}
+      }
+
+      // Resolve timestamp conflict: check whether explicit local settings are strictly fresher than cloud
+      const localSettingsTime = Date.parse(this.settings?.updatedAt) || 0;
+      const cloudSettingsTime = Math.max(
+        Date.parse(cloudSettings?.updatedAt) || 0,
+        Date.parse(cloudData?.updatedAt) || 0
+      );
+      const localSettingsNewer = localSettingsTime > 0 && localSettingsTime > cloudSettingsTime;
+
+      // Base settings merge: if local settings are newer, local modifications win over stale cloud snapshots.
+      const baseSettings = localSettingsNewer
+        ? { ...DEFAULT_SETTINGS, ...cloudSettings, ...(this.settings || {}) }
+        : { ...DEFAULT_SETTINGS, ...(this.settings || {}), ...cloudSettings };
+
+      this.settings = {
+        ...baseSettings,
+        invoiceCustomizer: {
+          ...(DEFAULT_SETTINGS.invoiceCustomizer || {}),
+          ...(this.settings?.invoiceCustomizer || {}),
+          ...(cloudSettings.invoiceCustomizer || {}),
+          uploadsLibrary: mergedUploads,
+          canvasElements: (resolvedActiveDesign && resolvedActiveDesign.length > 0) ? resolvedActiveDesign : mergedElements
+        },
+        betaInvoiceTemplates: mergedBetaTemplates,
+        activeBetaTemplate: resolvedActiveTpl,
+        activeBetaDesign: resolvedActiveDesign,
+        activeBetaDesignUpdatedAt: resolvedActiveTime,
+        customTemplates: mergedTemplates,
+        deletedIds: tombs
+      };
+
+      // Ensure dual alias keys remain populated on store.settings
+      if (this.settings.address && !this.settings.companyAddress) this.settings.companyAddress = this.settings.address;
+      if (this.settings.companyAddress && !this.settings.address) this.settings.address = this.settings.companyAddress;
+      if (this.settings.phone && !this.settings.companyPhone) this.settings.companyPhone = this.settings.phone;
+      if (this.settings.companyPhone && !this.settings.phone) this.settings.phone = this.settings.companyPhone;
+      if (this.settings.email && !this.settings.companyEmail) this.settings.companyEmail = this.settings.email;
+      if (this.settings.companyEmail && !this.settings.email) this.settings.email = this.settings.companyEmail;
+      if (this.settings.branches && !this.settings.companyBranches) this.settings.companyBranches = this.settings.branches;
+      if (this.settings.companyBranches && !this.settings.branches) this.settings.branches = this.settings.companyBranches;
+      if (this.settings.regNo && !this.settings.companyRegNumber) this.settings.companyRegNumber = this.settings.regNo;
+      if (this.settings.companyRegNumber && !this.settings.regNo) this.settings.regNo = this.settings.companyRegNumber;
+      if (this.settings.companyName && !this.settings.compName) this.settings.compName = this.settings.companyName;
+      if (this.settings.compName && !this.settings.companyName) this.settings.companyName = this.settings.compName;
+      if (this.settings.tagline && !this.settings.companyTagline) this.settings.companyTagline = this.settings.tagline;
+      if (this.settings.companyTagline && !this.settings.tagline) this.settings.tagline = this.settings.companyTagline;
+
+      // Note: Do NOT trigger syncCloud() inside applyCloudData — doing so causes a continuous write-read echo storm.
+
+      // Protect explicit default invoice template selection from being overridden by stale cloud defaults
+      if (localDefaultInvTpl !== undefined && localDefaultInvTpl !== null && localDefaultInvTpl !== '') {
+        this.settings.defaultInvoiceTemplate = localDefaultInvTpl;
+      }
+      if (localInvoiceTpl !== undefined && localInvoiceTpl !== null && localInvoiceTpl !== '') {
+        this.settings.invoiceTemplate = localInvoiceTpl;
+      }
+
+      // Protect explicit local quotation template selection from being overridden by stale cloud defaults
+      if (localQuotationTpl !== undefined && localQuotationTpl !== null && localQuotationTpl !== '') {
+        this.settings.quotationTemplate = localQuotationTpl;
+      }
+      if (localDefaultQuotationTpl !== undefined && localDefaultQuotationTpl !== null && localDefaultQuotationTpl !== '') {
+        this.settings.defaultQuotationTemplate = localDefaultQuotationTpl;
+      }
+
+      // Protect local template visibility checklist from being wiped or overridden by cloud snapshot
+      if (Array.isArray(localAllowedInv)) {
+        this.settings.allowedInvoiceTemplates = localAllowedInv;
+      } else if (Array.isArray(cloudSettings.allowedInvoiceTemplates)) {
+        this.settings.allowedInvoiceTemplates = cloudSettings.allowedInvoiceTemplates;
+      }
+
+      if (Array.isArray(localAllowedQuote)) {
+        this.settings.allowedQuotationTemplates = localAllowedQuote;
+      } else if (Array.isArray(cloudSettings.allowedQuotationTemplates)) {
+        this.settings.allowedQuotationTemplates = cloudSettings.allowedQuotationTemplates;
+      }
+
+      this.syncBetaTemplatesToCustomTemplates(false);
+    } else {
+      if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+      this.settings.customTemplates = mergedTemplates;
+      this.settings.deletedIds = tombs;
+      this.syncBetaTemplatesToCustomTemplates(false);
+    }
+
+    if (cloudData.categories !== undefined) {
+      const cats = toArray(cloudData.categories);
+      if (cats.length > 0) {
+        cats.forEach(cloudCat => {
+          const localCat = (this.categories || []).find(c => c.id === cloudCat.id);
+          if (localCat && localCat.invoiceTemplate && !cloudCat.invoiceTemplate) {
+            cloudCat.invoiceTemplate = localCat.invoiceTemplate;
+          }
+        });
+        this.categories = cats;
+      }
+    }
+    if (cloudData.users !== undefined) {
+      let deletedUsers = [];
+      try { deletedUsers = JSON.parse(localStorage.getItem('tts_deleted_users') || '[]'); } catch (_) {}
+      const u = toArray(cloudData.users).filter(usr => usr && !isLegacyBlockedEmail(usr.email) && !deletedUsers.includes((usr.email || '').toLowerCase().trim()));
+      if (u.length > 0) this.users = u;
+    }
+    if (cloudData.superAdmins !== undefined) {
+      let localSa = [];
+      try { localSa = JSON.parse(localStorage.getItem('tts_super_admins') || '[]'); } catch (_) {}
+      const mergedSa = Array.from(new Set([
+        ...toArray(cloudData.superAdmins).map(e => String(e || '').toLowerCase().trim()),
+        ...toArray(localSa).map(e => String(e || '').toLowerCase().trim())
+      ])).filter(e => Boolean(e) && !isLegacyBlockedEmail(e) && !this.isSuperAdminDeleted(e, tombs));
+      if (mergedSa.length > 0) this.superAdmins = mergedSa;
+    }
+    if (cloudData.primaryAdmins !== undefined) {
+      const pa = toArray(cloudData.primaryAdmins).filter(e => !isLegacyBlockedEmail(e) && !this.isSuperAdminDeleted(e, tombs));
+      if (pa.length > 0) this.primaryAdmins = pa;
+    } else if (cloudSettings && cloudSettings.primaryAdmins !== undefined) {
+      const pa = toArray(cloudSettings.primaryAdmins).filter(e => !isLegacyBlockedEmail(e) && !this.isSuperAdminDeleted(e, tombs));
+      if (pa.length > 0) this.primaryAdmins = pa;
+    }
+    if (cloudData.auditLogs !== undefined) {
+      this.auditLogs = toArray(cloudData.auditLogs).filter(l => l && !isLegacyBlockedEmail(l.userEmail));
+    }
+    if (cloudData.userPresences && typeof cloudData.userPresences === 'object') {
+      this.userPresences = cloudData.userPresences;
+    }
+    this.sanitizeLegacyAccountsAndSettings();
+    this.repairLegacyInvoiceDates();
+    // Merging is not a user deletion — re-baseline so nothing gets tombstoned by accident.
+    this._snapshotKnownIds();
+  }
+
+  sanitizeLegacyAccountsAndSettings() {
+    // 1. Clean superAdmins & primaryAdmins
+    this.superAdmins = toArray(this.superAdmins || DEFAULT_SUPER_ADMINS)
+      .map(e => String(e || '').toLowerCase().trim())
+      .filter(e => Boolean(e) && !isLegacyBlockedEmail(e) && !this.isSuperAdminDeleted(e));
+    this.primaryAdmins = toArray(this.primaryAdmins || DEFAULT_PRIMARY_ADMINS)
+      .map(e => String(e || '').toLowerCase().trim())
+      .filter(e => Boolean(e) && !isLegacyBlockedEmail(e) && !this.isSuperAdminDeleted(e));
+    ROOT_MASTER_ADMINS.forEach(rm => {
+      if (!this.superAdmins.includes(rm)) this.superAdmins.unshift(rm);
+      if (!this.primaryAdmins.includes(rm)) this.primaryAdmins.unshift(rm);
+    });
+
+    // 2. Clean users array
+    this.users = toArray(this.users || DEFAULT_USERS).filter(u => u && !isLegacyBlockedEmail(u.email));
+    if (this.users.length === 0) {
+      this.users = JSON.parse(JSON.stringify(DEFAULT_USERS));
+    }
+
+    // 3. Clean currentUser if legacy
+    if (this.currentUser && (isLegacyBlockedEmail(this.currentUser.email) || /tech\s*tribe/i.test(String(this.currentUser.name || '')))) {
+      this.currentUser = JSON.parse(JSON.stringify(DEFAULT_USERS[0]));
+      this.saveCurrentUserSession(this.currentUser);
+    }
+
+    // 4. Clean userPresences
+    if (this.userPresences && typeof this.userPresences === 'object') {
+      Object.keys(this.userPresences).forEach(k => {
+        const p = this.userPresences[k];
+        if (isLegacyBlockedEmail(k) || (p && (isLegacyBlockedEmail(p.email) || /tech\s*tribe|al\s*banna|oshadha/i.test(String(p.name || ''))))) {
+          delete this.userPresences[k];
+        }
+      });
+      try {
+        if (typeof localStorage !== 'undefined') {
+          safeLocalStorageSet('tts_user_presences_v2', this.userPresences);
+        }
+      } catch (_) {}
+    }
+
+    // 5. Strip legacy mockup seed records if any cached IndexedDB/localStorage snapshot still contains them
+    const isMockSeedId = (id) => /^(prod-chess-|br-colombo-hq$|br-kandy-royal$|br-galle-southern$|coach-0[1-4]$|stu-00\d$|trn-2026-0[12]$|att-2026-|cls-auto-|ord-mock-|qt-mock-)/i.test(String(id || ''));
+    if (Array.isArray(this.products)) this.products = this.products.filter(x => x && !isMockSeedId(x.id));
+    if (Array.isArray(this.customers)) this.customers = this.customers.filter(x => x && !isMockSeedId(x.id));
+    if (Array.isArray(this.branches)) this.branches = this.branches.filter(x => x && !isMockSeedId(x.id));
+    if (Array.isArray(this.coaches)) this.coaches = this.coaches.filter(x => x && !isMockSeedId(x.id));
+    if (Array.isArray(this.tournaments)) this.tournaments = this.tournaments.filter(x => x && !isMockSeedId(x.id));
+    if (Array.isArray(this.attendanceSessions)) this.attendanceSessions = this.attendanceSessions.filter(x => x && !isMockSeedId(x.id));
+    if (Array.isArray(this.classSchedules)) this.classSchedules = this.classSchedules.filter(x => x && !isMockSeedId(x.id));
+    if (Array.isArray(this.orders)) this.orders = this.orders.filter(x => x && !isMockSeedId(x.id));
+    if (Array.isArray(this.quotations)) this.quotations = this.quotations.filter(x => x && !isMockSeedId(x.id));
+
+    // 6. Clean legacy settings values if they match Tech Tribe defaults
+    if (this.settings && typeof this.settings === 'object') {
+      const legacyStrings = {
+        regNo: ['250929044', '250929044-T', '250929044-E', 'REG NO : 250929044'],
+        companyRegNumber: ['250929044', '250929044-T', '250929044-E', 'REG NO : 250929044'],
+        address: ['No.79/41 C, Ariyajothi Mawatha, Hittetiya west, Matara.'],
+        companyAddress: ['No.79/41 C, Ariyajothi Mawatha, Hittetiya west, Matara.'],
+        branches: ['Branches: Malabe, Minuwangoda, Anuradhapura', 'Branches: Colombo, Mirissa, Kandy, Ella', 'Branches: Colombo, Matara, Galle, Negombo'],
+        companyBranches: ['Branches: Malabe, Minuwangoda, Anuradhapura'],
+        phone: ['0740116828 / 0711116828'],
+        companyPhone: ['0740116828 / 0711116828'],
+        bankAccountName: ['O V LIYANAGE'],
+        bankAccountNumber: ['80154613'],
+        bankName: ['BANK OF CEYLON - MATARA'],
+        signatoryTitle: ['[Founder/ Solution Architect]', '[Managing Director / Travel Curator]', '[Creative Director / Production Lead]'],
+        tagline: ['FOR ALL KIND OF IT & DIGITAL SOLUTIONS ENHANCED POWER WITH ARTIFICIAL INTELLIGENCE'],
+        companyTagline: ['FOR ALL KIND OF IT & DIGITAL SOLUTIONS ENHANCED POWER WITH ARTIFICIAL INTELLIGENCE']
+      };
+      Object.keys(legacyStrings).forEach(field => {
+        const val = String(this.settings[field] || '').trim();
+        if (legacyStrings[field].some(leg => leg.toLowerCase() === val.toLowerCase())) {
+          this.settings[field] = '';
+        }
+      });
+      if (isLegacyBlockedEmail(this.settings.email)) this.settings.email = '';
+      if (isLegacyBlockedEmail(this.settings.companyEmail)) this.settings.companyEmail = '';
+      if (String(this.settings.invoicePrefix || '').startsWith('IN-TS-')) {
+        this.settings.invoicePrefix = `INV-${new Date().getFullYear()}-`;
+      }
+      if (String(this.settings.quotationPrefix || '').startsWith('QT-TS-')) {
+        this.settings.quotationPrefix = `QT-${new Date().getFullYear()}-`;
+      }
+      if (Array.isArray(this.settings.primaryAdmins)) {
+        this.settings.primaryAdmins = this.primaryAdmins;
+      }
+      // Keep only the single Official Authentic A4 Print template
+      this.settings.defaultInvoiceTemplate = 'tpl-official-authentic-a4';
+      this.settings.quotationTemplate = 'tpl-official-authentic-a4';
+      this.settings.allowedInvoiceTemplates = ['tpl-official-authentic-a4'];
+      this.settings.allowedQuotationTemplates = ['tpl-official-authentic-a4'];
+      if (this.settings.betaInvoiceTemplates && typeof this.settings.betaInvoiceTemplates === 'object') {
+        const officialDesign = this.settings.betaInvoiceTemplates['Official Authentic A4 Print'];
+        this.settings.betaInvoiceTemplates = officialDesign ? { 'Official Authentic A4 Print': officialDesign } : {};
+      }
+    }
+
+    try {
+      localStorage.setItem('tts_super_admins', JSON.stringify(this.superAdmins));
+      localStorage.setItem('tts_primary_admins', JSON.stringify(this.primaryAdmins));
+      localStorage.removeItem('inv-custom-templates');
+      localStorage.removeItem('tts_allowed_inv_tpls');
+      localStorage.removeItem('tts_allowed_quote_tpls');
+    } catch (_) {}
+  }
+
+
+  repairLegacyInvoiceDates() {
+    let repaired = false;
+    (this.orders || []).forEach(order => {
+      if (order.date && (order.date.includes('06:30:00.000Z') || order.date.includes('T12:00:00') || order.date.includes('T00:00:00'))) {
+        if (order.id && order.id.startsWith('ord-')) {
+          const rawTs = parseInt(order.id.replace('ord-', ''), 10);
+          if (!isNaN(rawTs) && rawTs > 1700000000000) {
+            const nextDate = new Date(rawTs).toISOString();
+            if (nextDate !== order.date) {
+              order.date = nextDate;
+              repaired = true;
+            }
+          }
+        }
+      }
+    });
+    (this.quotations || []).forEach(quote => {
+      if (quote.date && (quote.date.includes('06:30:00.000Z') || quote.date.includes('T12:00:00') || quote.date.includes('T00:00:00'))) {
+        if (quote.id && quote.id.startsWith('quot-')) {
+          const rawTs = parseInt(quote.id.replace('quot-', ''), 10);
+          if (!isNaN(rawTs) && rawTs > 1700000000000) {
+            const nextDate = new Date(rawTs).toISOString();
+            if (nextDate !== quote.date) {
+              quote.date = nextDate;
+              repaired = true;
+            }
+          }
+        }
+      }
+    });
+    if (repaired && this._firebaseReady && Date.now() - (this._lastLegacyDateRepairAt || 0) > 60000) {
+      this._lastLegacyDateRepairAt = Date.now();
+      this.syncCloud();
+    }
+  }
+
+  ensureA4PortraitAndCustomizerFields() {
+    if (!this.categories || !Array.isArray(this.categories) || this.categories.length === 0) {
+      this.categories = DEFAULT_CATEGORIES;
+    }
+    // Upgrade legacy category invoiceTemplate IDs to modern system template IDs
+    (this.categories || []).forEach(cat => {
+      if (cat.invoiceTemplate === 'default_standard') cat.invoiceTemplate = 'tpl-sys-classic-navy';
+      else if (cat.invoiceTemplate === 'cctv_security') cat.invoiceTemplate = 'tpl-sys-cctv-dark';
+      else if (cat.invoiceTemplate === 'laptop_computer') cat.invoiceTemplate = 'tpl-sys-laptop-indigo';
+      else if (cat.invoiceTemplate === 'office_machine') cat.invoiceTemplate = 'tpl-sys-emerald-corp';
+    });
+  }
+
+  async syncCloud() {
+    if (!this.isOnline) return;
+    const currentNamespace = this.getDbNamespace();
+    try {
+      const now = new Date().toISOString();
+      this._markOwnTimestamp(now);
+      const sysMeta = this.getSystemMeta();
+      const success = await syncToFirestore({
+        updatedAt: now,
+        system: sysMeta.system || "NINTAVUR CHESS UNION ERP",
+        products: toArray(this.products),
+        customers: toArray(this.customers),
+        branches: toArray(this.branches),
+        coaches: toArray(this.coaches),
+        tournaments: toArray(this.tournaments),
+        attendanceSessions: toArray(this.attendanceSessions),
+        classSchedules: toArray(this.classSchedules),
+        suppliers: toArray(this.suppliers),
+        purchases: toArray(this.purchases),
+        orders: toArray(this.orders),
+        recycleBin: toArray(this.recycleBin),
+        settings: this.settings,
+        customTemplates: toArray(this.settings?.customTemplates),
+        categories: toArray(this.categories),
+        quotations: toArray(this.quotations),
+        payments: toArray(this.payments),
+        users: toArray(this.users),
+        superAdmins: toArray(this.getSuperAdmins()),
+        primaryAdmins: toArray(this.getPrimaryAdmins()),
+        auditLogs: toArray(this.auditLogs),
+        userPresences: this.userPresences
+      }, currentNamespace);
+      this.isCloudSynced = success;
+      this.notify();
+    } catch (e) {
+      this.isCloudSynced = false;
+    }
+  }
+
+  loadState() {
+    const sysDefaults = SYSTEM_DEFAULTS[this.activeSystem] || SYSTEM_DEFAULTS.solutions;
+
+    this.products = JSON.parse(JSON.stringify(DEFAULT_PRODUCTS));
+    // Filter out any products that were deleted and tombstoned
+    try {
+      const rawState = localStorage.getItem(`tt_local_state_${this.activeSystem}`);
+      const rawTombs = rawState ? JSON.parse(rawState)?.settings?.deletedIds : null;
+      if (rawTombs) {
+        this.products = this.products.filter(p => !isTombstoned(rawTombs, `prod:${p.id}`, p.updatedAt) && (!p.sku || !isTombstoned(rawTombs, `prod:${p.sku}`, p.updatedAt)));
+      }
+    } catch (_) {}
+    this.customers = JSON.parse(JSON.stringify(DEFAULT_CUSTOMERS));
+    this.orders = JSON.parse(JSON.stringify(DEFAULT_ORDERS));
+    this.recycleBin = [];
+    this.settings = JSON.parse(JSON.stringify(sysDefaults.settings || DEFAULT_SETTINGS));
+    this.categories = JSON.parse(JSON.stringify(sysDefaults.categories || DEFAULT_CATEGORIES));
+    this.quotations = JSON.parse(JSON.stringify(DEFAULT_QUOTATIONS));
+    this.payments = JSON.parse(JSON.stringify(DEFAULT_PAYMENTS));
+    this.users = JSON.parse(JSON.stringify(DEFAULT_USERS));
+    this.superAdmins = JSON.parse(JSON.stringify(DEFAULT_SUPER_ADMINS));
+    this.primaryAdmins = JSON.parse(JSON.stringify(DEFAULT_PRIMARY_ADMINS));
+    this.suppliers = JSON.parse(JSON.stringify(DEFAULT_SUPPLIERS));
+    this.purchases = [];
+    this.branches = JSON.parse(JSON.stringify(DEFAULT_BRANCHES));
+    this.coaches = JSON.parse(JSON.stringify(DEFAULT_COACHES));
+    this.tournaments = JSON.parse(JSON.stringify(DEFAULT_TOURNAMENTS));
+    this.attendanceSessions = JSON.parse(JSON.stringify(DEFAULT_ATTENDANCE));
+    this.classSchedules = JSON.parse(JSON.stringify(RESTORED_CLASS_SCHEDULES));
+
+    // Restore user modifications from LocalStorage immediately (prevents reset on refresh)
+    try {
+      const cacheKey = `tt_local_state_${this.activeSystem}`;
+      const cached = localStorage.getItem(cacheKey);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed.settings) {
+          this.settings = { ...this.settings, ...parsed.settings };
+          if (this.settings.address && !this.settings.companyAddress) this.settings.companyAddress = this.settings.address;
+          if (this.settings.phone && !this.settings.companyPhone) this.settings.companyPhone = this.settings.phone;
+          if (this.settings.email && !this.settings.companyEmail) this.settings.companyEmail = this.settings.email;
+          if (this.settings.branches && !this.settings.companyBranches) this.settings.companyBranches = this.settings.branches;
+          if (this.settings.regNo && !this.settings.companyRegNumber) this.settings.companyRegNumber = this.settings.regNo;
+          if (this.settings.companyName && !this.settings.compName) this.settings.compName = this.settings.companyName;
+          if (this.settings.tagline && !this.settings.companyTagline) this.settings.companyTagline = this.settings.tagline;
+          if (Array.isArray(parsed.settings.customTemplates) && parsed.settings.customTemplates.length > 0) {
+            this.settings.customTemplates = parsed.settings.customTemplates;
+          }
+        }
+        if (Array.isArray(parsed.customTemplates) && parsed.customTemplates.length > 0) {
+          if (!this.settings) this.settings = {};
+          this.settings.customTemplates = parsed.customTemplates;
+        }
+        if (Array.isArray(parsed.products) && parsed.products.length > 0) {
+          this.products = parsed.products;
+        }
+        if (Array.isArray(parsed.customers) && parsed.customers.length > 0) this.customers = parsed.customers;
+        if (Array.isArray(parsed.orders) && parsed.orders.length > 0) this.orders = parsed.orders;
+        if (Array.isArray(parsed.quotations) && parsed.quotations.length > 0) this.quotations = parsed.quotations;
+        if (Array.isArray(parsed.categories) && parsed.categories.length > 0) this.categories = parsed.categories;
+        if (Array.isArray(parsed.recycleBin)) this.recycleBin = parsed.recycleBin;
+        if (Array.isArray(parsed.payments) && parsed.payments.length > 0) this.payments = parsed.payments;
+        if (Array.isArray(parsed.users) && parsed.users.length > 0) {
+          this.users = parsed.users;
+        }
+        if (Array.isArray(parsed.superAdmins) && parsed.superAdmins.length > 0) {
+          this.superAdmins = parsed.superAdmins;
+        }
+        if (Array.isArray(parsed.primaryAdmins) && parsed.primaryAdmins.length > 0) {
+          this.primaryAdmins = parsed.primaryAdmins;
+        }
+        if (Array.isArray(parsed.suppliers)) {
+          this.suppliers = parsed.suppliers.filter(s => s && s.id && !String(s.id).startsWith('supp-00'));
+        }
+        if (Array.isArray(parsed.purchases)) {
+          this.purchases = parsed.purchases;
+        }
+        if (Array.isArray(parsed.branches) && parsed.branches.length > 0) {
+          this.branches = parsed.branches;
+        }
+        if (Array.isArray(parsed.coaches) && parsed.coaches.length > 0) {
+          this.coaches = parsed.coaches;
+        }
+        if (Array.isArray(parsed.tournaments) && parsed.tournaments.length > 0) {
+          this.tournaments = parsed.tournaments;
+        }
+        if (Array.isArray(parsed.attendanceSessions) && parsed.attendanceSessions.length > 0) {
+          this.attendanceSessions = parsed.attendanceSessions;
+        }
+        if (Array.isArray(parsed.classSchedules) && parsed.classSchedules.length > 0) {
+          this.classSchedules = parsed.classSchedules;
+        }
+        if (parsed.updatedAt) this.lastSavedAt = parsed.updatedAt;
+        // One-time production cleanup: strip legacy mockup records while preserving real data & settings
+        try {
+          if (!localStorage.getItem('ncu_prod_clean_v2')) {
+            const isMockId = (id) => /^(prod-chess-|br-colombo-hq$|br-kandy-royal$|br-galle-southern$|coach-0[1-4]$|stu-00\d$|trn-2026-0[12]$|att-2026-|cls-auto-|ord-mock-|qt-mock-)/i.test(String(id || ''));
+            this.products = (this.products || []).filter(x => !isMockId(x?.id));
+            this.customers = (this.customers || []).filter(x => !isMockId(x?.id));
+            this.branches = (this.branches || []).filter(x => !isMockId(x?.id));
+            this.coaches = (this.coaches || []).filter(x => !isMockId(x?.id));
+            this.tournaments = (this.tournaments || []).filter(x => !isMockId(x?.id));
+            this.attendanceSessions = (this.attendanceSessions || []).filter(x => !isMockId(x?.id));
+            this.classSchedules = (this.classSchedules || []).filter(x => !isMockId(x?.id));
+            this.orders = (this.orders || []).filter(x => !isMockId(x?.id));
+            this.quotations = (this.quotations || []).filter(x => !isMockId(x?.id));
+            try {
+              const rawPersistOrd = localStorage.getItem('tts_orders_persistent_cache');
+              if (rawPersistOrd) {
+                const parsedOrd = JSON.parse(rawPersistOrd);
+                if (Array.isArray(parsedOrd)) {
+                  safeLocalStorageSet('tts_orders_persistent_cache', parsedOrd.filter(x => !isMockId(x?.id)));
+                }
+              }
+            } catch (_) {}
+            safeLocalStorageSet('ncu_prod_clean_v2', '1');
+            safeLocalStorageSet('ncu_mock_seeded_v1', '1');
+          }
+        } catch (_) {}
+        console.info(`[Store : ${this.activeSystem}]  Restored user modifications from browser storage.`);
+        // Restore from instant persistent orders cache if any non-deleted order was created offline
+        try {
+          let activeTombs = this.settings?.deletedIds || {};
+          try {
+            const rawFastTombs = localStorage.getItem(`tts_deleted_tombstones_${this.activeSystem}`);
+            if (rawFastTombs) activeTombs = mergeTombstones(activeTombs, JSON.parse(rawFastTombs));
+          } catch (_) {}
+          if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+          this.settings.deletedIds = activeTombs;
+
+          const rawPersistentOrders = localStorage.getItem('tts_orders_persistent_cache');
+          if (rawPersistentOrders) {
+            const pOrders = JSON.parse(rawPersistentOrders);
+            if (Array.isArray(pOrders) && pOrders.length > 0) {
+              const alivePersistentOrders = pOrders.filter(po => po && po.id && !isTombstoned(activeTombs, `ord:${po.id}`, po.updatedAt));
+              if (alivePersistentOrders.length !== pOrders.length) {
+                safeLocalStorageSet('tts_orders_persistent_cache', alivePersistentOrders);
+              }
+              alivePersistentOrders.forEach(po => {
+                if (!this.orders.some(o => o.id === po.id || o.invoiceNumber === po.invoiceNumber)) {
+                  this.orders.unshift(po);
+                  console.info(`[Store]  Restored offline invoice #${po.invoiceNumber} from instant persistent cache.`);
+                }
+              });
+            }
+          }
+        } catch (_) {}
+      } else {
+        const cachedSettings = localStorage.getItem(`tt_local_settings_${this.activeSystem}`);
+        if (cachedSettings) {
+          const parsedSettings = JSON.parse(cachedSettings);
+          this.settings = { ...this.settings, ...parsedSettings };
+          if (Array.isArray(parsedSettings.customTemplates) && parsedSettings.customTemplates.length > 0) {
+            this.settings.customTemplates = parsedSettings.customTemplates;
+          }
+        }
+      }
+
+      // Check for standalone cached products fallback (in case full state was too large for single key)
+      const cachedProducts = localStorage.getItem(`tt_local_products_${this.activeSystem}`);
+      if (cachedProducts) {
+        try {
+          const parsedProds = JSON.parse(cachedProducts);
+          if (Array.isArray(parsedProds) && parsedProds.length > 0) {
+            this.products = parsedProds;
+          }
+        } catch (_) {}
+      }
+
+      // Always restore custom product images from persistent dedicated cache
+      const rawCustomImgs = localStorage.getItem('tts_custom_product_images');
+      if (rawCustomImgs) {
+        try {
+          const customImgs = JSON.parse(rawCustomImgs);
+          if (customImgs && typeof customImgs === 'object') {
+            this.products.forEach(p => {
+              const savedImg = customImgs[p.id] || (p.sku ? customImgs[p.sku] : null);
+              if (savedImg && savedImg.trim() && savedImg !== '/assets/thumb_cctv_camera.jpg') {
+                p.imageUrl = savedImg;
+              }
+            });
+          }
+        } catch (_) {}
+      }
+    } catch (err) {
+      console.warn('[Store] LocalStorage load note:', err);
+    }
+
+    // Direct restoration of allowed templates visibility checklist (shields against stale snapshots)
+    try {
+      const rawInv = localStorage.getItem('tts_allowed_inv_tpls');
+      if (rawInv) {
+        const parsed = JSON.parse(rawInv);
+        if (Array.isArray(parsed)) {
+          if (!this.settings) this.settings = {};
+          this.settings.allowedInvoiceTemplates = parsed;
+        }
+      }
+      const rawQuote = localStorage.getItem('tts_allowed_quote_tpls');
+      if (rawQuote) {
+        const parsed = JSON.parse(rawQuote);
+        if (Array.isArray(parsed)) {
+          if (!this.settings) this.settings = {};
+          this.settings.allowedQuotationTemplates = parsed;
+        }
+      }
+
+      // Direct restoration of assigned default templates (shields against stale snapshots)
+      const rawDefInv = localStorage.getItem('tts_default_inv_tpl');
+      if (rawDefInv !== null && rawDefInv !== undefined && rawDefInv !== '') {
+        if (!this.settings) this.settings = {};
+        this.settings.defaultInvoiceTemplate = rawDefInv;
+        this.settings.invoiceTemplate = rawDefInv;
+      }
+      const rawDefQuote = localStorage.getItem('tts_default_quote_tpl');
+      if (rawDefQuote !== null && rawDefQuote !== undefined && rawDefQuote !== '') {
+        if (!this.settings) this.settings = {};
+        this.settings.quotationTemplate = rawDefQuote;
+        this.settings.defaultQuotationTemplate = rawDefQuote;
+      }
+      const cachedUsers = localStorage.getItem('tts_users');
+      if (cachedUsers) {
+        const parsed = JSON.parse(cachedUsers);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          this.users = parsed;
+        }
+      }
+      const cachedSuper = localStorage.getItem('tts_super_admins');
+      if (cachedSuper) {
+        const parsed = JSON.parse(cachedSuper);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          this.superAdmins = parsed;
+        }
+      }
+      const cachedPrimary = localStorage.getItem('tts_primary_admins');
+      if (cachedPrimary) {
+        const parsed = JSON.parse(cachedPrimary);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          this.primaryAdmins = parsed;
+        }
+      } else if (this.settings && Array.isArray(this.settings.primaryAdmins) && this.settings.primaryAdmins.length > 0) {
+        this.primaryAdmins = this.settings.primaryAdmins;
+      }
+    } catch (_) {}
+
+    // Filter out any super admins marked deleted or legacy blocked and enforce ROOT_MASTER_ADMINS priority order
+    this.superAdmins = (this.superAdmins || DEFAULT_SUPER_ADMINS).filter(e => !isLegacyBlockedEmail(e) && !this.isSuperAdminDeleted(e));
+    this.primaryAdmins = (this.primaryAdmins || DEFAULT_PRIMARY_ADMINS).filter(e => !isLegacyBlockedEmail(e) && !this.isSuperAdminDeleted(e));
+    ROOT_MASTER_ADMINS.forEach(rm => {
+      if (!this.superAdmins.some(e => (e || '').toLowerCase().trim() === rm)) this.superAdmins.push(rm);
+      if (!this.primaryAdmins.some(e => (e || '').toLowerCase().trim() === rm)) this.primaryAdmins.push(rm);
+    });
+    const sortAdminList = (arr) => {
+      const copy = [...(arr || [])];
+      copy.sort((a, b) => {
+        const cleanA = (a || '').toLowerCase().trim();
+        const cleanB = (b || '').toLowerCase().trim();
+        const idxA = ROOT_MASTER_ADMINS.indexOf(cleanA);
+        const idxB = ROOT_MASTER_ADMINS.indexOf(cleanB);
+        if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+        if (idxA !== -1) return -1;
+        if (idxB !== -1) return 1;
+        return 0;
+      });
+      return copy;
+    };
+    this.superAdmins = sortAdminList(this.superAdmins);
+    this.primaryAdmins = sortAdminList(this.primaryAdmins);
+    this.sanitizeLegacyAccountsAndSettings();
+
+    // Enforce tombstone filtering across all locally restored collections so deleted records never flash or resurrect on refresh
+    try {
+      const rawFastTombs = localStorage.getItem(`tts_deleted_tombstones_${this.activeSystem}`);
+      if (rawFastTombs) {
+        if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+        this.settings.deletedIds = mergeTombstones(this.settings.deletedIds || {}, JSON.parse(rawFastTombs));
+      }
+    } catch (_) {}
+    const startupTombs = this.settings?.deletedIds || {};
+    this.orders = toArray(this.orders).filter(o => !o?.id || !isTombstoned(startupTombs, `ord:${o.id}`, o.updatedAt));
+    this.quotations = toArray(this.quotations).filter(q => !q?.id || !isTombstoned(startupTombs, `quo:${q.id}`, q.updatedAt));
+    this.products = toArray(this.products).filter(p => !p?.id || (!isTombstoned(startupTombs, `prod:${p.id}`, p.updatedAt) && (!p.sku || !isTombstoned(startupTombs, `prod:${p.sku}`, p.updatedAt))));
+    this.customers = toArray(this.customers).filter(c => !c?.id || !isTombstoned(startupTombs, `cust:${c.id}`, c.updatedAt));
+    this.payments = toArray(this.payments).filter(p => !p?.id || !isTombstoned(startupTombs, `pay:${p.id}`, p.updatedAt));
+
+    this.chatThreads = [];
+    this.activeThreadId = null;
+    this.ensureChatThreads();
+    this.ensureA4PortraitAndCustomizerFields();
+    this._snapshotKnownIds();
+    console.info(`[Store : ${this.activeSystem}]  State loaded with user persistence.`);
+  }
+
+  ensureChatThreads() {
+    if (!Array.isArray(this.chatThreads) || this.chatThreads.length === 0) {
+      this.chatThreads = [
+        {
+          id: 'thread-default',
+          title: 'AI ERP Assistant',
+          createdAt: new Date().toISOString(),
+          messages: [
+            {
+              id: 'msg-welcome',
+              sender: 'assistant',
+              text: 'Hello! I am your AI ERP Assistant. How can I help you manage your inventory, sales, quotations, or store settings today?',
+              timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            }
+          ]
+        }
+      ];
+      this.activeThreadId = 'thread-default';
+    }
+    if (!this.activeThreadId || !this.chatThreads.some(t => t.id === this.activeThreadId)) {
+      this.activeThreadId = this.chatThreads[0].id;
+    }
+  }
+
+  createChatThread(title = 'New AI Chat') {
+    const newThread = {
+      id: 'thread-' + Date.now(),
+      title: title,
+      createdAt: new Date().toISOString(),
+      messages: [
+        {
+          id: 'msg-' + Date.now(),
+          sender: 'assistant',
+          text: 'New chat session started. Ask me anything about your stock, revenue, or store features!',
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        }
+      ]
+    };
+    this.chatThreads.unshift(newThread);
+    this.activeThreadId = newThread.id;
+    this.persist(false);
+    this.notify();
+    return newThread;
+  }
+
+  deleteChatThread(threadId) {
+    if (this.chatThreads.length <= 1) {
+      const thread = this.chatThreads.find(t => t.id === threadId);
+      if (thread) {
+        thread.messages = [
+          {
+            id: 'msg-' + Date.now(),
+            sender: 'assistant',
+            text: 'Chat history cleared. How can I assist you?',
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          }
+        ];
+      }
+    } else {
+      this.chatThreads = this.chatThreads.filter(t => t.id !== threadId);
+      if (this.activeThreadId === threadId) {
+        this.activeThreadId = this.chatThreads[0].id;
+      }
+    }
+    this.persist(false);
+    this.notify();
+  }
+
+  selectChatThread(threadId) {
+    if (this.chatThreads.some(t => t.id === threadId)) {
+      this.activeThreadId = threadId;
+      this.notify();
+    }
+  }
+
+  addMessageToThread(threadId, messageObj) {
+    const thread = this.chatThreads.find(t => t.id === threadId);
+    if (thread) {
+      thread.messages.push(messageObj);
+      if (thread.title === 'New AI Chat' && messageObj.sender === 'user') {
+        thread.title = messageObj.text.slice(0, 22) + (messageObj.text.length > 22 ? '...' : '');
+      }
+      this.persist(false);
+      this.notify();
+    }
+  }
+
+  ensureA4PortraitAndCustomizerFields() {
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    if (!this.settings.invoiceCustomizer) {
+      this.settings.invoiceCustomizer = { ...DEFAULT_SETTINGS.invoiceCustomizer };
+    }
+    if (!this.categories || !Array.isArray(this.categories) || this.categories.length === 0) {
+      this.categories = DEFAULT_CATEGORIES;
+    }
+    // Upgrade legacy category invoiceTemplate IDs to modern template IDs
+    (this.categories || []).forEach(cat => {
+      if (cat.invoiceTemplate === 'default_standard') cat.invoiceTemplate = 'tpl-sys-classic-navy';
+      else if (cat.invoiceTemplate === 'cctv_security') cat.invoiceTemplate = 'tpl-sys-cctv-dark';
+      else if (cat.invoiceTemplate === 'laptop_computer') cat.invoiceTemplate = 'tpl-sys-laptop-indigo';
+      else if (cat.invoiceTemplate === 'office_machine') cat.invoiceTemplate = 'tpl-sys-emerald-corp';
+      else if (cat.invoiceTemplate === 'tpl-tech-tribe-official-final') cat.invoiceTemplate = 'tpl-official-authentic-a4';
+    });
+    if (this.settings && this.settings.quotationTemplate === 'tpl-tech-tribe-official-final') {
+      this.settings.quotationTemplate = 'tpl-official-authentic-a4';
+    }
+    if (this.settings && this.settings.defaultQuotationTemplate === 'tpl-tech-tribe-official-final') {
+      this.settings.defaultQuotationTemplate = 'tpl-official-authentic-a4';
+    }
+    const ic = this.settings.invoiceCustomizer;
+    // Default paper size strictly to A4 portrait
+    if (!ic.paperSize || ic.paperSize === 'a4_landscape') {
+      ic.paperSize = 'a4_portrait';
+    }
+    if (!Array.isArray(ic.canvasElements)) ic.canvasElements = [];
+    if (!Array.isArray(ic.uploadsLibrary)) ic.uploadsLibrary = [];
+    if (!ic.textStyles || typeof ic.textStyles !== 'object') ic.textStyles = {};
+    if (ic.watermarkOpacity === undefined) ic.watermarkOpacity = 0.08;
+    if (ic.watermarkSize === undefined) ic.watermarkSize = 420;
+    if (ic.watermarkRotation === undefined) ic.watermarkRotation = -20;
+    if (ic.watermarkOffsetX === undefined) ic.watermarkOffsetX = 0;
+    if (ic.watermarkOffsetY === undefined) ic.watermarkOffsetY = 0;
+    if (!ic.watermarkUrl || ic.watermarkUrl === '/assets/excel_invoice_img_1.png') {
+      ic.watermarkUrl = '/assets/watermark.jpeg';
+    }
+    if (ic.stampRotation === undefined) ic.stampRotation = -12;
+    if (ic.logoRotation === undefined) ic.logoRotation = 0;
+    if (ic.signatureRotation === undefined) ic.signatureRotation = 0;
+    if (!ic.footerImageUrl) ic.footerImageUrl = '/assets/invoice_footer.png';
+    if (ic.showBrandLogos === undefined) ic.showBrandLogos = true;
+    ic.showStamp = false;
+    ic.showSignature = false;
+
+    // Ensure termsList in invoiceCustomizer and all custom templates stays in sync with global settings
+    if (Array.isArray(this.settings.termsList) && this.settings.termsList.length > 0) {
+      if (ic) {
+        ic.customTermsList = [...this.settings.termsList];
+        ic.termsList = [...this.settings.termsList];
+        delete ic.termsCustomHtml;
+      }
+      if (Array.isArray(this.settings.customTemplates)) {
+        this.settings.customTemplates.forEach(t => {
+          if (t.config) {
+            t.config.termsList = [...this.settings.termsList];
+            t.config.customTermsList = [...this.settings.termsList];
+            delete t.config.termsCustomHtml;
+          }
+        });
+      }
+    }
+
+    const currentYear = new Date().getFullYear();
+    if (!this.settings.invoicePrefix || this.settings.invoicePrefix === '100/02/' || this.settings.invoicePrefix.startsWith(`IN-${currentYear}-`) || !this.settings.invoicePrefix.startsWith(`IN-TS-${currentYear}-`)) {
+      this.settings.invoicePrefix = `IN-TS-${currentYear}-`;
+    }
+    if (!this.settings.quotationPrefix || this.settings.quotationPrefix === 'QT-2026/' || this.settings.quotationPrefix.startsWith(`QT-${currentYear}-`) || !this.settings.quotationPrefix.startsWith(`QT-TS-${currentYear}-`)) {
+      this.settings.quotationPrefix = `QT-TS-${currentYear}-`;
+    }
+
+    const sanitizeCustomConfig = (cfg) => {
+      if (!cfg) return;
+      if (cfg.customTextValues && cfg.customTextValues.docNumberVal) {
+        if (!String(cfg.customTextValues.docNumberVal).startsWith('IN-') && !String(cfg.customTextValues.docNumberVal).startsWith('QT-')) {
+          delete cfg.customTextValues.docNumberVal;
+        }
+      }
+    };
+    sanitizeCustomConfig(this.settings.invoiceCustomizer);
+    if (Array.isArray(this.settings.customTemplates)) {
+      this.settings.customTemplates.forEach(t => sanitizeCustomConfig(t.config));
+    }
+
+    this.syncBetaTemplatesToCustomTemplates();
+    this.sanitizeDemoRecords();
+    this.normalizePaymentReceiptNumbers();
+  }
+
+  getNextReceiptNo() {
+    let maxSeq = 0;
+    const extractSeq = (val) => {
+      if (!val) return 0;
+      const m = String(val).trim().match(/^(?:REC(?:-TT)?-|RCP-)?(\d+)$/i) || String(val).trim().match(/(\d+)$/);
+      return m ? (parseInt(m[1], 10) || 0) : 0;
+    };
+    if (Array.isArray(this.payments)) {
+      this.payments.forEach(p => {
+        const s = extractSeq(p?.receiptNo);
+        if (s > maxSeq) maxSeq = s;
+      });
+    }
+    if (Array.isArray(this.recycleBin)) {
+      this.recycleBin.forEach(item => {
+        const s = extractSeq(item?.data?.receiptNo || item?.receiptNo);
+        if (s > maxSeq) maxSeq = s;
+      });
+    }
+    const nextSeq = Math.max(maxSeq, Array.isArray(this.payments) ? this.payments.length : 0) + 1;
+    const digits = Math.max(4, parseInt(this.settings?.receiptDigits || this.settings?.receiptPaddingDigits, 10) || 6);
+    return formatReceiptNumber(null, nextSeq, digits);
+  }
+
+  normalizePaymentReceiptNumbers() {
+    if (!Array.isArray(this.payments) || this.payments.length === 0) return;
+    let maxSeq = 0;
+    this.payments.forEach(p => {
+      if (!p || !p.receiptNo) return;
+      const m = String(p.receiptNo).trim().match(/^(?:REC(?:-TT)?-|RCP-)?(\d+)$/i) || String(p.receiptNo).trim().match(/(\d+)$/);
+      if (m) {
+        const s = parseInt(m[1], 10) || 0;
+        if (s > maxSeq) maxSeq = s;
+      }
+    });
+    const digits = Math.max(4, parseInt(this.settings?.receiptDigits || this.settings?.receiptPaddingDigits, 10) || 6);
+    for (let i = this.payments.length - 1; i >= 0; i--) {
+      const p = this.payments[i];
+      if (!p) continue;
+      if (p.receiptNo && String(p.receiptNo).trim()) {
+        p.receiptNo = formatReceiptNumber(p.receiptNo, 0, digits);
+      } else {
+        maxSeq += 1;
+        p.receiptNo = formatReceiptNumber(null, maxSeq, digits);
+      }
+    }
+  }
+
+  sanitizeDemoRecords() {
+    // Automatically purge old demo records (e.g. Saman Kumara / 100/02/001 / 2026/002/004 / REC-0001) from state
+    const isDemoOrder = o => (
+      o.invoiceNumber === '100/02/001' || 
+      o.invoiceNumber === '100/02/034' || 
+      o.invoiceNumber === '2026/002/004' || 
+      (o.customer && o.customer.name === 'Saman Kumara')
+    );
+    const isDemoPayment = p => (
+      p.invoiceNumber === '100/02/001' || 
+      p.invoiceNumber === '2026/002/004' || 
+      p.customerName === 'Saman Kumara' || 
+      p.receiptNo === 'REC-0001'
+    );
+    const isDemoCustomer = c => (c.name === 'Saman Kumara' || c.phone === '0778945120');
+
+    if (Array.isArray(this.orders)) {
+      this.orders = this.orders.filter(o => !isDemoOrder(o));
+    }
+    if (Array.isArray(this.payments)) {
+      this.payments = this.payments.filter(p => !isDemoPayment(p));
+    }
+    if (Array.isArray(this.customers)) {
+      this.customers = this.customers.filter(c => !isDemoCustomer(c));
+    }
+  }
+
+  resetToDefaults() {
+    this.products = JSON.parse(JSON.stringify(DEFAULT_PRODUCTS));
+    this.customers = JSON.parse(JSON.stringify(DEFAULT_CUSTOMERS));
+    this.orders = JSON.parse(JSON.stringify(DEFAULT_ORDERS));
+    this.recycleBin = [];
+    this.settings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+    this.categories = JSON.parse(JSON.stringify(DEFAULT_CATEGORIES));
+    this.quotations = JSON.parse(JSON.stringify(DEFAULT_QUOTATIONS));
+    this.payments = JSON.parse(JSON.stringify(DEFAULT_PAYMENTS));
+    this.chatThreads = [];
+    this.activeThreadId = null;
+    this.ensureChatThreads();
+    this.persist(false);
+  }
+
+  // GUARANTEED SAFE CLIENT HANDOVER PURGE:
+  // Purges all transactional demo records (products, orders, customers, quotes, payments, recycle bin)
+  // across all 3 IndexedDB database tiers + LocalStorage + Firebase Cloud, while PRESERVING 100% of
+  // your custom Canva invoice designs, layout settings, bank details, company profile, and terms.
+  clearAllDemoDataKeepSettings() {
+    this.recordSnapshot('Clean Demo Data for Client Handover');
+    this.products = [];
+    this.customers = [];
+    this.orders = [];
+    this.quotations = [];
+    this.payments = [];
+    this.recycleBin = [];
+    // Ensure current settings (customizer alignments, custom terms, bank details, template designs) remain 100% intact
+    this.ensureA4PortraitAndCustomizerFields();
+    this.persist(false);
+    this.notify();
+    return true;
+  }
+
+  recordSnapshot(actionName = 'Edit') {
+    const snapshot = {
+      actionName,
+      timestamp: new Date().toISOString(),
+      products: this._fastClone(this.products),
+      customers: this._fastClone(this.customers),
+      orders: this._fastClone(this.orders),
+      recycleBin: this._fastClone(this.recycleBin),
+      settings: this._fastClone(this.settings),
+      categories: this._fastClone(this.categories),
+      quotations: this._fastClone(this.quotations),
+      payments: this._fastClone(this.payments)
+    };
+    this.undoStack.push(snapshot);
+    if (this.undoStack.length > 10) this.undoStack.shift();
+    this.redoStack = [];
+    if (this._snapshotArchiveTimer) clearTimeout(this._snapshotArchiveTimer);
+    this._snapshotArchiveTimer = setTimeout(() => {
+      try {
+        // Truncate heavy base64 strings & template blobs in localStorage snapshot copy so undo archive never blocks UI or blows 5MB quota
+        const slimSettings = snapshot.settings ? { ...snapshot.settings } : {};
+        delete slimSettings.customTemplates;
+        delete slimSettings.betaInvoiceTemplates;
+        delete slimSettings.activeBetaDesign;
+        if (slimSettings.invoiceCustomizer) {
+          slimSettings.invoiceCustomizer = { ...slimSettings.invoiceCustomizer, uploadsLibrary: [], canvasElements: [] };
+        }
+        const lightweightSnapshot = {
+          ...snapshot,
+          settings: slimSettings,
+          products: (snapshot.products || []).map(p => {
+            if (p.imageUrl && typeof p.imageUrl === 'string' && p.imageUrl.startsWith('data:') && p.imageUrl.length > 20000) {
+              return { ...p, imageUrl: this.getProductImage ? this.getProductImage(p) : '/assets/thumb_cctv_camera.jpg' };
+            }
+            return p;
+          })
+        };
+        safeLocalStorageSet(`tt_snapshot_archive_${this.activeSystem}`, lightweightSnapshot);
+      } catch (_) {}
+    }, 1500);
+  }
+
+  undo() {
+    if (this.undoStack.length === 0) return false;
+    const current = {
+      actionName: 'Current State',
+      timestamp: new Date().toISOString(),
+      products: this._fastClone(this.products),
+      customers: this._fastClone(this.customers),
+      orders: this._fastClone(this.orders),
+      recycleBin: this._fastClone(this.recycleBin),
+      settings: this._fastClone(this.settings),
+      categories: this._fastClone(this.categories),
+      quotations: this._fastClone(this.quotations),
+      payments: this._fastClone(this.payments)
+    };
+    this.redoStack.push(current);
+
+    const prev = this.undoStack.pop();
+    this.products = prev.products;
+    this.customers = prev.customers;
+    this.orders = prev.orders;
+    this.recycleBin = prev.recycleBin || [];
+    this.settings = prev.settings;
+    this.categories = prev.categories || DEFAULT_CATEGORIES;
+    this.quotations = prev.quotations || [];
+    this.payments = prev.payments || [];
+    this.persist(false);
+    return true;
+  }
+
+  redo() {
+    if (this.redoStack.length === 0) return false;
+    const current = {
+      actionName: 'Current State',
+      timestamp: new Date().toISOString(),
+      products: this._fastClone(this.products),
+      customers: this._fastClone(this.customers),
+      orders: this._fastClone(this.orders),
+      recycleBin: this._fastClone(this.recycleBin),
+      settings: this._fastClone(this.settings),
+      categories: this._fastClone(this.categories),
+      quotations: this._fastClone(this.quotations),
+      payments: this._fastClone(this.payments)
+    };
+    this.undoStack.push(current);
+
+    const next = this.redoStack.pop();
+    this.products = next.products;
+    this.customers = next.customers;
+    this.orders = next.orders;
+    this.recycleBin = next.recycleBin || [];
+    this.settings = next.settings;
+    this.categories = next.categories || DEFAULT_CATEGORIES;
+    this.quotations = next.quotations || [];
+    this.payments = next.payments || [];
+    this.persist(false);
+    return true;
+  }
+
+  canUndo() {
+    return this.undoStack.length > 0;
+  }
+
+  canRedo() {
+    return this.redoStack.length > 0;
+  }
+
+  persistLocallyOnly() {
+    // No-op: Firebase-Only Mode — no local persistence
+    // All data is stored exclusively in Firebase Firestore
+  }
+
+  isViewer() {
+    return this.currentUser?.role === 'viewer';
+  }
+
+  persist(recordUndo = false, actionName = '', immediate = false) {
+    if (this.isViewer()) {
+      return;
+    }
+    if (recordUndo) {
+      this.recordSnapshot(actionName);
+    }
+
+    // Record any deletions/restores as permanent tombstones BEFORE a cloud snapshot can resurrect them.
+    try { this.reconcileTombstones(); } catch (e) { console.warn('[Store] tombstone reconcile:', e); }
+
+    const now = new Date().toISOString();
+    this.lastSavedAt = now;
+
+    this.isSaving = true;
+    this.notify();
+
+    if (this._debouncePersistTimer) {
+      clearTimeout(this._debouncePersistTimer);
+    }
+
+    const executeSave = () => {
+      // Guard against stuck "Saving..." spinner under all conditions (2.5s max timeout)
+      if (this._saveSafetyTimeout) clearTimeout(this._saveSafetyTimeout);
+      this._saveSafetyTimeout = setTimeout(() => {
+        if (this.isSaving) {
+          this.isSaving = false;
+          this.notify();
+        }
+      }, 2500);
+
+      try {
+        const data = {
+          updatedAt: new Date().toISOString(),
+          products: toArray(this.products),
+          customers: toArray(this.customers),
+          branches: toArray(this.branches),
+          coaches: toArray(this.coaches),
+          tournaments: toArray(this.tournaments),
+          attendanceSessions: toArray(this.attendanceSessions),
+          classSchedules: toArray(this.classSchedules),
+          suppliers: toArray(this.suppliers),
+          purchases: toArray(this.purchases),
+          orders: toArray(this.orders),
+          recycleBin: toArray(this.recycleBin),
+          settings: this.settings,
+          customTemplates: toArray(this.settings?.customTemplates),
+          categories: toArray(this.categories),
+          quotations: toArray(this.quotations),
+          payments: toArray(this.payments),
+          users: toArray(this.users),
+          superAdmins: toArray(this.getSuperAdmins()),
+          primaryAdmins: toArray(this.getPrimaryAdmins()),
+          auditLogs: toArray(this.auditLogs),
+          userPresences: this.userPresences
+        };
+
+        // Save critical access lists synchronously so an immediate hard refresh never loses them
+        try {
+          safeLocalStorageSet('tts_users', toArray(this.users));
+          safeLocalStorageSet('tts_super_admins', this.getSuperAdmins());
+          safeLocalStorageSet('tts_primary_admins', this.getPrimaryAdmins());
+        } catch (_) {}
+
+        // 1. Defer LocalStorage backup writes off the critical UI path so clicks never block the main thread
+        if (this._localStorageFlushTimer) clearTimeout(this._localStorageFlushTimer);
+        this._localStorageFlushTimer = setTimeout(() => {
+          try {
+            const cacheKey = `tt_local_state_${this.activeSystem}`;
+            // Strip massive redundant sub-trees if orders / quotations collection is large to prevent 5MB ceiling crash
+            const trimmedOrders = Array.isArray(this.orders) && this.orders.length > 80 ? this.orders.slice(0, 80) : this.orders;
+            const trimmedQuotes = Array.isArray(this.quotations) && this.quotations.length > 80 ? this.quotations.slice(0, 80) : this.quotations;
+
+            // Sanitize massive base64 image strings from the synchronous localStorage copy only
+            // (Full uncompressed images are saved permanently to IndexedDB and Cloud Firestore)
+            const safeLocalProducts = Array.isArray(this.products) ? this.products.map(p => {
+              if (p.imageUrl && typeof p.imageUrl === 'string' && p.imageUrl.startsWith('data:') && p.imageUrl.length > 25000) {
+                return { ...p, imageUrl: this.getProductImage ? this.getProductImage(p) : '/assets/thumb_cctv_camera.jpg' };
+              }
+              return p;
+            }) : this.products;
+
+            const localCachePayload = {
+              updatedAt: data.updatedAt,
+              settings: this.settings,
+              customTemplates: toArray(this.settings?.customTemplates),
+              products: safeLocalProducts,
+              customers: this.customers,
+              branches: this.branches,
+              coaches: this.coaches,
+              tournaments: this.tournaments,
+              attendanceSessions: this.attendanceSessions,
+              classSchedules: this.classSchedules,
+              suppliers: this.suppliers,
+              purchases: this.purchases,
+              orders: trimmedOrders,
+              quotations: trimmedQuotes,
+              payments: this.payments,
+              recycleBin: this.recycleBin,
+              categories: this.categories,
+              users: toArray(this.users),
+              superAdmins: this.getSuperAdmins(),
+              primaryAdmins: this.getPrimaryAdmins()
+            };
+
+            const savedMain = safeLocalStorageSet(cacheKey, localCachePayload);
+            // Only save lightweight admin and critical settings separately to prevent 5MB duplication
+            safeLocalStorageSet('tts_super_admins', this.getSuperAdmins());
+            safeLocalStorageSet('tts_primary_admins', this.getPrimaryAdmins());
+            safeLocalStorageSet(`tt_local_settings_${this.activeSystem}`, this.settings);
+
+            // If main payload was too large for localStorage, save products array via safe setter
+            if (!savedMain) {
+              safeLocalStorageSet(`tt_local_products_${this.activeSystem}`, safeLocalProducts);
+            }
+          } catch (localErr) {
+            console.warn('[Store] LocalStorage write note (handled safely):', localErr);
+          }
+        }, 500);
+
+        // 2. Also save to Local IndexedDB fallback cache (large storage capacity)
+        dbEngine.saveAll(data).catch(err => console.warn('[DB Engine] Local cache save failed:', err));
+
+        // 3. Firebase Cloud Sync (Firestore + Realtime Database)
+        // Never push before the cloud copy has been loaded + merged: otherwise defaults/stale local data
+        // could overwrite (or resurrect items in) the cloud. The save is flushed as soon as cloud data arrives.
+        if (!this._firebaseReady) {
+          this._cloudSaveDeferred = true;
+          if (this._saveSafetyTimeout) clearTimeout(this._saveSafetyTimeout);
+          this.isSaving = false;
+          this.notify();
+          return;
+        }
+        this._markOwnTimestamp(data.updatedAt);
+        syncToFirestore(data, this.getDbNamespace()).then(success => {
+          this.isCloudSynced = success;
+          if (this._saveSafetyTimeout) clearTimeout(this._saveSafetyTimeout);
+
+          setTimeout(() => {
+            this.isSaving = false;
+            this.notify();
+          }, 150);
+        }).catch(err => {
+          console.warn('[Store] Firebase sync notice:', err);
+          this.isCloudSynced = false;
+          if (this._saveSafetyTimeout) clearTimeout(this._saveSafetyTimeout);
+          this.isSaving = false;
+          this.notify();
+        });
+      } catch (e) {
+        console.error('Failed to persist state:', e);
+        if (this._saveSafetyTimeout) clearTimeout(this._saveSafetyTimeout);
+        this.isSaving = false;
+        this.notify();
+      }
+    };
+
+    if (immediate) {
+      executeSave();
+    } else {
+      this._debouncePersistTimer = setTimeout(executeSave, 300);
+    }
+  }
+
+  subscribe(listener) {
+    this.listeners.push(listener);
+    return () => {
+      this.listeners = this.listeners.filter(l => l !== listener);
+    };
+  }
+
+  notify() {
+    for (const listener of this.listeners) {
+      listener(this);
+    }
+  }
+
+  // --- RECYCLE BIN & SOFT-DELETE SYSTEM ---
+  deleteProduct(id, reason = 'Deleted by User') {
+    this.recordSnapshot(`Delete product`);
+    const product = this.products.find(p => p.id === id);
+    if (!product) return false;
+
+    this.products = this.products.filter(p => p.id !== id);
+
+    // Explicitly write tombstones so this product never resurrects from cache or defaults
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    if (!this.settings.deletedIds) this.settings.deletedIds = {};
+    const nowIso = new Date().toISOString();
+    const tombsPatch = { [`prod:${tombKey(id)}`]: `D|${nowIso}` };
+    this.settings.deletedIds[`prod:${tombKey(id)}`] = `D|${nowIso}`;
+    if (product.sku) {
+      this.settings.deletedIds[`prod:${tombKey(product.sku)}`] = `D|${nowIso}`;
+      tombsPatch[`prod:${tombKey(product.sku)}`] = `D|${nowIso}`;
+    }
+    this.settings.updatedAt = nowIso;
+    this._persistTombstonesSync();
+
+    const binEntry = {
+      id: 'bin-' + Date.now(),
+      type: 'product',
+      title: product.name,
+      meta: `${product.sku} • Stock: ${product.stock} • Rs. ${product.sellingPrice.toLocaleString()}`,
+      data: product,
+      deletedAt: nowIso,
+      updatedAt: nowIso,
+      deletedBy: 'Admin',
+      reason
+    };
+    this.recycleBin.unshift(binEntry);
+    this._broadcastFastOp({ kind: 'delete', prefix: 'prod', id, tombsPatch, binEntry });
+    this.persist(false, 'Delete Product', true);
+    return true;
+  }
+
+  deleteOrder(id, reason = 'Deleted Invoice') {
+    this.recordSnapshot(`Delete invoice`);
+    const order = this.orders.find(o => o.id === id);
+    if (!order) return false;
+
+    const nowIso = new Date().toISOString();
+    const stockPatches = [];
+
+    // Restore stock back to inventory if not already refunded
+    let restockedCount = 0;
+    if (order.paymentStatus !== 'Refunded' && Array.isArray(order.items)) {
+      for (const item of order.items) {
+        let product = null;
+        if (item.productId) {
+          product = this.products.find(p => p.id === item.productId);
+        }
+        if (!product && item.name) {
+          product = this.products.find(p => p.name && p.name.trim().toLowerCase() === item.name.trim().toLowerCase());
+        }
+        if (product) {
+          const qty = Number(item.quantity) || 1;
+          product.stock = (Number(product.stock) || 0) + qty;
+          product.updatedAt = nowIso;
+          stockPatches.push({ id: product.id, stock: product.stock, updatedAt: nowIso });
+          restockedCount += qty;
+        }
+      }
+    }
+
+    // Adjust customer lifetime spent if customer exists
+    if (order.customer && (order.customer.id || order.customer.name)) {
+      const cust = this.customers.find(c => (order.customer.id && c.id === order.customer.id) || (c.name && c.name.toLowerCase() === order.customer.name.toLowerCase()));
+      if (cust) {
+        cust.totalSpent = Math.max(0, (cust.totalSpent || 0) - (order.grandTotal || 0));
+        if (cust.ordersCount) cust.ordersCount = Math.max(0, cust.ordersCount - 1);
+        cust.updatedAt = nowIso;
+      }
+    }
+
+    // Archive related payments in the recycle bin entry
+    const relatedPayments = Array.isArray(this.payments) ? this.payments.filter(p => p.orderId === id || p.invoiceNumber === order.invoiceNumber) : [];
+    if (Array.isArray(this.payments) && relatedPayments.length > 0) {
+      this.payments = this.payments.filter(p => p.orderId !== id && p.invoiceNumber !== order.invoiceNumber);
+    }
+
+    this.orders = this.orders.filter(o => o.id !== id);
+
+    // Explicitly record permanent delete tombstones and purge offline order cache immediately (prevents Hard-Refresh resurrection)
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    if (!this.settings.deletedIds) this.settings.deletedIds = {};
+    const tombsPatch = { [`ord:${tombKey(id)}`]: `D|${nowIso}` };
+    this.settings.deletedIds[`ord:${tombKey(id)}`] = `D|${nowIso}`;
+    relatedPayments.forEach(p => {
+      if (p && p.id) {
+        this.settings.deletedIds[`pay:${tombKey(p.id)}`] = `D|${nowIso}`;
+        tombsPatch[`pay:${tombKey(p.id)}`] = `D|${nowIso}`;
+      }
+    });
+    this.settings.updatedAt = nowIso;
+    this._persistTombstonesSync();
+    this._purgeOrderFromPersistentCache(id, order.invoiceNumber);
+
+    // If this invoice was converted from a quotation and no other active invoice links to it, unlock quotation back to Approved
+    let quoteUpsert = null;
+    if (order.linkedQuotationId || order.linkedQuotationNumber) {
+      this.quotations = (this.quotations || []).map(q => {
+        if (!q) return q;
+        const matchesQuote = (order.linkedQuotationId && q.id === order.linkedQuotationId) ||
+          (order.linkedQuotationNumber && q.quotationNumber === order.linkedQuotationNumber) ||
+          (q.linkedInvoiceId === id);
+        if (!matchesQuote) return q;
+        const stillLinked = this.orders.find(o =>
+          (o.linkedQuotationId && o.linkedQuotationId === q.id) ||
+          (q.quotationNumber && o.linkedQuotationNumber === q.quotationNumber)
+        );
+        if (stillLinked) {
+          quoteUpsert = {
+            ...q,
+            status: 'Converted',
+            linkedInvoiceId: stillLinked.id,
+            linkedInvoiceNumber: stillLinked.invoiceNumber,
+            updatedAt: nowIso
+          };
+          return quoteUpsert;
+        }
+        quoteUpsert = {
+          ...q,
+          status: 'Approved',
+          linkedInvoiceId: null,
+          linkedInvoiceNumber: null,
+          convertedAt: null,
+          updatedAt: nowIso
+        };
+        return quoteUpsert;
+      });
+    }
+
+    const binEntry = {
+      id: 'bin-' + Date.now(),
+      type: 'order',
+      title: `Invoice #${order.invoiceNumber}`,
+      meta: `${order.customer ? order.customer.name : 'Walk-in'} • Total: Rs. ${order.grandTotal.toLocaleString()} • Restocked: ${restockedCount} items`,
+      data: order,
+      relatedPayments,
+      restockedCount,
+      deletedAt: nowIso,
+      updatedAt: nowIso,
+      deletedBy: 'Admin',
+      reason
+    };
+    this.recycleBin.unshift(binEntry);
+
+    this.logAuditAction('DELETE_INVOICE', `Deleted Invoice #${order.invoiceNumber} and restored ${restockedCount} items to inventory.`, 'Sales & Invoices');
+    this._broadcastFastOp({
+      kind: 'delete',
+      prefix: 'ord',
+      id,
+      invoiceNumber: order.invoiceNumber,
+      tombsPatch,
+      stockPatches,
+      quoteUpsert,
+      binEntry
+    });
+    this.persist(false, 'Delete Invoice', true);
+    return { success: true, restockedCount, invoiceNumber: order.invoiceNumber };
+  }
+
+  deleteCustomer(id, reason = 'Deleted Customer') {
+    this.recordSnapshot(`Delete customer`);
+    const customer = this.customers.find(c => c.id === id);
+    if (!customer) return false;
+
+    const nowIso = new Date().toISOString();
+    this.customers = this.customers.filter(c => c.id !== id);
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    if (!this.settings.deletedIds) this.settings.deletedIds = {};
+    const tombsPatch = { [`cust:${tombKey(id)}`]: `D|${nowIso}` };
+    this.settings.deletedIds[`cust:${tombKey(id)}`] = `D|${nowIso}`;
+    this.settings.updatedAt = nowIso;
+    this._persistTombstonesSync();
+
+    const binEntry = {
+      id: 'bin-' + Date.now(),
+      type: 'customer',
+      title: customer.name,
+      meta: `Phone: ${customer.phone || 'N/A'} • Spent: Rs. ${(customer.totalSpent || 0).toLocaleString()}`,
+      data: customer,
+      deletedAt: nowIso,
+      updatedAt: nowIso,
+      deletedBy: 'Admin',
+      reason
+    };
+    this.recycleBin.unshift(binEntry);
+    this._broadcastFastOp({ kind: 'delete', prefix: 'cust', id, tombsPatch, binEntry });
+    this.persist(false, 'Delete Customer', true);
+    return true;
+  }
+
+  recoverItem(binId) {
+    this.recordSnapshot(`Recover item from Recycle Bin`);
+    const index = this.recycleBin.findIndex(b => b.id === binId);
+    if (index === -1) return false;
+
+    const binEntry = this.recycleBin[index];
+    const nowIso = new Date().toISOString();
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    if (!this.settings.deletedIds) this.settings.deletedIds = {};
+    const tombsPatch = {};
+
+    if (binEntry.type === 'product') {
+      const prod = { ...binEntry.data, updatedAt: nowIso };
+      if (prod.id) {
+        this.settings.deletedIds[`prod:${tombKey(prod.id)}`] = `A|${nowIso}`;
+        tombsPatch[`prod:${tombKey(prod.id)}`] = `A|${nowIso}`;
+      }
+      if (prod.sku) {
+        this.settings.deletedIds[`prod:${tombKey(prod.sku)}`] = `A|${nowIso}`;
+        tombsPatch[`prod:${tombKey(prod.sku)}`] = `A|${nowIso}`;
+      }
+      this.products.unshift(prod);
+    } else if (binEntry.type === 'order') {
+      const order = { ...binEntry.data, updatedAt: nowIso };
+      if (order.id) {
+        this.settings.deletedIds[`ord:${tombKey(order.id)}`] = `A|${nowIso}`;
+        tombsPatch[`ord:${tombKey(order.id)}`] = `A|${nowIso}`;
+      }
+      // Re-deduct stock if it was restored on delete
+      if (order.paymentStatus !== 'Refunded' && Array.isArray(order.items)) {
+        for (const item of order.items) {
+          let product = null;
+          if (item.productId) {
+            product = this.products.find(p => p.id === item.productId);
+          }
+          if (!product && item.name) {
+            product = this.products.find(p => p.name && p.name.trim().toLowerCase() === item.name.trim().toLowerCase());
+          }
+          if (product) {
+            const qty = Number(item.quantity) || 1;
+            product.stock = Math.max(0, (Number(product.stock) || 0) - qty);
+            product.updatedAt = nowIso;
+          }
+        }
+      }
+      // Re-add customer spent
+      if (order.customer && (order.customer.id || order.customer.name)) {
+        const cust = this.customers.find(c => (order.customer.id && c.id === order.customer.id) || (c.name && c.name.toLowerCase() === order.customer.name.toLowerCase()));
+        if (cust) {
+          cust.totalSpent = (cust.totalSpent || 0) + (order.grandTotal || 0);
+          if (cust.ordersCount !== undefined) cust.ordersCount = (cust.ordersCount || 0) + 1;
+          cust.updatedAt = nowIso;
+        }
+      }
+      // Restore related payments
+      if (Array.isArray(binEntry.relatedPayments) && binEntry.relatedPayments.length > 0) {
+        if (!Array.isArray(this.payments)) this.payments = [];
+        const restoredPayments = binEntry.relatedPayments.map(p => {
+          if (p && p.id) {
+            this.settings.deletedIds[`pay:${tombKey(p.id)}`] = `A|${nowIso}`;
+            tombsPatch[`pay:${tombKey(p.id)}`] = `A|${nowIso}`;
+          }
+          return { ...p, updatedAt: nowIso };
+        });
+        this.payments.unshift(...restoredPayments);
+      }
+      this.orders.unshift(order);
+      this._broadcastFastOp({ kind: 'upsert', tombsPatch, orderUpsert: order });
+    } else if (binEntry.type === 'customer') {
+      const cust = { ...binEntry.data, updatedAt: nowIso };
+      if (cust.id) {
+        this.settings.deletedIds[`cust:${tombKey(cust.id)}`] = `A|${nowIso}`;
+        tombsPatch[`cust:${tombKey(cust.id)}`] = `A|${nowIso}`;
+      }
+      this.customers.unshift(cust);
+    } else if (binEntry.type === 'quotation') {
+      const quo = { ...binEntry.data, updatedAt: nowIso };
+      if (quo.id) {
+        this.settings.deletedIds[`quo:${tombKey(quo.id)}`] = `A|${nowIso}`;
+        tombsPatch[`quo:${tombKey(quo.id)}`] = `A|${nowIso}`;
+      }
+      this.quotations.unshift(quo);
+      this._broadcastFastOp({ kind: 'upsert', tombsPatch, quoteUpsert: quo });
+    } else if (binEntry.type === 'beta_invoice_template' || binEntry.type === 'template') {
+      if (!this.settings) this.settings = {};
+      if (!this.settings.betaInvoiceTemplates) this.settings.betaInvoiceTemplates = {};
+      const tplName = binEntry.data?.name || binEntry.title || 'Restored Template';
+      const tplElements = binEntry.data?.elements || binEntry.data;
+      this.settings.betaInvoiceTemplates[tplName] = tplElements;
+      this.markTemplateSaved(tplName);
+      try {
+        const localCustom = JSON.parse(localStorage.getItem('inv-custom-templates') || '{}');
+        localCustom[tplName] = tplElements;
+        localStorage.setItem('inv-custom-templates', JSON.stringify(localCustom));
+      } catch (_) {}
+      if (typeof this.syncBetaTemplatesToCustomTemplates === 'function') this.syncBetaTemplatesToCustomTemplates(false);
+    }
+
+    this.settings.updatedAt = nowIso;
+    this._persistTombstonesSync();
+    this.recycleBin.splice(index, 1);
+    this.persist(false, 'Recover Item', true);
+    return true;
+  }
+
+  permanentlyDeleteItem(binId) {
+    this.recordSnapshot(`Permanently delete bin item`);
+    const item = (this.recycleBin || []).find(b => b.id === binId);
+    if (item && (item.type === 'beta_invoice_template' || item.type === 'template')) {
+      const tplName = item.data?.name || item.title;
+      if (tplName) this.markTemplateDeleted(tplName);
+    }
+    const nowIso = new Date().toISOString();
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    const t = { ...(this.settings.deletedIds || {}) };
+    t[`bin:${tombKey(binId)}`] = `D|${nowIso}`;
+    this.settings.deletedIds = t;
+    this.settings.updatedAt = nowIso;
+    this._persistTombstonesSync();
+
+    this.recycleBin = this.recycleBin.filter(b => b.id !== binId);
+    this.persist(false, 'Permanently Delete Item', true);
+    return true;
+  }
+
+  emptyRecycleBin() {
+    this.recordSnapshot(`Empty Recycle Bin`);
+    const nowIso = new Date().toISOString();
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    const t = { ...(this.settings.deletedIds || {}) };
+    (this.recycleBin || []).forEach(item => {
+      if (item && (item.type === 'beta_invoice_template' || item.type === 'template')) {
+        const tplName = item.data?.name || item.title;
+        if (tplName) this.markTemplateDeleted(tplName);
+      }
+      if (item && item.id) {
+        t[`bin:${tombKey(item.id)}`] = `D|${nowIso}`;
+      }
+    });
+    this.settings.deletedIds = t;
+    this.settings.updatedAt = nowIso;
+    this._persistTombstonesSync();
+    this.recycleBin = [];
+    this.persist(false, 'Empty Recycle Bin', true);
+    return true;
+  }
+
+  // Helper to get product mockup/image
+  getProductImage(product) {
+    // 1. If a custom image was uploaded (like Firebase storage URL or custom upload), always use it
+    if (product && product.imageUrl && product.imageUrl !== '/assets/thumb_cctv_camera.jpg' && product.imageUrl.trim() !== '') {
+      return product.imageUrl;
+    }
+
+    const cat = (product?.category || '').toLowerCase();
+    const name = (product?.name || '').toLowerCase();
+
+    // 2. Sibling matching: check if another product variant has a real uploaded image
+    if (Array.isArray(this.products) && this.products.length > 0 && name) {
+      const cleanBaseName = name.replace(/\s*\([0-9]+[ymd]\)/gi, '').replace(/\s*\[.*?\]/gi, '').trim().toLowerCase();
+      if (cleanBaseName.length > 5) {
+        const sibling = this.products.find(p => {
+          if (!p || p.id === product?.id) return false;
+          if (!p.imageUrl || p.imageUrl === '/assets/thumb_cctv_camera.jpg') return false;
+          const sibBase = (p.name || '').replace(/\s*\([0-9]+[ymd]\)/gi, '').replace(/\s*\[.*?\]/gi, '').trim().toLowerCase();
+          return sibBase === cleanBaseName || sibBase.includes(cleanBaseName) || cleanBaseName.includes(sibBase);
+        });
+        if (sibling && sibling.imageUrl) {
+          return sibling.imageUrl;
+        }
+      }
+    }
+
+    // 3. Desktop PCs, Computers & Laptops
+    if (cat.includes('laptop') || cat.includes('computer') || name.includes('desktop pc') || name.includes('machine core') || name.includes('ryzon') || name.includes('ryzen') || name.includes('assemble')) {
+      return '/assets/thumb_desktop_pc.svg';
+    }
+
+    // 4. Cube Cameras (EZVIZ BM1, H1C Cube, Mini Cube)
+    if (name.includes('cube') || name.includes('bm1') || name.includes('h1c')) {
+      return '/assets/thumb_cube_camera.svg';
+    }
+
+    // 5. Fisheye 360 Panoramic Cameras (EZVIZ E4P Fisheye)
+    if (name.includes('fisheye') || name.includes('e4p') || name.includes('360')) {
+      return '/assets/thumb_fisheye_camera.svg';
+    }
+
+    // 6. PTZ Domes & Dual PT Cameras (EZVIZ H8C, H9C, H7C, H80X, H90, Dome)
+    if (name.includes('ptz') || name.includes('pt ') || name.includes('dual pt') || name.includes('dome') || name.includes('h8c') || name.includes('h9c') || name.includes('h7c') || name.includes('h80x') || name.includes('h90') || name.includes('hb8c')) {
+      return '/assets/thumb_ptz_dome.svg';
+    }
+
+    // 7. Micro SD Cards & Flash Memory (SanDisk CLS10, HIK Semi SD, Kingston Pen Drives)
+    if (name.includes('sd ') || name.includes('sd-') || name.includes('cls10') || name.includes('pen drive') || name.includes('sandisk') || (name.includes('hik') && name.includes('sd'))) {
+      return '/assets/thumb_sd_card.svg';
+    }
+
+    // 8. Vehicle GPS Trackers
+    if (name.includes('gps') || name.includes('vehicle gps')) {
+      return '/assets/thumb_vehicle_gps.svg';
+    }
+
+    // 9. CCTV Video Balun
+    if (name.includes('ballon') || name.includes('balun')) {
+      return '/assets/thumb_video_balun.svg';
+    }
+
+    // 10. Wall-Mount Single Sunk Box & Face Plates
+    if (name.includes('sunk box') || name.includes('face plate') || name.includes('back box') || name.includes('conduit')) {
+      return '/assets/thumb_sunk_box.svg';
+    }
+
+    // 11. Hard Disks & SATA SSD Drives
+    if (name.includes('hard disk') || name.includes('hdd') || name.includes('hard drive') || name.includes('storage') || name.includes('sata ssd') || name.includes('ssd')) {
+      return '/assets/thumb_hdd_drive.jpg';
+    }
+
+    // 12. DVRs & NVRs
+    if (cat.includes('dvr') || cat.includes('nvr') || name.includes('nvr') || name.includes('dvr') || name.includes('recorder') || name.includes('x5s')) {
+      return '/assets/thumb_nvr.jpg';
+    }
+
+    // 13. Network Cables, Patch Cords & Keystones
+    if (cat.includes('cable') || name.includes('cable') || name.includes('cat 6') || name.includes('cat6') || name.includes('rj 45') || name.includes('keystone')) {
+      return '/assets/thumb_cat6_cable.jpg';
+    }
+
+    // 14. Power Adapters, Mini UPS & Power Supplies
+    if (name.includes('adapter') || name.includes('power supply') || name.includes('power point') || name.includes('ups') || name.includes('kva') || name.includes('12v')) {
+      return '/assets/thumb_power_adapter.jpg';
+    }
+
+    // 15. General CCTV Cameras
+    if (cat.includes('camera') || name.includes('camera') || name.includes('ip cam') || name.includes('color viu') || name.includes('ezviz')) {
+      return '/assets/thumb_cctv_camera.jpg';
+    }
+
+    if (cat.includes('access') || cat.includes('other')) {
+      return '/assets/thumb_power_adapter.jpg';
+    }
+
+    return product?.imageUrl || '/assets/thumb_cctv_camera.jpg';
+  }
+
+  setCustomProductImage(id, sku, imageUrl) {
+    if (!id && !sku) return;
+    try {
+      // Guard: do not duplicate oversized base64 payloads into 5MB localStorage (already persisted on product in DB & IndexedDB)
+      if (imageUrl && typeof imageUrl === 'string' && imageUrl.startsWith('data:') && imageUrl.length > 25000) {
+        return;
+      }
+      const raw = localStorage.getItem('tts_custom_product_images');
+      let map = raw ? JSON.parse(raw) : {};
+      if (typeof map !== 'object' || Array.isArray(map)) map = {};
+      const key = id || sku;
+      if (imageUrl && imageUrl.trim() && imageUrl !== '/assets/thumb_cctv_camera.jpg') {
+        map[key] = imageUrl;
+      } else {
+        if (id) delete map[id];
+        if (sku) delete map[sku];
+      }
+      // Keep map to a max of 25 recent entries so it never bloats localStorage
+      const keys = Object.keys(map);
+      if (keys.length > 25) {
+        const trimmedMap = {};
+        keys.slice(-25).forEach(k => { trimmedMap[k] = map[k]; });
+        map = trimmedMap;
+      }
+      safeLocalStorageSet('tts_custom_product_images', map);
+    } catch (_) {}
+  }
+
+  // --- PRODUCT MANAGEMENT ---
+  addProduct(productData) {
+    this.recordSnapshot('Add product');
+    const nowIso = new Date().toISOString();
+    const finalImg = productData.imageUrl || this.getProductImage(productData);
+    const newProduct = {
+      id: 'prod-' + Date.now(),
+      name: productData.name || 'New Product',
+      sku: productData.sku || 'SKU-' + Math.floor(1000 + Math.random() * 9000),
+      category: productData.category || 'General',
+      subcategory: productData.subcategory || '',
+      brand: productData.brand || 'Tech Tribe',
+      costPrice: parseFloat(productData.costPrice) || 0,
+      sellingPrice: parseFloat(productData.sellingPrice) || 0,
+      stock: parseInt(productData.stock, 10) || 0,
+      minStockAlert: parseInt(productData.minStockAlert, 10) || 2,
+      warranty: productData.warranty || 'Standard Warranty',
+      description: productData.description || '',
+      imageUrl: finalImg,
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+    if (finalImg && finalImg !== '/assets/thumb_cctv_camera.jpg') {
+      this.setCustomProductImage(newProduct.id, newProduct.sku, finalImg);
+    }
+    this.products.unshift(newProduct);
+    this.logAuditAction('ADD_PRODUCT', `Added new product '${newProduct.name}' (${newProduct.sku}) - Selling Price: Rs. ${newProduct.sellingPrice.toLocaleString()}, Stock: ${newProduct.stock}`, 'Inventory & Stock');
+    this.persist(false, '', true);
+    this.notify();
+    return newProduct;
+  }
+
+  updateProduct(id, updates) {
+    this.recordSnapshot('Update product');
+    const index = this.products.findIndex(p => p.id === id);
+    if (index === -1) return null;
+
+    const finalImg = updates.imageUrl !== undefined ? updates.imageUrl : (this.products[index].imageUrl || this.getProductImage(this.products[index]));
+    if (finalImg && finalImg !== '/assets/thumb_cctv_camera.jpg') {
+      this.setCustomProductImage(id, updates.sku || this.products[index].sku, finalImg);
+    }
+
+    this.products[index] = {
+      ...this.products[index],
+      ...updates,
+      costPrice: updates.costPrice !== undefined ? parseFloat(updates.costPrice) : this.products[index].costPrice,
+      sellingPrice: updates.sellingPrice !== undefined ? parseFloat(updates.sellingPrice) : this.products[index].sellingPrice,
+      stock: updates.stock !== undefined ? parseInt(updates.stock, 10) : this.products[index].stock,
+      minStockAlert: updates.minStockAlert !== undefined ? parseInt(updates.minStockAlert, 10) : this.products[index].minStockAlert,
+      imageUrl: finalImg,
+      updatedAt: new Date().toISOString()
+    };
+    this.persist(false, '', true);
+    this.notify();
+    return this.products[index];
+  }
+
+  adjustStock(productId, deltaQuantity, reason = 'Adjustment') {
+    this.recordSnapshot('Adjust stock');
+    const product = this.products.find(p => p.id === productId);
+    if (product) {
+      product.stock = Math.max(0, product.stock + deltaQuantity);
+      product.updatedAt = new Date().toISOString();
+      this.persist(false);
+      this.notify();
+    }
+  }
+
+  // --- POS DRAFT & ACTIVE BILLING SESSION ---
+  getPosDraft() {
+    if (!this.posDraft) {
+      this.resetPosDraft();
+    } else if (!this.posDraft.invoiceNo || !this.posDraft.invoiceNo.startsWith('IN-TS-') || (!this.posDraft.saleItems || this.posDraft.saleItems.length === 0)) {
+      this.posDraft.invoiceNo = this.getNextInvoiceNumber();
+    }
+    return this.posDraft;
+  }
+
+  resetPosDraft() {
+    this.posDraft = {
+      saleItems: [],
+      selectedCategory: (this.categories && this.categories[0] && this.categories[0].id) || 'cat-cctv',
+      cxName: '',
+      cxPhone: '',
+      cxAddress: '',
+      cxItem: '',
+      cxModel: '',
+      cxSerialNo: '',
+      activeCustomerRecord: null,
+      invoiceDate: new Date().toISOString().slice(0, 10),
+      invoiceNo: this.getNextInvoiceNumber(),
+      serviceCharges: 0,
+      advancePayment: 0,
+      paymentMethod: 'Bank Transfer',
+      isSidePreviewOpen: false
+    };
+    return this.posDraft;
+  }
+
+  getNextInvoiceNumber() {
+    const currentYear = new Date().getFullYear();
+    const prefix = this.settings.invoicePrefix && this.settings.invoicePrefix.startsWith(`IN-TS-${currentYear}-`)
+      ? this.settings.invoicePrefix
+      : `IN-TS-${currentYear}-`;
+    let maxSeq = 0;
+    (this.orders || []).forEach(o => {
+      if (o.invoiceNumber) {
+        if (o.invoiceNumber.startsWith(prefix)) {
+          const numPart = parseInt(o.invoiceNumber.slice(prefix.length), 10);
+          if (!isNaN(numPart) && numPart > maxSeq) {
+            maxSeq = numPart;
+          }
+        } else if (o.invoiceNumber.startsWith(`IN-${currentYear}-`)) {
+          const numPart = parseInt(o.invoiceNumber.slice(`IN-${currentYear}-`.length), 10);
+          if (!isNaN(numPart) && numPart > maxSeq) {
+            maxSeq = numPart;
+          }
+        } else if (o.invoiceNumber.startsWith(`${currentYear}/`) || o.invoiceNumber.startsWith('100/02/')) {
+          const parts = o.invoiceNumber.split('/');
+          const lastPart = parts[parts.length - 1];
+          const numPart = parseInt(lastPart, 10);
+          if (!isNaN(numPart) && numPart > maxSeq) {
+            maxSeq = numPart;
+          }
+        }
+      }
+    });
+    if (this.settings.lastInvoiceYear !== currentYear) {
+      this.settings.lastInvoiceYear = currentYear;
+      this.settings.nextInvoiceSeq = 1;
+    }
+    const currentSeq = this.settings.nextInvoiceSeq || 1;
+    const nextSeq = Math.max(currentSeq, maxSeq + 1);
+    const digits = Math.max(4, parseInt(this.settings.invoiceDigits || this.settings.invoicePaddingDigits, 10) || 5);
+    return `${prefix}${String(nextSeq).padStart(digits, '0')}`;
+  }
+
+  // --- AUTOMATED BILL GENERATION ---
+  updateOrder(id, updates) {
+    this.recordSnapshot('Update Invoice');
+    const order = this.orders.find(o => o.id === id);
+    if (!order) return null;
+    const oldInvoiceNo = order.invoiceNumber;
+    const oldStatus = order.paymentStatus;
+    const oldItems = Array.isArray(order.items) ? JSON.parse(JSON.stringify(order.items)) : [];
+    const oldGrandTotal = Number(order.grandTotal) || 0;
+
+    // 1. Reconcile inventory stock deltas if items or payment status changed
+    if (updates.items !== undefined || updates.paymentStatus !== undefined) {
+      const newItems = updates.items !== undefined ? updates.items : order.items;
+      const newStatus = updates.paymentStatus !== undefined ? updates.paymentStatus : order.paymentStatus;
+
+      // Restore old items to stock if old invoice was NOT refunded
+      if (oldStatus !== 'Refunded' && Array.isArray(oldItems)) {
+        for (const oldItem of oldItems) {
+          const product = this.products.find(p => 
+            (oldItem.productId && p.id === oldItem.productId) ||
+            (oldItem.sku && p.sku && p.sku.trim().toLowerCase() === oldItem.sku.trim().toLowerCase()) ||
+            (oldItem.name && p.name && p.name.trim().toLowerCase() === oldItem.name.trim().toLowerCase())
+          );
+          if (product) {
+            const qty = Number(oldItem.quantity) || 1;
+            product.stock = (Number(product.stock) || 0) + qty;
+            product.updatedAt = new Date().toISOString();
+          }
+        }
+      }
+
+      // Deplete new items from stock if new invoice is NOT refunded
+      if (newStatus !== 'Refunded' && Array.isArray(newItems)) {
+        for (const newItem of newItems) {
+          const product = this.products.find(p => 
+            (newItem.productId && p.id === newItem.productId) ||
+            (newItem.sku && p.sku && p.sku.trim().toLowerCase() === newItem.sku.trim().toLowerCase()) ||
+            (newItem.name && p.name && p.name.trim().toLowerCase() === newItem.name.trim().toLowerCase())
+          );
+          if (product) {
+            const qty = Number(newItem.quantity) || 1;
+            product.stock = Math.max(0, (Number(product.stock) || 0) - qty);
+            product.updatedAt = new Date().toISOString();
+          }
+        }
+      }
+    }
+
+    // 2. Reconcile customer total spent delta
+    if (updates.grandTotal !== undefined && updates.grandTotal !== oldGrandTotal) {
+      const deltaTotal = Number(updates.grandTotal) - oldGrandTotal;
+      const custObj = updates.customer || order.customer;
+      if (custObj) {
+        const cust = this.customers.find(c => 
+          (custObj.id && c.id === custObj.id) ||
+          (custObj.phone && c.phone && c.phone.trim() === custObj.phone.trim()) ||
+          (custObj.name && c.name && c.name.trim().toLowerCase() === custObj.name.trim().toLowerCase())
+        );
+        if (cust) {
+          cust.totalSpent = Math.max(0, (cust.totalSpent || 0) + deltaTotal);
+          cust.updatedAt = new Date().toISOString();
+        }
+      }
+    }
+
+    // 3. Update customer profile attributes if provided
+    if (updates.customer) {
+      const custObj = updates.customer;
+      const cust = this.customers.find(c => 
+        (custObj.id && c.id === custObj.id) ||
+        (custObj.phone && c.phone && c.phone.trim() === custObj.phone.trim()) ||
+        (order.customer && order.customer.id && c.id === order.customer.id)
+      );
+      if (cust) {
+        if (custObj.name) cust.name = custObj.name;
+        if (custObj.phone !== undefined) cust.phone = custObj.phone;
+        if (custObj.address !== undefined) cust.address = custObj.address;
+        if (custObj.title !== undefined) cust.title = custObj.title;
+        cust.updatedAt = new Date().toISOString();
+      }
+    }
+
+    // 4. Update the order object
+    Object.assign(order, updates);
+    order.updatedAt = new Date().toISOString();
+
+    // 5. Update invoice number cascade if changed
+    const newInvNo = order.invoiceNumber ? order.invoiceNumber.trim() : oldInvoiceNo;
+    if (newInvNo !== oldInvoiceNo) {
+      if (Array.isArray(this.payments)) {
+        this.payments.forEach(p => {
+          if (p.orderId === id || p.invoiceNumber === oldInvoiceNo) {
+            p.invoiceNumber = newInvNo;
+            p.notes = (p.notes || '').replace(oldInvoiceNo, newInvNo);
+          }
+        });
+      }
+      if (order.linkedQuotationId || order.linkedQuotationNumber) {
+        const q = (this.quotations || []).find(quote => 
+          quote.id === order.linkedQuotationId || 
+          quote.quotationNumber === order.linkedQuotationNumber
+        );
+        if (q) q.linkedInvoiceNumber = newInvNo;
+      }
+      const currentYear = new Date().getFullYear();
+      const prefix = `IN-TS-${currentYear}-`;
+      const oldPrefix = `IN-${currentYear}-`;
+      if (newInvNo.startsWith(prefix)) {
+        const numPart = parseInt(newInvNo.slice(prefix.length), 10);
+        if (!isNaN(numPart)) {
+          this.settings.nextInvoiceSeq = Math.max(this.settings.nextInvoiceSeq || 1, numPart + 1);
+        }
+      } else if (newInvNo.startsWith(oldPrefix)) {
+        const numPart = parseInt(newInvNo.slice(oldPrefix.length), 10);
+        if (!isNaN(numPart)) {
+          this.settings.nextInvoiceSeq = Math.max(this.settings.nextInvoiceSeq || 1, numPart + 1);
+        }
+      }
+    }
+
+    // 6. Update linked payment records
+    if (Array.isArray(this.payments)) {
+      const relatedPayment = this.payments.find(p => p.orderId === id || p.invoiceNumber === newInvNo);
+      if (relatedPayment) {
+        if (updates.customer?.name) relatedPayment.customerName = updates.customer.name;
+        if (updates.paymentMethod) relatedPayment.paymentMethod = updates.paymentMethod;
+        if (updates.advancePayment !== undefined) {
+          relatedPayment.amount = Number(updates.advancePayment) || 0;
+          relatedPayment.paymentType = (order.balancePayment === 0) ? 'Full Payment' : 'Advance Payment';
+        }
+      }
+    }
+
+    order.updatedAt = new Date().toISOString();
+    this.logAuditAction('UPDATE_INVOICE', `Completely edited Invoice #${order.invoiceNumber} (${order.customer?.name || 'Walk-in'})`, 'Sales & Invoices');
+    this._broadcastFastOp({ kind: 'upsert', orderUpsert: order });
+    this.persist(false, 'Update Invoice', true);
+    return order;
+  }
+
+  resolveDateTime(dateInput, recordId = null) {
+    const now = new Date();
+    if (!dateInput) return now.toISOString();
+
+    // If dateInput is an ISO string with time
+    if (typeof dateInput === 'string' && dateInput.includes('T')) {
+      // If it has hardcoded 12:00:00 or 00:00:00
+      if (dateInput.includes('T12:00:00') || dateInput.includes('T00:00:00')) {
+        // Recover exact creation timestamp from record ID (e.g. ord-175878...)
+        if (recordId && typeof recordId === 'string' && recordId.includes('-')) {
+          const rawNum = parseInt(recordId.split('-')[1], 10);
+          if (!isNaN(rawNum) && rawNum > 1700000000000) {
+            return new Date(rawNum).toISOString();
+          }
+        }
+        const datePart = dateInput.split('T')[0];
+        const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        if (datePart === todayStr) {
+          return now.toISOString();
+        }
+      }
+      return dateInput;
+    }
+
+    // dateInput is "YYYY-MM-DD"
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    if (dateInput === todayStr) {
+      return now.toISOString();
+    }
+
+    // Backdated or future chosen date: combine chosen date with current time
+    try {
+      const parts = String(dateInput).split('-').map(Number);
+      if (parts.length === 3) {
+        const d = new Date();
+        d.setFullYear(parts[0], parts[1] - 1, parts[2]);
+        return d.toISOString();
+      }
+    } catch (e) {}
+
+    return now.toISOString();
+  }
+
+  createOrder(orderInput, options = {}) {
+    if (!options.skipSnapshot) {
+      this.recordSnapshot('Create invoice');
+    }
+    const autoInvoiceNumber = this.getNextInvoiceNumber();
+
+    // Respect custom invoiceNumber if provided (e.g. from converted quotation or custom admin number)
+    const invoiceNumber = (orderInput.invoiceNumber && orderInput.invoiceNumber.trim()) 
+      ? orderInput.invoiceNumber.trim() 
+      : autoInvoiceNumber;
+
+    const currentYear = new Date().getFullYear();
+    const prefix = `IN-TS-${currentYear}-`;
+    const oldPrefix = `IN-${currentYear}-`;
+    if (invoiceNumber.startsWith(prefix)) {
+      const numPart = parseInt(invoiceNumber.slice(prefix.length), 10);
+      if (!isNaN(numPart)) {
+        this.settings.nextInvoiceSeq = Math.max(this.settings.nextInvoiceSeq || 1, numPart + 1);
+      }
+    } else if (invoiceNumber.startsWith(oldPrefix)) {
+      const numPart = parseInt(invoiceNumber.slice(oldPrefix.length), 10);
+      if (!isNaN(numPart)) {
+        this.settings.nextInvoiceSeq = Math.max(this.settings.nextInvoiceSeq || 1, numPart + 1);
+      }
+    } else if (invoiceNumber === autoInvoiceNumber) {
+      const autoSeq = parseInt(autoInvoiceNumber.slice(prefix.length), 10);
+      if (!isNaN(autoSeq)) {
+        this.settings.nextInvoiceSeq = Math.max(this.settings.nextInvoiceSeq || 1, autoSeq + 1);
+      }
+    }
+
+    // Freeze historical prices at the exact second of sale
+    const frozenItems = orderInput.cartItems.map(cartItem => {
+      const product = this.products.find(p => p.id === cartItem.productId);
+      const unitPrice = cartItem.unitPrice !== undefined ? cartItem.unitPrice : (product ? product.sellingPrice : 0);
+      const discountPrice = parseFloat(cartItem.discountPrice) || 0;
+      const costPrice = product ? product.costPrice : 0;
+      const quantity = cartItem.quantity || 1;
+
+      // Deplete inventory
+      if (product) {
+        product.stock = Math.max(0, product.stock - quantity);
+        product.updatedAt = new Date().toISOString();
+      }
+
+      const effectiveRate = Math.max(0, unitPrice - discountPrice);
+
+      return {
+        productId: cartItem.productId,
+        name: cartItem.name || (product ? product.name : 'Item Description'),
+        sku: cartItem.sku || cartItem.itemCode || (product ? product.sku : ''),
+        itemCode: cartItem.itemCode || cartItem.sku || (product ? product.sku : ''),
+        unitPrice: parseFloat(unitPrice),
+        discountPrice: discountPrice,
+        costPrice: parseFloat(costPrice),
+        quantity: quantity,
+        subtotal: parseFloat((effectiveRate * quantity).toFixed(2)),
+        warranty: (cartItem.warranty !== undefined && cartItem.warranty !== null && String(cartItem.warranty).trim() !== '')
+          ? String(cartItem.warranty).trim()
+          : (product && product.warranty ? product.warranty : '1 Year Warranty')
+      };
+    });
+
+    const subtotal = frozenItems.reduce((sum, item) => sum + (item.unitPrice * item.quantity), 0);
+    const itemDiscounts = frozenItems.reduce((sum, item) => sum + (item.discountPrice * item.quantity), 0);
+    const globalDiscount = parseFloat(orderInput.discount) || 0;
+    const totalDiscount = itemDiscounts + globalDiscount;
+
+    const serviceCharges = parseFloat(orderInput.serviceCharges) || 0;
+    const invoiceTotal = Math.max(0, (subtotal - totalDiscount) + serviceCharges);
+    const advancePayment = parseFloat(orderInput.advancePayment) || 0;
+    const balancePayment = Math.max(0, invoiceTotal - advancePayment);
+
+    // Customer association
+    let customerObj = null;
+    if (orderInput.customer) {
+      const existing = this.customers.find(c => 
+        (c.phone && orderInput.customer.phone && c.phone.trim() === orderInput.customer.phone.trim()) ||
+        (c.id && c.id === orderInput.customer.id)
+      );
+
+      const nowIso = new Date().toISOString();
+      if (existing) {
+        existing.totalSpent += invoiceTotal;
+        existing.ordersCount += 1;
+        if (orderInput.customer.name) existing.name = orderInput.customer.name;
+        if (orderInput.customer.address !== undefined) existing.address = orderInput.customer.address;
+        existing.item = orderInput.customer.item || '';
+        existing.model = orderInput.customer.model || '';
+        existing.serialNo = orderInput.customer.serialNo || '';
+        existing.lastVisit = nowIso;
+        existing.updatedAt = nowIso;
+        customerObj = {
+          ...existing,
+          name: orderInput.customer.name || existing.name || 'Walk-in Customer',
+          phone: orderInput.customer.phone !== undefined ? orderInput.customer.phone : (existing.phone || ''),
+          address: orderInput.customer.address !== undefined ? orderInput.customer.address : (existing.address || ''),
+          item: orderInput.customer.item || '',
+          model: orderInput.customer.model || '',
+          serialNo: orderInput.customer.serialNo || ''
+        };
+      } else if (orderInput.customer.name) {
+        const newCust = {
+          id: 'cust-' + Date.now(),
+          name: orderInput.customer.name,
+          phone: orderInput.customer.phone || '',
+          email: orderInput.customer.email || '',
+          address: orderInput.customer.address || '',
+          item: orderInput.customer.item || '',
+          model: orderInput.customer.model || '',
+          serialNo: orderInput.customer.serialNo || '',
+          totalSpent: invoiceTotal,
+          ordersCount: 1,
+          createdAt: nowIso,
+          lastVisit: nowIso,
+          updatedAt: nowIso
+        };
+        this.customers.push(newCust);
+        customerObj = { ...newCust };
+      }
+    }
+
+    const orderId = 'ord-' + Date.now();
+    const resolvedOrderDate = this.resolveDateTime(orderInput.date, orderId);
+
+    const newOrder = {
+      id: orderId,
+      invoiceNumber: invoiceNumber,
+      date: resolvedOrderDate,
+      category: orderInput.category || 'General',
+      linkedQuotationId: orderInput.linkedQuotationId || null,
+      linkedQuotationNumber: orderInput.linkedQuotationNumber || null,
+      customer: customerObj || {
+        name: 'Walk-in Customer',
+        phone: 'N/A',
+        email: '',
+        address: '',
+        item: 'Hardware',
+        model: 'N/A',
+        serialNo: 'N/A'
+      },
+      items: frozenItems,
+      subtotal: parseFloat(subtotal.toFixed(2)),
+      totalDiscount: parseFloat(totalDiscount.toFixed(2)),
+      serviceCharges: parseFloat(serviceCharges.toFixed(2)),
+      grandTotal: parseFloat(invoiceTotal.toFixed(2)),
+      advancePayment: parseFloat(advancePayment.toFixed(2)),
+      balancePayment: parseFloat(balancePayment.toFixed(2)),
+      paymentMethod: orderInput.paymentMethod || 'Cash',
+      paymentStatus: balancePayment === 0 ? 'Paid' : 'Partial / Balance Due',
+      cashier: orderInput.cashier || 'Admin',
+      notes: orderInput.notes || '',
+      updatedAt: new Date().toISOString()
+    };
+
+    this.orders.unshift(newOrder);
+    this.logAuditAction('CREATE_INVOICE', `Created Invoice #${newOrder.invoiceNumber} for '${newOrder.customer?.name || 'Walk-in Customer'}' (Grand Total: Rs. ${newOrder.grandTotal.toLocaleString()})`, 'POS & Billing');
+
+    // Auto-record initial payment transaction in Payment History Ledger
+    if (advancePayment > 0) {
+      this.payments.unshift({
+        id: 'pay-' + Date.now(),
+        orderId: newOrder.id,
+        invoiceNumber: invoiceNumber,
+        date: resolvedOrderDate,
+        customerId: customerObj ? customerObj.id : 'walk-in',
+        customerName: customerObj ? customerObj.name : 'Walk-in Customer',
+        amount: parseFloat(advancePayment.toFixed(2)),
+        paymentMethod: orderInput.paymentMethod || 'Cash',
+        paymentType: balancePayment === 0 ? 'Full Payment' : 'Advance Payment',
+        receiptNo: this.getNextReceiptNo(),
+        receivedBy: orderInput.cashier || 'Admin',
+        notes: `Payment for invoice ${invoiceNumber}`
+      });
+    }
+
+    // Instant Persistent Fallback: synchronously write to local storage & IndexedDB immediately
+    try {
+      const rawBackup = localStorage.getItem('tts_orders_persistent_cache');
+      const orderList = rawBackup ? JSON.parse(rawBackup) : [];
+      orderList.unshift(newOrder);
+      safeLocalStorageSet('tts_orders_persistent_cache', orderList.slice(0, 50));
+    } catch (_) {}
+
+    // Immediate save (immediate=true bypasses the 300ms debounce timer) unless caller bundles atomic persist
+    if (!options.deferPersist) {
+      this._broadcastFastOp({ kind: 'upsert', orderUpsert: newOrder });
+      this.persist(true, `Created Invoice ${newOrder.invoiceNumber}`, true);
+    }
+    return newOrder;
+  }// --- PAYMENT HISTORY & CASH LEDGER ---
+  recordPayment(paymentData) {
+    this.recordSnapshot('Record Payment');
+    const entry = {
+      id: 'pay-' + Date.now(),
+      orderId: paymentData.orderId || null,
+      invoiceNumber: paymentData.invoiceNumber || 'Direct Payment',
+      date: new Date().toISOString(),
+      customerId: paymentData.customerId || 'walk-in',
+      customerName: paymentData.customerName || 'Customer',
+      amount: parseFloat(paymentData.amount) || 0,
+      paymentMethod: paymentData.paymentMethod || 'Cash',
+      paymentType: paymentData.paymentType || 'Full Payment',
+      receiptNo: paymentData.receiptNo ? formatReceiptNumber(paymentData.receiptNo) : this.getNextReceiptNo(),
+      receivedBy: paymentData.receivedBy || 'Admin',
+      notes: paymentData.notes || ''
+    };
+    this.payments.unshift(entry);
+    this.persist(false);
+    return entry;
+  }
+
+  recordBalancePayment(orderId, amount, paymentMethod = 'Cash', notes = '') {
+    this.recordSnapshot('Record Balance Settlement');
+    const order = this.orders.find(o => o.id === orderId);
+    if (!order) return null;
+
+    const payAmount = Math.min(order.balancePayment, parseFloat(amount) || 0);
+    order.balancePayment = Math.max(0, order.balancePayment - payAmount);
+    order.advancePayment = (Number(order.advancePayment) || 0) + payAmount;
+    if (order.balancePayment === 0) {
+      order.paymentStatus = 'Paid';
+    }
+    order.updatedAt = new Date().toISOString();
+
+    const payEntry = this.recordPayment({
+      orderId: order.id,
+      invoiceNumber: order.invoiceNumber,
+      customerId: order.customer?.id,
+      customerName: order.customer?.name,
+      amount: payAmount,
+      paymentMethod,
+      paymentType: order.balancePayment === 0 ? 'Balance Clearance' : 'Partial Payment',
+      notes: notes || `Settlement of Rs. ${payAmount.toLocaleString()} towards balance`
+    });
+
+    this.persist();
+    return payEntry;
+  }
+
+  markOrderPaid(orderId, paymentMethod = 'Cash', notes = '') {
+    this.recordSnapshot('Mark Invoice as Paid');
+    const order = this.orders.find(o => o.id === orderId);
+    if (!order) return null;
+
+    const grandTotal = Number(order.grandTotal) || 0;
+    const currentAdv = Number(order.advancePayment) || 0;
+    const remaining = Number(order.balancePayment) || Math.max(0, grandTotal - currentAdv);
+
+    order.advancePayment = grandTotal || (currentAdv + remaining);
+    order.balancePayment = 0;
+    order.paymentStatus = 'Paid';
+    order.updatedAt = new Date().toISOString();
+
+    if (remaining > 0) {
+      this.recordPayment({
+        orderId: order.id,
+        invoiceNumber: order.invoiceNumber,
+        customerId: order.customer?.id,
+        customerName: order.customer?.name,
+        amount: remaining,
+        paymentMethod: paymentMethod || order.paymentMethod || 'Cash',
+        paymentType: 'Balance Clearance',
+        notes: notes || `Full balance settlement for invoice #${order.invoiceNumber}`
+      });
+    }
+
+    this._broadcastFastOp({ kind: 'upsert', orderUpsert: order });
+    this.persist(false, 'Mark Invoice Paid', true);
+    return order;
+  }
+
+  getPaymentStats() {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayPayments = this.payments.filter(p => (p.date || '').slice(0, 10) === todayStr);
+    const totalCollectedToday = todayPayments.reduce((sum, p) => sum + (p.amount || 0), 0);
+    const totalCash = this.payments.filter(p => (p.paymentMethod || '').toLowerCase() === 'cash').reduce((sum, p) => sum + p.amount, 0);
+    const totalBank = this.payments.filter(p => (p.paymentMethod || '').toLowerCase().includes('bank')).reduce((sum, p) => sum + p.amount, 0);
+    const totalCard = this.payments.filter(p => (p.paymentMethod || '').toLowerCase().includes('card')).reduce((sum, p) => sum + p.amount, 0);
+    const totalOutstanding = this.orders.filter(o => o.paymentStatus !== 'Paid' && o.paymentStatus !== 'Refunded')
+      .reduce((sum, o) => sum + (o.balancePayment || 0), 0);
+
+    return {
+      totalCollectedToday,
+      totalCash,
+      totalBank,
+      totalCard,
+      totalOutstanding,
+      totalPaymentsCount: this.payments.length
+    };
+  }
+
+  // --- CUSTOMER CRM & LEDGER ---
+  findOrCreateCustomer(cxData) {
+    if (!cxData || !cxData.name) return null;
+    let cust = null;
+    if (cxData.id) {
+      cust = this.customers.find(c => c.id === cxData.id);
+    }
+    if (!cust && cxData.phone && cxData.phone.trim()) {
+      cust = this.customers.find(c => c.phone && c.phone.trim() === cxData.phone.trim());
+    }
+    if (!cust && cxData.name) {
+      cust = this.customers.find(c => (c.name || '').toLowerCase().trim() === cxData.name.toLowerCase().trim());
+    }
+    if (cust) {
+      if (cxData.name) cust.name = cxData.name;
+      if (cxData.title !== undefined && cxData.title !== null) cust.title = cxData.title;
+      if (cxData.nickname !== undefined && cxData.nickname !== null && cxData.nickname.trim() !== '') cust.nickname = cxData.nickname.trim();
+      if (cxData.phone !== undefined && cxData.phone !== null) cust.phone = cxData.phone;
+      if (cxData.address !== undefined && cxData.address !== null) cust.address = cxData.address;
+      if (cxData.email !== undefined && cxData.email !== null) cust.email = cxData.email;
+      if (cxData.item !== undefined && cxData.item !== null) cust.item = cxData.item;
+      if (cxData.model !== undefined && cxData.model !== null) cust.model = cxData.model;
+      if (cxData.serialNo !== undefined && cxData.serialNo !== null) cust.serialNo = cxData.serialNo;
+      cust.updatedAt = new Date().toISOString();
+      this.persist(false);
+      return cust;
+    }
+
+    const nowIso = new Date().toISOString();
+    const newCust = {
+      id: 'cust-' + Date.now(),
+      name: cxData.name,
+      title: cxData.title || '',
+      nickname: cxData.nickname ? cxData.nickname.trim() : '',
+      phone: cxData.phone || '',
+      email: cxData.email || '',
+      address: cxData.address || '',
+      item: cxData.item || '',
+      model: cxData.model || '',
+      serialNo: cxData.serialNo || '',
+      totalSpent: 0,
+      ordersCount: 0,
+      createdAt: nowIso,
+      lastVisit: nowIso,
+      updatedAt: nowIso
+    };
+    this.customers.push(newCust);
+    this.persist(false);
+    return newCust;
+  }
+
+  updateCustomer(id, updates) {
+    this.recordSnapshot('Update customer');
+    const idx = this.customers.findIndex(c => c.id === id);
+    if (idx === -1) return null;
+    this.customers[idx] = { ...this.customers[idx], ...updates, updatedAt: new Date().toISOString() };
+    this.persist(false);
+    return this.customers[idx];
+  }
+
+  deleteCustomer(id) {
+    this.recordSnapshot('Delete customer');
+    const cust = this.customers.find(c => c.id === id);
+    if (!cust) return false;
+    this.customers = this.customers.filter(c => c.id !== id);
+    this.recycleBin.unshift({
+      id: 'bin-' + Date.now(),
+      type: 'customer',
+      title: cust.name,
+      meta: `Phone: ${cust.phone || 'N/A'} • Spent: Rs. ${(cust.totalSpent || 0).toLocaleString()}`,
+      data: cust,
+      deletedAt: new Date().toISOString(),
+      deletedBy: 'Admin',
+      reason: 'Deleted from CRM'
+    });
+    this.persist(false);
+    return true;
+  }
+
+  saveSupplier(supplierData) {
+    if (!Array.isArray(this.suppliers)) this.suppliers = [];
+    let savedObj = null;
+    const idx = this.suppliers.findIndex(s => s.id === supplierData.id);
+    if (idx >= 0) {
+      this.recordSnapshot('Update Supplier');
+      savedObj = { ...this.suppliers[idx], ...supplierData, updatedAt: new Date().toISOString() };
+      this.suppliers[idx] = savedObj;
+    } else {
+      this.recordSnapshot('Create Supplier');
+      savedObj = {
+        ...supplierData,
+        id: supplierData.id || `supp-${Date.now()}`,
+        createdAt: supplierData.createdAt || new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+      this.suppliers.unshift(savedObj);
+    }
+
+    // Remove any tombstone if re-adding
+    if (this.settings?.deletedIds && savedObj.id) {
+      delete this.settings.deletedIds[`supp:${tombKey(savedObj.id)}`];
+      this._persistTombstonesSync();
+    }
+
+    this._broadcastFastOp({
+      kind: 'upsert',
+      supplierUpsert: savedObj
+    });
+
+    this.persist(true, 'Save Supplier', true);
+    this._snapshotKnownIds();
+    this.notify();
+    return savedObj;
+  }
+
+  deleteSupplier(id) {
+    if (!Array.isArray(this.suppliers)) return false;
+    this.recordSnapshot('Delete Supplier');
+    const supp = this.suppliers.find(s => s.id === id);
+    if (!supp) return false;
+    this.suppliers = this.suppliers.filter(s => s.id !== id);
+    let binEntry = null;
+    if (Array.isArray(this.recycleBin)) {
+      binEntry = {
+        id: 'bin-' + Date.now(),
+        type: 'supplier',
+        title: supp.name,
+        meta: `Phone: ${supp.phone || 'N/A'} • Contact: ${supp.contactPerson || 'N/A'}`,
+        data: supp,
+        deletedAt: new Date().toISOString(),
+        deletedBy: 'Admin',
+        reason: 'Deleted from Suppliers Directory'
+      };
+      this.recycleBin.unshift(binEntry);
+    }
+
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    if (!this.settings.deletedIds) this.settings.deletedIds = {};
+    const nowIso = new Date().toISOString();
+    this.settings.deletedIds[`supp:${tombKey(id)}`] = `D|${nowIso}`;
+    this.settings.updatedAt = nowIso;
+    this._persistTombstonesSync();
+
+    this._broadcastFastOp({
+      kind: 'delete',
+      prefix: 'supp',
+      id,
+      binEntry,
+      tombsPatch: { [`supp:${tombKey(id)}`]: `D|${nowIso}` }
+    });
+
+    this.persist(true, 'Delete Supplier', true);
+    this._snapshotKnownIds();
+    this.notify();
+    return true;
+  }
+
+  getSupplier(id) {
+    if (!Array.isArray(this.suppliers)) return null;
+    return this.suppliers.find(s => s.id === id) || null;
+  }
+
+  // --- PROCUREMENT & PURCHASE ORDERS WORKFLOW ---
+  getNextPurchaseNumber() {
+    const currentYear = new Date().getFullYear();
+    const prefix = `PUR-${currentYear}-`;
+    let maxSeq = 0;
+    (this.purchases || []).forEach(p => {
+      if (p && p.invoiceNumber) {
+        if (p.invoiceNumber.startsWith(prefix)) {
+          const numPart = parseInt(p.invoiceNumber.slice(prefix.length), 10);
+          if (!isNaN(numPart) && numPart > maxSeq) maxSeq = numPart;
+        } else if (p.invoiceNumber.startsWith('PUR-')) {
+          const numPart = parseInt(p.invoiceNumber.replace('PUR-', ''), 10);
+          if (!isNaN(numPart) && numPart > maxSeq) maxSeq = numPart;
+        }
+      }
+    });
+    const nextSeq = Math.max(maxSeq + 1, (this.purchases || []).length + 1);
+    return `${prefix}${String(nextSeq).padStart(3, '0')}`;
+  }
+
+  recordPurchase(purchaseData) {
+    this.recordSnapshot('Record Purchase Order');
+    const nowIso = new Date().toISOString();
+    if (!Array.isArray(this.purchases)) this.purchases = [];
+    if (!Array.isArray(this.products)) this.products = [];
+
+    const stockPatches = [];
+    const restockedItems = [];
+
+    (purchaseData.items || []).forEach(item => {
+      const qty = Math.max(1, parseInt(item.quantity, 10) || 1);
+      const unitPrice = parseFloat(item.unitPrice) || 0;
+
+      // Match product: by productId, or SKU, or exact Name
+      let product = null;
+      if (item.productId) {
+        product = this.products.find(p => p.id === item.productId);
+      }
+      if (!product && item.itemCode) {
+        product = this.products.find(p => p.sku && p.sku.toLowerCase() === item.itemCode.toLowerCase());
+      }
+      if (!product && item.sku) {
+        product = this.products.find(p => p.sku && p.sku.toLowerCase() === item.sku.toLowerCase());
+      }
+      if (!product && item.name) {
+        product = this.products.find(p => p.name && p.name.trim().toLowerCase() === item.name.trim().toLowerCase());
+      }
+
+      if (product) {
+        // Increment stock
+        const prevStock = parseInt(product.stock, 10) || 0;
+        product.stock = prevStock + qty;
+        if (unitPrice > 0) {
+          product.costPrice = unitPrice;
+        }
+        product.updatedAt = nowIso;
+        stockPatches.push({ id: product.id, stock: product.stock, updatedAt: nowIso });
+        restockedItems.push({
+          ...item,
+          productId: product.id,
+          sku: product.sku || item.itemCode || '',
+          name: product.name,
+          category: product.category,
+          unitPrice: unitPrice,
+          quantity: qty,
+          total: qty * unitPrice,
+          previousStock: prevStock,
+          newStock: product.stock
+        });
+      } else {
+        // Create new product in inventory
+        const generatedSku = item.itemCode || item.sku || (this.generateItemCode ? this.generateItemCode('cat-cctv') : `SKU-${Math.floor(1000 + Math.random() * 9000)}`);
+        const sellingPrice = parseFloat(item.sellingPrice) || Math.round(unitPrice * 1.25);
+        const newProduct = {
+          id: 'prod-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+          name: item.name || 'Purchased Item',
+          sku: generatedSku,
+          category: item.category || 'General',
+          subcategory: item.subcategory || '',
+          brand: item.brand || (purchaseData.supplier?.name || 'Tech Tribe'),
+          costPrice: unitPrice,
+          sellingPrice: sellingPrice,
+          stock: qty,
+          minStockAlert: 2,
+          warranty: item.warranty || 'Standard Warranty',
+          description: `Procured via ${purchaseData.invoiceNumber || 'Inbound Bill'} from ${purchaseData.supplier?.name || 'Supplier'}`,
+          createdAt: nowIso,
+          updatedAt: nowIso
+        };
+        this.products.unshift(newProduct);
+        stockPatches.push({ id: newProduct.id, stock: newProduct.stock, updatedAt: nowIso });
+        restockedItems.push({
+          ...item,
+          productId: newProduct.id,
+          sku: newProduct.sku,
+          name: newProduct.name,
+          category: newProduct.category,
+          unitPrice: unitPrice,
+          quantity: qty,
+          total: qty * unitPrice,
+          previousStock: 0,
+          newStock: qty,
+          isNewProduct: true
+        });
+      }
+    });
+
+    const supplierObj = purchaseData.supplier || {};
+    const totalAmount = parseFloat(purchaseData.totalAmount) || restockedItems.reduce((s, it) => s + (it.total || 0), 0);
+    const totalQty = restockedItems.reduce((s, it) => s + (it.quantity || 1), 0);
+
+    const purchaseRecord = {
+      id: purchaseData.id || `pur-${Date.now()}`,
+      invoiceNumber: purchaseData.invoiceNumber || this.getNextPurchaseNumber(),
+      date: purchaseData.date || nowIso,
+      supplierId: supplierObj.id || '',
+      supplierName: supplierObj.name || purchaseData.supplierName || 'Unknown Supplier',
+      supplierPhone: supplierObj.phone || '',
+      supplierContactPerson: supplierObj.contactPerson || '',
+      supplierCategory: supplierObj.category || '',
+      supplierCreditTerms: supplierObj.creditTerms || '',
+      paymentMethod: purchaseData.paymentMethod || 'Bank Transfer',
+      notes: purchaseData.notes || '',
+      items: restockedItems,
+      totalAmount,
+      totalQty,
+      status: purchaseData.status || 'Received',
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+
+    // Remove any tombstone if re-adding
+    if (this.settings?.deletedIds && purchaseRecord.id) {
+      delete this.settings.deletedIds[`pur:${tombKey(purchaseRecord.id)}`];
+      this._persistTombstonesSync();
+    }
+
+    this.purchases.unshift(purchaseRecord);
+
+    this.logAuditAction(
+      'RECORD_PURCHASE',
+      `Inbound Purchase ${purchaseRecord.invoiceNumber} recorded from '${purchaseRecord.supplierName}' - Total: Rs. ${totalAmount.toLocaleString()} (${totalQty} units restocked into inventory)`,
+      'Procurement & Inventory'
+    );
+
+    this._broadcastFastOp({
+      kind: 'upsert',
+      purchaseUpsert: purchaseRecord,
+      stockPatches
+    });
+
+    this.persist(true, `Purchase ${purchaseRecord.invoiceNumber}`, true);
+    this._snapshotKnownIds();
+    this.notify();
+
+    return purchaseRecord;
+  }
+
+  deletePurchase(id) {
+    if (!Array.isArray(this.purchases)) return false;
+    this.recordSnapshot('Delete Purchase Order');
+    const pur = this.purchases.find(p => p.id === id);
+    if (!pur) return false;
+    this.purchases = this.purchases.filter(p => p.id !== id);
+
+    let binEntry = null;
+    if (Array.isArray(this.recycleBin)) {
+      binEntry = {
+        id: 'bin-' + Date.now(),
+        type: 'purchase',
+        title: `Purchase ${pur.invoiceNumber}`,
+        meta: `Supplier: ${pur.supplierName} • Total: Rs. ${(pur.totalAmount || 0).toLocaleString()} • ${pur.totalQty || 0} items`,
+        data: pur,
+        deletedAt: new Date().toISOString(),
+        deletedBy: 'Admin',
+        reason: 'Deleted from Purchase History'
+      };
+      this.recycleBin.unshift(binEntry);
+    }
+
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    if (!this.settings.deletedIds) this.settings.deletedIds = {};
+    const nowIso = new Date().toISOString();
+    this.settings.deletedIds[`pur:${tombKey(id)}`] = `D|${nowIso}`;
+    this.settings.updatedAt = nowIso;
+    this._persistTombstonesSync();
+
+    this._broadcastFastOp({
+      kind: 'delete',
+      prefix: 'pur',
+      id,
+      binEntry,
+      tombsPatch: { [`pur:${tombKey(id)}`]: `D|${nowIso}` }
+    });
+
+    this.persist(true, 'Delete Purchase Order', true);
+    this._snapshotKnownIds();
+    this.notify();
+    return true;
+  }
+
+  getSupplierPurchases(supplierIdOrName) {
+    if (!Array.isArray(this.purchases)) return [];
+    if (!supplierIdOrName) return [];
+    const query = String(supplierIdOrName).trim().toLowerCase();
+    return this.purchases.filter(p => 
+      (p.supplierId && p.supplierId === supplierIdOrName) ||
+      (p.supplierName && p.supplierName.trim().toLowerCase() === query)
+    );
+  }
+
+  getCustomerLedger(customerId) {
+    const cust = this.customers.find(c => c.id === customerId);
+    if (!cust) return null;
+
+    // Find all orders associated with this customer
+    const orders = this.orders.filter(o => 
+      (o.customer && o.customer.id === customerId) ||
+      (o.customer && o.customer.phone && cust.phone && o.customer.phone.trim() === cust.phone.trim()) ||
+      (o.customer && o.customer.name && o.customer.name.trim().toLowerCase() === cust.name.trim().toLowerCase())
+    );
+
+    const totalSpent = orders.reduce((sum, o) => sum + (o.grandTotal || 0), 0);
+    const totalPaid = orders.reduce((sum, o) => sum + (o.advancePayment || 0), 0);
+    const outstandingBalance = orders.reduce((sum, o) => sum + (o.balancePayment || 0), 0);
+
+    return {
+      customer: cust,
+      totalSpent,
+      totalPaid,
+      outstandingBalance,
+      ordersCount: orders.length,
+      orders
+    };
+  }
+
+  // ==========================================================================
+  //  NINTAVUR CHESS UNION — BRANCHES, COACHES, STUDENTS, ATTENDANCE & TOURNAMENTS
+  // ==========================================================================
+
+  get students() {
+    return this.customers || [];
+  }
+
+  set students(val) {
+    this.customers = Array.isArray(val) ? val : [];
+  }
+
+  getNextStudentNumber() {
+    let maxSeq = 0;
+    (this.customers || []).forEach(c => {
+      const m = String(c?.studentNo || '').match(/(\d+)$/);
+      if (m) {
+        const n = parseInt(m[1], 10) || 0;
+        if (n > maxSeq) maxSeq = n;
+      }
+    });
+    const next = Math.max(maxSeq + 1, (this.customers || []).length + 1);
+    return `NCU-STU-${String(next).padStart(4, '0')}`;
+  }
+
+  saveStudent(studentData) {
+    if (!Array.isArray(this.customers)) this.customers = [];
+    const nowIso = new Date().toISOString();
+    const branchObj = (this.branches || []).find(b => b.id === studentData.branchId || b.name === studentData.branchName);
+    const coachObj = (this.coaches || []).find(c => c.id === studentData.coachId || c.name === studentData.coachName);
+
+    const normalized = {
+      ...studentData,
+      studentNo: (studentData.studentNo && String(studentData.studentNo).trim()) || this.getNextStudentNumber(),
+      name: String(studentData.name || 'Unnamed Student').trim(),
+      fideId: String(studentData.fideId || '').trim(),
+      rating: Number(studentData.rating) || 1200,
+      rapidRating: Number(studentData.rapidRating || studentData.rating) || 1200,
+      blitzRating: Number(studentData.blitzRating || studentData.rating) || 1200,
+      puzzleRating: Number(studentData.puzzleRating) || 1400,
+      ageCategory: studentData.ageCategory || 'U12',
+      age: Number(studentData.age) || 10,
+      gender: studentData.gender || 'Boy',
+      beltLevel: studentData.beltLevel || 'Knight Level (Intermediate)',
+      branchId: branchObj ? branchObj.id : (studentData.branchId || (this.branches?.[0]?.id || 'br-colombo-hq')),
+      branchName: branchObj ? branchObj.name : (studentData.branchName || (this.branches?.[0]?.name || 'Colombo Grandmaster HQ Branch')),
+      coachId: coachObj ? coachObj.id : (studentData.coachId || (this.coaches?.[0]?.id || 'coach-01')),
+      coachName: coachObj ? (coachObj.fideTitle ? `${coachObj.fideTitle.split(' ')[0]} ${coachObj.name}` : coachObj.name) : (studentData.coachName || 'FM Kavindu Perera'),
+      batch: studentData.batch || 'Intermediate / FIDE Rated',
+      phone: String(studentData.phone || studentData.parentPhone || '').trim(),
+      parentName: String(studentData.parentName || '').trim(),
+      parentPhone: String(studentData.parentPhone || studentData.phone || '').trim(),
+      whatsappPhone: String(studentData.whatsappPhone || studentData.parentPhone || studentData.phone || '').trim(),
+      email: String(studentData.email || '').trim(),
+      address: String(studentData.address || '').trim(),
+      school: String(studentData.school || '').trim(),
+      monthlyFee: Number(studentData.monthlyFee) || 4500,
+      feeStatus: studentData.feeStatus || 'Paid',
+      photoUrl: studentData.photoUrl !== undefined ? studentData.photoUrl : undefined,
+      feePayments: Array.isArray(studentData.feePayments) ? studentData.feePayments : undefined,
+      attendancePct: studentData.attendancePct !== undefined ? Number(studentData.attendancePct) : 100,
+      classesAttended: studentData.classesAttended !== undefined ? Number(studentData.classesAttended) : 1,
+      totalClassesHeld: studentData.totalClassesHeld !== undefined ? Number(studentData.totalClassesHeld) : 1,
+      tournamentPoints: studentData.tournamentPoints !== undefined ? Number(studentData.tournamentPoints) : 0,
+      tournamentsPlayedCount: Array.isArray(studentData.tournamentsPlayed) ? studentData.tournamentsPlayed.length : (Number(studentData.tournamentsPlayedCount) || 0),
+      tournamentsPlayed: Array.isArray(studentData.tournamentsPlayed) ? studentData.tournamentsPlayed : [],
+      achievements: Array.isArray(studentData.achievements) ? studentData.achievements : [],
+      status: studentData.status || 'Active',
+      updatedAt: nowIso
+    };
+
+    const existingIdx = this.customers.findIndex(c => c.id === normalized.id || (normalized.studentNo && c.studentNo === normalized.studentNo));
+    let saved = null;
+    if (existingIdx >= 0) {
+      this.recordSnapshot('Update Student');
+      const prev = this.customers[existingIdx];
+      saved = {
+        ...prev,
+        ...normalized,
+        photoUrl: normalized.photoUrl !== undefined ? normalized.photoUrl : (prev.photoUrl || ''),
+        feePayments: normalized.feePayments || prev.feePayments || [],
+        tournamentsPlayed: normalized.tournamentsPlayed.length ? normalized.tournamentsPlayed : (prev.tournamentsPlayed || []),
+        achievements: normalized.achievements.length ? normalized.achievements : (prev.achievements || [])
+      };
+      this.customers[existingIdx] = saved;
+    } else {
+      this.recordSnapshot('Add Student');
+      saved = {
+        id: normalized.id || ('stu-' + Date.now()),
+        totalSpent: 0,
+        ordersCount: 0,
+        createdAt: nowIso,
+        ...normalized
+      };
+      this.customers.unshift(saved);
+    }
+
+    this.logAuditAction('SAVE_STUDENT', `Saved student '${saved.name}' (${saved.studentNo} • FIDE: ${saved.fideId || 'N/A'} • Branch: ${saved.branchName})`, 'Students & FIDE CRM');
+    this.persist(true, `Save Student ${saved.name}`, true);
+    this.notify();
+    return saved;
+  }
+
+  ensureStudentMonthlyFeeHistory() {
+    try {
+      if (!Array.isArray(this.customers) || this.customers.length === 0) return;
+      const needsHydration = this.customers.some(
+        stu => stu && (!Array.isArray(stu.feePayments) || stu.feePayments.length === 0)
+      );
+      if (!needsHydration) return;
+      const nowDt = new Date();
+      const curYear = nowDt.getFullYear();
+      const curMo = nowDt.getMonth();
+      this.customers = this.customers.map((stu, sIdx) => {
+        if (!stu || (Array.isArray(stu.feePayments) && stu.feePayments.length > 0)) return stu;
+        const enrollRaw = stu.enrolledDate || stu.createdAt || `${curYear}-01-10`;
+        const ed = new Date(enrollRaw);
+        const startMo = (!isNaN(ed.getTime()) && ed.getFullYear() === curYear) ? ed.getMonth() : 0;
+        const amt = Number(stu.monthlyFee) || 4500;
+        const isDueStu = stu.feeStatus === 'Due';
+        const fps = [];
+        for (let m = startMo; m <= curMo; m++) {
+          const ym = `${curYear}-${String(m + 1).padStart(2, '0')}`;
+          if (isDueStu && m >= curMo - 1) continue;
+          const isFreeWaiver = (sIdx === 2 && m === Math.max(startMo, curMo - 2));
+          fps.push({
+            id: `mfee-seed-${stu.id}-${ym}`,
+            month: ym,
+            date: `${ym}-05T09:30:00.000Z`,
+            amount: isFreeWaiver ? 0 : amt,
+            method: isFreeWaiver ? 'Fee Waiver (Free)' : (m % 2 === 0 ? 'Bank Transfer' : 'Cash'),
+            status: isFreeWaiver ? 'Free' : 'Paid',
+            note: isFreeWaiver ? `Scholarship / Free Waiver (${ym})` : `${stu.branchName || 'Academy'} Monthly Fee (${ym})`
+          });
+        }
+        const totalFeePaid = fps.reduce((s, f) => s + (Number(f.amount) || 0), 0);
+        const latest = fps[fps.length - 1] || null;
+        return {
+          ...stu,
+          feePayments: fps.reverse(),
+          totalFeePaid,
+          lastFeePaidDate: latest ? latest.date : (stu.lastFeePaidDate || ''),
+          lastFeePaidMonth: latest ? latest.month : (stu.lastFeePaidMonth || '')
+        };
+      });
+    } catch (_) {}
+  }
+
+  setStudentMonthlyFeeStatus(studentId, status = 'Paid', options = {}) {
+    const idx = (this.customers || []).findIndex(c => c.id === studentId);
+    if (idx < 0) return null;
+    const stu = this.customers[idx];
+    const paidIso = options.date ? new Date(options.date).toISOString() : new Date().toISOString();
+    const monthKey = options.month || paidIso.slice(0, 7);
+    const amount = Number(options.amount || stu.monthlyFee) || 4500;
+    const method = options.method || 'Cash';
+    const noteText = options.note || `${stu.branchName || 'Academy'} Monthly Fee (${monthKey})`;
+    let feePayments = Array.isArray(stu.feePayments) ? [...stu.feePayments] : [];
+    let createdOrder = null;
+
+    if (status === 'Paid') {
+      if (!Array.isArray(this.orders)) this.orders = [];
+      const invNo = this.getNextInvoiceNumber ? this.getNextInvoiceNumber() : `NCU-FEE-${monthKey}-${String(this.orders.length + 1).padStart(3, '0')}`;
+      createdOrder = {
+        id: 'ord-mfee-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+        invoiceNumber: invNo,
+        date: paidIso,
+        createdAt: paidIso,
+        customerId: stu.id,
+        customer: {
+          name: stu.name,
+          phone: stu.whatsappPhone || stu.parentPhone || stu.phone || '',
+          email: stu.email || '',
+          address: stu.branchName || stu.address || 'NINTAVUR CHESS UNION',
+          item: `Monthly Chess Coaching Fee (${monthKey})`,
+          model: stu.batch || 'Academy Squad',
+          serialNo: stu.studentNo || ''
+        },
+        items: [{
+          productId: 'fee-' + monthKey,
+          itemCode: stu.studentNo || 'NCU-FEE',
+          sku: stu.studentNo || 'NCU-FEE',
+          name: `Monthly Chess Coaching Fee — ${monthKey} (${stu.branchName || 'Academy'})`,
+          warranty: stu.coachName ? `Coach: ${stu.coachName}` : 'Nintavur Chess Union',
+          unitPrice: amount,
+          discountPrice: 0,
+          quantity: 1,
+          amount,
+          subtotal: amount
+        }],
+        subtotal: amount,
+        totalDiscount: 0,
+        serviceCharges: 0,
+        grandTotal: amount,
+        advancePayment: amount,
+        balancePayment: 0,
+        paymentMethod: method,
+        paymentStatus: 'Paid',
+        notes: noteText,
+        cashier: this.currentUser?.name || 'Nintavur Chess Admin'
+      };
+      this.orders.unshift(createdOrder);
+
+      const existingMonthIdx = feePayments.findIndex(fp => fp.month === monthKey);
+      const entry = {
+        id: 'mfee-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        month: monthKey,
+        date: paidIso,
+        amount,
+        method,
+        note: noteText,
+        orderId: createdOrder.id,
+        invoiceNumber: createdOrder.invoiceNumber
+      };
+      if (existingMonthIdx >= 0) feePayments[existingMonthIdx] = { ...feePayments[existingMonthIdx], ...entry };
+      else feePayments.unshift(entry);
+
+      if (typeof this.recordPayment === 'function') {
+        this.recordPayment({
+          customerId: stu.id,
+          customerName: stu.name,
+          invoiceNumber: createdOrder.invoiceNumber,
+          amount,
+          paymentMethod: method,
+          paymentType: 'Monthly Fee',
+          notes: noteText,
+          date: paidIso
+        });
+      }
+    } else if (status === 'Free') {
+      const existingMonthIdx = feePayments.findIndex(fp => fp.month === monthKey);
+      const entry = {
+        id: 'mfee-free-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        month: monthKey,
+        date: paidIso,
+        amount: 0,
+        method: 'Fee Waiver (Free)',
+        status: 'Free',
+        note: noteText || `Free / Scholarship Waiver (${monthKey})`
+      };
+      if (existingMonthIdx >= 0) feePayments[existingMonthIdx] = { ...feePayments[existingMonthIdx], ...entry };
+      else feePayments.unshift(entry);
+    } else {
+      feePayments = feePayments.filter(fp => fp.month !== monthKey);
+    }
+
+    const totalFeePaid = feePayments.reduce((sum, fp) => sum + (Number(fp.amount) || 0), 0);
+    const latestPaid = feePayments[0] || null;
+    const currentMonthKey = new Date().toISOString().slice(0, 7);
+    const curMonthEntry = feePayments.find(fp => fp && fp.month === currentMonthKey);
+    const effectiveFeeStatus = curMonthEntry
+      ? (curMonthEntry.status === 'Free' ? 'Free' : 'Paid')
+      : (monthKey === currentMonthKey ? status : (stu.feeStatus || 'Due'));
+
+    this.customers[idx] = {
+      ...stu,
+      feeStatus: effectiveFeeStatus,
+      feePayments,
+      totalFeePaid,
+      lastFeePaidDate: latestPaid ? latestPaid.date : '',
+      lastFeePaidMonth: latestPaid ? latestPaid.month : '',
+      updatedAt: new Date().toISOString()
+    };
+
+    this.logAuditAction('STUDENT_MONTHLY_FEE', `Marked ${stu.name} monthly fee (${monthKey}) as ${status} (${amount})`, 'Branch Fees');
+    this.persist(true, `Monthly Fee ${status}: ${stu.name}`, true);
+    this.notify();
+    return { student: this.customers[idx], order: createdOrder };
+  }
+
+  updateStudentLifecycle(studentId, action = 'active', dateStr = '') {
+    const idx = (this.customers || []).findIndex(c => c.id === studentId);
+    if (idx < 0) return null;
+    const stu = this.customers[idx];
+    const nowIso = new Date().toISOString();
+    const dStr = dateStr || nowIso.slice(0, 10);
+    const patch = { updatedAt: nowIso };
+    if (action === 'left') {
+      patch.status = 'Left';
+      patch.leftDate = dStr;
+    } else if (action === 'rejoin') {
+      patch.status = 'Rejoined';
+      patch.rejoinedDate = dStr;
+      patch.rejoinedCount = (Number(stu.rejoinedCount) || 0) + 1;
+    } else {
+      patch.status = 'Active';
+    }
+    this.customers[idx] = { ...stu, ...patch };
+    this.logAuditAction('STUDENT_LIFECYCLE', `Updated ${stu.name} status to ${patch.status} (${dStr})`, 'Branch Lifecycle');
+    this.persist(true, `Student ${patch.status}: ${stu.name}`, true);
+    this.notify();
+    return this.customers[idx];
+  }
+
+  recordCoachPayment(coachId, branchId, { amount = 25000, month = '', method = 'Bank Transfer', date = '', note = '' } = {}) {
+    if (!Array.isArray(this.coachPayments)) this.coachPayments = [];
+    const coach = (this.coaches || []).find(c => c.id === coachId) || {};
+    const branch = (this.branches || []).find(b => b.id === branchId) || {};
+    const nowIso = date ? new Date(date).toISOString() : new Date().toISOString();
+    const monthKey = month || nowIso.slice(0, 7);
+    const payAmt = Number(amount) || 25000;
+    const entry = {
+      id: 'cpay-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+      coachId: coach.id || coachId,
+      coachName: coach.name || 'Academy Coach',
+      branchId: branch.id || branchId,
+      branchName: branch.name || 'Academy Branch',
+      month: monthKey,
+      amount: payAmt,
+      method,
+      date: nowIso,
+      note: note || `Coach Remuneration (${monthKey})`,
+      status: 'Paid'
+    };
+    this.coachPayments.unshift(entry);
+    this.logAuditAction('COACH_PAYMENT', `Paid ${entry.coachName} Rs. ${payAmt.toLocaleString()} for ${monthKey} (${entry.branchName})`, 'Branch Payroll');
+    this.persist(true, `Coach Paid: ${entry.coachName}`, true);
+    this.notify();
+    return entry;
+  }
+
+  getOrCreateMonthlyFeeOrder(studentId, feeEntry = null) {
+    const stu = (this.customers || []).find(c => c.id === studentId);
+    if (!stu) return null;
+    const entry = feeEntry || (Array.isArray(stu.feePayments) && stu.feePayments[0]) || null;
+    if (entry?.orderId) {
+      const existing = (this.orders || []).find(o => o.id === entry.orderId);
+      if (existing) return existing;
+    }
+    if (entry?.invoiceNumber) {
+      const existingByNo = (this.orders || []).find(o => o.invoiceNumber === entry.invoiceNumber);
+      if (existingByNo) return existingByNo;
+    }
+    const monthKey = entry?.month || stu.lastFeePaidMonth || new Date().toISOString().slice(0, 7);
+    const amount = Number(entry?.amount || stu.monthlyFee) || 4500;
+    const isDue = stu.feeStatus === 'Due' && !entry;
+    return {
+      id: 'ord-mfee-view-' + stu.id + '-' + monthKey,
+      invoiceNumber: entry?.invoiceNumber || (this.getNextInvoiceNumber ? this.getNextInvoiceNumber() : `NCU-FEE-${monthKey}`),
+      date: entry?.date || stu.lastFeePaidDate || new Date().toISOString(),
+      customerId: stu.id,
+      customer: {
+        name: stu.name,
+        phone: stu.whatsappPhone || stu.parentPhone || stu.phone || '',
+        email: stu.email || '',
+        address: stu.branchName || stu.address || 'NINTAVUR CHESS UNION',
+        item: `Monthly Chess Coaching Fee (${monthKey})`,
+        model: stu.batch || 'Academy Squad',
+        serialNo: stu.studentNo || ''
+      },
+      items: [{
+        productId: 'fee-' + monthKey,
+        itemCode: stu.studentNo || 'NCU-FEE',
+        sku: stu.studentNo || 'NCU-FEE',
+        name: `Monthly Chess Coaching Fee — ${monthKey} (${stu.branchName || 'Academy'})`,
+        warranty: stu.coachName ? `Coach: ${stu.coachName}` : 'Nintavur Chess Union',
+        unitPrice: amount,
+        discountPrice: 0,
+        quantity: 1,
+        amount,
+        subtotal: amount
+      }],
+      subtotal: amount,
+      totalDiscount: 0,
+      serviceCharges: 0,
+      grandTotal: amount,
+      advancePayment: isDue ? 0 : amount,
+      balancePayment: isDue ? amount : 0,
+      paymentMethod: entry?.method || 'Cash',
+      paymentStatus: isDue ? 'Pending / Due' : 'Paid',
+      notes: entry?.note || `${stu.branchName || 'Academy'} Monthly Fee (${monthKey})`,
+      cashier: this.currentUser?.name || 'Nintavur Chess Admin'
+    };
+  }
+
+  updateStudentLifecycle(studentId, action = 'active', dateStr = '') {
+    const idx = (this.customers || []).findIndex(c => c.id === studentId);
+    if (idx < 0) return null;
+    const stu = this.customers[idx];
+    const dayStr = dateStr || new Date().toISOString().slice(0, 10);
+    const nowIso = new Date().toISOString();
+    const updates = { updatedAt: nowIso };
+    if (action === 'left') {
+      updates.status = 'Left';
+      updates.leftDate = dayStr;
+    } else if (action === 'rejoin') {
+      updates.status = 'Rejoined';
+      updates.rejoinedDate = dayStr;
+      updates.rejoinedCount = (Number(stu.rejoinedCount) || 0) + 1;
+    } else {
+      updates.status = 'Active';
+      if (!stu.enrolledDate) updates.enrolledDate = (stu.createdAt || nowIso).slice(0, 10);
+    }
+    this.customers[idx] = { ...stu, ...updates };
+    this.logAuditAction('STUDENT_LIFECYCLE', `Updated ${stu.name} status to ${updates.status} (${dayStr})`, 'Branch Lifecycle');
+    this.persist(true, `Student ${updates.status}: ${stu.name}`, true);
+    this.notify();
+    return this.customers[idx];
+  }
+
+  recordCoachPayment(coachId, branchId, { amount = 25000, month = '', method = 'Bank Transfer', date = '', note = '' } = {}) {
+    if (!Array.isArray(this.coachPayments)) this.coachPayments = [];
+    const coach = (this.coaches || []).find(c => c.id === coachId) || {};
+    const branch = (this.branches || []).find(b => b.id === branchId) || {};
+    const paidIso = date ? new Date(date).toISOString() : new Date().toISOString();
+    const monthKey = month || paidIso.slice(0, 7);
+    const entry = {
+      id: 'cpay-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+      coachId,
+      coachName: coach.name || 'Academy Coach',
+      branchId,
+      branchName: branch.name || 'Academy Branch',
+      amount: Number(amount) || 25000,
+      month: monthKey,
+      method,
+      date: paidIso,
+      note: note || `Coach Salary — ${branch.name || 'Branch'} (${monthKey})`
+    };
+    this.coachPayments.unshift(entry);
+    this.logAuditAction('COACH_PAYMENT', `Paid ${entry.coachName} Rs. ${entry.amount.toLocaleString()} for ${monthKey}`, 'Coach Payroll');
+    this.persist(true, `Coach Payment: ${entry.coachName}`, true);
+    this.notify();
+    return entry;
+  }
+
+  saveBranch(branchData) {
+    if (!Array.isArray(this.branches)) this.branches = [];
+    const nowIso = new Date().toISOString();
+    const coachObj = (this.coaches || []).find(c => c.id === branchData.headCoachId || c.name === branchData.headCoachName);
+    const idx = this.branches.findIndex(b => b.id === branchData.id);
+    let saved = null;
+    const palette = ['#3b82f6', '#10b981', '#8b5cf6', '#f59e0b', '#ec4899', '#06b6d4'];
+
+    if (idx >= 0) {
+      this.recordSnapshot('Update Branch');
+      saved = {
+        ...this.branches[idx],
+        ...branchData,
+        headCoachName: coachObj ? (coachObj.fideTitle ? `${coachObj.fideTitle.split(' ')[0]} ${coachObj.name}` : coachObj.name) : (branchData.headCoachName || this.branches[idx].headCoachName || 'Head Coach'),
+        capacity: Number(branchData.capacity) || 32,
+        tablePairs: Number(branchData.tablePairs) || 6,
+        monthlyTarget: Number(branchData.monthlyTarget) || 150000,
+        updatedAt: nowIso
+      };
+      this.branches[idx] = saved;
+      // Cascade branch name update to students & coaches
+      (this.customers || []).forEach(s => { if (s.branchId === saved.id) s.branchName = saved.name; });
+      (this.coaches || []).forEach(c => { if (c.branchId === saved.id) c.branchName = saved.name; });
+    } else {
+      this.recordSnapshot('Create Branch');
+      const nextNum = this.branches.length + 1;
+      saved = {
+        id: branchData.id || ('br-' + Date.now()),
+        code: branchData.code || `BR-${String(nextNum).padStart(2, '0')}`,
+        name: String(branchData.name || 'New Chess Branch').trim(),
+        city: String(branchData.city || '').trim(),
+        address: String(branchData.address || '').trim(),
+        phone: String(branchData.phone || '').trim(),
+        whatsapp: String(branchData.whatsapp || branchData.phone || '').trim(),
+        headCoachId: coachObj ? coachObj.id : (branchData.headCoachId || ''),
+        headCoachName: coachObj ? (coachObj.fideTitle ? `${coachObj.fideTitle.split(' ')[0]} ${coachObj.name}` : coachObj.name) : (branchData.headCoachName || 'Assigned Coach'),
+        capacity: Number(branchData.capacity) || 32,
+        tablePairs: Number(branchData.tablePairs) || 6,
+        schedule: branchData.schedule || 'Sat & Sun (8:30 AM – 12:30 PM)',
+        monthlyTarget: Number(branchData.monthlyTarget) || 150000,
+        themeColor: branchData.themeColor || palette[this.branches.length % palette.length],
+        status: branchData.status || 'Active',
+        createdAt: nowIso,
+        updatedAt: nowIso
+      };
+      this.branches.push(saved);
+    }
+
+    this.logAuditAction('SAVE_BRANCH', `Saved Academy Branch '${saved.name}' (${saved.code})`, 'Branches & Coaches');
+    this.persist(true, `Save Branch ${saved.name}`, true);
+    this.notify();
+    return saved;
+  }
+
+  deleteBranch(branchId) {
+    if (!Array.isArray(this.branches)) return false;
+    const br = this.branches.find(b => b.id === branchId);
+    if (!br) return false;
+    this.recordSnapshot('Delete Branch');
+    this.branches = this.branches.filter(b => b.id !== branchId);
+    this.persist(true, `Delete Branch ${br.name}`, true);
+    this.notify();
+    return true;
+  }
+
+  saveCoach(coachData) {
+    if (!Array.isArray(this.coaches)) this.coaches = [];
+    const nowIso = new Date().toISOString();
+    const branchObj = (this.branches || []).find(b => b.id === coachData.branchId || b.name === coachData.branchName);
+    const idx = this.coaches.findIndex(c => c.id === coachData.id);
+    let saved = null;
+
+    if (idx >= 0) {
+      this.recordSnapshot('Update Coach');
+      saved = {
+        ...this.coaches[idx],
+        ...coachData,
+        branchId: branchObj ? branchObj.id : (coachData.branchId || this.coaches[idx].branchId),
+        branchName: branchObj ? branchObj.name : (coachData.branchName || this.coaches[idx].branchName),
+        fideRating: Number(coachData.fideRating) || 2000,
+        commissionPct: Number(coachData.commissionPct) || 25,
+        baseSalary: Number(coachData.baseSalary) || 50000,
+        updatedAt: nowIso
+      };
+      this.coaches[idx] = saved;
+    } else {
+      this.recordSnapshot('Add Coach');
+      const nextNum = this.coaches.length + 1;
+      saved = {
+        id: coachData.id || ('coach-' + Date.now()),
+        code: coachData.code || `PK-COACH-${String(nextNum).padStart(2, '0')}`,
+        name: String(coachData.name || 'New Coach').trim(),
+        fideTitle: coachData.fideTitle || 'FI (FIDE Instructor)',
+        fideId: String(coachData.fideId || '').trim(),
+        fideRating: Number(coachData.fideRating) || 2000,
+        branchId: branchObj ? branchObj.id : (coachData.branchId || (this.branches?.[0]?.id || 'br-colombo-hq')),
+        branchName: branchObj ? branchObj.name : (coachData.branchName || (this.branches?.[0]?.name || 'Colombo Grandmaster HQ Branch')),
+        phone: String(coachData.phone || '').trim(),
+        whatsapp: String(coachData.whatsapp || coachData.phone || '').trim(),
+        email: String(coachData.email || '').trim(),
+        specialization: coachData.specialization || 'Openings, Tactics & Tournament Preparation',
+        assignedBatches: Array.isArray(coachData.assignedBatches) ? coachData.assignedBatches : ['Beginner / Foundation', 'Intermediate / FIDE Rated'],
+        commissionPct: Number(coachData.commissionPct) || 25,
+        baseSalary: Number(coachData.baseSalary) || 50000,
+        experienceYears: Number(coachData.experienceYears) || 5,
+        status: coachData.status || 'Active',
+        createdAt: nowIso,
+        updatedAt: nowIso
+      };
+      this.coaches.push(saved);
+    }
+
+    this.logAuditAction('SAVE_COACH', `Saved Coach '${saved.name}' (${saved.fideTitle} • Branch: ${saved.branchName})`, 'Branches & Coaches');
+    this.persist(true, `Save Coach ${saved.name}`, true);
+    this.notify();
+    return saved;
+  }
+
+  deleteCoach(coachId) {
+    if (!Array.isArray(this.coaches)) return false;
+    const co = this.coaches.find(c => c.id === coachId);
+    if (!co) return false;
+    this.recordSnapshot('Delete Coach');
+    this.coaches = this.coaches.filter(c => c.id !== coachId);
+    this.persist(true, `Delete Coach ${co.name}`, true);
+    this.notify();
+    return true;
+  }
+
+  // --- ATTENDANCE ENGINE (Branch Table & Date-Wise Participation + Student Attendance %) ---
+  saveAttendanceSession(sessionInput) {
+    if (!Array.isArray(this.attendanceSessions)) this.attendanceSessions = [];
+    const nowIso = new Date().toISOString();
+    const dateStr = sessionInput.date || nowIso.slice(0, 10);
+    const branchId = sessionInput.branchId || (this.branches?.[0]?.id || 'br-colombo-hq');
+    const branchObj = (this.branches || []).find(b => b.id === branchId);
+    const branchName = branchObj ? branchObj.name : (sessionInput.branchName || 'Main Branch');
+    const records = { ...(sessionInput.records || {}) };
+
+    let presentCount = 0, absentCount = 0, lateCount = 0;
+    Object.values(records).forEach(status => {
+      if (status === 'Present') presentCount++;
+      else if (status === 'Late') { presentCount++; lateCount++; }
+      else if (status === 'Absent') absentCount++;
+    });
+
+    const existingIdx = this.attendanceSessions.findIndex(s => s.date === dateStr && s.branchId === branchId);
+    const sessionObj = {
+      id: existingIdx >= 0 ? this.attendanceSessions[existingIdx].id : `att-${dateStr}-${branchId}`,
+      date: dateStr,
+      branchId,
+      branchName,
+      coachName: sessionInput.coachName || (branchObj?.headCoachName || 'Academy Coach'),
+      topic: sessionInput.topic || 'Classical Chess Strategy & Tactical Combinations',
+      records,
+      presentCount,
+      absentCount,
+      lateCount,
+      totalStudents: Object.keys(records).length,
+      updatedAt: nowIso
+    };
+
+    if (existingIdx >= 0) {
+      this.attendanceSessions[existingIdx] = sessionObj;
+    } else {
+      this.attendanceSessions.unshift(sessionObj);
+    }
+
+    this.recalculateAllStudentAttendancePercentages();
+    this.logAuditAction('MARK_ATTENDANCE', `Marked attendance for ${branchName} on ${dateStr} (${presentCount}/${sessionObj.totalStudents} Present)`, 'Attendance');
+    this.persist(true, `Attendance ${branchName} ${dateStr}`, true);
+    this.notify();
+    return sessionObj;
+  }
+
+  saveClassSchedule(scheduleData) {
+    if (!Array.isArray(this.classSchedules)) this.classSchedules = [];
+    const nowIso = new Date().toISOString();
+    const branch = (this.branches || []).find(b => b.id === scheduleData.branchId) || {};
+    const coach = (this.coaches || []).find(c => c.id === scheduleData.coachId) || {};
+    const id = scheduleData.id || `cls-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const obj = {
+      id,
+      date: scheduleData.date || nowIso.slice(0, 10),
+      startTime: scheduleData.startTime || '16:00',
+      endTime: scheduleData.endTime || '17:30',
+      branchId: branch.id || scheduleData.branchId || '',
+      branchName: branch.name || scheduleData.branchName || 'Academy Branch',
+      groupName: scheduleData.groupName || 'Class Group',
+      coachId: coach.id || scheduleData.coachId || '',
+      coachName: coach.name || scheduleData.coachName || 'Assigned Coach',
+      studentIds: Array.isArray(scheduleData.studentIds) ? scheduleData.studentIds : [],
+      notes: scheduleData.notes || '',
+      updatedAt: nowIso
+    };
+    const idx = this.classSchedules.findIndex(c => c.id === id);
+    if (idx >= 0) this.classSchedules[idx] = obj;
+    else this.classSchedules.unshift(obj);
+    this.persist(true, `Class Schedule ${obj.groupName}`, true);
+    this.notify();
+    return obj;
+  }
+
+  deleteClassSchedule(id) {
+    if (!Array.isArray(this.classSchedules)) return;
+    this.classSchedules = this.classSchedules.filter(c => c.id !== id);
+    this.persist(true, `Delete Class Schedule ${id}`, true);
+    this.notify();
+  }
+
+  recalculateAllStudentAttendancePercentages() {
+    const sessions = Array.isArray(this.attendanceSessions) ? this.attendanceSessions : [];
+    (this.customers || []).forEach(stu => {
+      if (!stu || !stu.id) return;
+      let attended = 0;
+      let total = 0;
+      const history = [];
+      sessions.forEach(sess => {
+        const st = sess?.records?.[stu.id];
+        if (st) {
+          total++;
+          if (st === 'Present' || st === 'Late' || st === 'Excused') attended++;
+          history.push({ date: sess.date, status: st, topic: sess.topic || '', branchName: sess.branchName || '' });
+        }
+      });
+      if (total > 0) {
+        // Combine with baseline classes if student had prior historical classes before session logs
+        const baseHeld = Math.max(total, Number(stu.totalClassesHeld) || total);
+        const extraHeld = Math.max(0, baseHeld - total);
+        const extraAttended = Math.round(extraHeld * ((Number(stu.attendancePct) || 90) / 100));
+        const finalHeld = total + extraHeld;
+        const finalAttended = attended + extraAttended;
+        stu.classesAttended = finalAttended;
+        stu.totalClassesHeld = finalHeld;
+        stu.attendancePct = Math.min(100, Math.max(0, Math.round((finalAttended / finalHeld) * 100)));
+        stu.attendanceHistory = history;
+      }
+    });
+  }
+
+  // --- TOURNAMENT & ACHIEVEMENTS ENGINE (2-Way Sync to Student Profiles) ---
+  saveTournament(trnInput) {
+    if (!Array.isArray(this.tournaments)) this.tournaments = [];
+    const nowIso = new Date().toISOString();
+    const branchObj = (this.branches || []).find(b => b.id === trnInput.branchId || b.name === trnInput.branchName);
+    const idx = this.tournaments.findIndex(t => t.id === trnInput.id);
+    let saved = null;
+
+    if (idx >= 0) {
+      this.recordSnapshot('Update Tournament');
+      saved = {
+        ...this.tournaments[idx],
+        ...trnInput,
+        branchId: branchObj ? branchObj.id : (trnInput.branchId || this.tournaments[idx].branchId),
+        branchName: branchObj ? branchObj.name : (trnInput.branchName || this.tournaments[idx].branchName),
+        entryFee: Number(trnInput.entryFee) || 2000,
+        totalRounds: Number(trnInput.totalRounds) || 7,
+        updatedAt: nowIso
+      };
+      this.tournaments[idx] = saved;
+    } else {
+      this.recordSnapshot('Create Tournament');
+      const nextNum = this.tournaments.length + 1;
+      saved = {
+        id: trnInput.id || ('trn-' + Date.now()),
+        code: trnInput.code || `NCU-TRN-${new Date().getFullYear()}-${String(nextNum).padStart(2, '0')}`,
+        name: String(trnInput.name || 'Pro Knights Chess Championship').trim(),
+        branchId: branchObj ? branchObj.id : (trnInput.branchId || (this.branches?.[0]?.id || 'br-colombo-hq')),
+        branchName: branchObj ? branchObj.name : (trnInput.branchName || 'All Academy Branches'),
+        date: trnInput.date || nowIso.slice(0, 10),
+        format: trnInput.format || 'Swiss System (7 Rounds)',
+        timeControl: trnInput.timeControl || '15 mins + 10 sec increment (Rapid)',
+        category: trnInput.category || 'All Categories (U8 / U10 / U12 / U15 / Open)',
+        entryFee: Number(trnInput.entryFee) || 2000,
+        totalRounds: Number(trnInput.totalRounds) || 7,
+        currentRound: Number(trnInput.currentRound) || 1,
+        chiefArbiter: trnInput.chiefArbiter || 'FA Kavindu Perera',
+        prizeFund: trnInput.prizeFund || 'Trophies, FIDE Medals & Official Certificates',
+        status: trnInput.status || 'Active / Ongoing',
+        participants: Array.isArray(trnInput.participants) ? trnInput.participants : [],
+        pairings: Array.isArray(trnInput.pairings) ? trnInput.pairings : [],
+        createdAt: nowIso,
+        updatedAt: nowIso
+      };
+      this.tournaments.unshift(saved);
+    }
+
+    this.syncTournamentToStudents(saved.id);
+    this.logAuditAction('SAVE_TOURNAMENT', `Saved Tournament '${saved.name}' (${saved.participants?.length || 0} players)`, 'Tournaments');
+    this.persist(true, `Save Tournament ${saved.name}`, true);
+    this.notify();
+    return saved;
+  }
+
+  deleteTournament(tournamentId) {
+    if (!Array.isArray(this.tournaments)) return false;
+    const t = this.tournaments.find(x => x.id === tournamentId);
+    if (!t) return false;
+    this.recordSnapshot('Delete Tournament');
+    this.tournaments = this.tournaments.filter(x => x.id !== tournamentId);
+    this.syncAllTournamentsToStudents();
+    this.persist(true, `Delete Tournament ${t.name}`, true);
+    this.notify();
+    return true;
+  }
+
+  enrollStudentInTournament(tournamentId, studentId, initialData = {}) {
+    const trn = (this.tournaments || []).find(t => t.id === tournamentId);
+    const stu = (this.customers || []).find(c => c.id === studentId);
+    if (!trn || !stu) return false;
+    if (!Array.isArray(trn.participants)) trn.participants = [];
+    if (trn.participants.some(p => p.studentId === stu.id)) return true;
+
+    trn.participants.push({
+      studentId: stu.id,
+      studentNo: stu.studentNo || 'NCU-STU',
+      name: stu.name,
+      fideId: stu.fideId || '',
+      rating: Number(stu.rating) || 1200,
+      branchName: stu.branchName || '',
+      category: initialData.category || stu.ageCategory || 'Open',
+      points: Number(initialData.points) || 0,
+      wins: Number(initialData.wins) || 0,
+      draws: Number(initialData.draws) || 0,
+      losses: Number(initialData.losses) || 0,
+      buchholz: Number(initialData.buchholz) || 0,
+      rank: trn.participants.length + 1,
+      achievement: initialData.achievement || '',
+      ratingChange: initialData.ratingChange || '+0'
+    });
+
+    this.recalculateTournamentStandings(trn);
+    this.syncTournamentToStudents(trn.id);
+    this.persist(true, `Enroll ${stu.name} in ${trn.name}`, true);
+    this.notify();
+    return true;
+  }
+
+  updateTournamentParticipant(tournamentId, studentId, updates = {}) {
+    const trn = (this.tournaments || []).find(t => t.id === tournamentId);
+    if (!trn || !Array.isArray(trn.participants)) return false;
+    const p = trn.participants.find(x => x.studentId === studentId);
+    if (!p) return false;
+
+    if (updates.points !== undefined) p.points = Number(updates.points);
+    if (updates.wins !== undefined) p.wins = Number(updates.wins);
+    if (updates.draws !== undefined) p.draws = Number(updates.draws);
+    if (updates.losses !== undefined) p.losses = Number(updates.losses);
+    if (updates.buchholz !== undefined) p.buchholz = Number(updates.buchholz);
+    if (updates.achievement !== undefined) p.achievement = String(updates.achievement).trim();
+    if (updates.ratingChange !== undefined) p.ratingChange = String(updates.ratingChange).trim();
+    if (updates.category !== undefined) p.category = updates.category;
+
+    this.recalculateTournamentStandings(trn);
+    this.syncTournamentToStudents(trn.id);
+    this.persist(true, `Update Tournament Score for ${p.name}`, true);
+    this.notify();
+    return true;
+  }
+
+  recalculateTournamentStandings(trn) {
+    if (!trn || !Array.isArray(trn.participants)) return;
+    trn.participants.sort((a, b) => {
+      if ((b.points || 0) !== (a.points || 0)) return (b.points || 0) - (a.points || 0);
+      if ((b.buchholz || 0) !== (a.buchholz || 0)) return (b.buchholz || 0) - (a.buchholz || 0);
+      return (b.rating || 1200) - (a.rating || 1200);
+    });
+    trn.participants.forEach((p, idx) => {
+      p.rank = idx + 1;
+    });
+    trn.updatedAt = new Date().toISOString();
+  }
+
+  syncTournamentToStudents(tournamentId = null) {
+    this.syncAllTournamentsToStudents();
+  }
+
+  syncAllTournamentsToStudents() {
+    const allTrns = Array.isArray(this.tournaments) ? this.tournaments : [];
+    (this.customers || []).forEach(stu => {
+      if (!stu || !stu.id) return;
+      const played = [];
+      let totalPts = 0;
+      const achSet = new Set(Array.isArray(stu.achievements) ? stu.achievements : []);
+
+      allTrns.forEach(trn => {
+        const p = (trn.participants || []).find(x => x.studentId === stu.id || (stu.studentNo && x.studentNo === stu.studentNo));
+        if (p) {
+          const pts = Number(p.points) || 0;
+          totalPts += pts;
+          played.push({
+            tournamentId: trn.id,
+            tournamentName: trn.name,
+            date: trn.date,
+            category: p.category || trn.category || 'Open',
+            points: pts,
+            maxPoints: Number(trn.totalRounds) || 7,
+            rank: p.rank || 1,
+            achievement: p.achievement || 'Tournament Participant',
+            ratingChange: p.ratingChange || '+0'
+          });
+          if (p.achievement && p.achievement.trim()) {
+            achSet.add(`${p.achievement.trim()} — ${trn.name}`);
+          }
+        }
+      });
+
+      if (played.length > 0) {
+        stu.tournamentsPlayed = played;
+        stu.tournamentsPlayedCount = played.length;
+        stu.tournamentPoints = totalPts;
+        stu.achievements = Array.from(achSet);
+      }
+    });
+  }
+
+  // --- QUOTATIONS (ESTIMATES) WORKFLOW ---
+  getNextQuotationNumber() {
+    const currentYear = new Date().getFullYear();
+    const prefix = this.settings.quotationPrefix && this.settings.quotationPrefix.startsWith(`QT-TS-${currentYear}-`)
+      ? this.settings.quotationPrefix
+      : `QT-TS-${currentYear}-`;
+    let maxSeq = 0;
+    (this.quotations || []).forEach(q => {
+      if (q.quotationNumber) {
+        if (q.quotationNumber.startsWith(prefix)) {
+          const numPart = parseInt(q.quotationNumber.slice(prefix.length), 10);
+          if (!isNaN(numPart) && numPart > maxSeq) {
+            maxSeq = numPart;
+          }
+        } else if (q.quotationNumber.startsWith(`QT-${currentYear}-`)) {
+          const numPart = parseInt(q.quotationNumber.slice(`QT-${currentYear}-`.length), 10);
+          if (!isNaN(numPart) && numPart > maxSeq) {
+            maxSeq = numPart;
+          }
+        } else if (q.quotationNumber.startsWith(`QT-${currentYear}/`)) {
+          const numPart = parseInt(q.quotationNumber.slice(`QT-${currentYear}/`.length), 10);
+          if (!isNaN(numPart) && numPart > maxSeq) {
+            maxSeq = numPart;
+          }
+        }
+      }
+    });
+    if (this.settings.lastQuotationYear !== currentYear) {
+      this.settings.lastQuotationYear = currentYear;
+      this.settings.nextQuotationSeq = 1;
+    }
+    const currentSeq = this.settings.nextQuotationSeq || 1;
+    const nextSeq = Math.max(currentSeq, maxSeq + 1);
+    const digits = Math.max(4, parseInt(this.settings.quotationDigits || this.settings.quotationPaddingDigits, 10) || 5);
+    return `${prefix}${String(nextSeq).padStart(digits, '0')}`;
+  }
+
+  createQuotation(quoteInput) {
+    this.recordSnapshot('Create Quotation');
+    const autoNumber = this.getNextQuotationNumber();
+    const quoteNumber = (quoteInput.quotationNumber && quoteInput.quotationNumber.trim()) 
+      ? quoteInput.quotationNumber.trim() 
+      : autoNumber;
+
+    // Advance nextQuotationSeq based on the number used
+    const currentYear = new Date().getFullYear();
+    const prefix = `QT-TS-${currentYear}-`;
+    const oldPrefix = `QT-${currentYear}-`;
+    if (quoteNumber.startsWith(prefix)) {
+      const numPart = parseInt(quoteNumber.slice(prefix.length), 10);
+      if (!isNaN(numPart)) {
+        this.settings.nextQuotationSeq = Math.max(this.settings.nextQuotationSeq || 1, numPart + 1);
+      }
+    } else if (quoteNumber.startsWith(oldPrefix)) {
+      const numPart = parseInt(quoteNumber.slice(oldPrefix.length), 10);
+      if (!isNaN(numPart)) {
+        this.settings.nextQuotationSeq = Math.max(this.settings.nextQuotationSeq || 1, numPart + 1);
+      }
+    } else if (quoteNumber === autoNumber) {
+      const autoSeq = parseInt(autoNumber.slice(prefix.length), 10);
+      if (!isNaN(autoSeq)) {
+        this.settings.nextQuotationSeq = Math.max(this.settings.nextQuotationSeq || 1, autoSeq + 1);
+      }
+    }
+
+    // Format items without depleting stock
+    const items = (quoteInput.items || []).map(it => {
+      const uPrice = parseFloat(it.unitPrice) || 0;
+      const dPrice = parseFloat(it.discountPrice !== undefined ? it.discountPrice : (it.discount || 0)) || 0;
+      const qty = parseInt(it.quantity, 10) || 1;
+      return {
+        productId: it.productId || null,
+        itemCode: it.itemCode || it.sku || '',
+        name: it.name || 'Quoted Item',
+        category: it.category || quoteInput.category || 'General',
+        unitPrice: uPrice,
+        discountPrice: dPrice,
+        quantity: qty,
+        subtotal: parseFloat((Math.max(0, uPrice - dPrice) * qty).toFixed(2)),
+        warranty: it.warranty || 'Standard Warranty'
+      };
+    });
+
+    const subtotal = items.reduce((sum, it) => sum + (it.unitPrice * it.quantity), 0);
+    const lineDiscountTotal = items.reduce((sum, it) => sum + ((it.discountPrice || 0) * it.quantity), 0);
+    const specialDiscount = parseFloat(quoteInput.discount || quoteInput.specialDiscount) || 0;
+    const totalDiscount = lineDiscountTotal + specialDiscount;
+    const serviceCharges = parseFloat(quoteInput.serviceCharges) || 0;
+    const grandTotal = Math.max(0, subtotal - totalDiscount + serviceCharges);
+
+    // Save customer if new
+    let customerObj = {
+      name: quoteInput.customer?.name || 'Prospective Client',
+      phone: quoteInput.customer?.phone || '',
+      address: quoteInput.customer?.address || '',
+      ...(quoteInput.customer || {})
+    };
+    if (quoteInput.customer && quoteInput.customer.name) {
+      const crmCust = this.findOrCreateCustomer(quoteInput.customer);
+      if (crmCust) {
+        customerObj = { ...crmCust, ...quoteInput.customer };
+      }
+    }
+
+    const quoteId = 'quot-' + Date.now();
+    const quoteDate = this.resolveDateTime(quoteInput.date, quoteId);
+    const expiryDate = quoteInput.expiryDate || new Date(new Date(quoteDate).getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
+
+    const newQuotation = {
+      id: quoteId,
+      quotationNumber: quoteNumber,
+      date: quoteDate,
+      expiryDate: expiryDate,
+      category: quoteInput.category || 'General',
+      status: quoteInput.status || 'Pending', // Pending | Approved | Converted | Rejected
+      customer: customerObj,
+      items,
+      subtotal: parseFloat(subtotal.toFixed(2)),
+      discount: parseFloat(specialDiscount.toFixed(2)),
+      totalDiscount: parseFloat(totalDiscount.toFixed(2)),
+      serviceCharges: parseFloat(serviceCharges.toFixed(2)),
+      grandTotal: parseFloat(grandTotal.toFixed(2)),
+      notes: quoteInput.notes || '',
+      terms: (quoteInput.terms !== undefined && quoteInput.terms !== null && String(quoteInput.terms).trim() !== '')
+        ? String(quoteInput.terms).trim()
+        : 'Price valid for 30 days. 50% advance on confirmation.',
+      linkedInvoiceId: null,
+      linkedInvoiceNumber: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+
+    this.quotations.unshift(newQuotation);
+    this.persist();
+    return newQuotation;
+  }
+
+  updateQuotation(id, updates) {
+    this.recordSnapshot('Update Quotation');
+    const idx = this.quotations.findIndex(q => q.id === id);
+    if (idx === -1) return null;
+    const oldQuote = this.quotations[idx];
+
+    let items = (updates.items || oldQuote.items || []).map(it => {
+      const uPrice = parseFloat(it.unitPrice) || 0;
+      const dPrice = parseFloat(it.discountPrice !== undefined ? it.discountPrice : (it.discount || 0)) || 0;
+      const qty = parseInt(it.quantity, 10) || 1;
+      return {
+        productId: it.productId || null,
+        itemCode: it.itemCode || it.sku || '',
+        name: it.name || 'Quoted Item',
+        category: it.category || updates.category || oldQuote.category || 'General',
+        unitPrice: uPrice,
+        discountPrice: dPrice,
+        quantity: qty,
+        subtotal: parseFloat((Math.max(0, uPrice - dPrice) * qty).toFixed(2)),
+        warranty: it.warranty || 'Standard Warranty'
+      };
+    });
+
+    const subtotal = items.reduce((sum, it) => sum + (it.unitPrice * it.quantity), 0);
+    const lineDiscountTotal = items.reduce((sum, it) => sum + ((it.discountPrice || 0) * it.quantity), 0);
+    const specialDiscount = parseFloat(updates.discount !== undefined ? updates.discount : (oldQuote.discount || 0)) || 0;
+    const totalDiscount = lineDiscountTotal + specialDiscount;
+    const serviceCharges = parseFloat(updates.serviceCharges !== undefined ? updates.serviceCharges : (oldQuote.serviceCharges || 0)) || 0;
+    const grandTotal = Math.max(0, subtotal - totalDiscount + serviceCharges);
+
+    // Save customer if updated
+    let customerObj = {
+      ...(oldQuote.customer || {}),
+      ...(updates.customer || {})
+    };
+    if (updates.customer && updates.customer.name) {
+      const crmCust = this.findOrCreateCustomer(updates.customer);
+      if (crmCust) {
+        customerObj = { ...crmCust, ...updates.customer };
+      }
+    }
+
+    this.quotations[idx] = {
+      ...oldQuote,
+      ...updates,
+      items,
+      customer: customerObj,
+      subtotal: parseFloat(Number(subtotal).toFixed(2)),
+      discount: parseFloat(Number(specialDiscount).toFixed(2)),
+      totalDiscount: parseFloat(Number(totalDiscount).toFixed(2)),
+      serviceCharges: parseFloat(Number(serviceCharges).toFixed(2)),
+      grandTotal: parseFloat(Number(grandTotal).toFixed(2)),
+      updatedAt: new Date().toISOString()
+    };
+
+    // If quotation number was updated and there's a linked invoice, update it as well
+    if (updates.quotationNumber && oldQuote.linkedInvoiceId) {
+      const ord = (this.orders || []).find(o => o.id === oldQuote.linkedInvoiceId);
+      if (ord) {
+        ord.linkedQuotationNumber = updates.quotationNumber;
+        if (ord.notes && ord.notes.includes(oldQuote.quotationNumber)) {
+          ord.notes = ord.notes.replace(oldQuote.quotationNumber, updates.quotationNumber);
+        }
+      }
+    }
+
+    this.persist();
+    return this.quotations[idx];
+  }
+
+  approveQuotation(id) {
+    return this.updateQuotation(id, { status: 'Approved' });
+  }
+
+  convertQuotationToInvoice(quotationId, cashier = 'Admin', customInvoiceNumber = null, overrides = {}) {
+    this.recordSnapshot('Convert Quotation to Invoice');
+    const quote = this.quotations.find(q => q.id === quotationId);
+    if (!quote) return null;
+
+    // Use custom invoice number if provided (must never be a QT- quotation prefix), otherwise generate next official IN-TS-... invoice number
+    const rawCandidate = (customInvoiceNumber && customInvoiceNumber.trim())
+      ? customInvoiceNumber.trim()
+      : ((overrides.invoiceNumber && String(overrides.invoiceNumber).trim()) || '');
+    const targetInvoiceNumber = (!rawCandidate || /^QT-/i.test(rawCandidate) || rawCandidate === quote.quotationNumber)
+      ? this.getNextInvoiceNumber()
+      : rawCandidate;
+
+    const itemsToConvert = (Array.isArray(overrides.items) && overrides.items.length > 0)
+      ? overrides.items
+      : quote.items;
+
+    // Determine advance / paid amount
+    let initialAdvancePayment = 0;
+    if (overrides.advancePayment !== undefined) {
+      initialAdvancePayment = parseFloat(overrides.advancePayment) || 0;
+    } else if (overrides.paymentStatus === 'Paid') {
+      initialAdvancePayment = overrides.grandTotal || quote.grandTotal || 0;
+    }
+
+    // Create official order (deferPersist: true so order + quotation status save in a single atomic write)
+    const newOrder = this.createOrder({
+      invoiceNumber: targetInvoiceNumber,
+      date: overrides.date || quote.date || new Date().toISOString(),
+      customer: overrides.customer || quote.customer,
+      cartItems: itemsToConvert.map(it => ({
+        productId: it.productId,
+        name: it.name,
+        sku: it.itemCode || it.sku,
+        itemCode: it.itemCode || it.sku,
+        unitPrice: Number(it.unitPrice) || 0,
+        discountPrice: Number(it.discountPrice) || 0,
+        quantity: Number(it.quantity) || 1,
+        warranty: it.warranty || '1 Year Warranty',
+        category: it.category
+      })),
+      discount: overrides.discount !== undefined ? Number(overrides.discount) : (quote.discount || 0),
+      serviceCharges: overrides.serviceCharges !== undefined ? Number(overrides.serviceCharges) : 0,
+      advancePayment: initialAdvancePayment,
+      paymentMethod: overrides.paymentMethod || 'Bank Transfer',
+      cashier: overrides.cashier || cashier,
+      category: overrides.category || quote.category,
+      linkedQuotationId: quote.id,
+      linkedQuotationNumber: quote.quotationNumber,
+      notes: overrides.notes !== undefined ? overrides.notes : `Converted from Quotation ${quote.quotationNumber}. ${quote.notes || ''}`
+    }, { deferPersist: true, skipSnapshot: true });
+
+    const nowIso = new Date().toISOString();
+    if (overrides.paymentStatus === 'Paid' && newOrder) {
+      newOrder.paymentStatus = 'Paid';
+      newOrder.advancePayment = newOrder.grandTotal;
+      newOrder.balancePayment = 0;
+      newOrder.paidAmount = newOrder.grandTotal;
+      newOrder.updatedAt = nowIso;
+    }
+
+    // Mark quotation as Converted with updatedAt timestamp so cloud merge always preserves it
+    const qIdx = this.quotations.findIndex(q => q.id === quotationId);
+    if (qIdx !== -1) {
+      this.quotations[qIdx] = {
+        ...this.quotations[qIdx],
+        status: 'Converted',
+        linkedInvoiceId: newOrder.id,
+        linkedInvoiceNumber: newOrder.invoiceNumber,
+        convertedAt: nowIso,
+        updatedAt: nowIso
+      };
+    } else {
+      quote.status = 'Converted';
+      quote.linkedInvoiceId = newOrder.id;
+      quote.linkedInvoiceNumber = newOrder.invoiceNumber;
+      quote.convertedAt = nowIso;
+      quote.updatedAt = nowIso;
+    }
+
+    const updatedQuote = qIdx !== -1 ? this.quotations[qIdx] : quote;
+    this._broadcastFastOp({ kind: 'upsert', orderUpsert: newOrder, quoteUpsert: updatedQuote });
+    this.persist(true, `Converted Quotation ${quote.quotationNumber} to Invoice ${newOrder.invoiceNumber}`, true);
+    return newOrder;
+  }
+
+  deleteQuotation(id, reason = 'Deleted Quotation') {
+    this.recordSnapshot('Delete Quotation');
+    const quote = this.quotations.find(q => q.id === id);
+    if (!quote) return false;
+
+    const nowIso = new Date().toISOString();
+    this.quotations = this.quotations.filter(q => q.id !== id);
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    if (!this.settings.deletedIds) this.settings.deletedIds = {};
+    const tombsPatch = { [`quo:${tombKey(id)}`]: `D|${nowIso}` };
+    this.settings.deletedIds[`quo:${tombKey(id)}`] = `D|${nowIso}`;
+    this.settings.updatedAt = nowIso;
+    this._persistTombstonesSync();
+
+    const binEntry = {
+      id: 'bin-' + Date.now(),
+      type: 'quotation',
+      title: `Quotation #${quote.quotationNumber || 'N/A'}`,
+      meta: `${quote.customer ? quote.customer.name : 'Customer'} • Total: Rs. ${(quote.grandTotal || 0).toLocaleString()} • ${quote.items ? quote.items.length : 0} items`,
+      data: quote,
+      deletedAt: nowIso,
+      updatedAt: nowIso,
+      deletedBy: 'Admin',
+      reason
+    };
+    this.recycleBin.unshift(binEntry);
+    this.logAuditAction('DELETE_QUOTATION', `Deleted Quotation #${quote.quotationNumber || 'N/A'}`, 'Quotations');
+    this._broadcastFastOp({ kind: 'delete', prefix: 'quo', id, tombsPatch, binEntry });
+    this.persist(false, 'Delete Quotation', true);
+    return true;
+  }
+
+  // --- CATEGORIES & SUBCATEGORIES MANAGEMENT ---
+  addCategory(categoryData) {
+    this.recordSnapshot('Add Category');
+    const newCat = {
+      id: 'cat-' + Date.now(),
+      name: categoryData.name,
+      codePrefix: (categoryData.codePrefix || categoryData.name.slice(0, 3)).toUpperCase(),
+      description: categoryData.description || '',
+      subcategories: categoryData.subcategories || [],
+      invoiceTemplate: categoryData.invoiceTemplate || 'default_standard',
+      warrantyTerms: categoryData.warrantyTerms || 'Standard Company Warranty.'
+    };
+    this.categories.push(newCat);
+    this.persist(false);
+    return newCat;
+  }
+
+  updateCategory(id, updates) {
+    this.recordSnapshot('Update Category');
+    const idx = this.categories.findIndex(c => c.id === id);
+    if (idx === -1) return null;
+    this.categories[idx] = { ...this.categories[idx], ...updates };
+    this.persist(false, 'Update Category', true);
+    return this.categories[idx];
+  }
+
+  deleteCategory(id) {
+    this.recordSnapshot('Delete Category');
+    this.categories = this.categories.filter(c => c.id !== id);
+    this.persist(false);
+    return true;
+  }
+
+  addSubcategory(categoryId, subcategoryName) {
+    const cat = this.categories.find(c => c.id === categoryId);
+    if (cat && subcategoryName) {
+      if (!cat.subcategories) cat.subcategories = [];
+      if (!cat.subcategories.includes(subcategoryName)) {
+        cat.subcategories.push(subcategoryName);
+        this.persist(false);
+      }
+    }
+  }
+
+  setSubcategoryTemplate(categoryId, subcategoryName, templateId) {
+    const cat = this.categories.find(c => c.id === categoryId);
+    if (cat && subcategoryName) {
+      if (!cat.subcategoryTemplates) cat.subcategoryTemplates = {};
+      if (templateId) {
+        cat.subcategoryTemplates[subcategoryName] = templateId;
+      } else {
+        delete cat.subcategoryTemplates[subcategoryName];
+      }
+      this.persist(false, 'Update Subcategory Template', true);
+      if (this.syncCloud) this.syncCloud().catch(() => {});
+      return true;
+    }
+    return false;
+  }
+
+  // --- UNIQUE ITEM CODE (SKU/BARCODE) ENGINE ---
+  generateItemCode(categoryName = '') {
+    let prefix = 'IT';
+    if (categoryName) {
+      const match = this.categories.find(c => 
+        c.name.toLowerCase().includes(categoryName.toLowerCase()) ||
+        categoryName.toLowerCase().includes(c.name.toLowerCase())
+      );
+      if (match && match.codePrefix) {
+        prefix = match.codePrefix;
+      } else {
+        prefix = categoryName.slice(0, 4).toUpperCase().replace(/[^A-Z]/g, '');
+      }
+    }
+
+    // Count existing products with this prefix to get sequential number
+    const existing = this.products.filter(p => p.sku && p.sku.toUpperCase().includes(prefix));
+    const nextSeq = String(existing.length + 1).padStart(4, '0');
+    return `TTS-${prefix}-${nextSeq}`;
+  }
+
+  isItemCodeUnique(code, excludeProductId = null) {
+    if (!code) return false;
+    const clean = code.trim().toLowerCase();
+    return !this.products.some(p => p.sku && p.sku.trim().toLowerCase() === clean && p.id !== excludeProductId);
+  }
+
+  refundOrder(orderId) {
+    const order = this.orders.find(o => o.id === orderId);
+    if (!order || order.paymentStatus === 'Refunded') return false;
+
+    const nowIso = new Date().toISOString();
+    const stockPatches = [];
+    for (const item of order.items) {
+      const product = this.products.find(p => p.id === item.productId);
+      if (product) {
+        product.stock += item.quantity;
+        product.updatedAt = nowIso;
+        stockPatches.push({ id: product.id, stock: product.stock, updatedAt: nowIso });
+      }
+    }
+
+    order.paymentStatus = 'Refunded';
+    order.updatedAt = nowIso;
+    this._broadcastFastOp({ kind: 'upsert', orderUpsert: order, stockPatches });
+    this.persist(false, 'Refund Order', true);
+    return true;
+  }
+
+  updateSettings(newSettings) {
+    const nowIso = new Date().toISOString();
+    const cleanSettings = { ...newSettings };
+    if (!cleanSettings.updatedAt) cleanSettings.updatedAt = nowIso;
+
+    // Dual-write standard and alias keys so every subsystem receives updates
+    if (cleanSettings.address !== undefined) cleanSettings.companyAddress = cleanSettings.address;
+    if (cleanSettings.companyAddress !== undefined && cleanSettings.address === undefined) cleanSettings.address = cleanSettings.companyAddress;
+    if (cleanSettings.phone !== undefined) cleanSettings.companyPhone = cleanSettings.phone;
+    if (cleanSettings.companyPhone !== undefined && cleanSettings.phone === undefined) cleanSettings.phone = cleanSettings.companyPhone;
+    if (cleanSettings.email !== undefined) cleanSettings.companyEmail = cleanSettings.email;
+    if (cleanSettings.companyEmail !== undefined && cleanSettings.email === undefined) cleanSettings.email = cleanSettings.companyEmail;
+    if (cleanSettings.branches !== undefined) cleanSettings.companyBranches = cleanSettings.branches;
+    if (cleanSettings.companyBranches !== undefined && cleanSettings.branches === undefined) cleanSettings.branches = cleanSettings.companyBranches;
+    if (cleanSettings.regNo !== undefined) cleanSettings.companyRegNumber = cleanSettings.regNo;
+    if (cleanSettings.companyRegNumber !== undefined && cleanSettings.regNo === undefined) cleanSettings.regNo = cleanSettings.companyRegNumber;
+    if (cleanSettings.companyName !== undefined) cleanSettings.compName = cleanSettings.companyName;
+    if (cleanSettings.compName !== undefined && cleanSettings.companyName === undefined) cleanSettings.companyName = cleanSettings.compName;
+    if (cleanSettings.tagline !== undefined) cleanSettings.companyTagline = cleanSettings.tagline;
+    if (cleanSettings.companyTagline !== undefined && cleanSettings.tagline === undefined) cleanSettings.tagline = cleanSettings.companyTagline;
+
+    this.settings = { ...this.settings, ...cleanSettings };
+
+    if (Array.isArray(newSettings.termsList)) {
+      if (this.settings.invoiceCustomizer) {
+        this.settings.invoiceCustomizer.termsList = [...newSettings.termsList];
+        this.settings.invoiceCustomizer.customTermsList = [...newSettings.termsList];
+        delete this.settings.invoiceCustomizer.termsCustomHtml;
+        if (this.settings.invoiceCustomizer.categoryTemplates) {
+          Object.keys(this.settings.invoiceCustomizer.categoryTemplates).forEach(catKey => {
+            if (this.settings.invoiceCustomizer.categoryTemplates[catKey]) {
+              this.settings.invoiceCustomizer.categoryTemplates[catKey].terms = [...newSettings.termsList];
+            }
+          });
+        }
+      }
+      if (Array.isArray(this.settings.customTemplates)) {
+        this.settings.customTemplates.forEach(t => {
+          if (t.config) {
+            t.config.termsList = [...newSettings.termsList];
+            t.config.customTermsList = [...newSettings.termsList];
+            delete t.config.termsCustomHtml;
+          }
+        });
+      }
+    }
+
+    this.persist(false, 'Update Settings', true);
+  }
+
+  updateInvoiceCustomizer(customizerConfig) {
+    this.settings.invoiceCustomizer = {
+      ...(this.settings.invoiceCustomizer || {}),
+      ...customizerConfig
+    };
+    if (Array.isArray(this.settings.termsList) && this.settings.termsList.length > 0 && !customizerConfig.customTermsList) {
+      this.settings.invoiceCustomizer.termsList = [...this.settings.termsList];
+      this.settings.invoiceCustomizer.customTermsList = [...this.settings.termsList];
+    }
+    // Strip transient UI-only / non-serializable fields that should never be persisted
+    const transientKeys = ['selectedIds', 'selectedTextKey', 'selectedElementId', 'selectedAssetKey'];
+    transientKeys.forEach(k => delete this.settings.invoiceCustomizer[k]);
+    this.persist(false, 'Update Invoice Customizer', true);
+  }
+
+  updateCategoryTemplate(catId, templateData) {
+    if (!this.settings.invoiceCustomizer) this.settings.invoiceCustomizer = {};
+    if (!this.settings.invoiceCustomizer.categoryTemplates) this.settings.invoiceCustomizer.categoryTemplates = {};
+    this.settings.invoiceCustomizer.categoryTemplates[catId] = {
+      ...(this.settings.invoiceCustomizer.categoryTemplates[catId] || {}),
+      ...templateData
+    };
+    this.persist();
+    return this.settings.invoiceCustomizer.categoryTemplates[catId];
+  }
+
+  syncBetaTemplatesToCustomTemplates(shouldPersist = false) {
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    const officialTemplate = {
+      id: 'tpl-official-authentic-a4',
+      name: 'Official Authentic A4 Print',
+      category: 'Official Print',
+      badgeColor: '#c8161d',
+      tableHeaderBg: '#000000',
+      description: 'Official A4 print-ready document layout with live company, bank, and billing data',
+      isSystem: false,
+      isBeta: true,
+      isOfficial: true,
+      config: {
+        paperSize: 'a4_portrait',
+        fontFamily: 'Cambria, Georgia, serif',
+        baseFontSize: '11px',
+        titleFontSize: '36px',
+        tableHeaderBg: '#000000',
+        headerColor: '#1d2fb5',
+        accentColor: '#c8161d',
+        badgeColor: '#c8161d'
+      }
+    };
+    this.settings.customTemplates = [officialTemplate];
+    if (shouldPersist) {
+      this.persist(true, 'Sync Official Invoice Template', true);
+    }
+  }
+
+  // --- INVOICE TEMPLATE MANAGEMENT (SINGLE OFFICIAL TEMPLATE) ---
+  getAllInvoiceTemplates() {
+    this.syncBetaTemplatesToCustomTemplates();
+    return [...(this.settings.customTemplates || [])];
+  }
+
+  getAllowedInvoiceTemplates() {
+    return this.getAllInvoiceTemplates();
+  }
+
+  getAllowedQuotationTemplates() {
+    return this.getAllInvoiceTemplates();
+  }
+
+  saveCustomTemplate(name, config, description = '') {
+    this.recordSnapshot('Save custom invoice template');
+    if (!this.settings.customTemplates) this.settings.customTemplates = [];
+
+    const newTemplate = {
+      id: `custom_tpl_${Date.now()}`,
+      name: name.trim() || `Custom Template ${new Date().toLocaleDateString()}`,
+      description: description || 'Custom Canva Invoice Design template',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      badgeColor: config.badgeColor || '#2563eb',
+      tableHeaderBg: config.tableHeaderBg || '#1e293b',
+      config: JSON.parse(JSON.stringify(config))
+    };
+
+    this.settings.customTemplates.unshift(newTemplate);
+    this.persist(false, 'Save custom template', true);
+    return newTemplate;
+  }
+
+  updateCustomTemplate(id, updates) {
+    this.recordSnapshot('Update invoice template');
+    if (!this.settings.customTemplates) this.settings.customTemplates = [];
+
+    const idx = this.settings.customTemplates.findIndex(t => t.id === id);
+    if (idx === -1) return null;
+
+    this.settings.customTemplates[idx] = {
+      ...this.settings.customTemplates[idx],
+      ...updates,
+      updatedAt: new Date().toISOString()
+    };
+    if (updates.config) {
+      if (updates.config.badgeColor) this.settings.customTemplates[idx].badgeColor = updates.config.badgeColor;
+      if (updates.config.tableHeaderBg) this.settings.customTemplates[idx].tableHeaderBg = updates.config.tableHeaderBg;
+    }
+    this.persist(false, 'Update invoice template', true);
+    return this.settings.customTemplates[idx];
+  }
+
+  duplicateCustomTemplate(id, newName = null) {
+    this.recordSnapshot('Duplicate invoice template');
+    const all = this.getAllInvoiceTemplates();
+    const source = all.find(t => t.id === id);
+    if (!source) return null;
+
+    if (!this.settings.customTemplates) this.settings.customTemplates = [];
+
+    const clonedConfig = JSON.parse(JSON.stringify(source.config || this.settings.invoiceCustomizer || {}));
+    const cloneName = (newName || `${source.name} (Copy)`).trim();
+
+    const newTemplate = {
+      id: `custom_tpl_${Date.now()}`,
+      name: cloneName,
+      description: `Cloned from ${source.name}`,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      badgeColor: source.badgeColor || '#2563eb',
+      tableHeaderBg: source.tableHeaderBg || '#1e293b',
+      config: clonedConfig
+    };
+
+    this.settings.customTemplates.unshift(newTemplate);
+    this.persist(false);
+    return newTemplate;
+  }
+
+  deleteCustomTemplate(id) {
+    this.recordSnapshot('Delete invoice template');
+    const all = this.getAllInvoiceTemplates ? this.getAllInvoiceTemplates() : [];
+    const item = all.find(t => t && (t.id === id || t.name === id || t.betaTemplateName === id)) ||
+                 (this.settings.customTemplates || []).find(t => t && (t.id === id || t.name === id));
+    
+    const tplName = item?.name || item?.betaTemplateName || id;
+    
+    // Protect base official template
+    const lower = String(tplName).toLowerCase();
+    if (lower === 'official authentic a4 print' || lower === 'official a4 print' || lower === 'official a4 print (authentic)') {
+      return false;
+    }
+
+    // Clean from betaInvoiceTemplates
+    if (this.settings?.betaInvoiceTemplates) {
+      delete this.settings.betaInvoiceTemplates[tplName];
+      delete this.settings.betaInvoiceTemplates[tplName.replace(/[.#$\[\]\/]/g, '_')];
+    }
+    try {
+      const localCustom = JSON.parse(localStorage.getItem('inv-custom-templates') || '{}');
+      delete localCustom[tplName];
+      delete localCustom[tplName.replace(/[.#$\[\]\/]/g, '_')];
+      localStorage.setItem('inv-custom-templates', JSON.stringify(localCustom));
+    } catch (_) {}
+
+    // Tombstone so it won't resurrect
+    this.markTemplateDeleted(tplName);
+    this.markTemplateDeleted(`sys:${tplName}`);
+
+    // Push to recycleBin
+    if (!Array.isArray(this.recycleBin)) this.recycleBin = [];
+    const elements = item?.elements || item?.config?.canvasElements || [];
+    this.recycleBin.unshift({
+      id: 'bin-tpl-' + Date.now(),
+      type: 'beta_invoice_template',
+      title: tplName,
+      meta: `Beta Invoice Template • ${Array.isArray(elements) ? elements.length : 0} elements`,
+      data: { name: tplName, elements: elements },
+      deletedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      deletedBy: 'Admin',
+      reason: 'Deleted from Template Manager'
+    });
+
+    if (Array.isArray(this.settings.customTemplates)) {
+      this.settings.customTemplates = this.settings.customTemplates.filter(t => {
+        if (!t) return false;
+        return t.id !== id && t.name !== tplName && t.name !== id;
+      });
+    }
+
+    this.persist(false, 'Delete custom template', true);
+    return true;
+  }
+
+  getTemplateConfig(templateId) {
+    const all = this.getAllInvoiceTemplates();
+    const found = all.find(t => t.id === templateId) || all[0];
+    return found ? (found.config || {}) : {};
+  }
+
+  resolveOrderTemplate(order) {
+    const allTemplates = this.getAllInvoiceTemplates ? this.getAllInvoiceTemplates() : [];
+
+    const normalizeTplId = (id) => {
+      if (!id) return null;
+      if (id === 'default_standard') return 'tpl-sys-classic-navy';
+      if (id === 'cctv_security') return 'tpl-sys-cctv-dark';
+      if (id === 'laptop_computer') return 'tpl-sys-laptop-indigo';
+      if (id === 'office_machine') return 'tpl-sys-emerald-corp';
+      if (id === 'tpl-tech-tribe-official-final') return 'tpl-official-authentic-a4';
+      return id;
+    };
+
+    const isMatch = (targetId, t) => {
+      if (!targetId || !t) return false;
+      const norm = normalizeTplId(targetId);
+      if (t.id === norm || t.id === targetId || t.name === targetId) return true;
+      if ((norm === 'tpl-official-authentic-a4' || targetId === 'Official Authentic A4 Print' || targetId === 'tpl-tech-tribe-official-final') && 
+          (t.id === 'tpl-official-authentic-a4' || t.id === 'tpl-tech-tribe-official-final' || t.name === 'Official Authentic A4 Print' || t.name === 'TECH TRIBE OFFICIAL (Final)')) {
+        return true;
+      }
+      const stripPrefix = (str) => String(str || '').toLowerCase()
+        .replace(/^tpl-beta-/, '')
+        .replace(/^tpl-sys-/, '')
+        .replace(/^tpl-/, '')
+        .replace(/^beta_/, '')
+        .replace(/[^a-z0-9]/g, '');
+      const cleanSel = stripPrefix(targetId);
+      const cleanId = stripPrefix(t.id);
+      const cleanName = stripPrefix(t.name);
+      if (cleanSel && (cleanSel === cleanId || cleanSel === cleanName)) {
+        return true;
+      }
+      return false;
+    };
+
+    // Find default template (prioritizing configured defaultInvoiceTemplate or invoiceTemplate from Settings)
+    const configuredDefaultTplId = (this.settings?.defaultInvoiceTemplate !== undefined && this.settings?.defaultInvoiceTemplate !== null)
+      ? this.settings.defaultInvoiceTemplate
+      : this.settings?.invoiceTemplate;
+    let defaultTemplate = null;
+    if (configuredDefaultTplId) {
+      defaultTemplate = allTemplates.find(t => isMatch(configuredDefaultTplId, t));
+    }
+    if (!defaultTemplate) {
+      const allowed = this.getAllowedInvoiceTemplates ? this.getAllowedInvoiceTemplates() : [];
+      if (allowed && allowed.length > 0) {
+        defaultTemplate = allowed[0];
+      }
+    }
+    if (!defaultTemplate) {
+      defaultTemplate = allTemplates.find(t => 
+        t && (
+          t.name === 'TECH TRIBE OFFICIAL (Final)' ||
+          t.id === 'tpl-tech-tribe-official-final' ||
+          t.id === 'tpl-official-authentic-a4' ||
+          t.name === 'Official Authentic A4 Print' ||
+          t.isOfficial
+        )
+      ) || allTemplates[0] || null;
+    }
+
+    if (!order) return defaultTemplate;
+
+    // 1. Direct template match on order (if order has an explicit template setting and it's not default/inherit)
+    if (order.invoiceTemplate && order.invoiceTemplate !== 'default' && order.invoiceTemplate !== 'inherit') {
+      const match = allTemplates.find(t => isMatch(order.invoiceTemplate, t));
+      if (match) return match;
+    }
+
+    // 2. Resolve via subcategory / category preference from Settings (Live Subcategory & Category Assignment)
+    let catIdentifier = order.category || '';
+    let subIdentifier = order.subcategory || '';
+    if (order.items && order.items.length > 0) {
+      const p = (this.products || []).find(prod => prod.id === order.items[0].productId || prod.name === order.items[0].name);
+      if (p) {
+        if (!catIdentifier && p.category) catIdentifier = p.category;
+        if (!subIdentifier && p.subcategory) subIdentifier = p.subcategory;
+      }
+    }
+    if (!catIdentifier && order.customer && order.customer.item) {
+      catIdentifier = order.customer.item;
+    }
+
+    if (catIdentifier) {
+      const lower = String(catIdentifier).toLowerCase().trim();
+      const matchedCat = (this.categories || []).find(c => 
+        (c.id && c.id.toLowerCase() === lower) ||
+        (c.name && c.name.toLowerCase() === lower) ||
+        (c.codePrefix && c.codePrefix.toLowerCase() === lower) ||
+        (lower.includes('cctv') && c.id === 'cat-cctv') ||
+        ((lower.includes('laptop') || lower.includes('computer')) && c.id === 'cat-laptops') ||
+        ((lower.includes('machine') || lower.includes('office') || lower.includes('pos')) && c.id === 'cat-machines') ||
+        ((lower.includes('access') || lower.includes('network') || lower.includes('cable')) && c.id === 'cat-accessories') ||
+        (c.subcategories && c.subcategories.some(sub => sub.toLowerCase() === lower || lower.includes(sub.toLowerCase())))
+      );
+
+      if (matchedCat) {
+        // 2a. Check subcategory override first
+        if (subIdentifier && matchedCat.subcategoryTemplates && matchedCat.subcategoryTemplates[subIdentifier]) {
+          const subTplId = matchedCat.subcategoryTemplates[subIdentifier];
+          const subFound = allTemplates.find(t => isMatch(subTplId, t));
+          if (subFound) return subFound;
+        }
+
+        // 2b. Check category override
+        if (matchedCat.invoiceTemplate && matchedCat.invoiceTemplate !== 'default' && matchedCat.invoiceTemplate !== 'inherit') {
+          const targetId = normalizeTplId(matchedCat.invoiceTemplate);
+          const found = allTemplates.find(t => isMatch(targetId, t));
+          if (found) return found;
+        }
+      }
+    }
+
+    return defaultTemplate;
+  }
+
+  resolveQuotationTemplate(quote) {
+    const allTemplates = this.getAllInvoiceTemplates ? this.getAllInvoiceTemplates() : [];
+    const configuredTplId = (this.settings?.quotationTemplate !== undefined && this.settings?.quotationTemplate !== null)
+      ? this.settings.quotationTemplate
+      : this.settings?.defaultQuotationTemplate;
+    if (configuredTplId) {
+      const match = allTemplates.find(t => 
+        t.id === configuredTplId || 
+        t.name === configuredTplId ||
+        ((configuredTplId === 'tpl-tech-tribe-official-final' || configuredTplId === 'tpl-official-authentic-a4' || configuredTplId === 'Official Authentic A4 Print') && (t.id === 'tpl-official-authentic-a4' || t.id === 'tpl-tech-tribe-official-final' || t.name === 'Official Authentic A4 Print' || t.isOfficial))
+      );
+      if (match) return match;
+    }
+
+    const allowed = this.getAllowedQuotationTemplates ? this.getAllowedQuotationTemplates() : [];
+    let defaultTemplate = (allowed && allowed.length > 0) ? allowed[0] : null;
+
+    if (!defaultTemplate) {
+      defaultTemplate = allTemplates.find(t => 
+        t && (
+          t.name === 'TECH TRIBE OFFICIAL (Final)' ||
+          t.id === 'tpl-tech-tribe-official-final' ||
+          t.id === 'tpl-official-authentic-a4' ||
+          t.name === 'Official Authentic A4 Print' ||
+          t.isOfficial
+        )
+      ) || allTemplates.find(t => t && t.name && t.name.toLowerCase().includes('official')) || allTemplates[0] || null;
+    }
+
+    if (!quote && !configuredTplId) {
+      return defaultTemplate;
+    }
+
+    if (quote && quote.quotationTemplate) {
+      const match = allTemplates.find(t => t.id === quote.quotationTemplate || t.name === quote.quotationTemplate);
+      if (match) return match;
+    }
+
+    if (quote && quote.invoiceTemplate) {
+      const match = allTemplates.find(t => t.id === quote.invoiceTemplate || t.name === quote.invoiceTemplate);
+      if (match) return match;
+    }
+
+    // Resolve via category preference if available
+    let catIdentifier = (quote && quote.category) ? quote.category : '';
+    if (!catIdentifier && quote && quote.items && quote.items.length > 0) {
+      const p = (this.products || []).find(prod => prod.id === quote.items[0].productId || prod.name === quote.items[0].name);
+      if (p && p.category) catIdentifier = p.category;
+    }
+    if (catIdentifier) {
+      const lower = String(catIdentifier).toLowerCase().trim();
+      const matchedCat = (this.categories || []).find(c => 
+        (c.id && c.id.toLowerCase() === lower) ||
+        (c.name && c.name.toLowerCase() === lower) ||
+        (c.codePrefix && c.codePrefix.toLowerCase() === lower) ||
+        (lower.includes('cctv') && c.id === 'cat-cctv') ||
+        ((lower.includes('laptop') || lower.includes('computer')) && c.id === 'cat-laptops') ||
+        ((lower.includes('machine') || lower.includes('office') || lower.includes('pos')) && c.id === 'cat-machines') ||
+        ((lower.includes('access') || lower.includes('network') || lower.includes('cable')) && c.id === 'cat-accessories')
+      );
+      if (matchedCat && matchedCat.invoiceTemplate) {
+        const found = allTemplates.find(t => t.id === matchedCat.invoiceTemplate || t.name === matchedCat.invoiceTemplate);
+        if (found) return found;
+      }
+    }
+
+    return defaultTemplate;
+  }
+
+  exportBackup() {
+    return dbEngine.generateBackupJson({
+      products: this.products,
+      customers: this.customers,
+      suppliers: this.suppliers,
+      purchases: this.purchases,
+      orders: this.orders,
+      quotations: this.quotations,
+      categories: this.categories,
+      payments: this.payments,
+      users: this.users,
+      superAdmins: this.superAdmins,
+      auditLogs: this.auditLogs,
+      recycleBin: this.recycleBin,
+      settings: this.settings,
+      customTemplates: this.settings?.customTemplates || []
+    });
+  }
+
+  downloadBackup() {
+    dbEngine.downloadBackupFile({
+      products: this.products,
+      customers: this.customers,
+      suppliers: this.suppliers,
+      purchases: this.purchases,
+      orders: this.orders,
+      quotations: this.quotations,
+      categories: this.categories,
+      payments: this.payments,
+      users: this.users,
+      superAdmins: this.superAdmins,
+      auditLogs: this.auditLogs,
+      recycleBin: this.recycleBin,
+      settings: this.settings,
+      customTemplates: this.settings?.customTemplates || []
+    });
+  }
+
+  async importBackup(jsonString) {
+    try {
+      this.recordSnapshot('Import database backup');
+      const data = await dbEngine.importBackupJson(jsonString);
+      if (Array.isArray(data.products)) this.products = data.products;
+      if (Array.isArray(data.customers)) this.customers = data.customers;
+      if (Array.isArray(data.suppliers)) this.suppliers = data.suppliers;
+      if (Array.isArray(data.purchases)) this.purchases = data.purchases;
+      if (Array.isArray(data.orders)) this.orders = data.orders;
+      if (Array.isArray(data.quotations)) this.quotations = data.quotations;
+      if (Array.isArray(data.categories)) this.categories = data.categories;
+      if (Array.isArray(data.payments)) this.payments = data.payments;
+      if (Array.isArray(data.users)) this.users = data.users;
+      if (Array.isArray(data.superAdmins)) this.superAdmins = data.superAdmins;
+      if (Array.isArray(data.auditLogs)) this.auditLogs = data.auditLogs;
+      if (Array.isArray(data.recycleBin)) this.recycleBin = data.recycleBin;
+
+      const existingUploads = this.settings?.invoiceCustomizer?.uploadsLibrary || [];
+      const existingBetaTemplates = this.settings?.betaInvoiceTemplates || {};
+      const existingCustomTemplates = toArray(this.settings?.customTemplates);
+
+      if (data.settings) {
+        this.settings = { 
+          ...DEFAULT_SETTINGS, 
+          ...data.settings,
+          ...(this.settings || {}),
+          betaInvoiceTemplates: {
+            ...(data.settings?.betaInvoiceTemplates || {}),
+            ...existingBetaTemplates
+          }
+        };
+      }
+      if (existingUploads.length > 0) {
+        if (!this.settings.invoiceCustomizer) this.settings.invoiceCustomizer = {};
+        const backupUploads = this.settings.invoiceCustomizer.uploadsLibrary || [];
+        const combinedUploads = [...backupUploads];
+        existingUploads.forEach(u => {
+          if (!combinedUploads.some(b => b.id === u.id || b.name === u.name)) {
+            combinedUploads.push(u);
+          }
+        });
+        this.settings.invoiceCustomizer.uploadsLibrary = combinedUploads;
+      }
+
+      const importedTemplates = toArray(data.customTemplates || data.settings?.customTemplates);
+      const mergedCustomTemplates = [...existingCustomTemplates];
+      importedTemplates.forEach(it => {
+        if (!mergedCustomTemplates.some(ct => ct.id === it.id || ct.name === it.name)) {
+          mergedCustomTemplates.push(it);
+        }
+      });
+      if (mergedCustomTemplates.length > 0) {
+        if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+        this.settings.customTemplates = mergedCustomTemplates;
+      }
+
+      this.persist(false, 'Import database backup', true);
+      this.notify();
+      return true;
+    } catch (e) {
+      console.error('[Store] Import backup error:', e);
+      return false;
+    }
+  }
+
+  async restoreFromReplica() {
+    try {
+      this.recordSnapshot('Pre-restore replica snapshot');
+      let data = null;
+      try {
+        data = await dbEngine.loadLatest();
+      } catch (err) {
+        console.warn('[Store] IndexedDB load notice:', err);
+      }
+      if (!data) {
+        try {
+          const raw = localStorage.getItem(`tt_local_state_${this.activeSystem}`);
+          if (raw) data = JSON.parse(raw);
+        } catch (e) {}
+      }
+
+      if (!data || (!Array.isArray(data.products) && !Array.isArray(data.orders))) {
+        console.warn('[Store] No valid local continuous replica found.');
+        return false;
+      }
+
+      if (Array.isArray(data.products)) this.products = data.products;
+      if (Array.isArray(data.customers)) this.customers = data.customers;
+      if (Array.isArray(data.suppliers)) this.suppliers = data.suppliers;
+      if (Array.isArray(data.purchases)) this.purchases = data.purchases;
+      if (Array.isArray(data.orders)) this.orders = data.orders;
+      if (Array.isArray(data.quotations)) this.quotations = data.quotations;
+      if (Array.isArray(data.categories)) this.categories = data.categories;
+      if (Array.isArray(data.payments)) this.payments = data.payments;
+      if (Array.isArray(data.users)) this.users = data.users;
+      if (Array.isArray(data.superAdmins)) this.superAdmins = data.superAdmins;
+      if (Array.isArray(data.auditLogs)) this.auditLogs = data.auditLogs;
+      if (Array.isArray(data.recycleBin)) this.recycleBin = data.recycleBin;
+      if (data.settings && typeof data.settings === 'object') {
+        this.settings = { ...(this.settings || {}), ...data.settings };
+      }
+
+      this.persist(false, 'Restored from local replica', true);
+      this.notify();
+      return true;
+    } catch (e) {
+      console.error('[Store] restoreFromReplica failed:', e);
+      return false;
+    }
+  }
+
+  async restoreFromSnapshot() {
+    try {
+      // 1. Try reverting to the latest point-in-time state from in-memory undoStack
+      if (this.undoStack && this.undoStack.length > 0) {
+        const ok = this.undo();
+        if (ok) {
+          this.notify();
+          return true;
+        }
+      }
+
+      // 2. Fallback to point-in-time snapshot archive in localStorage
+      let snap = null;
+      try {
+        const raw = localStorage.getItem(`tt_snapshot_archive_${this.activeSystem}`);
+        if (raw) snap = JSON.parse(raw);
+      } catch (e) {}
+
+      if (snap && (Array.isArray(snap.products) || Array.isArray(snap.orders))) {
+        this.recordSnapshot('Pre-restore snapshot');
+        if (Array.isArray(snap.products)) this.products = snap.products;
+        if (Array.isArray(snap.customers)) this.customers = snap.customers;
+        if (Array.isArray(snap.orders)) this.orders = snap.orders;
+        if (Array.isArray(snap.quotations)) this.quotations = snap.quotations;
+        if (Array.isArray(snap.categories)) this.categories = snap.categories;
+        if (Array.isArray(snap.payments)) this.payments = snap.payments;
+        if (snap.settings && typeof snap.settings === 'object') {
+          this.settings = { ...(this.settings || {}), ...snap.settings };
+        }
+
+        this.persist(false, 'Restored from snapshot archive', true);
+        this.notify();
+        return true;
+      }
+
+      console.warn('[Store] No snapshot points found in archive.');
+      return false;
+    } catch (e) {
+      console.error('[Store] restoreFromSnapshot failed:', e);
+      return false;
+    }
+  }
+
+  // --- USER AUTHENTICATION & ROLE-BASED ACCESS CONTROL (RBAC) ---
+  loginGoogleUser(googleUser) {
+    const email = (googleUser.email || '').toLowerCase().trim();
+    const isCfVerified = googleUser.authProvider === 'cloudflare' || googleUser.authProvider === 'google_d1';
+    const isMaster = this.isMasterAdmin(email);
+    const isDeleted = this.isSuperAdminDeleted(email);
+
+    if (isDeleted && !isMaster) {
+      throw new Error(`Access Denied: ${email} has been revoked from Super Admin privileges.`);
+    }
+
+    const superList = this.getSuperAdmins();
+    const isSuperAdmin = isMaster || superList.includes(email);
+
+    if (!isCfVerified && !isSuperAdmin) {
+      throw new Error(`Access Denied: ${email} is not an authorized account. Contact Academy Admin.`);
+    }
+
+    const isPrimary = this.isPrimaryAdmin(email);
+    const user = signSessionUser({
+      id: googleUser.id || `guser-${googleUser.uid || Date.now()}`,
+      name: googleUser.name || googleUser.displayName || email.split('@')[0],
+      email,
+      photoURL: googleUser.photoURL || null,
+      role: googleUser.role || (isMaster ? 'admin' : (isPrimary ? 'admin' : 'admin')),
+      allowedPages: Array.isArray(googleUser.allowedPages) ? googleUser.allowedPages : undefined,
+      allowedActions: Array.isArray(googleUser.allowedActions) ? googleUser.allowedActions : undefined,
+      authProvider: googleUser.authProvider || 'google',
+      avatar: googleUser.avatar || (googleUser.name || googleUser.displayName || email).substring(0, 2).toUpperCase()
+    });
+
+    clearLoginFailures(email);
+    this.currentUser = user;
+    this.saveCurrentUserSession(user);
+    this.updateUserPresence(user, 'LOGIN');
+    // Immediately hydrate live Cloudflare D1 data after authentication
+    fetchFromFirestore().then(cloudData => {
+      if (cloudData && Object.keys(cloudData).length > 0) {
+        this.applyCloudData(cloudData);
+        this.ensureA4PortraitAndCustomizerFields();
+        this.isCloudSynced = true;
+        this.notify();
+      }
+    }).catch(() => {});
+    this.logAuditAction('USER_LOGIN', `User '${user.name}' logged in (${user.authProvider})`, 'Security & Auth');
+    this.notify();
+    return user;
+  }
+
+  async loginCompanyEmail(emailInput, passwordInput) {
+    const email = (emailInput || '').toLowerCase().trim();
+    const password = String(passwordInput || '').trim();
+
+    const lock = checkLoginLockout(email);
+    if (lock.locked) {
+      throw new Error(lock.message);
+    }
+
+    const userList = this.users && this.users.length > 0 ? this.users : DEFAULT_USERS;
+    const foundUser = userList.find(u => (u.email || '').toLowerCase().trim() === email);
+
+    let matched = false;
+    if (foundUser && foundUser.active !== false) {
+      if (foundUser.passwordHash) {
+        matched = await verifyPasswordPbkdf2(password, foundUser.passwordHash);
+      } else if (foundUser.password) {
+        matched = foundUser.password === password;
+        if (matched) {
+          // Transparently upgrade legacy plaintext password to PBKDF2-SHA256
+          const upgradedHash = await hashPasswordPbkdf2(password);
+          this.users = (this.users || []).map(u => {
+            if (u.id !== foundUser.id) return u;
+            const copy = { ...u, passwordHash: upgradedHash };
+            delete copy.password;
+            return copy;
+          });
+        }
+      }
+    }
+
+    if (!matched) {
+      const res = recordLoginFailure(email);
+      if (res.locked) {
+        throw new Error('Too many failed login attempts. Account locked for 5 minutes.');
+      }
+      throw new Error(`Invalid Email or Password. (${res.attemptsLeft} attempt${res.attemptsLeft === 1 ? '' : 's'} remaining before 5m lockout)`);
+    }
+
+    clearLoginFailures(email);
+    const user = signSessionUser({
+      ...foundUser,
+      authProvider: 'company'
+    });
+
+    this.currentUser = user;
+    this.saveCurrentUserSession(user);
+    this.updateUserPresence(user, 'LOGIN');
+    this.logAuditAction('USER_LOGIN', `Staff member '${user.name}' logged in via Company Email`, 'Security & Auth');
+    this.notify();
+    return user;
+  }
+
+  logoutUser(reason = '') {
+    this.currentUser = null;
+    clearCloudflareToken();
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem('tech_tribe_current_user');
+        localStorage.removeItem('ncu_current_user');
+      }
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.removeItem('tech_tribe_current_user');
+        sessionStorage.removeItem('ncu_current_user');
+        sessionStorage.removeItem('ncu_sec_nonce');
+      }
+    } catch (_) {}
+    // Wipe sensitive in-memory collections on logout so fail-closed state holds
+    this.orders = [];
+    this.products = [];
+    this.customers = [];
+    this.quotations = [];
+    this.purchases = [];
+    this.suppliers = [];
+    this.payments = [];
+    this.auditLogs = [];
+    this.recycleBin = [];
+    broadcastForceLogout();
+    if (reason) console.info('[SecurityGuard] Logout:', reason);
+    this.notify();
+  }
+
+  async changePassword(currentPassword, newPassword) {
+    const user = this.currentUser;
+    if (!user) throw new Error('No user is logged in.');
+    if (user.authProvider !== 'company' && user.authProvider !== 'cloudflare') {
+      throw new Error('Password can only be changed for company/D1 accounts.');
+    }
+
+    const trimmedCur = String(currentPassword || '').trim();
+    const trimmedNew = String(newPassword || '').trim();
+    const policy = validatePasswordStrength(trimmedNew);
+    if (!policy.ok) throw new Error(policy.error);
+    if (trimmedNew === trimmedCur) throw new Error('New password must be different from the current password.');
+
+    if (isCloudflareConfigured() && user.authProvider === 'cloudflare') {
+      await cloudflareChangePassword(trimmedCur, trimmedNew);
+    }
+
+    const userRecord = (this.users || []).find(u => u.id === user.id || (u.email || '').toLowerCase() === (user.email || '').toLowerCase());
+    if (userRecord) {
+      let curOk = false;
+      if (userRecord.passwordHash) {
+        curOk = await verifyPasswordPbkdf2(trimmedCur, userRecord.passwordHash);
+      } else if (userRecord.password) {
+        curOk = userRecord.password.trim() === trimmedCur;
+      }
+      if (!curOk && user.authProvider !== 'cloudflare') {
+        throw new Error('Current password is incorrect.');
+      }
+      const newHash = await hashPasswordPbkdf2(trimmedNew);
+      this.users = (this.users || []).map(u => {
+        if (u.id !== userRecord.id) return u;
+        const copy = { ...u, passwordHash: newHash, updatedAt: new Date().toISOString() };
+        delete copy.password;
+        return copy;
+      });
+    }
+
+    this.logAuditAction('CHANGE_PASSWORD', `User '${user.name}' changed their account password`, 'Security & Auth');
+    this.persist(true, 'Change Password');
+    return true;
+  }
+
+  hasPermission(tabName) {
+    if (!this.currentUser) return false; // Fail-closed when unauthenticated
+    return canAccessPage(this.currentUser, tabName);
+  }
+
+  can(actionId) {
+    if (!this.currentUser) return false; // Fail-closed when unauthenticated
+    return canPerformAction(this.currentUser, actionId);
+  }
+
+  canEditDate() {
+    const isAllowed = Boolean(this.settings && this.settings.allowDateEdit);
+    if (!isAllowed) return false;
+    if (!this.currentUser) return false;
+    return isAdminRole(this.currentUser) || String(this.currentUser.role || '').toLowerCase() === 'manager';
+  }
+
+  async addCompanyUser(userData) {
+    let pw = String(userData.password || '').trim();
+    const allowGoogle = userData.allow_google !== false;
+    if (!pw && allowGoogle) {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%';
+      const bytes = new Uint8Array(20);
+      crypto.getRandomValues(bytes);
+      pw = Array.from(bytes, b => chars[b % chars.length]).join('');
+    }
+    const policy = validatePasswordStrength(pw);
+    if (!policy.ok) throw new Error(policy.error);
+
+    const role = userData.role || 'cashier';
+    const preset = getRolePreset(role);
+    const pwHash = await hashPasswordPbkdf2(pw);
+
+    const newUser = {
+      id: `user-${Date.now()}`,
+      name: userData.name || 'Staff Member',
+      email: (userData.email || '').toLowerCase().trim(),
+      passwordHash: pwHash,
+      role,
+      active: userData.active !== false,
+      allow_google: allowGoogle,
+      allowedPages: Array.isArray(userData.allowedPages) && userData.allowedPages.length > 0 ? userData.allowedPages : preset.pages,
+      allowedActions: Array.isArray(userData.allowedActions) ? userData.allowedActions : preset.actions,
+      avatar: (userData.name || 'Staff').substring(0, 2).toUpperCase(),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+
+    const { workerUrl, token } = getCloudflareConfig();
+    if (workerUrl) {
+      if (!token) {
+        throw new Error('Cloudflare session token missing. Please Sign Out and Sign In again to add staff to Cloudflare D1.');
+      }
+      await cloudflareUpsertUser({
+        id: newUser.id,
+        email: newUser.email,
+        name: newUser.name,
+        role: newUser.role,
+        password: pw,
+        allow_google: newUser.allow_google,
+        active: newUser.active,
+        allowedPages: newUser.allowedPages,
+        allowedActions: newUser.allowedActions,
+        avatar: newUser.avatar
+      });
+    }
+
+    this.users = [...(this.users || []), newUser];
+    this.logAuditAction('ADD_STAFF_USER', `Created new staff account '${newUser.name}' (${newUser.email}) with role '${newUser.role}'`, 'User Security & Access');
+    this.persist(true, 'Add Company User');
+    return newUser;
+  }
+
+  async updateCompanyUser(id, updatedData) {
+    const target = (this.users || []).find(u => u.id === id);
+    if (!target) throw new Error('Staff account not found.');
+
+    const cleanPatch = { ...updatedData, updatedAt: new Date().toISOString() };
+    let plainPassword;
+    if (cleanPatch.password !== undefined) {
+      const pw = String(cleanPatch.password || '').trim();
+      const policy = validatePasswordStrength(pw);
+      if (!policy.ok) throw new Error(policy.error);
+      plainPassword = pw;
+      cleanPatch.passwordHash = await hashPasswordPbkdf2(pw);
+      delete cleanPatch.password;
+    }
+
+    // Anti-lockout safeguards
+    const selfId = this.currentUser?.id;
+    const nextRole = cleanPatch.role !== undefined ? cleanPatch.role : target.role;
+    const nextActive = cleanPatch.active !== undefined ? cleanPatch.active : (target.active !== false);
+    const wasAdmin = isAdminRole(target);
+    const willBeAdmin = isAdminRole({ role: nextRole }) && nextActive;
+
+    if (id === selfId && !willBeAdmin) {
+      throw new Error('Anti-Lockout Protection: You cannot demote or deactivate your own active Admin account.');
+    }
+    if (wasAdmin && !willBeAdmin) {
+      const otherAdmins = (this.users || []).filter(u => u.id !== id && u.active !== false && isAdminRole(u));
+      if (otherAdmins.length === 0) {
+        throw new Error('Anti-Lockout Protection: Cannot demote or deactivate the last remaining active Administrator.');
+      }
+    }
+
+    const merged = { ...target, ...cleanPatch };
+    const { workerUrl, token } = getCloudflareConfig();
+    if (workerUrl) {
+      if (!token) {
+        throw new Error('Cloudflare session token missing. Please Sign Out and Sign In again to update staff in Cloudflare D1.');
+      }
+      await cloudflareUpsertUser({
+        id: merged.id,
+        email: merged.email,
+        name: merged.name,
+        role: merged.role,
+        ...(plainPassword ? { password: plainPassword } : {}),
+        allow_google: merged.allow_google !== false,
+        active: merged.active !== false,
+        allowedPages: merged.allowedPages,
+        allowedActions: merged.allowedActions,
+        avatar: merged.avatar
+      });
+    }
+
+    this.users = (this.users || []).map(u => u.id === id ? merged : u);
+    this.logAuditAction('UPDATE_STAFF_USER', `Updated permissions/details for staff user '${target.email}'`, 'User Security & Access');
+    this.persist(true, 'Update Company User');
+  }
+
+  async deleteCompanyUser(id) {
+    const found = (this.users || []).find(u => u.id === id);
+    if (!found) return;
+    if (this.currentUser && (this.currentUser.id === id || (this.currentUser.email || '').toLowerCase() === (found.email || '').toLowerCase())) {
+      throw new Error('Anti-Lockout Protection: You cannot delete your own currently signed-in account.');
+    }
+    if (isAdminRole(found) && found.active !== false) {
+      const otherAdmins = (this.users || []).filter(u => u.id !== id && u.active !== false && isAdminRole(u));
+      if (otherAdmins.length === 0) {
+        throw new Error('Anti-Lockout Protection: Cannot delete the last remaining active Administrator.');
+      }
+    }
+    const { workerUrl, token } = getCloudflareConfig();
+    if (workerUrl) {
+      if (!token) {
+        throw new Error('Cloudflare session token missing. Please Sign Out and Sign In again to delete staff from Cloudflare D1.');
+      }
+      try {
+        await cloudflareDeleteUser(found.id || found.email);
+      } catch (err) {
+        if (!String(err.message || '').toLowerCase().includes('not found')) throw err;
+      }
+    }
+    this.users = (this.users || []).filter(u => u.id !== id);
+    try {
+      const delEmail = (found.email || '').toLowerCase().trim();
+      const prevDel = JSON.parse(localStorage.getItem('tts_deleted_users') || '[]');
+      if (delEmail && !prevDel.includes(delEmail)) {
+        localStorage.setItem('tts_deleted_users', JSON.stringify([...prevDel, delEmail]));
+      }
+    } catch (_) {}
+    this.logAuditAction('DELETE_STAFF_USER', `Deleted staff account '${found.name}'`, 'User Security & Access');
+    this.persist(true, 'Delete Company User');
+  }
+
+  async syncUsersFromCloudflare() {
+    const { workerUrl, token } = getCloudflareConfig();
+    if (!workerUrl || !token) return null;
+    try {
+      const res = await cloudflareListUsers();
+      if (!Array.isArray(res?.users)) return null;
+      const mapped = res.users.map(u => {
+        let perms = {};
+        try { perms = typeof u.permissions_json === 'string' ? JSON.parse(u.permissions_json) : (u.permissions || {}); } catch (_) {}
+        const role = u.role || 'viewer';
+        const preset = getRolePreset(role);
+        return {
+          id: u.id,
+          name: u.name || 'Staff',
+          email: (u.email || '').toLowerCase().trim(),
+          role,
+          active: Number(u.active) !== 0 && u.active !== false,
+          allow_google: Number(u.allow_google) !== 0 && u.allow_google !== false,
+          allowedPages: Array.isArray(perms.allowedPages) && perms.allowedPages.length > 0 ? perms.allowedPages : preset.pages,
+          allowedActions: Array.isArray(perms.allowedActions) ? perms.allowedActions : preset.actions,
+          avatar: u.avatar || (u.name || 'PK').substring(0, 2).toUpperCase(),
+          createdAt: u.created_at || new Date().toISOString(),
+          updatedAt: u.updated_at || new Date().toISOString()
+        };
+      });
+      if (mapped.length > 0) {
+        this.users = mapped;
+        // Also merge any Google-enabled D1 admins into superAdmins
+        const d1AdminEmails = mapped.filter(u => u.role === 'admin' && u.active && u.allow_google).map(u => u.email);
+        const nextSa = Array.from(new Set([...(this.getSuperAdmins() || []), ...d1AdminEmails]))
+          .filter(e => !this.isSuperAdminDeleted(e));
+        this.superAdmins = nextSa;
+        try {
+          localStorage.setItem('tts_users', JSON.stringify(this.users));
+          localStorage.setItem('tts_super_admins', JSON.stringify(this.getSuperAdmins()));
+        } catch (_) {}
+        this.notify();
+      }
+      return mapped;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  isMasterAdmin(email = null) {
+    const currentEmail = (email || this.currentUser?.email || '').toLowerCase().trim();
+    return ROOT_MASTER_ADMINS.includes(currentEmail);
+  }
+
+  isSuperAdmin(email = null) {
+    const currentEmail = (email || this.currentUser?.email || '').toLowerCase().trim();
+    if (!currentEmail) return false;
+    return ROOT_MASTER_ADMINS.includes(currentEmail) || this.getSuperAdmins().includes(currentEmail);
+  }
+
+  isRootMasterAdmin(email) {
+    const clean = (email || '').toLowerCase().trim();
+    return ROOT_MASTER_ADMINS.includes(clean);
+  }
+
+  getSuperAdmins() {
+    let list = Array.isArray(this.superAdmins) && this.superAdmins.length > 0
+      ? this.superAdmins
+      : DEFAULT_SUPER_ADMINS;
+    const cleanList = list
+      .map(e => (e || '').toLowerCase().trim())
+      .filter(e => Boolean(e) && !isLegacyBlockedEmail(e) && !this.isSuperAdminDeleted(e));
+    ROOT_MASTER_ADMINS.forEach(rm => {
+      if (!cleanList.includes(rm)) cleanList.push(rm);
+    });
+    cleanList.sort((a, b) => {
+      const idxA = ROOT_MASTER_ADMINS.indexOf(a);
+      const idxB = ROOT_MASTER_ADMINS.indexOf(b);
+      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+      if (idxA !== -1) return -1;
+      if (idxB !== -1) return 1;
+      return 0;
+    });
+    return cleanList;
+  }
+
+  getPrimaryAdmins() {
+    let list = Array.isArray(this.primaryAdmins) && this.primaryAdmins.length > 0
+      ? this.primaryAdmins
+      : (Array.isArray(this.settings?.primaryAdmins) && this.settings.primaryAdmins.length > 0 ? this.settings.primaryAdmins : DEFAULT_PRIMARY_ADMINS);
+    const cleanList = list
+      .map(e => (e || '').toLowerCase().trim())
+      .filter(e => Boolean(e) && !isLegacyBlockedEmail(e) && !this.isSuperAdminDeleted(e));
+    ROOT_MASTER_ADMINS.forEach(rm => {
+      if (!cleanList.includes(rm)) cleanList.push(rm);
+    });
+    cleanList.sort((a, b) => {
+      const idxA = ROOT_MASTER_ADMINS.indexOf(a);
+      const idxB = ROOT_MASTER_ADMINS.indexOf(b);
+      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+      if (idxA !== -1) return -1;
+      if (idxB !== -1) return 1;
+      return 0;
+    });
+    return cleanList;
+  }
+
+  isPrimaryAdmin(email) {
+    const clean = (email || '').toLowerCase().trim();
+    if (!clean) return false;
+    if (ROOT_MASTER_ADMINS.includes(clean)) return true;
+    return this.getPrimaryAdmins().includes(clean);
+  }
+
+  setPrimaryAdmin(email, isPrimary) {
+    const cleanEmail = (email || '').toLowerCase().trim();
+    if (!cleanEmail) return;
+
+    if (!this.isMasterAdmin()) {
+      throw new Error('Permission Denied: Only Master Owner can change Primary Admin roles.');
+    }
+
+    if (!isPrimary && ROOT_MASTER_ADMINS.includes(cleanEmail)) {
+      throw new Error(`Master Root Owner '${cleanEmail}' cannot be demoted.`);
+    }
+
+    let list = this.getPrimaryAdmins();
+    if (isPrimary) {
+      if (!list.includes(cleanEmail)) {
+        list.push(cleanEmail);
+      }
+      this.markSuperAdminSaved(cleanEmail);
+      if (!(this.superAdmins || []).some(e => e.toLowerCase().trim() === cleanEmail)) {
+        this.superAdmins = [...(this.superAdmins || []), cleanEmail];
+      }
+      this.logAuditAction('PROMOTE_PRIMARY_ADMIN', `Promoted '${cleanEmail}' to Primary Owner`, 'User Security & Access');
+    } else {
+      list = list.filter(e => e.toLowerCase().trim() !== cleanEmail);
+      this.logAuditAction('DEMOTE_PRIMARY_ADMIN', `Demoted '${cleanEmail}' to Normal Super Admin`, 'User Security & Access');
+    }
+
+    this.primaryAdmins = list;
+    if (!this.settings) this.settings = {};
+    this.settings.primaryAdmins = list;
+    try {
+      localStorage.setItem('tts_super_admins', JSON.stringify(this.getSuperAdmins()));
+      localStorage.setItem('tts_primary_admins', JSON.stringify(list));
+    } catch (_) {}
+    this.persist(true, 'Change Admin Role', true);
+    this.notify();
+  }
+
+  async addSuperAdminEmail(email) {
+    const cleanEmail = (email || '').toLowerCase().trim();
+    if (!cleanEmail) return;
+    this.markSuperAdminSaved(cleanEmail);
+    if (!(this.superAdmins || []).some(e => e.toLowerCase().trim() === cleanEmail)) {
+      this.superAdmins = [...(this.superAdmins || []), cleanEmail];
+    }
+    try {
+      localStorage.setItem('tts_super_admins', JSON.stringify(this.getSuperAdmins()));
+      const prevDel = JSON.parse(localStorage.getItem('tts_deleted_users') || '[]');
+      if (prevDel.includes(cleanEmail)) {
+        localStorage.setItem('tts_deleted_users', JSON.stringify(prevDel.filter(e => e !== cleanEmail)));
+      }
+    } catch (_) {}
+
+    // Ensure this Gmail is also registered in users + Cloudflare D1 with allow_google=1 & role=admin
+    const existing = (this.users || []).find(u => (u.email || '').toLowerCase().trim() === cleanEmail);
+    if (!existing) {
+      await this.addCompanyUser({
+        name: cleanEmail.split('@')[0],
+        email: cleanEmail,
+        role: 'admin',
+        allow_google: true,
+        allowedPages: getRolePreset('admin').pages,
+        allowedActions: getRolePreset('admin').actions
+      });
+    } else if (existing.role !== 'admin' || existing.allow_google === false) {
+      await this.updateCompanyUser(existing.id, {
+        role: 'admin',
+        allow_google: true,
+        active: true,
+        allowedPages: getRolePreset('admin').pages,
+        allowedActions: getRolePreset('admin').actions
+      });
+    } else if (isCloudflareConfigured()) {
+      await cloudflareUpsertUser({
+        id: existing.id,
+        email: cleanEmail,
+        name: existing.name || cleanEmail.split('@')[0],
+        role: 'admin',
+        allow_google: true,
+        active: true,
+        allowedPages: existing.allowedPages || getRolePreset('admin').pages,
+        allowedActions: existing.allowedActions || getRolePreset('admin').actions,
+        avatar: existing.avatar || 'PK'
+      });
+    }
+
+    this.logAuditAction('ADD_SUPER_ADMIN', `Granted Super Admin privileges to '${cleanEmail}'`, 'User Security & Access');
+    this.persist(true, 'Add Super Admin Email', true);
+    this.notify();
+  }
+
+  removeSuperAdminEmail(email) {
+    const cleanEmail = (email || '').toLowerCase().trim();
+    if (!cleanEmail) return;
+
+    // 1. Root Master can NEVER be deleted by anyone!
+    if (ROOT_MASTER_ADMINS.includes(cleanEmail)) {
+      throw new Error('Permission Denied: Master Root Owner cannot be removed.');
+    }
+
+    // 2. Primary Admins can ONLY be deleted by Master Owner
+    const isTargetPrimary = this.isPrimaryAdmin(cleanEmail);
+    if (isTargetPrimary && !this.isMasterAdmin()) {
+      throw new Error('Permission Denied: Only Master Owners can remove Primary Admins.');
+    }
+
+    // 3. Mark permanent tombstone so cloud snapshots will never resurrect this email
+    this.markSuperAdminDeleted(cleanEmail);
+
+    // 4. Remove from superAdmins
+    this.superAdmins = (this.superAdmins || []).filter(e => e.toLowerCase().trim() !== cleanEmail);
+
+    // 5. Remove from primaryAdmins if present
+    if (Array.isArray(this.primaryAdmins)) {
+      this.primaryAdmins = this.primaryAdmins.filter(e => e.toLowerCase().trim() !== cleanEmail);
+    }
+    if (this.settings && Array.isArray(this.settings.primaryAdmins)) {
+      this.settings.primaryAdmins = this.settings.primaryAdmins.filter(e => e.toLowerCase().trim() !== cleanEmail);
+    }
+    try {
+      localStorage.setItem('tts_super_admins', JSON.stringify(this.getSuperAdmins()));
+      localStorage.setItem('tts_primary_admins', JSON.stringify(this.getPrimaryAdmins()));
+    } catch (_) {}
+
+    this.logAuditAction('REMOVE_SUPER_ADMIN', `Revoked Super Admin privileges from '${cleanEmail}'`, 'User Security & Access');
+    this.persist(true, 'Remove Super Admin Email', true);
+    this.notify();
+  }
+
+  // --- LIVE AUDIT LOGGING & ONLINE PRESENCE MONITORING ---
+  logAuditAction(actionType, details, category = 'General') {
+    const u = this.currentUser || { name: 'System / Guest User', email: 'guest@nintavurchess.lk', role: 'guest' };
+    const now = new Date();
+    const formattedTime = now.toLocaleDateString('en-US', { year: 'numeric', month: '2-digit', day: '2-digit' }) + ' ' + now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const entry = {
+      id: 'log-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
+      timestamp: now.toISOString(),
+      formattedTime: formattedTime,
+      userName: u.name || u.email || 'User',
+      userEmail: u.email || 'N/A',
+      userRole: u.role || 'user',
+      actionType: actionType || 'USER_ACTION',
+      details: details || '',
+      category: category || 'General'
+    };
+
+    if (!Array.isArray(this.auditLogs)) this.auditLogs = [];
+    this.auditLogs.unshift(entry);
+    if (this.auditLogs.length > 500) this.auditLogs = this.auditLogs.slice(0, 500);
+
+    this.updateUserPresence(u, 'ACTIVE');
+  }
+
+  updateUserPresence(user = null, status = 'ACTIVE') {
+    const u = user || this.currentUser;
+    if (!u || !u.email) return;
+
+    if (!this.userPresences || typeof this.userPresences !== 'object') {
+      try {
+        const cached = (typeof localStorage !== 'undefined') ? (localStorage.getItem('tts_user_presences_v2') || localStorage.getItem('tts_user_presences')) : null;
+        this.userPresences = cached ? JSON.parse(cached) : {};
+      } catch (_) {
+        this.userPresences = {};
+      }
+    }
+
+    const emailKey = u.email.toLowerCase().trim();
+    const existing = this.userPresences[emailKey] || {};
+    const now = Date.now();
+    const window24h = 24 * 60 * 60 * 1000;
+    const threshold24h = now - window24h;
+
+    // Per-tab session tracking inside user presence record
+    const sessions = existing.sessions && typeof existing.sessions === 'object' ? { ...existing.sessions } : {};
+    
+    // Purge dead sessions older than 24h
+    Object.keys(sessions).forEach(sid => {
+      const s = sessions[sid];
+      if (!s || (s.lastHeartbeat && (now - Number(s.lastHeartbeat) > window24h))) {
+        delete sessions[sid];
+      }
+    });
+
+    const currentTabSession = sessions[CURRENT_TAB_SESSION_ID] || {
+      sessionStart: now,
+      device: typeof navigator !== 'undefined' ? (navigator.userAgent.includes('Windows') ? 'Windows PC' : (navigator.userAgent.includes('Mac') ? 'Macintosh' : (navigator.userAgent.includes('Android') ? 'Android' : (navigator.userAgent.includes('iPhone') ? 'iPhone' : 'Web Device')))) : 'Web Browser'
+    };
+
+    currentTabSession.lastHeartbeat = now;
+    currentTabSession.lastActivity = Math.max(Number(currentTabSession.lastActivity || 0), Number(_lastLocalUserActivityTime || now));
+    sessions[CURRENT_TAB_SESSION_ID] = currentTabSession;
+
+    // Aggregate sessions for this unique user
+    const activeSessions = Object.values(sessions).filter(s => s && s.lastHeartbeat && (now - Number(s.lastHeartbeat) <= 90000));
+    const latestHeartbeat = Math.max(now, ...Object.values(sessions).map(s => Number(s.lastHeartbeat || 0)));
+    const latestActivity = Math.max(Number(_lastLocalUserActivityTime || 0), ...Object.values(sessions).map(s => Number(s.lastActivity || 0)));
+    const earliestActiveSessionStart = activeSessions.length > 0
+      ? Math.min(...activeSessions.map(s => Number(s.sessionStart || now)))
+      : Number(existing.sessionStartTime || now);
+
+    // Session history for 24-hour total duration
+    let history = Array.isArray(existing.history24h)
+      ? existing.history24h.filter(h => (h.end || h.start || 0) >= threshold24h)
+      : [];
+
+    let sessionLogs = Array.isArray(existing.sessionLogs) ? [...existing.sessionLogs] : [];
+
+    // Session gap: if inactive for more than 5 minutes, consider it a new session
+    const isNewSession = !existing.sessionStartTime || (now - latestHeartbeat > 5 * 60 * 1000);
+    const todayStr = new Date(now).toISOString().split('T')[0];
+
+    if (isNewSession) {
+      const newSess = {
+        id: 'sess_' + now,
+        date: todayStr,
+        start: now,
+        end: now,
+        durationMs: 60 * 1000,
+        device: currentTabSession.device || 'Web Browser',
+        status: 'active',
+        source: 'auto'
+      };
+      history.push({ id: newSess.id, start: now, end: now, durationMs: 60 * 1000 });
+      sessionLogs.unshift(newSess);
+    } else if (history.length > 0) {
+      const cur = history[history.length - 1];
+      cur.end = now;
+      cur.durationMs = Math.max(60 * 1000, now - cur.start);
+      if (sessionLogs.length > 0) {
+        sessionLogs[0].end = now;
+        sessionLogs[0].durationMs = Math.max(60 * 1000, now - Number(sessionLogs[0].start || now));
+        sessionLogs[0].status = 'active';
+      }
+    } else {
+      const newSess = {
+        id: 'sess_' + now,
+        date: todayStr,
+        start: earliestActiveSessionStart,
+        end: now,
+        durationMs: Math.max(60 * 1000, now - earliestActiveSessionStart),
+        device: currentTabSession.device || 'Web Browser',
+        status: 'active',
+        source: 'auto'
+      };
+      history.push({ id: newSess.id, start: earliestActiveSessionStart, end: now, durationMs: Math.max(60 * 1000, now - earliestActiveSessionStart) });
+      sessionLogs.unshift(newSess);
+    }
+
+    if (history.length > 150) history = history.slice(-150);
+    if (sessionLogs.length > 300) sessionLogs = sessionLogs.slice(0, 300);
+
+    const totalActiveMs24h = history.reduce((acc, h) => {
+      const s = Math.max(h.start || threshold24h, threshold24h);
+      const e = Math.min(h.end || now, now);
+      return acc + Math.max(0, e - s);
+    }, 0);
+
+    const updated = {
+      id: u.id || emailKey,
+      email: u.email,
+      name: u.name || u.email,
+      role: u.role || 'user',
+      avatar: u.avatar || (u.name ? u.name.slice(0, 2).toUpperCase() : 'US'),
+      lastSeen: new Date(latestHeartbeat).toISOString(),
+      lastActive: latestActivity,
+      lastHeartbeat: latestHeartbeat,
+      sessionStartTime: earliestActiveSessionStart,
+      sessions: sessions,
+      activeSessionsCount: activeSessions.length,
+      todayDate: todayStr,
+      history24h: history,
+      sessionLogs: sessionLogs,
+      activeMs24h: Math.max(60 * 1000, totalActiveMs24h),
+      todayActiveMs: Math.max(60 * 1000, totalActiveMs24h),
+      status: status,
+      device: currentTabSession.device || 'Web Browser',
+      ip: existing.ip || 'Local / Network'
+    };
+
+    this.userPresences[emailKey] = updated;
+
+    try {
+      if (typeof localStorage !== 'undefined') {
+        safeLocalStorageSet('tts_user_presences_v2', this.userPresences);
+      }
+    } catch (_) {}
+
+    return updated;
+  }
+
+  getOnlineUsers() {
+    if (!this.userPresences || Object.keys(this.userPresences).length === 0) {
+      try {
+        const cached = (typeof localStorage !== 'undefined') ? (localStorage.getItem('tts_user_presences_v2') || localStorage.getItem('tts_user_presences')) : null;
+        if (cached) this.userPresences = JSON.parse(cached);
+      } catch (_) {}
+    }
+    if (!this.userPresences) return [];
+
+    const now = Date.now();
+    const result = [];
+    const window24h = 24 * 60 * 60 * 1000;
+    const threshold24h = now - window24h;
+
+    const formatOnlineDuration = (ms) => {
+      if (!ms || ms < 60000) return 'Just now';
+      const totalMins = Math.floor(ms / 60000);
+      const hours = Math.floor(totalMins / 60);
+      const mins = totalMins % 60;
+      if (hours > 0) {
+        return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+      }
+      return `${mins}m`;
+    };
+
+    const formatTimeAgo = (ms) => {
+      if (!ms || ms < 60000) return 'just now';
+      const mins = Math.floor(ms / 60000);
+      if (mins < 60) return `${mins} min ago`;
+      const hrs = Math.floor(mins / 60);
+      if (hrs === 1) return '1 hr ago';
+      if (hrs < 24) return `${hrs} hrs ago`;
+      const days = Math.floor(hrs / 24);
+      return days === 1 ? '1 day ago' : `${days} days ago`;
+    };
+
+    // Deduplicate strictly by unique User ID / email
+    const userMap = new Map();
+
+    Object.values(this.userPresences).forEach(p => {
+      if (!p || !p.email) return;
+      const emailKey = p.email.toLowerCase().trim();
+      if (isLegacyBlockedEmail(emailKey) || /tech\s*tribe|al\s*banna|oshadha/i.test(String(p.name || ''))) return;
+      if (userMap.has(emailKey)) return;
+      userMap.set(emailKey, p);
+
+      const sessions = p.sessions && typeof p.sessions === 'object' ? Object.values(p.sessions) : [];
+
+      // A user is online if ANY of their sessions sent a heartbeat in the last 90 seconds
+      const activeSessions = sessions.filter(s => s && s.lastHeartbeat && (now - Number(s.lastHeartbeat) <= 90000));
+      const hasActiveHeartbeat = activeSessions.length > 0 || (p.lastHeartbeat && (now - Number(p.lastHeartbeat) <= 90000));
+
+      const latestHeartbeatTime = activeSessions.length > 0
+        ? Math.max(...activeSessions.map(s => Number(s.lastHeartbeat || 0)))
+        : Number(p.lastHeartbeat || p.lastActive || 0);
+
+      const latestActivityTime = activeSessions.length > 0
+        ? Math.max(...activeSessions.map(s => Number(s.lastActivity || s.lastHeartbeat || 0)))
+        : Number(p.lastActive || p.lastHeartbeat || 0);
+
+      const timeSinceActivity = now - latestActivityTime;
+
+      let status = 'offline';
+      let statusLabel = 'Offline';
+      let timeLine = '';
+
+      if (hasActiveHeartbeat) {
+        if (timeSinceActivity <= 2 * 60 * 1000) {
+          // Online: activity in the last 2 min
+          status = 'online';
+          statusLabel = 'Online';
+          const sessionStart = Number(p.sessionStartTime || latestActivityTime || now);
+          const durMs = Math.max(0, now - sessionStart);
+          const durText = formatOnlineDuration(durMs);
+          timeLine = durText === 'Just now' ? 'Online just now' : `Online for ${durText}`;
+        } else {
+          // Idle: no activity for 5+ min (or > 2 min)
+          status = 'idle';
+          statusLabel = 'Idle';
+          const idleMs = Math.max(0, timeSinceActivity);
+          const idleText = formatOnlineDuration(idleMs);
+          timeLine = idleText === 'Just now' ? 'Idle just now' : `Idle for ${idleText}`;
+        }
+      } else {
+        // Offline: no heartbeat in last 90s
+        status = 'offline';
+        statusLabel = 'Offline';
+        const offlineMs = Math.max(0, now - (latestHeartbeatTime || latestActivityTime || now));
+        timeLine = `Last seen ${formatTimeAgo(offlineMs)}`;
+      }
+
+      // Total active time today for hover tooltip ('Active today: 3h 20m')
+      const totalTodayMs = Number(p.todayActiveMs || p.activeMs24h || 60000);
+      const activeTodayText = formatOnlineDuration(totalTodayMs);
+      const activeTodayTooltip = activeTodayText === 'Just now' ? 'Active today: Just now' : `Active today: ${activeTodayText}`;
+
+      const activeSessionsCount = activeSessions.length;
+      const devicesNote = activeSessionsCount > 1 ? `${activeSessionsCount} devices` : null;
+
+      result.push({
+        ...p,
+        onlineStatus: status,
+        statusLabel: statusLabel,
+        timeLine: timeLine,
+        activeTodayTooltip: activeTodayTooltip,
+        devicesNote: devicesNote,
+        activeSessionsCount: activeSessionsCount,
+        lastActive: latestActivityTime,
+        lastHeartbeat: latestHeartbeatTime,
+        // Backward-compatible fields
+        todayDurationLabel: activeTodayText,
+        sessionDurationLabel: timeLine
+      });
+    });
+
+    // Sort cards: online first, then idle, then offline
+    const statusOrder = { online: 1, idle: 2, away: 2, offline: 3 };
+    result.sort((a, b) => {
+      const diff = (statusOrder[a.onlineStatus] || 99) - (statusOrder[b.onlineStatus] || 99);
+      if (diff !== 0) return diff;
+      return (b.lastActive || 0) - (a.lastActive || 0);
+    });
+
+    return result;
+  }
+
+  getUserSessionHistory(email) {
+    if (!email) return { user: null, days: [], totalDurationMs: 0, totalSessions: 0 };
+    const emailKey = String(email).toLowerCase().trim();
+
+    if (!this.userPresences || Object.keys(this.userPresences).length === 0) {
+      try {
+        const cached = (typeof localStorage !== 'undefined') ? (localStorage.getItem('tts_user_presences_v2') || localStorage.getItem('tts_user_presences')) : null;
+        if (cached) this.userPresences = JSON.parse(cached);
+      } catch (_) {}
+    }
+
+    const p = (this.userPresences && this.userPresences[emailKey]) || {};
+    const u = (this.users || []).find(usr => (usr.email || '').toLowerCase().trim() === emailKey) ||
+      (this.currentUser && (this.currentUser.email || '').toLowerCase().trim() === emailKey ? this.currentUser : { email: emailKey, name: p.name || emailKey, role: p.role || 'user' });
+
+    const now = Date.now();
+    const todayDate = new Date();
+    const todayStr = todayDate.toISOString().split('T')[0];
+
+    // Read real session logs and purge legacy mock/fake sessions
+    let rawLogs = Array.isArray(p.sessionLogs) ? [...p.sessionLogs] : [];
+
+    // Real Data Only:
+    // 1. Keep manual logs (source === 'manual')
+    // 2. Keep real logs recorded today (date === todayStr)
+    // 3. Drop legacy auto mock sessions (fixed 08:30 or 14:00 or past dates)
+    let logs = rawLogs.filter(s => {
+      if (s.source === 'manual') return true;
+      if (s.date === todayStr) {
+        // Exclude legacy hardcoded mock morning session (08:30 to 12:45)
+        const sDate = new Date(Number(s.start || 0));
+        const eDate = new Date(Number(s.end || 0));
+        if (sDate.getHours() === 8 && sDate.getMinutes() === 30 && eDate.getHours() === 12 && eDate.getMinutes() === 45) {
+          return false;
+        }
+        return true;
+      }
+      return false; // Direct user directive: previous things don't calculate, calculate from today
+    });
+
+    const isOnline = p.lastHeartbeat && (now - Number(p.lastHeartbeat) <= 90000);
+
+    // If currently online, track real live active session starting from actual sessionStartTime or heartbeat
+    if (isOnline) {
+      const activeStart = Number(p.sessionStartTime || p.lastHeartbeat || now);
+      const activeIdx = logs.findIndex(s => s.status === 'active' || s.isCurrent);
+      if (activeIdx !== -1) {
+        logs[activeIdx] = {
+          ...logs[activeIdx],
+          end: now,
+          durationMs: Math.max(60000, now - Number(logs[activeIdx].start || activeStart)),
+          status: 'active'
+        };
+      } else {
+        logs.unshift({
+          id: 'sess_active_' + activeStart,
+          date: todayStr,
+          start: activeStart,
+          end: now,
+          durationMs: Math.max(60000, now - activeStart),
+          device: p.device || 'Windows PC (Chrome)',
+          ip: p.ip || 'Local / Network',
+          status: 'active',
+          isCurrent: true,
+          source: 'auto'
+        });
+      }
+    }
+
+    // Save cleaned real logs back to store
+    if (this.userPresences && this.userPresences[emailKey]) {
+      this.userPresences[emailKey].sessionLogs = logs;
+      try {
+        if (typeof localStorage !== 'undefined') {
+          safeLocalStorageSet('tts_user_presences_v2', this.userPresences);
+        }
+      } catch (_) {}
+    }
+
+    logs.sort((a, b) => Number(b.start || 0) - Number(a.start || 0));
+
+    // Group logs by Date
+    const daysMap = new Map();
+    let totalAllTimeMs = 0;
+
+    logs.forEach(session => {
+      const dur = Number(session.durationMs || (session.end && session.start ? session.end - session.start : 0));
+      totalAllTimeMs += dur;
+      const d = session.date || (session.start ? new Date(session.start).toISOString().split('T')[0] : todayStr);
+      if (!daysMap.has(d)) {
+        daysMap.set(d, {
+          date: d,
+          sessions: [],
+          totalDayMs: 0
+        });
+      }
+      const dayObj = daysMap.get(d);
+      dayObj.sessions.push(session);
+      dayObj.totalDayMs += dur;
+    });
+
+    const days = Array.from(daysMap.values());
+
+    return {
+      user: {
+        id: u.id || emailKey,
+        name: u.name || p.name || emailKey,
+        email: emailKey,
+        role: u.role || p.role || 'user',
+        avatar: u.avatar || p.avatar || (u.name ? u.name.slice(0, 2).toUpperCase() : 'US'),
+        onlineStatus: isOnline ? 'online' : (p.onlineStatus || 'offline'),
+        lastSeen: p.lastSeen,
+        device: p.device || 'Windows PC'
+      },
+      days: days,
+      totalDurationMs: totalAllTimeMs,
+      totalSessions: logs.length
+    };
+  }
+
+    saveUserSession(email, sessionData) {
+    if (!email || !sessionData) return false;
+    const emailKey = String(email).toLowerCase().trim();
+    if (!this.userPresences) this.userPresences = {};
+    if (!this.userPresences[emailKey]) {
+      this.userPresences[emailKey] = { email: emailKey, name: emailKey, sessionLogs: [] };
+    }
+    const p = this.userPresences[emailKey];
+    if (!Array.isArray(p.sessionLogs)) p.sessionLogs = [];
+
+    const startMs = Number(sessionData.start);
+    const endMs = Number(sessionData.end);
+    const durationMs = Math.max(60000, endMs - startMs);
+    const dateStr = sessionData.date || new Date(startMs).toISOString().split('T')[0];
+
+    const sessionEntry = {
+      id: sessionData.id || ('sess_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6)),
+      date: dateStr,
+      start: startMs,
+      end: endMs,
+      durationMs: durationMs,
+      device: sessionData.device || p.device || 'Windows PC',
+      notes: sessionData.notes || '',
+      status: sessionData.status || 'completed',
+      source: sessionData.source || 'manual'
+    };
+
+    const existingIdx = p.sessionLogs.findIndex(s => s.id === sessionEntry.id);
+    if (existingIdx !== -1) {
+      p.sessionLogs[existingIdx] = { ...p.sessionLogs[existingIdx], ...sessionEntry };
+    } else {
+      p.sessionLogs.unshift(sessionEntry);
+    }
+
+    // Recalculate today's active ms
+    const todayStr = new Date().toISOString().split('T')[0];
+    const todaySessions = p.sessionLogs.filter(s => s.date === todayStr);
+    const todayTotal = todaySessions.reduce((acc, s) => acc + (Number(s.durationMs) || 0), 0);
+    p.todayActiveMs = todayTotal;
+    p.activeMs24h = todayTotal;
+
+    try {
+      if (typeof localStorage !== 'undefined') {
+        safeLocalStorageSet('tts_user_presences_v2', this.userPresences);
+      }
+    } catch (_) {}
+
+    this.notify();
+    return sessionEntry;
+  }
+
+  deleteUserSession(email, sessionId) {
+    if (!email || !sessionId) return false;
+    const emailKey = String(email).toLowerCase().trim();
+    if (!this.userPresences || !this.userPresences[emailKey]) return false;
+    const p = this.userPresences[emailKey];
+    if (!Array.isArray(p.sessionLogs)) return false;
+
+    p.sessionLogs = p.sessionLogs.filter(s => s.id !== sessionId);
+
+    const todayStr = new Date().toISOString().split('T')[0];
+    const todaySessions = p.sessionLogs.filter(s => s.date === todayStr);
+    const todayTotal = todaySessions.reduce((acc, s) => acc + (Number(s.durationMs) || 0), 0);
+    p.todayActiveMs = todayTotal;
+    p.activeMs24h = todayTotal;
+
+    try {
+      if (typeof localStorage !== 'undefined') {
+        safeLocalStorageSet('tts_user_presences_v2', this.userPresences);
+      }
+    } catch (_) {}
+
+    this.notify();
+    return true;
+  }
+
+  clearAuditLogs() {
+    this.auditLogs = [];
+    this.logAuditAction('CLEAR_LOGS', 'Super Admin cleared system audit log history', 'Security & Access');
+  }
+}
+
+export const store = new Store();
+export { dbEngine, getFirebaseStatus };
+
+

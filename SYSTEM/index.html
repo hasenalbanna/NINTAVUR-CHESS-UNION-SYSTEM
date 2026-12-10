@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233b82f6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='2' y='3' width='20' height='14' rx='2'/><line x1='8' y1='21' x2='16' y2='21'/><line x1='12' y1='17' x2='12' y2='21'/></svg>" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NINTAVUR CHESS UNION | Management &amp; Billing System</title>
+    <meta name="description" content="Management, 3D Academy Campus, Fee Billing, and FIDE Tournament Suite for NINTAVUR CHESS UNION." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="NINTAVUR CHESS UNION | Management &amp; Billing System" />
+    <meta property="og:description" content="Executive 3D Chess Campus, Student Attendance, Fee Billing &amp; FIDE Tournament Management." />
+    <meta property="og:image" content="/og-preview.jpg" />
+    <meta property="og:url" content="https://nintavur-chess-union.pages.dev/" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="NINTAVUR CHESS UNION | Management &amp; Billing System" />
+    <meta name="twitter:description" content="Executive 3D Chess Campus, Student Attendance, Fee Billing &amp; FIDE Tournament Management." />
+    <meta name="twitter:image" content="/og-preview.jpg" />
+    <!-- Modern & Royal Typography: Non-blocking asynchronous preload for instant first paint -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700;800;900&family=Cinzel+Decorative:wght@700;900&family=Playfair+Display:ital,wght@0,500;0,600;0,700;0,800;0,900;1,600&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,600&family=Outfit:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&family=Fira+Code:wght@400;500;700&family=Share+Tech+Mono&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript>
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700;800;900&family=Cinzel+Decorative:wght@700;900&family=Playfair+Display:ital,wght@0,500;0,600;0,700;0,800;0,900;1,600&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,600&family=Outfit:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&family=Fira+Code:wght@400;500;700&family=Share+Tech+Mono&display=swap">
+    </noscript>
+    <script>
+      (function() {
+        try {
+          var PKCA_PREFIX = 'ncu__';
+          if (window.Storage && !window.__ncuStorageNamespaced) {
+            window.__ncuStorageNamespaced = true;
+            var origGet = Storage.prototype.getItem;
+            var origSet = Storage.prototype.setItem;
+            var origRem = Storage.prototype.removeItem;
+            var prefixKey = function(k) {
+              var s = String(k);
+              return s.indexOf(PKCA_PREFIX) === 0 ? s : (PKCA_PREFIX + s);
+            };
+            Storage.prototype.getItem = function(k) { return origGet.call(this, prefixKey(k)); };
+            Storage.prototype.setItem = function(k, v) { return origSet.call(this, prefixKey(k), v); };
+            Storage.prototype.removeItem = function(k) { return origRem.call(this, prefixKey(k)); };
+          }
+          if (typeof window.BroadcastChannel === 'function' && !window.__ncuBCNamespaced) {
+            window.__ncuBCNamespaced = true;
+            var OrigBC = window.BroadcastChannel;
+            window.BroadcastChannel = function(name) {
+              var s = String(name);
+              return new OrigBC(s.indexOf(PKCA_PREFIX) === 0 ? s : (PKCA_PREFIX + s));
+            };
+            window.BroadcastChannel.prototype = OrigBC.prototype;
+          }
+          var isMac = /Mac|iPod|iPhone|iPad/.test(navigator.platform || '') || /Macintosh|Mac OS X/.test(navigator.userAgent || '');
+          if (isMac) {
+            document.documentElement.classList.add('is-mac-os');
+          }
+          var theme = localStorage.getItem('tts_theme_mode') || 'dark';
+          document.documentElement.setAttribute('data-theme', theme);
+          if (theme === 'dark') {
+            document.documentElement.classList.add('dark-theme');
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="app">
+      <!-- Minimal Pure White 4-Icon Orbiting Splash Loader (0ms instant paint) -->
+      <div id="tts-app-init-loader" class="tts-init-splash">
+        <style>
+          .tts-init-splash { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #ffffff !important; color: #0f172a !important; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; z-index: 999999; user-select: none; padding: 24px; box-sizing: border-box; }
+          .tts-splash-card { display: flex; flex-direction: column; align-items: center; text-align: center; }
+          .tts-splash-logo-wrap { position: relative; width: 92px; height: 92px; display: flex; align-items: center; justify-content: center; margin-bottom: 18px; }
+          .tts-splash-orbit { position: absolute; inset: 0; border-radius: 50%; animation: ttsSplashSpin 5.5s linear infinite; }
+          .tts-splash-piece { position: absolute; width: 24px; height: 24px; border-radius: 999px; background: #ffffff; border: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: center; color: #15803d; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08); animation: ttsSplashSpinRev 5.5s linear infinite; }
+          .tts-splash-piece.p-top { top: -10px; left: calc(50% - 12px); }
+          .tts-splash-piece.p-right { right: -10px; top: calc(50% - 12px); color: #0f172a; }
+          .tts-splash-piece.p-bottom { bottom: -10px; left: calc(50% - 12px); }
+          .tts-splash-piece.p-left { left: -10px; top: calc(50% - 12px); color: #0f172a; }
+          .tts-splash-badge { width: 44px; height: 44px; border-radius: 12px; background: #0f172a; display: flex; align-items: center; justify-content: center; color: #ffffff; }
+          @keyframes ttsSplashSpin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+          @keyframes ttsSplashSpinRev { 0% { transform: rotate(360deg); } 100% { transform: rotate(0deg); } }
+          .tts-splash-title { font-size: 16px; font-weight: 800; letter-spacing: 0.05em; margin: 0 0 4px 0; color: #0f172a; }
+          .tts-splash-sub { font-size: 12.5px; font-weight: 500; color: #64748b; margin: 0; }
+        </style>
+        <div class="tts-splash-card">
+          <div class="tts-splash-logo-wrap">
+            <div class="tts-splash-orbit">
+              <span class="tts-splash-piece p-top"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg></span>
+              <span class="tts-splash-piece p-right"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/></svg></span>
+              <span class="tts-splash-piece p-bottom"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg></span>
+              <span class="tts-splash-piece p-left"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+            </div>
+            <div class="tts-splash-badge">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5v-2a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v2Z"/><path d="M8 17c.5-3.5 1-5.5 3-7.5l-2.5.5-2-2.5 2-4 3-1 1.5 1.5c2.5 0 5 2.5 5 6.5 0 2.5-1 4.5-2 6.5"/><circle cx="10.5" cy="6.5" r="0.5"/></svg>
+            </div>
+          </div>
+          <h1 class="tts-splash-title">NINTAVUR CHESS UNION</h1>
+          <p class="tts-splash-sub">Loading...</p>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

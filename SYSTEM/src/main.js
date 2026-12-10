@@ -1,0 +1,895 @@
+// ==========================================================================
+// CCTV STOCK SYSTEM - MAIN APPLICATION CONTROLLER (EXACT REFERENCE UI)
+// ==========================================================================
+
+import './style.css';
+import './styles/design-system.css';
+import { installGlobalStorageInterceptor } from './utils/storageGuard.js';
+import { openCommandPalette } from './utils/uiSystem.js';
+
+// Install 5MB localStorage Quota Sentinel immediately before any storage access
+installGlobalStorageInterceptor();
+
+// Ensure macOS typography parity class is active
+if (typeof navigator !== 'undefined') {
+  const isMac = /Mac|iPod|iPhone|iPad/.test(navigator.platform || '') || /Macintosh|Mac OS X/.test(navigator.userAgent || '');
+  if (isMac && typeof document !== 'undefined') {
+    document.documentElement.classList.add('is-mac-os');
+  }
+}
+
+// Global Theme Mode Initialization (Dark / Light Mode)
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  const savedTheme = localStorage.getItem('tts_theme_mode') || 'dark';
+  document.documentElement.setAttribute('data-theme', savedTheme);
+  if (savedTheme === 'dark') {
+    document.documentElement.classList.add('dark-theme');
+    document.body?.classList.add('dark-theme');
+  } else {
+    document.documentElement.classList.remove('dark-theme');
+    document.body?.classList.remove('dark-theme');
+  }
+}
+import { store } from './store/state.js';
+import { renderPortalHubView } from './components/PortalHubView.js';
+import { renderLoginView } from './components/LoginView.js';
+import { renderSidebar, updateSidebarActiveTab, updateSidebarBadge } from './components/Sidebar.js';
+import { renderTopHeader, updateTopHeader } from './components/TopHeader.js';
+import { renderDashboard, unmountDashboard3D } from './components/DashboardView.js';
+import { renderShopSales } from './components/ShopSalesView.js';
+import { renderAddPurchase } from './components/AddPurchaseView.js';
+import { renderInventory } from './components/InventoryView.js';
+import { renderSales } from './components/SalesView.js';
+import { renderTemplateEngine } from './components/TemplateEngineView.js';
+import { renderAnalytics } from './components/AnalyticsView.js';
+import { renderSettings } from './components/SettingsView.js';
+import { renderQuotationsView } from './components/QuotationsView.js';
+import { renderCustomersView } from './components/CustomersView.js';
+import { renderBranchesCoachesView } from './components/BranchesCoachesView.js';
+import { renderTournamentsView } from './components/TournamentsView.js';
+import { renderSuppliersView } from './components/SuppliersView.js';
+import { renderPaymentHistoryView } from './components/PaymentHistoryView.js';
+import { renderEquipmentServiceReportView } from './components/EquipmentServiceReportView.js';
+import { renderInvoiceCustomizerBeta } from './components/InvoiceCustomizerBetaView.js';
+import { isPublicBillViewRequested, renderPublicBillViewer } from './components/PublicBillViewer.js';
+import { renderCCTVSalesMarketPlanner } from './components/CCTVSalesMarketPlanner.js';
+
+import { checkGoogleRedirectResult } from './store/firebaseService.js';
+import { openInvoiceModal, openQuotationModal } from './components/InvoiceModal.js';
+import { applyCreatorsBrandAndPageStyle, renderCustomCreatedPage } from './utils/creatorsEngine.js';
+import { startIdleMonitor, stopIdleMonitor, listenCrossTabLogout } from './utils/securityGuard.js';
+
+// Valid application view tabs
+const VALID_TABS = [
+  'dashboard',
+  'shop_pos',
+  'branches_coaches',
+  'tournaments',
+  'add_purchase',
+  'inventory',
+  'customers',
+  'suppliers',
+  'payments',
+  'equipment_service_report',
+  'analytics',
+  'purchase_history',
+  'reports',
+  'market_planner',
+  'settings',
+  'invoice_customizer_beta'
+];
+
+const TAB_ALIASES = {
+  'sales': 'purchase_history',
+  'invoices': 'purchase_history',
+  'pos': 'shop_pos',
+  'home': 'dashboard',
+  'stock': 'inventory',
+  'supplier': 'suppliers',
+  'suppliers_directory': 'suppliers',
+  'market': 'market_planner',
+  'market-planner': 'market_planner',
+  'market_analyzer': 'market_planner',
+  'marketplanner': 'market_planner',
+  'cctv_market': 'market_planner',
+  'colombo': 'market_planner',
+  'business-analytics': 'analytics',
+  'business_analytics': 'analytics',
+  'intelligence': 'analytics',
+  'bi': 'analytics',
+  'canva': 'invoice_customizer_beta',
+  'canva_studio': 'invoice_customizer_beta',
+  'canva-studio': 'invoice_customizer_beta',
+  'customizer': 'invoice_customizer_beta',
+  'templates': 'invoice_customizer_beta',
+  'template_customizer': 'invoice_customizer_beta'
+};
+
+function normalizeTab(raw) {
+  if (!raw || typeof raw !== 'string') return null;
+  const clean = raw.toLowerCase().trim();
+  if (clean.startsWith('custom_page_')) return clean;
+  if (VALID_TABS.includes(clean)) return clean;
+  if (TAB_ALIASES[clean] && VALID_TABS.includes(TAB_ALIASES[clean])) {
+    return TAB_ALIASES[clean];
+  }
+  const root = clean.split('/')[0];
+  if (root.startsWith('custom_page_')) return root;
+  if (VALID_TABS.includes(root)) return root;
+  if (TAB_ALIASES[root] && VALID_TABS.includes(TAB_ALIASES[root])) {
+    return TAB_ALIASES[root];
+  }
+  return null;
+}
+
+function getTabFromHash() {
+  if (typeof window === 'undefined') return null;
+  const hash = window.location.hash || '';
+  const clean = hash.replace(/^#\/?/, '').split('?')[0].trim();
+  return normalizeTab(clean);
+}
+
+function getInitialTab() {
+  const hashTab = getTabFromHash();
+  if (hashTab) return hashTab;
+
+  try {
+    const saved = sessionStorage.getItem('tts_active_tab');
+    const norm = normalizeTab(saved);
+    if (norm) return norm;
+  } catch (e) {}
+
+  return 'dashboard';
+}
+
+function syncHashAndStorage(tab, push = false) {
+  if (typeof window === 'undefined') return;
+  try {
+    sessionStorage.setItem('tts_active_tab', tab);
+    if (tab === 'settings' && window.location.hash.startsWith('#/settings/')) {
+      return;
+    }
+    const targetHash = '#/' + tab;
+    if (window.location.hash !== targetHash) {
+      if (push) {
+        window.history.pushState(null, '', targetHash);
+      } else {
+        window.history.replaceState(null, '', targetHash);
+      }
+    }
+  } catch (e) {}
+}
+
+// Active view state (matches reference UI tabs)
+let activeTab = getInitialTab();
+let tabOptions = {};
+let isSidebarCollapsed = typeof localStorage !== 'undefined' && localStorage.getItem('tts_sidebar_collapsed') === 'true';
+let isViewingHub = false;
+let _lastDashboardDataSig = "";
+let _lastViewDataSig = "";
+
+if (typeof window !== 'undefined') {
+  window.__store = store;
+  window.openInvoiceModal = openInvoiceModal;
+  window.openQuotationModal = openQuotationModal;
+  let lastThemeToggleTime = 0;
+  window.__ttsToggleTheme = (e) => {
+    if (e) {
+      if (typeof e.stopPropagation === 'function') e.stopPropagation();
+      if (typeof e.preventDefault === 'function') e.preventDefault();
+    }
+    const now = Date.now();
+    if (now - lastThemeToggleTime < 200) return;
+    lastThemeToggleTime = now;
+
+    const current = document.documentElement.getAttribute('data-theme') || 'dark';
+    const target = current === 'dark' ? 'light' : 'dark';
+
+    document.documentElement.setAttribute('data-theme', target);
+    if (target === 'dark') {
+      document.documentElement.classList.add('dark-theme');
+      document.body?.classList.add('dark-theme');
+    } else {
+      document.documentElement.classList.remove('dark-theme');
+      document.body?.classList.remove('dark-theme');
+    }
+
+    try {
+      localStorage.setItem('tts_theme_mode', target);
+    } catch (err) {}
+
+    window.dispatchEvent(new CustomEvent('tts-theme-changed', { detail: { theme: target } }));
+
+    // Re-render header and active view
+    const headerContainer = document.getElementById('top-header-container');
+    if (headerContainer) {
+      renderTopHeader(headerContainer, toggleSidebar, (q) => {}, store, () => renderShell(true));
+    }
+    renderActiveView();
+  };
+
+  // Global capture listener to ensure header theme button always responds
+  document.addEventListener('click', (e) => {
+    if (e.target && e.target.closest && e.target.closest('#header-theme-toggle-btn')) {
+      window.__ttsToggleTheme(e);
+    }
+  }, true);
+  window.__restoreOct18Backup = async () => {
+    return { success: false, reason: 'disabled-for-pro-knights-chess-academy' };
+  };
+}
+
+const appRoot = document.getElementById('app');
+
+async function initApp() {
+  // 0. Public Digital Bill & PDF Viewer Router (for customers clicking WhatsApp link)
+  if (isPublicBillViewRequested()) {
+    renderPublicBillViewer(appRoot, store);
+    return;
+  }
+
+  // Handle browser back/forward buttons or hash navigation
+  window.addEventListener('hashchange', () => {
+    const targetTab = getTabFromHash();
+    if (targetTab && targetTab !== activeTab) {
+      if (store.currentUser && (!store.hasPermission || store.hasPermission(targetTab))) {
+        switchTab(targetTab, {}, false);
+      }
+    }
+  });
+
+  window.addEventListener('popstate', () => {
+    const targetTab = getTabFromHash();
+    if (targetTab && targetTab !== activeTab) {
+      if (store.currentUser && (!store.hasPermission || store.hasPermission(targetTab))) {
+        switchTab(targetTab, {}, false);
+      }
+    }
+  });
+
+  // Check if returning from a Google login redirect (Fast timeout prevents boot stall)
+  try {
+    const redirectUser = await Promise.race([
+      checkGoogleRedirectResult(),
+      new Promise(res => setTimeout(() => res(null), 1200))
+    ]);
+    if (redirectUser) {
+      store.loginGoogleUser(redirectUser);
+    }
+  } catch (e) {
+    console.warn('[App] Redirect auth check notice:', e);
+  }
+
+  renderShell(true);
+
+  const syncSecurityMonitors = () => {
+    if (store.currentUser) {
+      startIdleMonitor({
+        getCurrentUser: () => store.currentUser,
+        onTimeout: (msg) => {
+          store.logoutUser(msg);
+          renderShell(true);
+        }
+      });
+    } else {
+      stopIdleMonitor();
+    }
+  };
+  syncSecurityMonitors();
+
+  listenCrossTabLogout(() => {
+    if (store.currentUser) {
+      store.logoutUser('Signed out from another tab.');
+      stopIdleMonitor();
+      renderShell(true);
+    }
+  });
+
+  _lastDashboardDataSig = "";
+  let _debouncedRenderTimer = null;
+  function scheduleActiveViewRender() {
+    if (_debouncedRenderTimer) clearTimeout(_debouncedRenderTimer);
+    _debouncedRenderTimer = setTimeout(() => {
+      _debouncedRenderTimer = null;
+      renderActiveView();
+    }, 40);
+  }
+
+  store.subscribe(() => {
+    syncSecurityMonitors();
+    if (!store.currentUser) {
+      return;
+    }
+
+    // 1. If any modal dialog is currently open anywhere in the app, NEVER re-render viewport
+    const isAnyModalOpen = Boolean(
+      document.querySelector(
+        '.modal-backdrop, #invoice-modal-wrapper, #quotation-modal-wrapper, #quotation-modal-box > *, #edit-inv-number-modal, #product-modal-container > *, #customer-modal-container > *, [id$="-modal-container"] > *, [id*="modal-overlay"], .erp-modal-overlay'
+      )
+    );
+    // 2. If the user is actively typing in an input, textarea or select, NEVER wipe the DOM
+    const activeElTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
+    const isUserTyping = activeElTag === 'input' || activeElTag === 'textarea' || activeElTag === 'select';
+
+    // Update top header badges and sidebar recycle badge in-place (Zero DOM tearing, Zero avatar blinking)
+    const headerContainer = document.getElementById('top-header-container');
+    if (headerContainer) {
+      updateTopHeader(headerContainer, store);
+    }
+    updateSidebarBadge(store);
+
+    // Guard against background presence / network reconnects wiping active form/canvas workflow views
+    if (
+      activeTab === 'settings' ||
+      activeTab === 'shop_pos' ||
+      activeTab === 'equipment_service_report' ||
+      activeTab === 'invoice_customizer_beta' ||
+      isAnyModalOpen ||
+      isUserTyping
+    ) {
+      return;
+    }
+
+    // Guard Dashboard against presence / heartbeat rebuilds so the corporate video plays continuously
+    if (activeTab === 'dashboard') {
+      const newSig = `${store.orders?.length || 0}_${store.products?.length || 0}_${store.quotations?.length || 0}_${store.payments?.length || 0}_${store.recycleBin?.length || 0}`;
+      if (newSig === _lastDashboardDataSig) {
+        return; // Business metrics have not changed -> keep video and dashboard mounted smoothly
+      }
+      _lastDashboardDataSig = newSig;
+    }
+
+    // Universal Business Metric Guard: Re-render immediately when actual records, statuses, or deletions change across browsers,
+    // while ignoring background presence heartbeats and mouse activity.
+    const currentDataSig = computeViewDataSig();
+    if (currentDataSig === _lastViewDataSig) {
+      return; // Data has not changed -> prevent page blinking and keep active table DOM intact
+    }
+    _lastViewDataSig = currentDataSig;
+
+    scheduleActiveViewRender();
+  });
+}
+
+function computeViewDataSig() {
+  const ordersSig = (store.orders || []).slice(0, 60).map(o => `${o?.id}:${o?.paymentStatus}:${o?.grandTotal}:${o?.updatedAt || ''}`).join('|');
+  const quotesSig = (store.quotations || []).slice(0, 60).map(q => `${q?.id}:${q?.status}:${q?.linkedInvoiceNumber || ''}:${q?.updatedAt || ''}`).join('|');
+  const stockSum = (store.products || []).reduce((acc, p) => acc + (Number(p?.stock) || 0), 0);
+  return `${activeTab}_${store.products?.length || 0}_${stockSum}_${store.orders?.length || 0}_${store.quotations?.length || 0}_${store.customers?.length || 0}_${store.payments?.length || 0}_${store.recycleBin?.length || 0}_${ordersSig}_${quotesSig}`;
+}
+
+function switchTab(newTab, options = {}, updateUrl = true) {
+  const normTab = normalizeTab(newTab) || newTab;
+  if (activeTab === 'dashboard' && normTab !== 'dashboard') {
+    unmountDashboard3D();
+  }
+  if (normTab === 'dashboard') {
+    _lastDashboardDataSig = ""; // Always reset signature on navigation so dashboard renders completely fresh
+  }
+  _lastViewDataSig = ""; // Reset view signature so new tab renders fresh
+  if (store.hasPermission && !store.hasPermission(normTab)) {
+    return;
+  }
+  // Close mobile sidebar on tab switch
+  closeMobileSidebar();
+  activeTab = normTab;
+  tabOptions = options;
+  if (updateUrl) {
+    syncHashAndStorage(activeTab, true);
+  } else {
+    syncHashAndStorage(activeTab, false);
+  }
+  updateSidebarActiveTab(activeTab);
+  renderMobileBottomNav();
+  renderActiveView();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+if (typeof window !== 'undefined') {
+  window.switchTab = switchTab;
+  window._switchTab = switchTab;
+}
+
+function renderMobileBottomNav() {
+  const nav = document.getElementById('mobile-bottom-nav');
+  if (!nav || !store.currentUser) return;
+  const role = store.currentUser.role;
+  const tabs = [
+    { id: 'dashboard',        label: 'Home',     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>' },
+    { id: 'shop_pos',         label: 'POS',      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>' },
+    { id: 'branches_coaches', label: 'Branches', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>' },
+    { id: 'customers',        label: 'Students', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>' },
+    { id: 'settings',         label: 'More',     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M4.93 4.93a10 10 0 0 0 0 14.14"/></svg>' },
+  ];
+  const visibleTabs = role === 'cashier' ? tabs.filter(t => ['shop_pos','branches_coaches','customers','settings'].includes(t.id)) : tabs;
+  nav.innerHTML = visibleTabs.map(t => `
+    <button class="mobile-nav-item${activeTab === t.id ? ' active' : ''}" data-tab="${t.id}">
+      ${t.svg}
+      <span>${t.label}</span>
+    </button>
+  `).join('');
+  nav.querySelectorAll('.mobile-nav-item').forEach(btn => {
+    btn.onclick = () => switchTab(btn.dataset.tab);
+  });
+}
+
+function toggleSidebar() {
+  const isMobile = window.innerWidth <= 768;
+  const sidebar = document.getElementById('app-erp-sidebar');
+  const overlay = document.getElementById('mobile-sidebar-overlay');
+
+  if (isMobile) {
+    // Mobile: toggle slide-over drawer
+    const isOpen = sidebar && sidebar.classList.contains('mobile-open');
+    if (sidebar) {
+      sidebar.classList.remove('collapsed');
+      sidebar.classList.toggle('mobile-open', !isOpen);
+    }
+    if (overlay) {
+      overlay.classList.toggle('visible', !isOpen);
+      overlay.style.pointerEvents = isOpen ? 'none' : 'auto';
+    }
+  } else {
+    // Desktop: collapse/expand
+    isSidebarCollapsed = !isSidebarCollapsed;
+    try {
+      localStorage.setItem('tts_sidebar_collapsed', String(isSidebarCollapsed));
+    } catch (_) {}
+    
+    const sidebarContainer = document.getElementById('sidebar-container');
+    if (sidebarContainer) {
+      renderSidebar(
+        sidebarContainer,
+        activeTab,
+        switchTab,
+        store,
+        isSidebarCollapsed,
+        () => {
+          isViewingHub = true;
+          renderShell(true);
+
+  const syncSecurityMonitors = () => {
+    if (store.currentUser) {
+      startIdleMonitor({
+        getCurrentUser: () => store.currentUser,
+        onTimeout: (msg) => {
+          store.logoutUser(msg);
+          renderShell(true);
+        }
+      });
+    } else {
+      stopIdleMonitor();
+    }
+  };
+  syncSecurityMonitors();
+
+  listenCrossTabLogout(() => {
+    if (store.currentUser) {
+      store.logoutUser('Signed out from another tab.');
+      stopIdleMonitor();
+      renderShell(true);
+    }
+  });
+        }
+      );
+    }
+    // Update main-wrapper width
+    const mainWrapper = document.querySelector('.erp-main-wrapper');
+    if (mainWrapper) {
+      mainWrapper.style.maxWidth = isSidebarCollapsed
+        ? `calc(100% - var(--sidebar-collapsed-width))`
+        : `calc(100% - var(--sidebar-width))`;
+    }
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.ttsToggleSidebar = toggleSidebar;
+}
+
+function closeMobileSidebar() {
+  const sidebar = document.getElementById('app-erp-sidebar');
+  const overlay = document.getElementById('mobile-sidebar-overlay');
+  if (sidebar) sidebar.classList.remove('mobile-open');
+  if (overlay) { overlay.classList.remove('visible'); overlay.style.pointerEvents = 'none'; }
+}
+
+function renderActiveView() {
+  if (typeof window !== 'undefined') window.__navigateToTab = switchTab;
+  const viewportContainer = document.getElementById('viewport-container');
+  if (!viewportContainer) return;
+
+  _lastViewDataSig = computeViewDataSig();
+  viewportContainer.innerHTML = '';
+
+  if (activeTab !== 'dashboard') {
+    unmountDashboard3D();
+  }
+
+  switch (activeTab) {
+    case 'dashboard':
+      try {
+        renderDashboard(viewportContainer, store, switchTab);
+      } catch (err) {
+        console.error('[Dashboard] Render failure:', err);
+        viewportContainer.innerHTML = `
+          <div style="padding: 2rem; color: #0f172a; font-family: Inter, sans-serif;">
+            <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 1.5rem; max-width: 600px; margin: 2rem auto;">
+              <h3 style="color: #991b1b; margin-top: 0;">Dashboard Loading Notice</h3>
+              <p style="color: #7f1d1d; font-size: 13px;">${err.message || 'An error occurred while loading dashboard modules.'}</p>
+              <button onclick="window.switchTab('dashboard')" style="padding: 8px 16px; background: #2563eb; color: #ffffff; border: none; border-radius: 8px; font-weight: 700; cursor: pointer;">
+                Reload Dashboard
+              </button>
+            </div>
+          </div>
+        `;
+      }
+      break;
+
+    case 'shop_pos':
+      renderShopSales(viewportContainer, store);
+      break;
+
+    case 'branches_coaches':
+      renderBranchesCoachesView(viewportContainer, tabOptions || {});
+      break;
+
+    case 'tournaments':
+      renderTournamentsView(viewportContainer, tabOptions || {});
+      break;
+
+    case 'add_purchase':
+      renderAddPurchase(viewportContainer, store, () => switchTab('purchase_history'));
+      break;
+
+    case 'inventory':
+      renderInventory(viewportContainer, store, tabOptions);
+      break;
+
+    case 'customers':
+      window.__navigateToTab = switchTab;
+      renderCustomersView(viewportContainer, store, switchTab, tabOptions || {});
+      break;
+
+    case 'suppliers':
+      renderSuppliersView(viewportContainer, store, switchTab);
+      break;
+
+    case 'payments':
+      renderPaymentHistoryView(viewportContainer, store, switchTab);
+      break;
+
+    case 'equipment_service_report':
+      renderEquipmentServiceReportView(viewportContainer, store, switchTab);
+      break;
+
+    case 'analytics':
+      renderAnalytics(viewportContainer, store);
+      break;
+
+    case 'purchase_history':
+      renderSales(viewportContainer, store, switchTab);
+      break;
+
+    case 'reports':
+      renderTemplateEngine(viewportContainer, store);
+      break;
+
+    case 'market_planner':
+      renderTemplateEngine(viewportContainer, store);
+      break;
+
+
+
+    case 'settings':
+      renderSettings(viewportContainer, store);
+      break;
+
+    case 'invoice_customizer_beta':
+      renderInvoiceCustomizerBeta(viewportContainer, store, switchTab);
+      break;
+
+    default:
+      if (activeTab && typeof activeTab === 'string' && activeTab.startsWith('custom_page_')) {
+        renderCustomCreatedPage(viewportContainer, store, activeTab, switchTab);
+      } else {
+        renderDashboard(viewportContainer, store, switchTab);
+      }
+  }
+
+  try {
+    applyCreatorsBrandAndPageStyle(store, activeTab);
+  } catch (e) {
+    console.warn('[CreatorsEngine] Apply style notice:', e);
+  }
+
+  // Mobile: collapse 3+ header action buttons into a clean dropdown so page titles stay 100% readable
+  if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+    try {
+      const actionBar = viewportContainer.querySelector('.ds-page-actions, .erp-viewport > div:not(.tts-dash-scope):not(.tts-settings-scope) > div:first-child > div:last-child');
+      if (actionBar && !actionBar.querySelector('.pk-mobile-more-wrap')) {
+        const btns = Array.from(actionBar.querySelectorAll(':scope > button, :scope > a'));
+        if (btns.length >= 3) {
+          const primaryBtn = btns.find(b => /primary|complete/i.test(b.className || b.id || '')) || btns[btns.length - 1];
+          const extraBtns = btns.filter(b => b !== primaryBtn);
+          const wrap = document.createElement('div');
+          wrap.className = 'pk-mobile-more-wrap';
+          wrap.style.cssText = 'position:relative;display:inline-flex;align-items:center;';
+          const toggle = document.createElement('button');
+          toggle.type = 'button';
+          toggle.className = 'ds-btn ds-btn-secondary ds-btn-sm';
+          toggle.textContent = 'Actions ▾';
+          const menu = document.createElement('div');
+          menu.className = 'pk-mobile-more-menu';
+          menu.style.cssText = 'display:none;position:fixed;top:96px;right:10px;z-index:1100;background:var(--ds-surface,#fff);border:1px solid var(--ds-border,#cbd5e1);border-radius:10px;box-shadow:0 12px 28px rgba(0,0,0,0.22);padding:6px;min-width:170px;flex-direction:column;gap:4px;';
+          extraBtns.forEach(b => {
+            b.style.width = '100%';
+            b.style.justifyContent = 'flex-start';
+            menu.appendChild(b);
+          });
+          toggle.onclick = (ev) => {
+            ev.stopPropagation();
+            menu.style.display = menu.style.display === 'flex' ? 'none' : 'flex';
+          };
+          document.addEventListener('click', () => { menu.style.display = 'none'; }, { once: false });
+          wrap.appendChild(toggle);
+          wrap.appendChild(menu);
+          actionBar.appendChild(wrap);
+        }
+      }
+    } catch (_) {}
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.__refreshSidebarAndCreators = () => {
+    const sidebarContainer = document.getElementById('sidebar-container');
+    if (sidebarContainer) {
+      renderSidebar(
+        sidebarContainer,
+        activeTab,
+        switchTab,
+        store,
+        isSidebarCollapsed,
+        () => {
+          isViewingHub = true;
+          renderShell(true);
+
+  const syncSecurityMonitors = () => {
+    if (store.currentUser) {
+      startIdleMonitor({
+        getCurrentUser: () => store.currentUser,
+        onTimeout: (msg) => {
+          store.logoutUser(msg);
+          renderShell(true);
+        }
+      });
+    } else {
+      stopIdleMonitor();
+    }
+  };
+  syncSecurityMonitors();
+
+  listenCrossTabLogout(() => {
+    if (store.currentUser) {
+      store.logoutUser('Signed out from another tab.');
+      stopIdleMonitor();
+      renderShell(true);
+    }
+  });
+        }
+      );
+    }
+    const headerContainer = document.getElementById('top-header-container');
+    if (headerContainer) {
+      updateTopHeader(headerContainer, store);
+    }
+    try {
+      applyCreatorsBrandAndPageStyle(store, activeTab);
+    } catch (e) {}
+  };
+}
+
+function renderShell(forceFullRebuild = false) {
+  document.documentElement.setAttribute('data-system', store.activeSystem || 'solutions');
+  const activeTheme = localStorage.getItem('tts_theme_mode') || document.documentElement.getAttribute('data-theme') || 'dark';
+  document.documentElement.setAttribute('data-theme', activeTheme);
+  if (activeTheme === 'dark') {
+    document.documentElement.classList.add('dark-theme');
+    document.body?.classList.add('dark-theme');
+  } else {
+    document.documentElement.classList.remove('dark-theme');
+    document.body?.classList.remove('dark-theme');
+  }
+
+  // If user requested the multi-system hub portal
+  if (isViewingHub) {
+    appRoot.innerHTML = '';
+    renderPortalHubView(appRoot, store, async (systemId) => {
+      await store.switchSystem(systemId);
+      isViewingHub = false;
+      renderShell(true);
+
+  const syncSecurityMonitors = () => {
+    if (store.currentUser) {
+      startIdleMonitor({
+        getCurrentUser: () => store.currentUser,
+        onTimeout: (msg) => {
+          store.logoutUser(msg);
+          renderShell(true);
+        }
+      });
+    } else {
+      stopIdleMonitor();
+    }
+  };
+  syncSecurityMonitors();
+
+  listenCrossTabLogout(() => {
+    if (store.currentUser) {
+      store.logoutUser('Signed out from another tab.');
+      stopIdleMonitor();
+      renderShell(true);
+    }
+  });
+    });
+    return;
+  }
+
+  // Login Gate: require sign-in before entering the workspace
+  if (!store.currentUser) {
+    appRoot.innerHTML = '';
+    renderLoginView(appRoot, store, () => {
+      renderShell(true);
+
+  const syncSecurityMonitors = () => {
+    if (store.currentUser) {
+      startIdleMonitor({
+        getCurrentUser: () => store.currentUser,
+        onTimeout: (msg) => {
+          store.logoutUser(msg);
+          renderShell(true);
+        }
+      });
+    } else {
+      stopIdleMonitor();
+    }
+  };
+  syncSecurityMonitors();
+
+  listenCrossTabLogout(() => {
+    if (store.currentUser) {
+      store.logoutUser('Signed out from another tab.');
+      stopIdleMonitor();
+      renderShell(true);
+    }
+  });
+    });
+    return;
+  }
+
+  // Install Capture-Phase Read-Only Viewer Guard once
+  if (typeof window !== 'undefined' && !window.__pkcaViewerGuardInstalled) {
+    window.__pkcaViewerGuardInstalled = true;
+    const blockIfViewer = (e) => {
+      if (!store.isViewer || !store.isViewer()) return;
+      const t = e.target;
+      if (!t || !t.closest) return;
+      if (e.type === 'submit') {
+        if (t.closest('.erp-login-overlay')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      const btn = t.closest('button');
+      if (!btn) return;
+      const id = btn.id || '';
+      const cls = btn.className || '';
+      const txt = (btn.textContent || '').trim().toLowerCase();
+      const isWriteAction =
+        /save|delete|remove|pay|mark|create|add|edit|reset|restore|clear|sync|push|import/i.test(id) ||
+        /del-btn|fee-toggle|lifecycle-btn|pay-coach|save-btn|submit/i.test(cls) ||
+        (/^(save|delete|pay|mark|create|add|clear|restore)/.test(txt) && !txt.includes('search') && !txt.includes('view'));
+      if (isWriteAction && !btn.closest('.erp-login-overlay') && !btn.closest('#header-user-dropdown')) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    document.addEventListener('submit', blockIfViewer, true);
+    document.addEventListener('click', blockIfViewer, true);
+  }
+
+  // Ensure user has permission for active tab
+  if (store.hasPermission && !store.hasPermission(activeTab)) {
+    activeTab = store.currentUser.role === 'cashier' ? 'shop_pos' : 'dashboard';
+    syncHashAndStorage(activeTab, false);
+  } else {
+    syncHashAndStorage(activeTab, false);
+  }
+
+  const existingShell = appRoot.querySelector('.erp-shell');
+  if (existingShell && !forceFullRebuild) {
+    updateSidebarActiveTab(activeTab);
+    updateSidebarBadge(store);
+    const headerContainer = document.getElementById('top-header-container');
+    if (headerContainer) {
+      renderTopHeader(headerContainer, toggleSidebar, (q) => {}, store, () => renderShell(true));
+    }
+    renderActiveView();
+    return;
+  }
+
+  appRoot.innerHTML = `
+    <div class="erp-shell">
+      <div id="mobile-sidebar-overlay" class="sidebar-mobile-overlay" style="pointer-events:none;"></div>
+      <div id="sidebar-container"></div>
+      <div class="erp-main-wrapper">
+        <div id="top-header-container"></div>
+        <main id="viewport-container" class="erp-viewport"></main>
+      </div>
+      <nav id="mobile-bottom-nav" class="mobile-bottom-nav"></nav>
+      <div id="print-container"></div>
+    </div>
+  `;
+
+  // Wire overlay click to close sidebar
+  const overlay = document.getElementById('mobile-sidebar-overlay');
+  if (overlay) overlay.onclick = closeMobileSidebar;
+
+  const sidebarContainer = document.getElementById('sidebar-container');
+  const headerContainer = document.getElementById('top-header-container');
+
+  // Render Sidebar with Hub trigger
+  renderSidebar(
+    sidebarContainer,
+    activeTab,
+    switchTab,
+    store,
+    isSidebarCollapsed,
+    () => {
+      isViewingHub = true;
+      renderShell(true);
+
+  const syncSecurityMonitors = () => {
+    if (store.currentUser) {
+      startIdleMonitor({
+        getCurrentUser: () => store.currentUser,
+        onTimeout: (msg) => {
+          store.logoutUser(msg);
+          renderShell(true);
+        }
+      });
+    } else {
+      stopIdleMonitor();
+    }
+  };
+  syncSecurityMonitors();
+
+  listenCrossTabLogout(() => {
+    if (store.currentUser) {
+      store.logoutUser('Signed out from another tab.');
+      stopIdleMonitor();
+      renderShell(true);
+    }
+  });
+    }
+  );
+
+  // Render Top Header
+  renderTopHeader(
+    headerContainer,
+    toggleSidebar,
+    (searchQuery) => {},
+    store,
+    () => renderShell(true)
+  );
+
+  // Render Active Viewport View
+  renderActiveView();
+
+  // Populate mobile bottom nav
+  renderMobileBottomNav();
+}
+
+// Boot application
+initApp();
