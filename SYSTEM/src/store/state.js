@@ -6492,6 +6492,10 @@ class Store {
     }
 
     if (existingLinked) {
+      const preservedPages = Array.from(new Set([
+        'student_portal',
+        ...(Array.isArray(existingLinked.allowedPages) ? existingLinked.allowedPages : [])
+      ]));
       await this.updateCompanyUser(existingLinked.id, {
         email: cleanEmail,
         name: student.name || existingLinked.name,
@@ -6499,7 +6503,7 @@ class Store {
         studentId: student.id,
         active: true,
         allow_google: allowGoogle,
-        allowedPages: ['student_portal'],
+        allowedPages: preservedPages,
         allowedActions: [],
         explicitPermissions: true,
         ...(password ? { password } : {})

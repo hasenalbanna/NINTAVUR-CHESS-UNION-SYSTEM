@@ -126,7 +126,12 @@ export function getRolePreset(role) {
 export function getAllowedPages(user) {
   if (!user) return [];
   if (isAdminRole(user)) return [...ALL_PAGE_IDS];
-  if (isStudentRole(user)) return ['student_portal'];
+  if (isStudentRole(user)) {
+    const extra = Array.isArray(user.allowedPages)
+      ? user.allowedPages.filter(p => p && p !== 'student_portal')
+      : [];
+    return ['student_portal', ...extra];
+  }
   const r = String(user.role || '').toLowerCase().trim();
   if (Array.isArray(user.allowedPages) && (user.allowedPages.length > 0 || user.explicitPermissions || r === 'custom')) {
     return user.allowedPages;
@@ -158,7 +163,6 @@ export function getDefaultPageForUser(user) {
 export function canAccessPage(user, pageId) {
   if (!user) return false; // Fail-closed when unauthenticated
   const clean = String(pageId || '').toLowerCase().trim();
-  if (isStudentRole(user)) return clean === 'student_portal';
   if (!clean) return true;
   if (isAdminRole(user)) return true;
   const allowed = getAllowedPages(user);

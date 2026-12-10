@@ -42,9 +42,7 @@ import { NAV_GROUPS, LUCIDE_ICONS } from './Sidebar.js';
 function renderAccessChecklistsHtml(prefix, selectedPages = [], selectedActions = [], isStudent = false) {
   const pageSet = new Set(selectedPages);
   const actionSet = new Set(selectedActions);
-  const pagesList = isStudent
-    ? [{ id: 'student_portal', label: 'Student Portal (Profile & Class Times Only)' }]
-    : ALL_SYSTEM_PAGES;
+  const pagesList = ALL_SYSTEM_PAGES;
 
   const groupedActions = ALL_ACTION_PERMISSIONS.reduce((acc, a) => {
     const g = a.group || 'General';
@@ -54,9 +52,21 @@ function renderAccessChecklistsHtml(prefix, selectedPages = [], selectedActions 
   }, {});
 
   return `
+    ${isStudent ? `
+      <div style="background: #EFF6FF; border: 1px solid #93C5FD; border-radius: 8px; padding: 0.75rem 0.9rem; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+        <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 13px; font-weight: 700; color: #1E3A8A;">
+          <input type="checkbox" checked disabled />
+          <span>My Student Profile &amp; Class Times (Student Portal)</span>
+        </label>
+        <span style="font-size: 11px; font-weight: 700; background: #DBEAFE; color: #1E40AF; padding: 2px 8px; border-radius: 99px;">Always Visible to Every Student</span>
+      </div>
+    ` : ''}
+
     <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 0.85rem;">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.65rem; padding-bottom: 0.5rem; border-bottom: 1px solid #E2E8F0; flex-wrap: wrap; gap: 0.5rem;">
-        <span style="font-size: 12px; font-weight: 700; color: #0F172A;">Page Access &amp; Restrictions (All ${pagesList.length} pages):</span>
+        <span style="font-size: 12px; font-weight: 700; color: #0F172A;">
+          ${isStudent ? `Optional Extra Pages Allowed for this Student (Read-Only — ${pagesList.length} available):` : `Page Access &amp; Restrictions (All ${pagesList.length} pages):`}
+        </span>
         <div style="display: flex; gap: 0.5rem;">
           <button type="button" id="btn-${prefix}-page-all" class="tts-btn-outline" style="height: 24px; padding: 0 8px; font-size: 11px;">Check All Pages</button>
           <button type="button" id="btn-${prefix}-page-none" class="tts-btn-outline" style="height: 24px; padding: 0 8px; font-size: 11px;">Uncheck All</button>
@@ -2070,7 +2080,9 @@ export function renderSettings(container, store) {
                     </label>
 
                     <!-- Page & Action Access Checklists -->
-                    ${renderAccessChecklistsHtml('new-user', ROLE_PRESETS.cashier.pages, ROLE_PRESETS.cashier.actions, false)}
+                    <div id="new-user-checklists-host" style="display:flex;flex-direction:column;gap:1rem;">
+                      ${renderAccessChecklistsHtml('new-user', ROLE_PRESETS.cashier.pages, ROLE_PRESETS.cashier.actions, false)}
+                    </div>
 
                     <div style="display: flex; justify-content: flex-end;">
                       <button type="submit" class="tts-btn-primary">
@@ -3527,30 +3539,30 @@ export function renderSettings(container, store) {
     // 8. Staff Account Creation & Granular Page + Action Restrictions
     const roleSelect = container.querySelector('#input-new-user-role');
     const studentWrap = container.querySelector('#new-user-student-wrap');
-    const newPageAllBtn = container.querySelector('#btn-new-user-page-all');
-    const newPageNoneBtn = container.querySelector('#btn-new-user-page-none');
-    const newActAllBtn = container.querySelector('#btn-new-user-act-all');
-    const newActNoneBtn = container.querySelector('#btn-new-user-act-none');
+    const newChecklistHost = container.querySelector('#new-user-checklists-host');
 
-    if (newPageAllBtn) newPageAllBtn.onclick = () => container.querySelectorAll('.chk-new-user-page').forEach(cb => cb.checked = true);
-    if (newPageNoneBtn) newPageNoneBtn.onclick = () => container.querySelectorAll('.chk-new-user-page').forEach(cb => cb.checked = false);
-    if (newActAllBtn) newActAllBtn.onclick = () => container.querySelectorAll('.chk-new-user-action').forEach(cb => cb.checked = true);
-    if (newActNoneBtn) newActNoneBtn.onclick = () => container.querySelectorAll('.chk-new-user-action').forEach(cb => cb.checked = false);
+    const bindNewChecklistBtns = () => {
+      const pAll = container.querySelector('#btn-new-user-page-all');
+      const pNone = container.querySelector('#btn-new-user-page-none');
+      const aAll = container.querySelector('#btn-new-user-act-all');
+      const aNone = container.querySelector('#btn-new-user-act-none');
+      if (pAll) pAll.onclick = () => container.querySelectorAll('.chk-new-user-page').forEach(cb => cb.checked = true);
+      if (pNone) pNone.onclick = () => container.querySelectorAll('.chk-new-user-page').forEach(cb => cb.checked = false);
+      if (aAll) aAll.onclick = () => container.querySelectorAll('.chk-new-user-action').forEach(cb => cb.checked = true);
+      if (aNone) aNone.onclick = () => container.querySelectorAll('.chk-new-user-action').forEach(cb => cb.checked = false);
+    };
+    bindNewChecklistBtns();
 
     if (roleSelect) {
       roleSelect.onchange = (e) => {
         const role = e.target.value;
         const isStu = role === 'student';
         if (studentWrap) studentWrap.style.display = isStu ? 'block' : 'none';
-        const actWrap = container.querySelector('#wrap-new-user-actions');
-        if (actWrap) actWrap.style.display = isStu ? 'none' : 'block';
         const preset = getRolePreset(role);
-        container.querySelectorAll('.chk-new-user-page').forEach(cb => {
-          cb.checked = preset.pages.includes(cb.value);
-        });
-        container.querySelectorAll('.chk-new-user-action').forEach(cb => {
-          cb.checked = preset.actions.includes(cb.value);
-        });
+        if (newChecklistHost) {
+          newChecklistHost.innerHTML = renderAccessChecklistsHtml('new-user', preset.pages, preset.actions, isStu);
+          bindNewChecklistBtns();
+        }
       };
     }
 
@@ -3564,9 +3576,10 @@ export function renderSettings(container, store) {
         const allow_google = container.querySelector('#chk-new-user-google')?.checked !== false;
         const role = container.querySelector('#input-new-user-role').value;
         const studentId = role === 'student' ? (container.querySelector('#input-new-user-student-id')?.value || undefined) : undefined;
+        const checkedPages = Array.from(container.querySelectorAll('.chk-new-user-page:checked')).map(cb => cb.value);
         const allowedPages = role === 'student'
-          ? ['student_portal']
-          : Array.from(container.querySelectorAll('.chk-new-user-page:checked')).map(cb => cb.value);
+          ? Array.from(new Set(['student_portal', ...checkedPages]))
+          : checkedPages;
         const allowedActions = role === 'student'
           ? []
           : Array.from(container.querySelectorAll('.chk-new-user-action:checked')).map(cb => cb.value);
@@ -3702,9 +3715,10 @@ export function renderSettings(container, store) {
           const nextActive = Boolean(modal.querySelector('#edit-user-active')?.checked);
           const nextGoogle = Boolean(modal.querySelector('#edit-user-google')?.checked);
           const nextStudentId = nextRole === 'student' ? (modal.querySelector('#edit-user-student-id')?.value || userObj.studentId || undefined) : undefined;
+          const checkedEditPages = Array.from(modal.querySelectorAll('.chk-edit-user-page:checked')).map(cb => cb.value);
           const nextPages = nextRole === 'student'
-            ? ['student_portal']
-            : Array.from(modal.querySelectorAll('.chk-edit-user-page:checked')).map(cb => cb.value);
+            ? Array.from(new Set(['student_portal', ...checkedEditPages]))
+            : checkedEditPages;
           const nextActions = nextRole === 'student'
             ? []
             : Array.from(modal.querySelectorAll('.chk-edit-user-action:checked')).map(cb => cb.value);

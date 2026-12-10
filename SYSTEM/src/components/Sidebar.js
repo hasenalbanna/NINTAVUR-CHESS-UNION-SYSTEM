@@ -215,28 +215,33 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
   const brandSubtitle = creatorsCfg.brand?.subtitle || store?.settings?.brandSubtitle || 'ACADEMY MANAGEMENT';
   const brandLogoUrl = getCompanyLogoUrl(store);
   const effectiveGroups = getEffectiveNavGroups(NAV_GROUPS, store);
+  const permittedGroups = effectiveGroups
+    .map(g => ({
+      ...g,
+      items: (g.items || []).filter(item => {
+        if (item.id === 'recycle_bin') {
+          return store?.can ? store.can('recycle.manage') : (!store?.hasPermission || store.hasPermission('settings'));
+        }
+        return !store?.hasPermission || store.hasPermission(item.id);
+      })
+    }))
+    .filter(g => g.items.length > 0);
+
   const filteredGroups = store?.isStudent?.()
-    ? [{
-        id: 'student',
-        label: 'STUDENT PORTAL',
-        items: [{
-          id: 'student_portal',
-          label: 'My Profile & Class Times',
-          icon: 'users',
-          tooltip: 'View your student profile, ratings, fee receipts & class timetable'
-        }]
-      }]
-    : effectiveGroups
-        .map(g => ({
-          ...g,
-          items: (g.items || []).filter(item => {
-            if (item.id === 'recycle_bin') {
-              return store?.can ? store.can('recycle.manage') : (!store?.hasPermission || store.hasPermission('settings'));
-            }
-            return !store?.hasPermission || store.hasPermission(item.id);
-          })
-        }))
-        .filter(g => g.items.length > 0);
+    ? [
+        {
+          id: 'student',
+          label: 'STUDENT PORTAL',
+          items: [{
+            id: 'student_portal',
+            label: 'My Profile & Class Times',
+            icon: 'users',
+            tooltip: 'View your student profile, ratings, fee receipts & class timetable'
+          }]
+        },
+        ...permittedGroups
+      ]
+    : permittedGroups;
 
   // Current user details
   const currentUser = store?.currentUser || {

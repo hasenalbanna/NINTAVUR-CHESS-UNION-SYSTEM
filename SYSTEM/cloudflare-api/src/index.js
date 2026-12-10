@@ -546,6 +546,11 @@ export default {
             })),
             tournaments: collections.tournaments || []
           };
+          const stuAllowed = Array.isArray(authUser.allowedPages) ? authUser.allowedPages : [];
+          if (stuAllowed.some(p => ['inventory', 'shop_pos', 'dashboard', 'analytics', 'reports'].includes(p))) {
+            scopedCollections.products = collections.products || [];
+            scopedCollections.categories = collections.categories || [];
+          }
           const scopedSettings = settings.settings ? { settings: settings.settings } : {};
           return json({ ok: true, collections: scopedCollections, settings: scopedSettings, ts: new Date().toISOString() }, 200, secHeaders);
         }
