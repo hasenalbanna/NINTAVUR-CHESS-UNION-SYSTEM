@@ -19,6 +19,19 @@ import {
   renderEmptyState,
   bindSafeBackdropClose
 } from '../utils/uiSystem.js';
+import {
+  ensureStudentProfileStyles,
+  formatCompactRs,
+  formatConsistentDate,
+  StatCard,
+  StatusChip,
+  FeeTracker,
+  renderFeeMonthPopoverHtml,
+  renderPinVerifyModalHtml,
+  RatingChart,
+  AttendanceChart,
+  EmptyState
+} from './studentProfile/StudentProfileComponents.js';
 
 export function detectCustomerGender(customerOrTitle) {
   const g = typeof customerOrTitle === 'object' ? (customerOrTitle?.gender || '') : '';
@@ -242,6 +255,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
   // ==========================================================================
   const activeStudent = activeStudentId ? students.find(s => s.id === activeStudentId) : null;
   if (activeStudent) {
+    ensureStudentProfileStyles();
     const belt = getBeltBadgeFromRating(activeStudent.rating || 1200);
     const realCoachName = resolveRealStudentCoach(activeStudent, branches, coaches);
     const stuOrders = orders.filter(o => o.customerId === activeStudent.id || (o.customer?.phone && o.customer.phone === activeStudent.phone));
@@ -267,602 +281,51 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
       : Math.max(0, Math.min(100, Number(activeStudent.attendancePct ?? 0)));
     const attVis = getAttendanceVisual(effectiveAttPct);
 
-    container.innerHTML = `
-      <div class="ds-page">
-        ${renderPageHeader({
-          title: escapeHtml(activeStudent.name),
-          description: `${escapeHtml(activeStudent.studentNo || 'NCU-STU')} · ${escapeHtml(activeStudent.branchName || 'Main Academy')} · Coach: ${escapeHtml(realCoachName)}`,
-          breadcrumbs: ['People', 'Students', escapeHtml(activeStudent.name)],
-          actionsHtml: `
-            <button id="stu-back-dir" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('chevron-left', { size: 14 })}<span>All Students</span></button>
-            <button id="stu-prof-wa-report" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('message-circle', { size: 14 })}<span>Message Parent</span></button>
-            <button id="stu-prof-bill" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('wallet', { size: 14 })}<span>Record Payment</span></button>
-            <button id="stu-prof-edit" class="ds-btn ds-btn-primary ds-btn-sm">${Icon('edit', { size: 14 })}<span>Edit Student</span></button>
-          `
-        })}
+    const nowD = new Date();
+    const curYr = nowD.getFullYear();
+    const curMoIdx = nowD.getMonth();
+    const mLabels = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const fpMap = new Map(feePayments.map(fp => [fp.month, fp]));
+    const enrollRaw = activeStudent.enrolledDate || activeStudent.createdAt || `${curYr}-01-01`;
+    const ed = new Date(enrollRaw);
+    const startMoIdx = (!Number.isNaN(ed.getTime()) && ed.getFullYear() === curYr) ? ed.getMonth() : 0;
+    const baseMonthlyFee = Number(activeStudent.monthlyFee) || 4500;
 
-        <!-- Profile Summary Banner Card -->
-        <div class="ds-card" style="margin-bottom:20px;">
-          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;">
-            <div style="display:flex;align-items:center;gap:16px;min-width:0;">
-              ${activeStudent.photoUrl
-                ? `<img src="${escapeHtml(activeStudent.photoUrl)}" alt="${escapeHtml(activeStudent.name)}" style="width:56px;height:56px;border-radius:14px;object-fit:cover;border:1.5px solid var(--ds-border);flex-shrink:0;" />`
-                : `<div style="width:56px;height:56px;border-radius:14px;background:var(--ds-accent-soft);border:1px solid var(--ds-accent-border);color:var(--ds-accent);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;flex-shrink:0;">${getInitials(activeStudent.name)}</div>`
-              }
-              <div style="min-width:0;">
-                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
-                  ${renderBadge({ text: activeStudent.studentNo || 'NCU-STU', variant: 'primary' })}
-                  ${renderBadge({ text: `FIDE ${activeStudent.fideId || 'Pending'}`, variant: 'neutral' })}
-                  ${renderBadge({ text: `${(belt.title || belt.label || 'Rated').trim()} · ELO ${activeStudent.rating || 1200}`, variant: 'info', icon: 'trophy' })}
-                  ${renderBadge({ text: totalBalance > 0 ? 'Fees Due' : 'Active', variant: totalBalance > 0 ? 'warning' : 'success' })}
-                </div>
-                <div class="ds-caption">
-                  Batch: <b>${escapeHtml(activeStudent.batch || 'Foundation')}</b> · Category: <b>${escapeHtml(activeStudent.ageCategory || 'U12')}</b> · School: <b>${escapeHtml(activeStudent.school || 'Not specified')}</b>
-                </div>
-              </div>
-            </div>
-            <div style="display:flex;gap:20px;flex-wrap:wrap;">
-              <div>
-                <div class="ds-caption">Attendance</div>
-                <div class="ds-num" style="font-size:20px;font-weight:700;color:${attVis.color};">${attVis.val}%</div>
-              </div>
-              <div>
-                <div class="ds-caption">Tournament Pts</div>
-                <div class="ds-num" style="font-size:20px;font-weight:700;color:var(--ds-text);">${activeStudent.tournamentPoints ?? 0}</div>
-              </div>
-              <div>
-                <div class="ds-caption">Fees Paid</div>
-                <div class="ds-num" style="font-size:20px;font-weight:700;color:var(--ds-success);">${formatCurrency(totalPaid)}</div>
-              </div>
-            </div>
-          </div>
-
-          <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--ds-border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-            <div class="ds-tabs" role="tablist">
-              ${[
-                { id: 'overview', label: 'Overview', icon: 'layout-dashboard' },
-                { id: 'fees', label: `Fees & Payments (${feeLedgerCount})`, icon: 'wallet' },
-                { id: 'attendance', label: 'Attendance', icon: 'calendar-check' },
-                { id: 'tournaments', label: `Tournaments (${tournamentsPlayed.length})`, icon: 'trophy' },
-                { id: 'contacts', label: 'Parents & Contacts', icon: 'phone' },
-                { id: 'notes', label: 'Notes', icon: 'file-text' }
-              ].map(t => `
-                <button type="button" role="tab" class="ds-tab stu-prof-tab ${activeProfileTab === t.id ? 'is-active' : ''}" data-ptab="${t.id}">
-                  ${Icon(t.icon, { size: 14 })}<span>${t.label}</span>
-                </button>
-              `).join('')}
-            </div>
-            <button id="stu-prof-sms-report" class="ds-btn ds-btn-ghost ds-btn-sm">${Icon('message-square', { size: 14 })}<span>Send SMS Report</span></button>
-          </div>
-        </div>
-
-        ${activeProfileTab === 'overview' ? (() => {
-          const nowD = new Date();
-          const curYr = nowD.getFullYear();
-          const curMoIdx = nowD.getMonth();
-          const mLabels = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-          const fpMap = new Map(feePayments.map(fp => [fp.month, fp]));
-          const enrollRaw = activeStudent.enrolledDate || activeStudent.createdAt || `${curYr}-01-01`;
-          const ed = new Date(enrollRaw);
-          const startMoIdx = (!isNaN(ed.getTime()) && ed.getFullYear() === curYr) ? ed.getMonth() : 0;
-
-          let paidMoCount = 0;
-          let freeMoCount = 0;
-          let dueMoCount = 0;
-          const monthCells = mLabels.map((lbl, mIdx) => {
-            const ym = `${curYr}-${String(mIdx + 1).padStart(2, '0')}`;
-            const fp = fpMap.get(ym);
-            const isFuture = mIdx > curMoIdx;
-            const isBeforeEnroll = mIdx < startMoIdx;
-            let status = 'Upcoming';
-            if (fp) {
-              status = fp.status === 'Free' ? 'Free' : 'Paid';
-            } else if (!isFuture && !isBeforeEnroll) {
-              status = (mIdx === curMoIdx && activeStudent.feeStatus === 'Paid') ? 'Paid'
-                : (mIdx === curMoIdx && activeStudent.feeStatus === 'Free') ? 'Free' : 'Due';
-            } else if (isBeforeEnroll) {
-              status = 'Pre-Enroll';
-            }
-            if (status === 'Paid') paidMoCount++;
-            else if (status === 'Free') freeMoCount++;
-            else if (status === 'Due') dueMoCount++;
-            return { lbl, ym, status, fp, isFuture, isBeforeEnroll };
-          });
-
-          const totalElapsedMo = Math.max(1, paidMoCount + freeMoCount + dueMoCount);
-          const ringR = 42;
-          const ringC = 2 * Math.PI * ringR; // ~263.89
-
-          const attPct = Math.max(0, Math.min(100, Number(attVis.val) || 0));
-          const attDash = (attPct / 100) * ringC;
-          const classesAtt = realPresentClasses;
-          const classesTotal = realTotalClasses;
-
-          const feePaidDash = (paidMoCount / totalElapsedMo) * ringC;
-          const feeFreeDash = (freeMoCount / totalElapsedMo) * ringC;
-          const feeDueDash = (dueMoCount / totalElapsedMo) * ringC;
-          const feePct = Math.round(((paidMoCount + freeMoCount) / totalElapsedMo) * 100);
-
-          const trnMaxPts = tournamentsPlayed.reduce((s, t) => s + (Number(t.maxPoints) || 7), 0);
-          const trnEarnedPts = tournamentsPlayed.reduce((s, t) => s + (Number(t.points) || 0), 0);
-          const winRatePct = trnMaxPts > 0 ? Math.min(100, Math.round((trnEarnedPts / trnMaxPts) * 100)) : 0;
-          const winDash = (winRatePct / 100) * ringC;
-
-          const classicalVal = Number(activeStudent.rating) || 0;
-          const rapidVal = (Number(activeStudent.rapidRating) > 0 && (activeStudent.hasCustomRatings || activeStudent.rapidRating !== classicalVal || tournamentsPlayed.length > 0)) ? Number(activeStudent.rapidRating) : (Number(activeStudent.rapidRating) || 0);
-          const blitzVal = (Number(activeStudent.blitzRating) > 0 && (activeStudent.hasCustomRatings || activeStudent.blitzRating !== classicalVal || tournamentsPlayed.length > 0)) ? Number(activeStudent.blitzRating) : (Number(activeStudent.blitzRating) || 0);
-          const puzzleVal = (Number(activeStudent.puzzleRating) > 0 && (activeStudent.hasCustomRatings || activeStudent.puzzleRating !== 1400 || activeStudent.fideId || tournamentsPlayed.length > 0))
-            ? Number(activeStudent.puzzleRating)
-            : 0;
-
-          const ratingsBar = [
-            { label: 'Classical', val: classicalVal, color: '#2563eb' },
-            { label: 'Rapid', val: rapidVal, color: '#10b981' },
-            { label: 'Blitz', val: blitzVal, color: '#f59e0b' },
-            { label: 'Puzzles', val: puzzleVal, color: '#8b5cf6' }
-          ];
-
-          return `
-          <!-- Visual Round Donut Graphs Row -->
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-bottom:16px;">
-            <!-- Round Graph 1: Attendance Donut -->
-            <div class="ds-card" style="display:flex;align-items:center;gap:16px;">
-              <svg viewBox="0 0 110 110" style="width:104px;height:104px;flex-shrink:0;">
-                <circle cx="55" cy="55" r="${ringR}" fill="none" stroke="var(--ds-border)" stroke-width="11" />
-                <circle cx="55" cy="55" r="${ringR}" fill="none" stroke="${attVis.color}" stroke-width="11" stroke-linecap="round"
-                  stroke-dasharray="${attDash.toFixed(1)} ${ringC.toFixed(1)}" transform="rotate(-90 55 55)" />
-                <text x="55" y="53" text-anchor="middle" font-size="18" font-weight="800" fill="var(--ds-text)">${attPct}%</text>
-                <text x="55" y="67" text-anchor="middle" font-size="9" font-weight="600" fill="var(--ds-text-muted)">ATTENDANCE</text>
-              </svg>
-              <div style="min-width:0;flex:1;">
-                <div style="font-size:13.5px;font-weight:700;color:var(--ds-text);margin-bottom:4px;">Class Attendance</div>
-                <div class="ds-caption" style="margin-bottom:8px;">Present vs. total classes held</div>
-                <div style="display:flex;flex-direction:column;gap:4px;font-size:12px;">
-                  <div style="display:flex;justify-content:space-between;"><span style="color:var(--ds-text-muted);">&#9679; Present</span><strong style="color:#059669;">${pluralize(classesAtt, 'class', 'classes')}</strong></div>
-                  <div style="display:flex;justify-content:space-between;"><span style="color:var(--ds-text-muted);">&#9679; Absent</span><strong style="color:#dc2626;">${pluralize(realAbsentClasses, 'class', 'classes')}</strong></div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Round Graph 2: Monthly Fee Settlement Donut -->
-            <div class="ds-card" style="display:flex;align-items:center;gap:16px;">
-              <svg viewBox="0 0 110 110" style="width:104px;height:104px;flex-shrink:0;">
-                <circle cx="55" cy="55" r="${ringR}" fill="none" stroke="var(--ds-border)" stroke-width="11" />
-                <circle cx="55" cy="55" r="${ringR}" fill="none" stroke="#10b981" stroke-width="11"
-                  stroke-dasharray="${feePaidDash.toFixed(1)} ${ringC.toFixed(1)}" transform="rotate(-90 55 55)" />
-                <circle cx="55" cy="55" r="${ringR}" fill="none" stroke="#8b5cf6" stroke-width="11"
-                  stroke-dasharray="${feeFreeDash.toFixed(1)} ${ringC.toFixed(1)}" stroke-dashoffset="${(-feePaidDash).toFixed(1)}" transform="rotate(-90 55 55)" />
-                <circle cx="55" cy="55" r="${ringR}" fill="none" stroke="#ef4444" stroke-width="11"
-                  stroke-dasharray="${feeDueDash.toFixed(1)} ${ringC.toFixed(1)}" stroke-dashoffset="${(-(feePaidDash + feeFreeDash)).toFixed(1)}" transform="rotate(-90 55 55)" />
-                <text x="55" y="53" text-anchor="middle" font-size="18" font-weight="800" fill="var(--ds-text)">${feePct}%</text>
-                <text x="55" y="67" text-anchor="middle" font-size="9" font-weight="600" fill="var(--ds-text-muted)">${paidMoCount + freeMoCount}/${totalElapsedMo} MOS</text>
-              </svg>
-              <div style="min-width:0;flex:1;">
-                <div style="font-size:13.5px;font-weight:700;color:var(--ds-text);margin-bottom:4px;">Monthly Fee Status (${curYr})</div>
-                <div style="display:flex;flex-direction:column;gap:4px;font-size:12px;">
-                  <div style="display:flex;justify-content:space-between;"><span style="color:#059669;">&#9679; Paid Months</span><strong>${paidMoCount}</strong></div>
-                  <div style="display:flex;justify-content:space-between;"><span style="color:#7c3aed;">&#9679; Free / Waiver</span><strong>${freeMoCount}</strong></div>
-                  <div style="display:flex;justify-content:space-between;"><span style="color:#dc2626;">&#9679; Unpaid / Due</span><strong>${dueMoCount}</strong></div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Round Graph 3: Tournament & ELO Mastery Donut -->
-            <div class="ds-card" style="display:flex;align-items:center;gap:14px;">
-              <svg viewBox="0 0 110 110" style="width:104px;height:104px;flex-shrink:0;">
-                <circle cx="55" cy="55" r="${ringR}" fill="none" stroke="var(--ds-border)" stroke-width="11" />
-                <circle cx="55" cy="55" r="${ringR}" fill="none" stroke="#2563eb" stroke-width="11" stroke-linecap="round"
-                  stroke-dasharray="${winDash.toFixed(1)} ${ringC.toFixed(1)}" transform="rotate(-90 55 55)" />
-                <text x="55" y="53" text-anchor="middle" font-size="18" font-weight="800" fill="var(--ds-text)">${winRatePct}%</text>
-                <text x="55" y="67" text-anchor="middle" font-size="9" font-weight="600" fill="var(--ds-text-muted)">${trnMaxPts > 0 ? 'SCORE RATE' : '0 EVENTS'}</text>
-              </svg>
-              <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:5px;">
-                <div style="font-size:13.5px;font-weight:700;color:var(--ds-text);">ELO Breakdown</div>
-                ${ratingsBar.map(rb => `
-                  <div style="display:flex;align-items:center;gap:6px;font-size:11px;">
-                    <span style="width:52px;color:var(--ds-text-muted);">${rb.label}</span>
-                    <div style="flex:1;height:6px;border-radius:99px;background:var(--ds-border);overflow:hidden;">
-                      <div style="width:${rb.val > 0 ? Math.min(100, Math.round((rb.val / 2400) * 100)) : 0}%;height:100%;background:${rb.color};"></div>
-                    </div>
-                    <strong class="ds-num" style="width:34px;text-align:right;color:var(--ds-text);">${rb.val > 0 ? rb.val : '—'}</strong>
-                  </div>
-                `).join('')}
-              </div>
-            </div>
-          </div>
-
-          <!-- 12-Month Interactive Monthly Fee Tracker -->
-          <div class="ds-card" style="margin-bottom:16px;">
-            <div class="ds-card-header" style="flex-wrap:wrap;margin-bottom:12px;">
-              <div class="ds-card-title-wrap">
-                <span class="ds-icon-chip">${Icon('calendar', { size: 16 })}</span>
-                <div>
-                  <h3 class="ds-section-title">Monthly Fee Payment Tracker (${curYr})</h3>
-                  <div class="ds-caption">Click Paid, Free, or Due on any month to update student's monthly fee ledger</div>
-                </div>
-              </div>
-              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:11.5px;">
-                <span style="padding:2px 8px;border-radius:99px;background:rgba(16,185,129,0.14);color:#059669;font-weight:700;">Paid: ${paidMoCount}</span>
-                <span style="padding:2px 8px;border-radius:99px;background:rgba(139,92,246,0.14);color:#7c3aed;font-weight:700;">Free: ${freeMoCount}</span>
-                <span style="padding:2px 8px;border-radius:99px;background:rgba(239,68,68,0.12);color:#dc2626;font-weight:700;">Due: ${dueMoCount}</span>
-              </div>
-            </div>
-            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;">
-              ${monthCells.map(mc => {
-                const isPaid = mc.status === 'Paid';
-                const isFree = mc.status === 'Free';
-                const isDue = mc.status === 'Due';
-                const bdr = isPaid ? 'rgba(16,185,129,0.45)' : isFree ? 'rgba(139,92,246,0.45)' : isDue ? 'rgba(239,68,68,0.45)' : 'var(--ds-border)';
-                const bg = isPaid ? 'rgba(16,185,129,0.08)' : isFree ? 'rgba(139,92,246,0.08)' : isDue ? 'rgba(239,68,68,0.07)' : 'var(--ds-surface-2)';
-                const fg = isPaid ? '#059669' : isFree ? '#7c3aed' : isDue ? '#dc2626' : 'var(--ds-text-muted)';
-                return `
-                  <div style="border:1px solid ${bdr};background:${bg};border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:5px;">
-                    <div style="display:flex;justify-content:space-between;align-items:center;">
-                      <strong style="font-size:12px;color:var(--ds-text);">${mc.lbl} ${curYr}</strong>
-                      <span style="font-size:10px;font-weight:700;color:${fg};">${mc.status}</span>
-                    </div>
-                    <div class="ds-num" style="font-size:11px;color:var(--ds-text-muted);">
-                      ${isPaid ? formatCurrency(mc.fp?.amount || activeStudent.monthlyFee || 4500) : isFree ? 'Waived (Rs. 0)' : isDue ? formatCurrency(activeStudent.monthlyFee || 4500) : '—'}
-                    </div>
-                    <div style="display:flex;gap:3px;margin-top:2px;">
-                      <button type="button" class="stu-month-fee-action" data-month="${mc.ym}" data-status="Paid" style="flex:1;font-size:9.5px;font-weight:700;padding:2px 0;border-radius:5px;border:1px solid #10b981;background:${isPaid ? '#10b981' : 'transparent'};color:${isPaid ? '#fff' : '#059669'};cursor:pointer;">Paid</button>
-                      <button type="button" class="stu-month-fee-action" data-month="${mc.ym}" data-status="Free" style="flex:1;font-size:9.5px;font-weight:700;padding:2px 0;border-radius:5px;border:1px solid #8b5cf6;background:${isFree ? '#8b5cf6' : 'transparent'};color:${isFree ? '#fff' : '#7c3aed'};cursor:pointer;">Free</button>
-                      <button type="button" class="stu-month-fee-action" data-month="${mc.ym}" data-status="Due" style="flex:1;font-size:9.5px;font-weight:700;padding:2px 0;border-radius:5px;border:1px solid #ef4444;background:${isDue ? '#ef4444' : 'transparent'};color:${isDue ? '#fff' : '#dc2626'};cursor:pointer;">Due</button>
-                    </div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          </div>
-
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-bottom:16px;">
-            <div class="ds-card">
-              <div class="ds-card-header">
-                <div class="ds-card-title-wrap">
-                  <span class="ds-icon-chip">${Icon('trending-up', { size: 16 })}</span>
-                  <div>
-                    <h3 class="ds-section-title">FIDE Rating Progression</h3>
-                    <div class="ds-caption">6-month ELO trajectory</div>
-                  </div>
-                </div>
-                ${renderBadge({ text: `Current ${activeStudent.rating || 1200}`, variant: 'primary' })}
-              </div>
-              ${renderRatingSparklineSvg(activeStudent, tournamentsPlayed)}
-            </div>
-            <div class="ds-card">
-              <div class="ds-card-header">
-                <div class="ds-card-title-wrap">
-                  <span class="ds-icon-chip success">${Icon('calendar-check', { size: 16 })}</span>
-                  <div>
-                    <h3 class="ds-section-title">Monthly Attendance</h3>
-                    <div class="ds-caption">Class participation rate</div>
-                  </div>
-                </div>
-                ${renderBadge({ text: `${attVis.val}% Overall`, variant: attVis.val >= 90 ? 'success' : attVis.val >= 75 ? 'warning' : 'danger' })}
-              </div>
-              ${renderAttendanceBarSvg(stuSessions)}
-            </div>
-          </div>
-
-          <div class="ds-card">
-            <div class="ds-card-header">
-              <div class="ds-card-title-wrap">
-                <span class="ds-icon-chip warning">${Icon('award', { size: 16 })}</span>
-                <div>
-                  <h3 class="ds-section-title">Achievements, Medals &amp; Titles (${achievements.length})</h3>
-                  <div class="ds-caption">Synced from tournaments and coach awards</div>
-                </div>
-              </div>
-              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;max-width:100%;">
-                <input id="stu-new-ach-input" class="ds-input" placeholder="Award new achievement..." style="flex:1;min-width:160px;max-width:240px;height:32px;" />
-                <button id="stu-add-ach-btn" class="ds-btn ds-btn-primary ds-btn-sm">${Icon('plus', { size: 14 })}<span>Add</span></button>
-              </div>
-            </div>
-            ${achievements.length === 0 ? renderEmptyState({
-              icon: 'award',
-              title: 'No achievements recorded yet',
-              description: 'Add a medal or title above, or sync results from Tournaments.'
-            }) : `
-              <div style="display:flex;flex-wrap:wrap;gap:8px;">
-                ${achievements.map(a => renderBadge({ text: escapeHtml(a), variant: 'warning', icon: 'award' })).join('')}
-              </div>
-            `}
-          </div>
-        `; })() : ''}
-
-        ${activeProfileTab === 'fees' ? `
-          <div class="ds-card" style="margin-bottom:16px;">
-            <div class="ds-card-header">
-              <div class="ds-card-title-wrap">
-                <span class="ds-icon-chip ${isMonthlyDue ? 'warning' : 'success'}">${Icon('calendar-check', { size: 16 })}</span>
-                <div>
-                  <h3 class="ds-section-title">Monthly Branch Fee Status</h3>
-                  <div class="ds-caption">
-                    Monthly Fee: <b>${formatCurrency(activeStudent.monthlyFee || 4500)}</b> ·
-                    Times Paid: <b>${feePayments.length + stuOrders.length}</b> ·
-                    Total Paid So Far: <b style="color:var(--ds-success);">${formatCurrency(totalPaid)}</b> ·
-                    Last Paid: <b>${activeStudent.lastFeePaidDate ? new Date(activeStudent.lastFeePaidDate).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Not recorded yet'}</b>
-                  </div>
-                </div>
-              </div>
-              <button id="stu-prof-fee-toggle" type="button" class="ds-btn ds-btn-sm" style="background:${isMonthlyDue ? '#10b981' : 'rgba(239,68,68,0.12)'};color:${isMonthlyDue ? '#ffffff' : '#dc2626'};border:1px solid ${isMonthlyDue ? '#10b981' : '#ef4444'};font-weight:700;">
-                ${Icon(isMonthlyDue ? 'check' : 'alert-circle', { size: 14 })}
-                <span>${isMonthlyDue ? 'Mark Monthly Fee Paid' : 'Paid (Click to Mark Due)'}</span>
-              </button>
-            </div>
-            ${feePayments.length === 0 ? `
-              <div class="ds-caption" style="padding:8px 0;">No monthly fee entries recorded yet. Click "Mark Monthly Fee Paid" above or in the Branch view to log this month's fee.</div>
-            ` : `
-              <div class="ds-table-wrap">
-                <table class="ds-table">
-                  <thead>
-                    <tr>
-                      <th>Month</th>
-                      <th>Date &amp; Time Paid</th>
-                      <th>Method</th>
-                      <th class="is-num">Amount Paid</th>
-                      <th class="is-num">Invoice</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${feePayments.map((fp, fpIdx) => `
-                      <tr>
-                        <td class="ds-num" style="font-weight:700;">${escapeHtml(fp.month || '-')}</td>
-                        <td class="ds-caption">${fp.date ? new Date(fp.date).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-'}</td>
-                        <td>${escapeHtml(fp.method || 'Cash')}</td>
-                        <td class="is-num" style="font-weight:700;color:var(--ds-success);">${formatCurrency(fp.amount || 0)}</td>
-                        <td class="is-num">
-                          <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm stu-mfee-print" data-fp-idx="${fpIdx}">${Icon('printer', { size: 13 })}<span>Invoice</span></button>
-                          <button type="button" class="ds-btn ds-btn-ghost ds-btn-icon stu-mfee-wa" data-fp-idx="${fpIdx}" title="Send WhatsApp Receipt">${Icon('message-circle', { size: 14 })}</button>
-                        </td>
-                      </tr>
-                    `).join('')}
-                  </tbody>
-                </table>
-              </div>
-            `}
-          </div>
-
-          <div class="ds-card">
-            <div class="ds-card-header">
-              <div class="ds-card-title-wrap">
-                <span class="ds-icon-chip success">${Icon('receipt', { size: 16 })}</span>
-                <div>
-                  <h3 class="ds-section-title">POS Fee Receipts &amp; Invoices</h3>
-                  <div class="ds-caption">Monthly fee: ${formatCurrency(activeStudent.monthlyFee || 4500)} · Balance due: ${formatCurrency(totalBalance)}</div>
-                </div>
-              </div>
-              <button id="stu-prof-bill-tab" class="ds-btn ds-btn-primary ds-btn-sm">${Icon('plus', { size: 14 })}<span>New Fee Payment</span></button>
-            </div>
-            ${stuOrders.length === 0 ? renderEmptyState({
-              icon: 'receipt',
-              title: 'No fee receipts yet',
-              description: 'Bill monthly class fees or tournament entries from POS.'
-            }) : `
-              <div class="ds-table-wrap">
-                <table class="ds-table">
-                  <thead>
-                    <tr>
-                      <th>Invoice</th>
-                      <th>Date</th>
-                      <th>Method</th>
-                      <th class="is-num">Total</th>
-                      <th>Status</th>
-                      <th class="is-num">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${stuOrders.map(o => `
-                      <tr>
-                        <td class="ds-num" style="font-weight:600;">#${escapeHtml(o.invoiceNumber)}</td>
-                        <td class="ds-caption">${formatDate(o.date || o.createdAt)}</td>
-                        <td>${escapeHtml(o.paymentMethod || 'Cash')}</td>
-                        <td class="is-num" style="font-weight:600;">${formatCurrency(o.grandTotal || 0)}</td>
-                        <td>${renderBadge({ text: o.paymentStatus || 'Paid', variant: (o.balancePayment || 0) > 0 ? 'warning' : 'success' })}</td>
-                        <td class="is-num">
-                          <button class="ds-btn ds-btn-secondary ds-btn-sm stu-view-inv" data-oid="${escapeHtml(o.id)}">${Icon('eye', { size: 14 })}<span>Invoice</span></button>
-                          <button class="ds-btn ds-btn-ghost ds-btn-icon stu-wa-inv" data-oid="${escapeHtml(o.id)}" title="Send WhatsApp Receipt" aria-label="Send WhatsApp Receipt">${Icon('message-circle', { size: 14 })}</button>
-                        </td>
-                      </tr>
-                    `).join('')}
-                  </tbody>
-                </table>
-              </div>
-            `}
-          </div>
-        ` : ''}
-
-        ${activeProfileTab === 'attendance' ? `
-          <div class="ds-card">
-            <div class="ds-card-header">
-              <div class="ds-card-title-wrap">
-                <span class="ds-icon-chip success">${Icon('calendar-check', { size: 16 })}</span>
-                <div>
-                  <h3 class="ds-section-title">Attendance History &amp; Analytics</h3>
-                  <div class="ds-caption">Recorded attendance: ${attVis.val}% (${realPresentClasses}/${realTotalClasses} classes)</div>
-                </div>
-              </div>
-            </div>
-            ${renderAttendanceBarSvg(stuSessions)}
-            ${stuSessions.length > 0 ? `
-              <div style="margin-top:14px;display:flex;flex-direction:column;gap:6px;">
-                ${stuSessions.slice(0, 12).map(s => `
-                  <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:8px;background:var(--ds-surface-2);font-size:12.5px;">
-                    <div>
-                      <strong style="color:var(--ds-text);">${escapeHtml(s.topic)}</strong>
-                      <div class="ds-caption">${escapeHtml(s.date)} · ${escapeHtml(s.branchName)}</div>
-                    </div>
-                    ${renderBadge({ text: escapeHtml(s.status), variant: s.present ? 'success' : 'danger' })}
-                  </div>
-                `).join('')}
-              </div>
-            ` : ''}
-          </div>
-        ` : ''}
-
-        ${activeProfileTab === 'tournaments' ? `
-          <div class="ds-card">
-            <div class="ds-card-header">
-              <div class="ds-card-title-wrap">
-                <span class="ds-icon-chip">${Icon('trophy', { size: 16 })}</span>
-                <div>
-                  <h3 class="ds-section-title">Tournaments Played (${tournamentsPlayed.length})</h3>
-                  <div class="ds-caption">Cumulative score: ${activeStudent.tournamentPoints ?? 0} points · Includes Academy &amp; FIDE-rated events</div>
-                </div>
-              </div>
-              <button type="button" id="stu-sync-fide-btn" class="ds-btn ds-btn-secondary ds-btn-sm" title="Fetch official FIDE rating & rated tournaments">
-                ${Icon('refresh', { size: 13 })}<span>Sync from FIDE</span>
-              </button>
-            </div>
-            ${tournamentsPlayed.length === 0 ? renderEmptyState({
-              icon: 'trophy',
-              title: 'No tournaments played yet',
-              description: 'Enroll this student in Tournaments & Pairings to track results automatically.'
-            }) : `
-              <div class="ds-table-wrap">
-                <table class="ds-table">
-                  <thead>
-                    <tr>
-                      <th>Tournament</th>
-                      <th>Date</th>
-                      <th class="is-num">Points</th>
-                      <th class="is-num">Rank</th>
-                      <th>Achievement</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${tournamentsPlayed.map(tp => `
-                      <tr>
-                        <td style="font-weight:600;">${escapeHtml(tp.tournamentName)}</td>
-                        <td class="ds-caption">${escapeHtml(tp.date || '')}</td>
-                        <td class="is-num" style="font-weight:600;color:var(--ds-accent);">${tp.points}</td>
-                        <td class="is-num">${tp.rank ? `#${tp.rank}` : '-'}</td>
-                        <td>${tp.achievement ? renderBadge({ text: escapeHtml(tp.achievement), variant: 'warning', icon: 'award' }) : '-'}</td>
-                      </tr>
-                    `).join('')}
-                  </tbody>
-                </table>
-              </div>
-            `}
-          </div>
-        ` : ''}
-
-        ${activeProfileTab === 'contacts' ? `
-          <div class="ds-card">
-            <div class="ds-card-header">
-              <div class="ds-card-title-wrap">
-                <span class="ds-icon-chip info">${Icon('phone', { size: 16 })}</span>
-                <div>
-                  <h3 class="ds-section-title">Parent &amp; Guardian Contacts</h3>
-                  <div class="ds-caption">Used for WhatsApp &amp; SMS receipts and attendance alerts</div>
-                </div>
-              </div>
-            </div>
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;">
-              <div><div class="ds-caption">Parent / Guardian</div><div style="font-weight:600;margin-top:2px;">${escapeHtml(activeStudent.parentName || 'Not specified')}</div></div>
-              <div><div class="ds-caption">Primary Phone</div><div class="ds-num" style="font-weight:600;margin-top:2px;">${escapeHtml(activeStudent.parentPhone || activeStudent.phone || 'Not specified')}</div></div>
-              <div><div class="ds-caption">WhatsApp Number</div><div class="ds-num" style="font-weight:600;margin-top:2px;color:var(--ds-success);">${escapeHtml(activeStudent.whatsappPhone || activeStudent.parentPhone || 'Not specified')}</div></div>
-              <div><div class="ds-caption">Residential Address</div><div style="font-weight:500;margin-top:2px;">${escapeHtml(activeStudent.address || 'Not specified')}</div></div>
-            </div>
-          </div>
-        ` : ''}
-
-        ${activeProfileTab === 'notes' ? `
-          <div class="ds-card">
-            <div class="ds-card-header">
-              <div class="ds-card-title-wrap">
-                <span class="ds-icon-chip neutral">${Icon('file-text', { size: 16 })}</span>
-                <div>
-                  <h3 class="ds-section-title">Coach &amp; Academy Notes</h3>
-                  <div class="ds-caption">Private training observations and remarks</div>
-                </div>
-              </div>
-            </div>
-            <textarea id="stu-notes-area" class="ds-textarea" placeholder="Add training notes, opening repertoire focus, or parent follow-up remarks...">${escapeHtml(activeStudent.notes || '')}</textarea>
-            <div style="margin-top:12px;display:flex;justify-content:flex-end;">
-              <button id="stu-save-notes-btn" class="ds-btn ds-btn-primary ds-btn-sm">Save Notes</button>
-            </div>
-          </div>
-        ` : ''}
-      </div>
-    `;
-
-    container.querySelector('#stu-back-dir')?.addEventListener('click', () => {
-      activeStudentId = null;
-      renderCustomersView(container, store, switchTab);
+    let paidMoCount = 0;
+    let freeMoCount = 0;
+    let dueMoCount = 0;
+    let annualPaidTotal = 0;
+    const monthCells = mLabels.map((lbl, mIdx) => {
+      const ym = `${curYr}-${String(mIdx + 1).padStart(2, '0')}`;
+      const fp = fpMap.get(ym);
+      const isFuture = mIdx > curMoIdx;
+      const isBeforeEnroll = mIdx < startMoIdx;
+      let status = 'Upcoming';
+      if (fp) {
+        status = fp.status === 'Free' ? 'Free' : 'Paid';
+      } else if (isBeforeEnroll) {
+        status = 'Not enrolled';
+      } else if (!isFuture) {
+        status = (mIdx === curMoIdx && activeStudent.feeStatus === 'Paid')
+          ? 'Paid'
+          : (mIdx === curMoIdx && activeStudent.feeStatus === 'Free')
+            ? 'Free'
+            : 'Due';
+      }
+      if (status === 'Paid') {
+        paidMoCount++;
+        annualPaidTotal += Number(fp?.amount) || baseMonthlyFee;
+      } else if (status === 'Free') {
+        freeMoCount++;
+      } else if (status === 'Due') {
+        dueMoCount++;
+      }
+      return { monthIdx: mIdx, monthShort: lbl, ym, status, fp, isFuture, isBeforeEnroll };
     });
-    container.querySelectorAll('.stu-prof-tab').forEach(tab => {
-      tab.addEventListener('click', () => {
-        activeProfileTab = tab.dataset.ptab;
-        renderCustomersView(container, store, switchTab);
-      });
-    });
-    container.querySelector('#stu-prof-edit')?.addEventListener('click', () => {
-      editingStudentId = activeStudent.id;
-      showStudentDrawer = true;
-      activeStudentId = null;
-      renderCustomersView(container, store, switchTab);
-    });
-    const openPosBill = () => {
-      const draft = store.getPosDraft();
-      draft.cxName = activeStudent.name;
-      draft.cxPhone = activeStudent.whatsappPhone || activeStudent.parentPhone || activeStudent.phone || '';
-      draft.cxAddress = activeStudent.address || '';
-      draft.activeCustomerRecord = activeStudent;
-      if (typeof window.__navigateToTab === 'function') window.__navigateToTab('shop_pos');
-      else if (typeof switchTab === 'function') switchTab('shop_pos');
-    };
-    container.querySelector('#stu-prof-bill')?.addEventListener('click', openPosBill);
-    container.querySelector('#stu-prof-bill-tab')?.addEventListener('click', openPosBill);
-    container.querySelectorAll('.stu-month-fee-action').forEach(btn => {
-      btn.addEventListener('click', () => {
-        if (typeof store.setStudentMonthlyFeeStatus !== 'function') return;
-        const ym = btn.dataset.month;
-        const status = btn.dataset.status;
-        const res = store.setStudentMonthlyFeeStatus(activeStudent.id, status, { month: ym });
-        showToast(`${activeStudent.name} (${ym}) marked as ${status}.`, status === 'Paid' ? 'success' : 'info');
-        renderCustomersView(container, store, switchTab);
-        if (status === 'Paid' && res?.order) openInvoiceModal(res.order, store);
-      });
-    });
-    container.querySelector('#stu-prof-fee-toggle')?.addEventListener('click', () => {
-      if (typeof store.setStudentMonthlyFeeStatus !== 'function') return;
-      const nextStatus = activeStudent.feeStatus === 'Due' ? 'Paid' : 'Due';
-      const res = store.setStudentMonthlyFeeStatus(activeStudent.id, nextStatus);
-      showToast(nextStatus === 'Paid' ? `Monthly fee marked Paid for ${activeStudent.name}.` : `Monthly fee marked Due for ${activeStudent.name}.`, nextStatus === 'Paid' ? 'success' : 'info');
-      renderCustomersView(container, store, switchTab);
-      if (nextStatus === 'Paid' && res?.order) openInvoiceModal(res.order, store);
-    });
-    container.querySelectorAll('.stu-mfee-print').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const fp = feePayments[Number(btn.dataset.fpIdx)];
-        const ord = store.getOrCreateMonthlyFeeOrder?.(activeStudent.id, fp);
-        if (ord) openInvoiceModal(ord, store);
-      });
-    });
-    container.querySelectorAll('.stu-mfee-wa').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const fp = feePayments[Number(btn.dataset.fpIdx)];
-        if (!fp) return;
-        const dtStr = fp.date ? new Date(fp.date).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
-        sendWhatsAppToStudent(activeStudent, `*NINTAVUR CHESS UNION — FEE RECEIPT*\nStudent: *${activeStudent.name}* (${activeStudent.studentNo || ''})\nMonth: *${fp.month || '-'}*\nAmount Paid: *${formatCurrency(fp.amount || 0)}*\nPaid On: ${dtStr}\nMethod: ${fp.method || 'Cash'}\nStatus: *PAID*`);
-      });
-    });
-    container.querySelector('#stu-prof-wa-report')?.addEventListener('click', () => {
-      sendWhatsAppToStudent(activeStudent, buildStudentProgressReportMessage(activeStudent, store));
-    });
-    container.querySelector('#stu-prof-sms-report')?.addEventListener('click', () => {
-      sendSmsToStudent(activeStudent, buildStudentProgressReportMessage(activeStudent, store));
-    });
-    container.querySelector('#stu-add-ach-btn')?.addEventListener('click', () => {
-      const val = container.querySelector('#stu-new-ach-input')?.value?.trim();
-      if (!val) return showToast('Enter an achievement title.', 'error');
-      const next = [...(activeStudent.achievements || []), val];
-      store.saveStudent({ ...activeStudent, achievements: next });
-      showToast('Achievement added to student profile.', 'success');
-      renderCustomersView(container, store, switchTab);
-    });
-    container.querySelector('#stu-sync-fide-btn')?.addEventListener('click', async () => {
+
+    const hasPaidProtection = totalPaid > 0 || paidMoCount > 0 || !isMonthlyDue;
+
+    const triggerFideSync = async () => {
       const fid = String(activeStudent.fideId || '').replace(/\D/g, '');
       if (!fid) return showToast('Add an official FIDE ID to this student profile first (click Edit).', 'warning');
       if (!isCloudflareConfigured()) {
@@ -905,7 +368,722 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
       } catch (err) {
         showToast(err.message || 'Could not sync from FIDE.', 'error');
       }
+    };
+
+    const requirePinThen = (title, subtitle, onUnlock) => {
+      document.getElementById('sp-pin-modal-backdrop')?.remove();
+      const wrap = document.createElement('div');
+      wrap.innerHTML = renderPinVerifyModalHtml({ title, subtitle });
+      const backdrop = wrap.firstElementChild;
+      document.body.appendChild(backdrop);
+
+      const pinInput = backdrop.querySelector('#sp-pin-verify-input');
+      const errEl = backdrop.querySelector('#sp-pin-verify-err');
+      const closeModal = () => {
+        document.removeEventListener('keydown', onKeyDown);
+        backdrop.remove();
+      };
+      const onKeyDown = (e) => {
+        if (e.key === 'Escape') closeModal();
+        else if (e.key === 'Enter') verifyAndRun();
+      };
+      const verifyAndRun = () => {
+        const entered = String(pinInput?.value || '').trim();
+        if (entered !== '1234') {
+          if (errEl) {
+            errEl.textContent = 'Incorrect PIN. Enter 1234 to modify paid student records.';
+            errEl.style.display = 'block';
+          }
+          pinInput?.focus();
+          return;
+        }
+        closeModal();
+        onUnlock();
+      };
+
+      document.addEventListener('keydown', onKeyDown);
+      backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closeModal(); });
+      backdrop.querySelector('#sp-pin-modal-close')?.addEventListener('click', closeModal);
+      backdrop.querySelector('#sp-pin-modal-cancel')?.addEventListener('click', closeModal);
+      backdrop.querySelector('#sp-pin-modal-confirm')?.addEventListener('click', verifyAndRun);
+      setTimeout(() => pinInput?.focus(), 30);
+    };
+
+    const openMonthFeePopover = (cell) => {
+      document.getElementById('sp-fee-popover-backdrop')?.remove();
+      const isProtectedPaid = cell.status === 'Paid';
+      const defaultDate = cell.fp?.date ? String(cell.fp.date).slice(0, 10) : new Date().toISOString().slice(0, 10);
+      const wrap = document.createElement('div');
+      wrap.innerHTML = renderFeeMonthPopoverHtml({
+        monthShort: cell.monthShort,
+        curYr,
+        currentStatus: cell.status,
+        currentAmount: cell.fp?.amount || baseMonthlyFee,
+        currentDateVal: defaultDate,
+        isProtectedPaid,
+        studentName: activeStudent.name
+      });
+      const backdrop = wrap.firstElementChild;
+      document.body.appendChild(backdrop);
+
+      let chosenStatus = (cell.status === 'Paid' || cell.status === 'Free' || cell.status === 'Due') ? cell.status : 'Paid';
+      const closePopover = () => {
+        document.removeEventListener('keydown', onKey);
+        backdrop.remove();
+      };
+      const onKey = (e) => { if (e.key === 'Escape') closePopover(); };
+      document.addEventListener('keydown', onKey);
+      backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closePopover(); });
+      backdrop.querySelector('#sp-fee-popover-close')?.addEventListener('click', closePopover);
+      backdrop.querySelector('#sp-fee-popover-cancel')?.addEventListener('click', closePopover);
+
+      backdrop.querySelectorAll('.sp-choice-pill').forEach(pill => {
+        pill.addEventListener('click', () => {
+          chosenStatus = pill.dataset.status;
+          backdrop.querySelectorAll('.sp-choice-pill').forEach(p => {
+            const active = p === pill;
+            p.classList.toggle('is-selected', active);
+            p.setAttribute('aria-pressed', active ? 'true' : 'false');
+          });
+        });
+      });
+
+      backdrop.querySelector('#sp-fee-popover-save')?.addEventListener('click', () => {
+        if (typeof store.setStudentMonthlyFeeStatus !== 'function') return;
+        if (isProtectedPaid) {
+          const pinInput = backdrop.querySelector('#sp-fee-pin-input');
+          const pinErr = backdrop.querySelector('#sp-fee-pin-err');
+          if (String(pinInput?.value || '').trim() !== '1234') {
+            if (pinErr) {
+              pinErr.textContent = 'Incorrect PIN. Enter 1234 to modify a paid month.';
+              pinErr.style.display = 'block';
+            }
+            pinInput?.focus();
+            return;
+          }
+        }
+        const amtVal = Number(backdrop.querySelector('#sp-fee-amount-input')?.value) || baseMonthlyFee;
+        const dtVal = backdrop.querySelector('#sp-fee-date-input')?.value || '';
+        const res = store.setStudentMonthlyFeeStatus(activeStudent.id, chosenStatus, {
+          month: cell.ym,
+          amount: amtVal,
+          date: dtVal ? `${dtVal}T12:00:00` : undefined
+        });
+        closePopover();
+        showToast(`${activeStudent.name} (${cell.monthShort} ${curYr}) updated to ${chosenStatus}.`, chosenStatus === 'Paid' ? 'success' : 'info');
+        renderCustomersView(container, store, switchTab);
+        if (chosenStatus === 'Paid' && res?.order) openInvoiceModal(res.order, store);
+      });
+    };
+
+    const totalElapsedMo = Math.max(1, paidMoCount + freeMoCount + dueMoCount);
+    const ringR = 40;
+    const ringC = 2 * Math.PI * ringR;
+    const attPct = Math.max(0, Math.min(100, Number(attVis.val) || 0));
+    const attDash = (attPct / 100) * ringC;
+    const feePct = Math.round(((paidMoCount + freeMoCount) / totalElapsedMo) * 100);
+    const feePaidPct = Math.round((paidMoCount / totalElapsedMo) * 100);
+    const feeFreePct = Math.round((freeMoCount / totalElapsedMo) * 100);
+    const feeDuePct = Math.max(0, 100 - feePaidPct - feeFreePct);
+
+    const trnMaxPts = tournamentsPlayed.reduce((s, t) => s + (Number(t.maxPoints) || 7), 0);
+    const trnEarnedPts = tournamentsPlayed.reduce((s, t) => s + (Number(t.points) || 0), 0);
+    const winRatePct = trnMaxPts > 0 ? Math.min(100, Math.round((trnEarnedPts / trnMaxPts) * 100)) : 0;
+
+    const classicalVal = Number(activeStudent.rating) || 0;
+    const rapidVal = (Number(activeStudent.rapidRating) > 0 && (activeStudent.hasCustomRatings || activeStudent.rapidRating !== classicalVal || tournamentsPlayed.length > 0)) ? Number(activeStudent.rapidRating) : (Number(activeStudent.rapidRating) || 0);
+    const blitzVal = (Number(activeStudent.blitzRating) > 0 && (activeStudent.hasCustomRatings || activeStudent.blitzRating !== classicalVal || tournamentsPlayed.length > 0)) ? Number(activeStudent.blitzRating) : (Number(activeStudent.blitzRating) || 0);
+    const puzzleVal = (Number(activeStudent.puzzleRating) > 0 && (activeStudent.hasCustomRatings || activeStudent.puzzleRating !== 1400 || activeStudent.fideId || tournamentsPlayed.length > 0))
+      ? Number(activeStudent.puzzleRating)
+      : 0;
+
+    const ratingsBar = [
+      { label: 'Classical', val: classicalVal, color: '#2563eb' },
+      { label: 'Rapid', val: rapidVal, color: '#10b981' },
+      { label: 'Blitz', val: blitzVal, color: '#f59e0b' },
+      { label: 'Puzzles', val: puzzleVal, color: '#8b5cf6' }
+    ];
+
+    container.innerHTML = `
+      <div class="ds-page sp-root">
+        <!-- Header: Back link, Breadcrumb, 28px Title, Primary vs Secondary Actions -->
+        <header class="sp-header">
+          <div class="sp-header-left">
+            <div class="sp-back-row">
+              <button type="button" id="stu-back-dir" class="sp-back-link">${Icon('chevron-left', { size: 15 })}<span>All Students</span></button>
+              <span class="sp-breadcrumb-sep">/</span>
+              <span>People</span>
+              <span class="sp-breadcrumb-sep">/</span>
+              <span>${escapeHtml(activeStudent.name)}</span>
+            </div>
+            <h1 class="sp-page-title">${escapeHtml(activeStudent.name)}</h1>
+            <div class="sp-subtitle">
+              <span>${escapeHtml(activeStudent.studentNo || 'NCU-STU')}</span>
+              <span>·</span>
+              <span>${escapeHtml(activeStudent.branchName || 'Main Academy')}</span>
+              <span>·</span>
+              <span>Coach: <strong style="color:var(--sp-text);">${escapeHtml(realCoachName)}</strong></span>
+            </div>
+          </div>
+          <div class="sp-actions">
+            <button type="button" id="stu-prof-wa-report" class="sp-btn">${Icon('message-circle', { size: 15 })}<span>Message Parent</span></button>
+            <button type="button" id="stu-prof-edit" class="sp-btn">${Icon(hasPaidProtection ? 'lock' : 'edit', { size: 15 })}<span>Edit Student</span></button>
+            <button type="button" id="stu-prof-bill" class="sp-btn sp-btn-primary">${Icon('wallet', { size: 15 })}<span>Record Payment</span></button>
+          </div>
+        </header>
+
+        <!-- Profile Hero Card (Obsidian Surface + Colorful Coach-Style Avatar + 3 StatCards) -->
+        <section class="sp-hero-card" aria-label="Student summary hero card">
+          <div class="sp-hero-main">
+            <div class="sp-hero-identity">
+              <div class="sp-avatar-frame">
+                <div class="sp-avatar-inner">
+                  ${activeStudent.photoUrl
+                    ? `<img src="${escapeHtml(activeStudent.photoUrl)}" alt="${escapeHtml(activeStudent.name)}" />`
+                    : `<span class="sp-avatar-initials">${escapeHtml(getInitials(activeStudent.name))}</span>`
+                  }
+                </div>
+                <span class="sp-avatar-knight" aria-hidden="true">${Icon('chess-knight', { size: 14 })}</span>
+              </div>
+              <div class="sp-hero-meta">
+                <h2 class="sp-hero-name">${escapeHtml(activeStudent.name)}</h2>
+                <div class="sp-badge-row">
+                  <span class="sp-hero-pill">${escapeHtml(activeStudent.studentNo || 'NCU-STU')}</span>
+                  <span class="sp-hero-pill">${escapeHtml(`FIDE ${activeStudent.fideId || 'Pending'}`)}</span>
+                  <span class="sp-hero-pill is-blue">${Icon('trophy', { size: 12 })}<span>${escapeHtml(`${(belt.title || belt.label || 'Rated').trim()} · ELO ${activeStudent.rating || 1200}`)}</span></span>
+                  <span class="sp-hero-pill ${totalBalance > 0 ? 'is-danger' : 'is-emerald'}">${escapeHtml(totalBalance > 0 ? 'Fees Due' : 'Active')}</span>
+                </div>
+                <div class="sp-hero-subline">
+                  Batch: <strong>${escapeHtml(activeStudent.batch || 'Foundation')}</strong> ·
+                  Category: <strong>${escapeHtml(activeStudent.ageCategory || 'U12')}</strong> ·
+                  School: <strong>${escapeHtml(activeStudent.school || 'Not specified')}</strong>
+                </div>
+              </div>
+            </div>
+
+            <div class="sp-hero-kpis">
+              ${StatCard({
+                label: 'Attendance',
+                value: `${attVis.val}%`,
+                trend: realTotalClasses > 0 ? `${realPresentClasses}/${realTotalClasses} classes` : 'No sessions yet',
+                trendType: attVis.val >= 90 ? 'up' : (realTotalClasses > 0 ? 'warn' : 'neutral'),
+                icon: 'calendar-check'
+              })}
+              ${StatCard({
+                label: 'Tournament Pts',
+                value: `${activeStudent.tournamentPoints ?? 0}`,
+                trend: pluralize(tournamentsPlayed.length, 'event', 'events'),
+                trendType: tournamentsPlayed.length > 0 ? 'up' : 'neutral',
+                icon: 'trophy'
+              })}
+              ${StatCard({
+                label: 'Fees Paid',
+                value: formatCompactRs(totalPaid),
+                trend: totalBalance > 0 ? `${formatCompactRs(totalBalance)} due` : (paidMoCount > 0 ? `${paidMoCount} mo settled` : 'Settled'),
+                trendType: totalBalance > 0 ? 'warn' : 'up',
+                icon: 'wallet'
+              })}
+            </div>
+          </div>
+        </section>
+
+        <!-- Sticky Horizontally Scrollable Tab Bar (Counts > 0 only) -->
+        <nav class="sp-tabs-bar" aria-label="Student profile sections">
+          <div class="sp-tabs-scroll" role="tablist">
+            ${[
+              { id: 'overview', label: 'Overview', icon: 'layout-dashboard', count: 0 },
+              { id: 'fees', label: 'Fees & Payments', icon: 'wallet', count: feeLedgerCount },
+              { id: 'attendance', label: 'Attendance', icon: 'calendar-check', count: realTotalClasses },
+              { id: 'tournaments', label: 'Tournaments', icon: 'trophy', count: tournamentsPlayed.length },
+              { id: 'contacts', label: 'Parents & Contacts', icon: 'phone', count: 0 },
+              { id: 'notes', label: 'Notes', icon: 'file-text', count: 0 }
+            ].map(t => `
+              <button
+                type="button"
+                role="tab"
+                aria-selected="${activeProfileTab === t.id ? 'true' : 'false'}"
+                class="sp-tab-btn stu-prof-tab ${activeProfileTab === t.id ? 'is-active' : ''}"
+                data-ptab="${t.id}"
+              >
+                ${Icon(t.icon, { size: 15 })}
+                <span>${t.label}</span>
+                ${t.count > 0 ? `<span class="sp-tab-count">${t.count}</span>` : ''}
+              </button>
+            `).join('')}
+          </div>
+          <button type="button" id="stu-prof-sms-report" class="sp-btn sp-btn-sm">${Icon('message-square', { size: 14 })}<span>Send SMS Report</span></button>
+        </nav>
+
+        ${activeProfileTab === 'overview' ? `
+          <div class="sp-grid-12">
+            <!-- Row 1 Card 1: Class Attendance (Single Donut) -->
+            <section class="sp-card sp-col-4" aria-label="Class attendance overview">
+              <div class="sp-card-header">
+                <div class="sp-card-title-group">
+                  <h3 class="sp-section-title">${Icon('calendar-check', { size: 17 })}<span>Class Attendance</span></h3>
+                  <p class="sp-caption">Present vs total classes held</p>
+                </div>
+                ${StatusChip({ status: attPct >= 90 ? 'Paid' : realTotalClasses === 0 ? 'Neutral' : 'Due', label: realTotalClasses > 0 ? `${attPct}%` : 'No data' })}
+              </div>
+              <div class="sp-donut-row">
+                <svg viewBox="0 0 100 100" style="width:94px;height:94px;flex-shrink:0;" role="img" aria-label="${attPct} percent attendance">
+                  <circle cx="50" cy="50" r="${ringR}" fill="none" stroke="var(--sp-neutral-bg)" stroke-width="10" />
+                  <circle cx="50" cy="50" r="${ringR}" fill="none" stroke="${attPct >= 90 ? 'var(--sp-paid)' : attPct >= 75 ? '#f59e0b' : 'var(--sp-due)'}" stroke-width="10" stroke-linecap="round"
+                    stroke-dasharray="${attDash.toFixed(1)} ${ringC.toFixed(1)}" transform="rotate(-90 50 50)" />
+                  <text x="50" y="54" text-anchor="middle" font-size="18" font-weight="800" fill="var(--sp-text)">${attPct}%</text>
+                </svg>
+                <div class="sp-metric-list">
+                  <div class="sp-metric-item">
+                    <span class="sp-metric-label"><span class="sp-dot" style="background:var(--sp-paid);"></span>Present</span>
+                    <strong style="color:var(--sp-paid);">${pluralize(realPresentClasses, 'class', 'classes')}</strong>
+                  </div>
+                  <div class="sp-metric-item">
+                    <span class="sp-metric-label"><span class="sp-dot" style="background:var(--sp-due);"></span>Absent</span>
+                    <strong style="color:var(--sp-due);">${pluralize(realAbsentClasses, 'class', 'classes')}</strong>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Row 1 Card 2: Monthly Fee Status (Segmented Progress Bar) -->
+            <section class="sp-card sp-col-4" aria-label="Monthly fee settlement breakdown">
+              <div class="sp-card-header">
+                <div class="sp-card-title-group">
+                  <h3 class="sp-section-title">${Icon('wallet', { size: 17 })}<span>Fee Status (${curYr})</span></h3>
+                  <p class="sp-caption">${paidMoCount + freeMoCount} of ${totalElapsedMo} elapsed months covered</p>
+                </div>
+                ${StatusChip({ status: dueMoCount > 0 ? 'Due' : 'Paid', label: `${feePct}% settled` })}
+              </div>
+              <div class="sp-seg-bar-track" role="img" aria-label="Paid ${paidMoCount} months, Free ${freeMoCount} months, Due ${dueMoCount} months">
+                ${feePaidPct > 0 ? `<div class="sp-seg-slice" style="width:${feePaidPct}%;background:var(--sp-paid);"></div>` : ''}
+                ${feeFreePct > 0 ? `<div class="sp-seg-slice" style="width:${feeFreePct}%;background:var(--sp-free);"></div>` : ''}
+                ${feeDuePct > 0 ? `<div class="sp-seg-slice" style="width:${feeDuePct}%;background:var(--sp-due);"></div>` : ''}
+              </div>
+              <div class="sp-metric-list">
+                <div class="sp-metric-item">
+                  <span class="sp-metric-label"><span class="sp-dot" style="background:var(--sp-paid);"></span>Paid Months</span>
+                  <strong>${paidMoCount}</strong>
+                </div>
+                <div class="sp-metric-item">
+                  <span class="sp-metric-label"><span class="sp-dot" style="background:var(--sp-free);"></span>Free / Waiver</span>
+                  <strong>${freeMoCount}</strong>
+                </div>
+                <div class="sp-metric-item">
+                  <span class="sp-metric-label"><span class="sp-dot" style="background:var(--sp-due);"></span>Unpaid / Due</span>
+                  <strong>${dueMoCount}</strong>
+                </div>
+              </div>
+            </section>
+
+            <!-- Row 1 Card 3: ELO Breakdown (Horizontal Bars + Score Rate Tooltip) -->
+            <section class="sp-card sp-col-4" aria-label="ELO rating breakdown">
+              <div class="sp-card-header">
+                <div class="sp-card-title-group">
+                  <h3 class="sp-section-title">${Icon('trophy', { size: 17 })}<span>ELO Breakdown</span></h3>
+                  <p class="sp-caption">${trnMaxPts > 0 ? `Score rate: ${winRatePct}% of points won (${pluralize(tournamentsPlayed.length, 'event', 'events')})` : 'Official ratings by chess discipline'}</p>
+                </div>
+                <button type="button" class="sp-tooltip-trigger" aria-label="Explain score rate">
+                  ${Icon('info', { size: 13 })}
+                  <span class="sp-tooltip-bubble">Score rate measures tournament points earned divided by maximum possible round points across logged academy and FIDE events.</span>
+                </button>
+              </div>
+              <div class="sp-elo-bars">
+                ${ratingsBar.map(rb => `
+                  <div class="sp-elo-row">
+                    <span style="color:var(--sp-text-muted);font-weight:500;">${rb.label}</span>
+                    <div class="sp-elo-track">
+                      <div class="sp-elo-fill" style="width:${rb.val > 0 ? Math.min(100, Math.round((rb.val / 2400) * 100)) : 0}%;background:${rb.color};"></div>
+                    </div>
+                    <strong style="text-align:right;font-variant-numeric:tabular-nums;">${rb.val > 0 ? rb.val : '—'}</strong>
+                  </div>
+                `).join('')}
+              </div>
+            </section>
+
+            <!-- Row 2: Monthly Fee Tracker (Single StatusChip per cell + Click Popover) -->
+            ${FeeTracker({
+              monthCells,
+              curYr,
+              monthlyFee: baseMonthlyFee,
+              paidCount: paidMoCount,
+              freeCount: freeMoCount,
+              dueCount: dueMoCount,
+              totalPaidAmount: annualPaidTotal
+            })}
+
+            <!-- Row 3: FIDE Rating Progression & Monthly Attendance Charts -->
+            <section class="sp-card sp-col-6" aria-label="FIDE rating progression">
+              <div class="sp-card-header">
+                <div class="sp-card-title-group">
+                  <h3 class="sp-section-title">${Icon('trending-up', { size: 17 })}<span>FIDE Rating Progression</span></h3>
+                  <p class="sp-caption">ELO trajectory across recorded periods &amp; events</p>
+                </div>
+                ${StatusChip({ status: 'Paid', label: `Current ${activeStudent.rating || 1200}` })}
+              </div>
+              ${RatingChart({ student: activeStudent, tournamentsPlayed })}
+            </section>
+
+            <section class="sp-card sp-col-6" aria-label="Monthly attendance chart">
+              <div class="sp-card-header">
+                <div class="sp-card-title-group">
+                  <h3 class="sp-section-title">${Icon('calendar-check', { size: 17 })}<span>Monthly Attendance</span></h3>
+                  <p class="sp-caption">Recorded participation vs 90% target benchmark</p>
+                </div>
+                ${StatusChip({ status: attVis.val >= 90 ? 'Paid' : realTotalClasses === 0 ? 'Neutral' : 'Due', label: `${attVis.val}% Overall` })}
+              </div>
+              ${AttendanceChart({ stuSessions })}
+            </section>
+
+            <!-- Row 4: Achievements -->
+            <section class="sp-card sp-col-12" aria-label="Achievements and titles">
+              <div class="sp-card-header">
+                <div class="sp-card-title-group">
+                  <h3 class="sp-section-title">${Icon('award', { size: 17 })}<span>Achievements, Medals &amp; Titles${achievements.length > 0 ? ` (${achievements.length})` : ''}</span></h3>
+                  <p class="sp-caption">Synced from tournaments and coach awards</p>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                  <input id="stu-new-ach-input" class="sp-input" placeholder="Award new achievement..." style="width:220px;min-height:34px;padding:4px 10px;" />
+                  <button type="button" id="stu-add-ach-btn" class="sp-btn sp-btn-sm sp-btn-primary">${Icon('plus', { size: 14 })}<span>Add</span></button>
+                </div>
+              </div>
+              ${achievements.length === 0 ? EmptyState({
+                icon: 'award',
+                title: 'No achievements recorded yet',
+                description: 'Add a medal or title above, or log results in Tournaments & Pairings.'
+              }) : `
+                <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                  ${achievements.map(a => StatusChip({ status: 'Paid', label: a })).join('')}
+                </div>
+              `}
+            </section>
+          </div>
+        ` : ''}
+
+        ${activeProfileTab === 'fees' ? `
+          <div class="sp-card">
+            <div class="sp-card-header">
+              <div class="sp-card-title-group">
+                <h3 class="sp-section-title">${Icon('calendar-check', { size: 17 })}<span>Monthly Branch Fee Status</span></h3>
+                <p class="sp-caption">
+                  Monthly Fee: <strong>${formatCompactRs(baseMonthlyFee)}</strong> ·
+                  Times Paid: <strong>${feePayments.length + stuOrders.length}</strong> ·
+                  Total Paid: <strong style="color:var(--sp-paid);">${formatCompactRs(totalPaid)}</strong> ·
+                  Last Paid: <strong>${activeStudent.lastFeePaidDate ? formatConsistentDate(activeStudent.lastFeePaidDate) : 'Not recorded'}</strong>
+                </p>
+              </div>
+              <button id="stu-prof-fee-toggle" type="button" class="sp-btn sp-btn-sm ${isMonthlyDue ? 'sp-btn-primary' : ''}">
+                ${Icon(isMonthlyDue ? 'check' : 'lock', { size: 14 })}
+                <span>${isMonthlyDue ? 'Mark Monthly Fee Paid' : 'Paid (Click to Mark Due)'}</span>
+              </button>
+            </div>
+            ${feePayments.length === 0 ? EmptyState({
+              icon: 'wallet',
+              title: 'No monthly fee entries recorded yet',
+              description: 'Mark this month paid above or click any month cell inside Overview -> Monthly Fee Tracker.'
+            }) : `
+              <div class="ds-table-wrap">
+                <table class="ds-table">
+                  <thead>
+                    <tr>
+                      <th>Month</th>
+                      <th>Date Paid</th>
+                      <th>Method</th>
+                      <th class="is-num">Amount Paid</th>
+                      <th class="is-num">Invoice</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${feePayments.map((fp, fpIdx) => `
+                      <tr>
+                        <td class="ds-num" style="font-weight:700;">${escapeHtml(fp.month || '-')}</td>
+                        <td class="sp-caption">${formatConsistentDate(fp.date)}</td>
+                        <td>${escapeHtml(fp.method || 'Cash')}</td>
+                        <td class="is-num" style="font-weight:700;color:var(--sp-paid);">${formatCompactRs(fp.amount || 0)}</td>
+                        <td class="is-num">
+                          <button type="button" class="sp-btn sp-btn-sm stu-mfee-print" data-fp-idx="${fpIdx}">${Icon('printer', { size: 13 })}<span>Invoice</span></button>
+                          <button type="button" class="sp-btn sp-btn-sm stu-mfee-wa" data-fp-idx="${fpIdx}" title="Send WhatsApp Receipt" aria-label="Send WhatsApp Receipt">${Icon('message-circle', { size: 14 })}</button>
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            `}
+          </div>
+
+          <div class="sp-card">
+            <div class="sp-card-header">
+              <div class="sp-card-title-group">
+                <h3 class="sp-section-title">${Icon('receipt', { size: 17 })}<span>POS Fee Receipts &amp; Invoices</span></h3>
+                <p class="sp-caption">Monthly fee: ${formatCompactRs(baseMonthlyFee)} · Balance due: ${formatCompactRs(totalBalance)}</p>
+              </div>
+              <button type="button" id="stu-prof-bill-tab" class="sp-btn sp-btn-primary sp-btn-sm">${Icon('plus', { size: 14 })}<span>New Fee Payment</span></button>
+            </div>
+            ${stuOrders.length === 0 ? EmptyState({
+              icon: 'receipt',
+              title: 'No fee receipts yet',
+              description: 'Bill monthly class fees or tournament entries from POS.',
+              ctaId: 'stu-empty-pos-cta',
+              ctaLabel: 'Open POS Billing'
+            }) : `
+              <div class="ds-table-wrap">
+                <table class="ds-table">
+                  <thead>
+                    <tr>
+                      <th>Invoice</th>
+                      <th>Date</th>
+                      <th>Method</th>
+                      <th class="is-num">Total</th>
+                      <th>Status</th>
+                      <th class="is-num">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${stuOrders.map(o => `
+                      <tr>
+                        <td class="ds-num" style="font-weight:600;">#${escapeHtml(o.invoiceNumber)}</td>
+                        <td class="sp-caption">${formatConsistentDate(o.date || o.createdAt)}</td>
+                        <td>${escapeHtml(o.paymentMethod || 'Cash')}</td>
+                        <td class="is-num" style="font-weight:600;">${formatCompactRs(o.grandTotal || 0)}</td>
+                        <td>${StatusChip({ status: (o.balancePayment || 0) > 0 ? 'Due' : 'Paid', label: o.paymentStatus || 'Paid' })}</td>
+                        <td class="is-num">
+                          <button type="button" class="sp-btn sp-btn-sm stu-view-inv" data-oid="${escapeHtml(o.id)}">${Icon('eye', { size: 14 })}<span>Invoice</span></button>
+                          <button type="button" class="sp-btn sp-btn-sm stu-wa-inv" data-oid="${escapeHtml(o.id)}" title="Send WhatsApp Receipt" aria-label="Send WhatsApp Receipt">${Icon('message-circle', { size: 14 })}</button>
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            `}
+          </div>
+        ` : ''}
+
+        ${activeProfileTab === 'attendance' ? `
+          <div class="sp-card">
+            <div class="sp-card-header">
+              <div class="sp-card-title-group">
+                <h3 class="sp-section-title">${Icon('calendar-check', { size: 17 })}<span>Attendance History &amp; Analytics</span></h3>
+                <p class="sp-caption">Recorded attendance: ${attVis.val}% (${realPresentClasses}/${realTotalClasses} classes)</p>
+              </div>
+            </div>
+            ${AttendanceChart({ stuSessions })}
+            ${stuSessions.length > 0 ? `
+              <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px;">
+                ${stuSessions.slice(0, 12).map(s => `
+                  <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:10px;background:var(--sp-surface-muted);border:1px solid var(--sp-border);font-size:14px;">
+                    <div>
+                      <strong style="color:var(--sp-text);">${escapeHtml(s.topic)}</strong>
+                      <div class="sp-caption">${formatConsistentDate(s.date)} · ${escapeHtml(s.branchName)}</div>
+                    </div>
+                    ${StatusChip({ status: s.present ? 'Paid' : 'Due', label: s.status })}
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
+          </div>
+        ` : ''}
+
+        ${activeProfileTab === 'tournaments' ? `
+          <div class="sp-card">
+            <div class="sp-card-header">
+              <div class="sp-card-title-group">
+                <h3 class="sp-section-title">${Icon('trophy', { size: 17 })}<span>Tournaments Played${tournamentsPlayed.length > 0 ? ` (${tournamentsPlayed.length})` : ''}</span></h3>
+                <p class="sp-caption">Cumulative score: ${activeStudent.tournamentPoints ?? 0} points · Academy &amp; FIDE-rated events</p>
+              </div>
+              <button type="button" id="stu-sync-fide-btn" class="sp-btn sp-btn-sm" title="Fetch official FIDE rating and rated tournaments">
+                ${Icon('refresh', { size: 14 })}<span>Sync from FIDE</span>
+              </button>
+            </div>
+            ${tournamentsPlayed.length === 0 ? EmptyState({
+              icon: 'trophy',
+              title: 'No tournaments played yet',
+              description: 'Enroll this student in Tournaments & Pairings to track results automatically.',
+              ctaId: 'stu-empty-trn-cta',
+              ctaLabel: 'Add tournament'
+            }) : `
+              <div class="ds-table-wrap">
+                <table class="ds-table">
+                  <thead>
+                    <tr>
+                      <th>Tournament</th>
+                      <th>Date</th>
+                      <th class="is-num">Points</th>
+                      <th class="is-num">Rank</th>
+                      <th>Achievement</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${tournamentsPlayed.map(tp => `
+                      <tr>
+                        <td style="font-weight:600;">${escapeHtml(tp.tournamentName)}</td>
+                        <td class="sp-caption">${formatConsistentDate(tp.date)}</td>
+                        <td class="is-num" style="font-weight:600;color:var(--sp-primary);">${tp.points}</td>
+                        <td class="is-num">${tp.rank ? `#${tp.rank}` : '-'}</td>
+                        <td>${tp.achievement ? StatusChip({ status: 'Paid', label: tp.achievement }) : '-'}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            `}
+          </div>
+        ` : ''}
+
+        ${activeProfileTab === 'contacts' ? `
+          <div class="sp-card">
+            <div class="sp-card-header">
+              <div class="sp-card-title-group">
+                <h3 class="sp-section-title">${Icon('phone', { size: 17 })}<span>Parent &amp; Guardian Contacts</span></h3>
+                <p class="sp-caption">Used for WhatsApp &amp; SMS receipts and attendance alerts</p>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;">
+              <div><div class="sp-caption">Parent / Guardian</div><div class="sp-body" style="font-weight:600;margin-top:4px;">${escapeHtml(activeStudent.parentName || 'Not specified')}</div></div>
+              <div><div class="sp-caption">Primary Phone</div><div class="sp-body" style="font-weight:600;margin-top:4px;">${escapeHtml(activeStudent.parentPhone || activeStudent.phone || 'Not specified')}</div></div>
+              <div><div class="sp-caption">WhatsApp Number</div><div class="sp-body" style="font-weight:600;margin-top:4px;color:var(--sp-paid);">${escapeHtml(activeStudent.whatsappPhone || activeStudent.parentPhone || 'Not specified')}</div></div>
+              <div><div class="sp-caption">Residential Address</div><div class="sp-body" style="font-weight:500;margin-top:4px;">${escapeHtml(activeStudent.address || 'Not specified')}</div></div>
+            </div>
+          </div>
+        ` : ''}
+
+        ${activeProfileTab === 'notes' ? `
+          <div class="sp-card">
+            <div class="sp-card-header">
+              <div class="sp-card-title-group">
+                <h3 class="sp-section-title">${Icon('file-text', { size: 17 })}<span>Coach &amp; Academy Notes</span></h3>
+                <p class="sp-caption">Private training observations and remarks</p>
+              </div>
+            </div>
+            <textarea id="stu-notes-area" class="ds-textarea" placeholder="Add training notes, opening repertoire focus, or parent follow-up remarks...">${escapeHtml(activeStudent.notes || '')}</textarea>
+            <div style="display:flex;justify-content:flex-end;">
+              <button type="button" id="stu-save-notes-btn" class="sp-btn sp-btn-primary sp-btn-sm">Save Notes</button>
+            </div>
+          </div>
+        ` : ''}
+      </div>
+    `;
+
+    container.querySelector('#stu-back-dir')?.addEventListener('click', () => {
+      activeStudentId = null;
+      renderCustomersView(container, store, switchTab);
     });
+    container.querySelectorAll('.stu-prof-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        activeProfileTab = tab.dataset.ptab;
+        renderCustomersView(container, store, switchTab);
+      });
+    });
+    container.querySelector('#stu-prof-edit')?.addEventListener('click', () => {
+      const openDrawer = () => {
+        editingStudentId = activeStudent.id;
+        showStudentDrawer = true;
+        activeStudentId = null;
+        renderCustomersView(container, store, switchTab);
+      };
+      if (hasPaidProtection) {
+        requirePinThen(
+          'Unlock Paid Student Profile',
+          'Paid fee records exist on this profile. Enter PIN (1234) to edit student details.',
+          openDrawer
+        );
+      } else {
+        openDrawer();
+      }
+    });
+
+    const openPosBill = () => {
+      const draft = store.getPosDraft();
+      draft.cxName = activeStudent.name;
+      draft.cxPhone = activeStudent.whatsappPhone || activeStudent.parentPhone || activeStudent.phone || '';
+      draft.cxAddress = activeStudent.address || '';
+      draft.activeCustomerRecord = activeStudent;
+      if (typeof window.__navigateToTab === 'function') window.__navigateToTab('shop_pos');
+      else if (typeof switchTab === 'function') switchTab('shop_pos');
+    };
+    container.querySelector('#stu-prof-bill')?.addEventListener('click', openPosBill);
+    container.querySelector('#stu-prof-bill-tab')?.addEventListener('click', openPosBill);
+    container.querySelector('#stu-empty-pos-cta')?.addEventListener('click', openPosBill);
+    container.querySelector('#stu-empty-trn-cta')?.addEventListener('click', () => {
+      if (typeof window.__navigateToTab === 'function') window.__navigateToTab('tournaments');
+      else if (typeof switchTab === 'function') switchTab('tournaments');
+    });
+
+    container.querySelectorAll('.sp-month-cell-trigger').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const cell = monthCells[Number(btn.dataset.monthIdx)];
+        if (cell) openMonthFeePopover(cell);
+      });
+    });
+
+    container.querySelectorAll('.sp-chart-hover-dot, .sp-chart-hover-bar').forEach(el => {
+      const showTip = () => {
+        const tip = container.querySelector(`#${el.dataset.target}`);
+        if (!tip) return;
+        tip.textContent = el.dataset.tip || '';
+        tip.classList.add('is-visible');
+      };
+      const hideTip = () => {
+        const tip = container.querySelector(`#${el.dataset.target}`);
+        if (tip) tip.classList.remove('is-visible');
+      };
+      el.addEventListener('mouseenter', showTip);
+      el.addEventListener('focus', showTip);
+      el.addEventListener('mouseleave', hideTip);
+      el.addEventListener('blur', hideTip);
+    });
+
+    container.querySelector('#stu-prof-fee-toggle')?.addEventListener('click', () => {
+      if (typeof store.setStudentMonthlyFeeStatus !== 'function') return;
+      const nextStatus = activeStudent.feeStatus === 'Due' ? 'Paid' : 'Due';
+      const applyToggle = () => {
+        const res = store.setStudentMonthlyFeeStatus(activeStudent.id, nextStatus);
+        showToast(nextStatus === 'Paid' ? `Monthly fee marked Paid for ${activeStudent.name}.` : `Monthly fee marked Due for ${activeStudent.name}.`, nextStatus === 'Paid' ? 'success' : 'info');
+        renderCustomersView(container, store, switchTab);
+        if (nextStatus === 'Paid' && res?.order) openInvoiceModal(res.order, store);
+      };
+      if (!isMonthlyDue && nextStatus === 'Due') {
+        requirePinThen(
+          'Confirm Reverting Paid Fee',
+          'This monthly fee is currently marked Paid. Enter PIN (1234) to revert it to Due.',
+          applyToggle
+        );
+      } else {
+        applyToggle();
+      }
+    });
+
+    container.querySelectorAll('.stu-mfee-print').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const fp = feePayments[Number(btn.dataset.fpIdx)];
+        const ord = store.getOrCreateMonthlyFeeOrder?.(activeStudent.id, fp);
+        if (ord) openInvoiceModal(ord, store);
+      });
+    });
+    container.querySelectorAll('.stu-mfee-wa').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const fp = feePayments[Number(btn.dataset.fpIdx)];
+        if (!fp) return;
+        const dtStr = fp.date ? formatConsistentDate(fp.date) : '';
+        sendWhatsAppToStudent(activeStudent, `*NINTAVUR CHESS UNION — FEE RECEIPT*\nStudent: *${activeStudent.name}* (${activeStudent.studentNo || ''})\nMonth: *${fp.month || '-'}*\nAmount Paid: *${formatCompactRs(fp.amount || 0)}*\nPaid On: ${dtStr}\nMethod: ${fp.method || 'Cash'}\nStatus: *PAID*`);
+      });
+    });
+    container.querySelector('#stu-prof-wa-report')?.addEventListener('click', () => {
+      sendWhatsAppToStudent(activeStudent, buildStudentProgressReportMessage(activeStudent, store));
+    });
+    container.querySelector('#stu-prof-sms-report')?.addEventListener('click', () => {
+      sendSmsToStudent(activeStudent, buildStudentProgressReportMessage(activeStudent, store));
+    });
+    container.querySelector('#stu-add-ach-btn')?.addEventListener('click', () => {
+      const val = container.querySelector('#stu-new-ach-input')?.value?.trim();
+      if (!val) return showToast('Enter an achievement title.', 'error');
+      const next = [...(activeStudent.achievements || []), val];
+      store.saveStudent({ ...activeStudent, achievements: next });
+      showToast('Achievement added to student profile.', 'success');
+      renderCustomersView(container, store, switchTab);
+    });
+    container.querySelector('#stu-sync-fide-btn')?.addEventListener('click', triggerFideSync);
+    container.querySelector('#stu-chart-sync-fide')?.addEventListener('click', triggerFideSync);
     container.querySelector('#stu-save-notes-btn')?.addEventListener('click', () => {
       const notes = container.querySelector('#stu-notes-area')?.value || '';
       store.saveStudent({ ...activeStudent, notes });
@@ -920,7 +1098,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     container.querySelectorAll('.stu-wa-inv').forEach(btn => {
       btn.addEventListener('click', () => {
         const ord = orders.find(o => o.id === btn.dataset.oid);
-        if (ord) sendWhatsAppToStudent(activeStudent, `NINTAVUR CHESS UNION\nReceipt #${ord.invoiceNumber}\nAmount: ${formatCurrency(ord.grandTotal || 0)}\nThank you!`);
+        if (ord) sendWhatsAppToStudent(activeStudent, `NINTAVUR CHESS UNION\nReceipt #${ord.invoiceNumber}\nAmount: ${formatCompactRs(ord.grandTotal || 0)}\nThank you!`);
       });
     });
     return;

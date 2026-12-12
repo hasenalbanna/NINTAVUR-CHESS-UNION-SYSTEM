@@ -2347,7 +2347,7 @@ html:not([data-theme="dark"]) body::before {
   background-size: cover;
   background-position: center center;
   background-repeat: no-repeat;
-  opacity: 0.11;
+  opacity: 0.16;
 }
 
 html:not([data-theme="dark"]) .erp-shell,
@@ -2361,7 +2361,6 @@ html:not([data-theme="dark"]) .ds-page {
 }
 
 html:not([data-theme="dark"]) .ds-card,
-html:not([data-theme="dark"]) .ds-stat-card,
 html:not([data-theme="dark"]) .erp-card,
 html:not([data-theme="dark"]) .tts-card {
   background: rgba(255, 255, 255, 0.94) !important;
@@ -2402,9 +2401,9 @@ html[data-theme="dark"] {
 html[data-theme="dark"] body,
 html[data-theme="dark"] .erp-shell,
 html[data-theme="dark"] .erp-main-wrapper {
-  background-color: #03081c !important;
+  background-color: #04030d !important;
   background-image:
-    linear-gradient(155deg, rgba(2, 7, 26, 0.56) 0%, rgba(4, 12, 40, 0.68) 100%),
+    linear-gradient(155deg, rgba(4, 3, 14, 0.34) 0%, rgba(5, 4, 18, 0.52) 100%),
     url('/assets/dark-obsidian-bg.jpg') !important;
   background-size: cover !important;
   background-position: center center !important;
@@ -2921,11 +2920,43 @@ html[data-theme="dark"] #att-remind-all-btn * {
 }
 
 /* ==========================================================================
-   MINIMALIST MONOCHROME CHESS PATTERNS FOR ALL KPI / STAT CARDS
-   Light Mode: White surface + Black chess patterns
-   Dark Mode: Dark Ash Charcoal surface + White chess patterns
+   OBSIDIAN BLACK KPI / STAT CARDS WITH WHITE TYPOGRAPHY & CHESS PATTERNS
    ========================================================================== */
 .ds-stat-card,
+.pk-branch-kpi-compact .ds-stat-card,
+html:not([data-theme="dark"]) .ds-stat-card,
+html[data-theme="dark"] .ds-stat-card {
+  position: relative !important;
+  overflow: hidden !important;
+  background: linear-gradient(135deg, #070a12 0%, #0f1624 62%, #131c2e 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 10px 24px rgba(2, 6, 23, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  color: #ffffff !important;
+}
+
+.ds-stat-card .ds-stat-label {
+  color: #cbd5e1 !important;
+}
+
+.ds-stat-card .ds-stat-val,
+.ds-stat-card .ds-stat-value,
+.ds-stat-card b,
+.ds-stat-card strong {
+  color: #ffffff !important;
+}
+
+.ds-stat-card .ds-stat-val span,
+.ds-stat-card [style*="color:var(--ds-text-muted)"],
+.ds-stat-card [style*="color: var(--ds-text-muted)"] {
+  color: #cbd5e1 !important;
+}
+
+.ds-stat-card .ds-icon-chip {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  color: #ffffff !important;
+}
+
 .kpi-card-creative {
   position: relative !important;
   overflow: hidden !important;
@@ -2948,10 +2979,43 @@ html[data-theme="dark"] #att-remind-all-btn * {
   mask-image: radial-gradient(circle at 88% 28%, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.4) 55%, transparent 92%);
 }
 
-/* Light Mode: Crisp Black Chess Patterns on White */
+/* Crisp Subtle White Chess Patterns on Obsidian Black .ds-stat-card */
 .ds-stat-card:nth-child(4n + 1)::before,
-.kpi-card-creative:nth-child(4n + 1)::before {
-  /* Pattern 1: Classic Chessboard Checkered Squares */
+html[data-theme="dark"] .kpi-card-creative:nth-child(4n + 1)::before {
+  background-image: conic-gradient(
+    rgba(255, 255, 255, 0.065) 90deg,
+    transparent 90deg 180deg,
+    rgba(255, 255, 255, 0.065) 180deg 270deg,
+    transparent 270deg
+  );
+  background-size: 20px 20px;
+}
+
+.ds-stat-card:nth-child(4n + 2)::before,
+html[data-theme="dark"] .kpi-card-creative:nth-child(4n + 2)::before {
+  background-image:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.06) 0 1px, transparent 1px 14px),
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.06) 0 1px, transparent 1px 14px);
+}
+
+.ds-stat-card:nth-child(4n + 3)::before,
+html[data-theme="dark"] .kpi-card-creative:nth-child(4n + 3)::before {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.065) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.065) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.ds-stat-card:nth-child(4n + 4)::before,
+html[data-theme="dark"] .kpi-card-creative:nth-child(4n + 4)::before {
+  background-image:
+    conic-gradient(from 90deg at 1.5px 1.5px, transparent 90deg, rgba(255, 255, 255, 0.085) 0),
+    radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+  background-size: 18px 18px, 9px 9px;
+}
+
+/* Light Mode: Crisp Black Chess Patterns on White for .kpi-card-creative */
+html:not([data-theme="dark"]) .kpi-card-creative:nth-child(4n + 1)::before {
   background-image: conic-gradient(
     rgba(15, 23, 42, 0.055) 90deg,
     transparent 90deg 180deg,
@@ -2961,64 +3025,23 @@ html[data-theme="dark"] #att-remind-all-btn * {
   background-size: 20px 20px;
 }
 
-.ds-stat-card:nth-child(4n + 2)::before,
-.kpi-card-creative:nth-child(4n + 2)::before {
-  /* Pattern 2: Bishop Diagonal Cross-Lines */
+html:not([data-theme="dark"]) .kpi-card-creative:nth-child(4n + 2)::before {
   background-image:
     repeating-linear-gradient(45deg, rgba(15, 23, 42, 0.05) 0 1px, transparent 1px 14px),
     repeating-linear-gradient(-45deg, rgba(15, 23, 42, 0.05) 0 1px, transparent 1px 14px);
 }
 
-.ds-stat-card:nth-child(4n + 3)::before,
-.kpi-card-creative:nth-child(4n + 3)::before {
-  /* Pattern 3: Rook Orthogonal Rank & File Grid */
+html:not([data-theme="dark"]) .kpi-card-creative:nth-child(4n + 3)::before {
   background-image:
     linear-gradient(to right, rgba(15, 23, 42, 0.055) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(15, 23, 42, 0.055) 1px, transparent 1px);
   background-size: 16px 16px;
 }
 
-.ds-stat-card:nth-child(4n + 4)::before,
-.kpi-card-creative:nth-child(4n + 4)::before {
-  /* Pattern 4: Knight Micro-Square Chess Lattice */
+html:not([data-theme="dark"]) .kpi-card-creative:nth-child(4n + 4)::before {
   background-image:
     conic-gradient(from 90deg at 1.5px 1.5px, transparent 90deg, rgba(15, 23, 42, 0.075) 0),
     radial-gradient(rgba(15, 23, 42, 0.06) 1px, transparent 1px);
-  background-size: 18px 18px, 9px 9px;
-}
-
-/* Dark Mode: Crisp White Chess Patterns on Dark Ash Charcoal */
-html[data-theme="dark"] .ds-stat-card:nth-child(4n + 1)::before,
-html[data-theme="dark"] .kpi-card-creative:nth-child(4n + 1)::before {
-  background-image: conic-gradient(
-    rgba(255, 255, 255, 0.06) 90deg,
-    transparent 90deg 180deg,
-    rgba(255, 255, 255, 0.06) 180deg 270deg,
-    transparent 270deg
-  );
-  background-size: 20px 20px;
-}
-
-html[data-theme="dark"] .ds-stat-card:nth-child(4n + 2)::before,
-html[data-theme="dark"] .kpi-card-creative:nth-child(4n + 2)::before {
-  background-image:
-    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.055) 0 1px, transparent 1px 14px),
-    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.055) 0 1px, transparent 1px 14px);
-}
-
-html[data-theme="dark"] .ds-stat-card:nth-child(4n + 3)::before,
-html[data-theme="dark"] .kpi-card-creative:nth-child(4n + 3)::before {
-  background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.06) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
-  background-size: 16px 16px;
-}
-
-html[data-theme="dark"] .ds-stat-card:nth-child(4n + 4)::before,
-html[data-theme="dark"] .kpi-card-creative:nth-child(4n + 4)::before {
-  background-image:
-    conic-gradient(from 90deg at 1.5px 1.5px, transparent 90deg, rgba(255, 255, 255, 0.08) 0),
-    radial-gradient(rgba(255, 255, 255, 0.065) 1px, transparent 1px);
   background-size: 18px 18px, 9px 9px;
 }
 
