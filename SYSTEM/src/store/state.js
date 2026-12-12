@@ -4262,23 +4262,35 @@ class Store {
     const branchObj = (this.branches || []).find(b => b.id === studentData.branchId || b.name === studentData.branchName);
     const coachObj = (this.coaches || []).find(c => c.id === studentData.coachId || c.name === studentData.coachName);
 
+    const fallbackBranchCoach = branchObj
+      ? (this.coaches || []).find(c => c.id === branchObj.headCoachId || c.branchId === branchObj.id)
+      : null;
+    const effectiveCoach = coachObj || fallbackBranchCoach || null;
+    const rawCoachName = studentData.coachName && studentData.coachName !== 'FM Kavindu Perera'
+      ? studentData.coachName
+      : '';
+
     const normalized = {
       ...studentData,
       studentNo: (studentData.studentNo && String(studentData.studentNo).trim()) || this.getNextStudentNumber(),
       name: String(studentData.name || 'Unnamed Student').trim(),
       fideId: String(studentData.fideId || '').trim(),
       rating: Number(studentData.rating) || 1200,
-      rapidRating: Number(studentData.rapidRating || studentData.rating) || 1200,
-      blitzRating: Number(studentData.blitzRating || studentData.rating) || 1200,
-      puzzleRating: Number(studentData.puzzleRating) || 1400,
+      rapidRating: Number(studentData.rapidRating) > 0 ? Number(studentData.rapidRating) : null,
+      blitzRating: Number(studentData.blitzRating) > 0 ? Number(studentData.blitzRating) : null,
+      puzzleRating: Number(studentData.puzzleRating) > 0 ? Number(studentData.puzzleRating) : null,
       ageCategory: studentData.ageCategory || 'U12',
       age: Number(studentData.age) || 10,
       gender: studentData.gender || 'Boy',
       beltLevel: studentData.beltLevel || 'Knight Level (Intermediate)',
-      branchId: branchObj ? branchObj.id : (studentData.branchId || (this.branches?.[0]?.id || 'br-colombo-hq')),
-      branchName: branchObj ? branchObj.name : (studentData.branchName || (this.branches?.[0]?.name || 'Colombo Grandmaster HQ Branch')),
-      coachId: coachObj ? coachObj.id : (studentData.coachId || (this.coaches?.[0]?.id || 'coach-01')),
-      coachName: coachObj ? (coachObj.fideTitle ? `${coachObj.fideTitle.split(' ')[0]} ${coachObj.name}` : coachObj.name) : (studentData.coachName || 'FM Kavindu Perera'),
+      branchId: branchObj ? branchObj.id : (studentData.branchId || (this.branches?.[0]?.id || '')),
+      branchName: branchObj ? branchObj.name : (studentData.branchName || (this.branches?.[0]?.name || '')),
+      coachId: effectiveCoach ? effectiveCoach.id : (studentData.coachId || ''),
+      coachName: effectiveCoach
+        ? (effectiveCoach.fideTitle && effectiveCoach.fideTitle !== 'None / Executive Official'
+            ? `${effectiveCoach.fideTitle.split(' ')[0]} ${effectiveCoach.name}`
+            : effectiveCoach.name)
+        : rawCoachName,
       batch: studentData.batch || 'Intermediate / FIDE Rated',
       phone: String(studentData.phone || studentData.parentPhone || '').trim(),
       parentName: String(studentData.parentName || '').trim(),
@@ -4295,9 +4307,9 @@ class Store {
       feeStatus: studentData.feeStatus || 'Paid',
       photoUrl: studentData.photoUrl !== undefined ? studentData.photoUrl : undefined,
       feePayments: Array.isArray(studentData.feePayments) ? studentData.feePayments : undefined,
-      attendancePct: studentData.attendancePct !== undefined ? Number(studentData.attendancePct) : 100,
-      classesAttended: studentData.classesAttended !== undefined ? Number(studentData.classesAttended) : 1,
-      totalClassesHeld: studentData.totalClassesHeld !== undefined ? Number(studentData.totalClassesHeld) : 1,
+      attendancePct: studentData.attendancePct !== undefined ? Number(studentData.attendancePct) : 0,
+      classesAttended: studentData.classesAttended !== undefined ? Number(studentData.classesAttended) : 0,
+      totalClassesHeld: studentData.totalClassesHeld !== undefined ? Number(studentData.totalClassesHeld) : 0,
       tournamentPoints: studentData.tournamentPoints !== undefined ? Number(studentData.tournamentPoints) : 0,
       tournamentsPlayedCount: Array.isArray(studentData.tournamentsPlayed) ? studentData.tournamentsPlayed.length : (Number(studentData.tournamentsPlayedCount) || 0),
       tournamentsPlayed: Array.isArray(studentData.tournamentsPlayed) ? studentData.tournamentsPlayed : [],
@@ -4815,7 +4827,7 @@ class Store {
     if (!Array.isArray(this.attendanceSessions)) this.attendanceSessions = [];
     const nowIso = new Date().toISOString();
     const dateStr = sessionInput.date || nowIso.slice(0, 10);
-    const branchId = sessionInput.branchId || (this.branches?.[0]?.id || 'br-colombo-hq');
+    const branchId = sessionInput.branchId || (this.branches?.[0]?.id || '');
     const branchObj = (this.branches || []).find(b => b.id === branchId);
     const branchName = branchObj ? branchObj.name : (sessionInput.branchName || 'Main Branch');
     const records = { ...(sessionInput.records || {}) };
@@ -4969,15 +4981,9 @@ class Store {
         }
       });
       if (total > 0) {
-        // Combine with baseline classes if student had prior historical classes before session logs
-        const baseHeld = Math.max(total, Number(stu.totalClassesHeld) || total);
-        const extraHeld = Math.max(0, baseHeld - total);
-        const extraAttended = Math.round(extraHeld * ((Number(stu.attendancePct) || 90) / 100));
-        const finalHeld = total + extraHeld;
-        const finalAttended = attended + extraAttended;
-        stu.classesAttended = finalAttended;
-        stu.totalClassesHeld = finalHeld;
-        stu.attendancePct = Math.min(100, Math.max(0, Math.round((finalAttended / finalHeld) * 100)));
+        stu.classesAttended = attended;
+        stu.totalClassesHeld = total;
+        stu.attendancePct = Math.min(100, Math.max(0, Math.round((attended / total) * 100)));
         stu.attendanceHistory = history;
       }
     });
@@ -5010,7 +5016,7 @@ class Store {
         id: trnInput.id || ('trn-' + Date.now()),
         code: trnInput.code || `NCU-TRN-${new Date().getFullYear()}-${String(nextNum).padStart(2, '0')}`,
         name: String(trnInput.name || 'Nintavur Chess Union Championship').trim(),
-        branchId: branchObj ? branchObj.id : (trnInput.branchId || (this.branches?.[0]?.id || 'br-colombo-hq')),
+        branchId: branchObj ? branchObj.id : (trnInput.branchId || (this.branches?.[0]?.id || '')),
         branchName: branchObj ? branchObj.name : (trnInput.branchName || 'All Academy Branches'),
         date: trnInput.date || nowIso.slice(0, 10),
         format: trnInput.format || 'Swiss System (7 Rounds)',
@@ -5019,7 +5025,7 @@ class Store {
         entryFee: Number(trnInput.entryFee) || 2000,
         totalRounds: Number(trnInput.totalRounds) || 7,
         currentRound: Number(trnInput.currentRound) || 1,
-        chiefArbiter: trnInput.chiefArbiter || 'FA Kavindu Perera',
+        chiefArbiter: trnInput.chiefArbiter || this.coaches?.[0]?.name || '',
         prizeFund: trnInput.prizeFund || 'Trophies, FIDE Medals & Official Certificates',
         status: trnInput.status || 'Active / Ongoing',
         participants: Array.isArray(trnInput.participants) ? trnInput.participants : [],

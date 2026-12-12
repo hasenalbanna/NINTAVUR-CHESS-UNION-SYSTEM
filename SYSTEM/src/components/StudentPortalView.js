@@ -46,22 +46,32 @@ export function renderStudentPortalView(container, store) {
   const attendanceSessions = student && Array.isArray(store.attendanceSessions)
     ? store.attendanceSessions
         .map(sess => {
-          const rec = Array.isArray(sess.records)
-            ? sess.records.find(r => String(r.studentId || r.id || '') === String(student.id))
-            : null;
-          const isPresent = rec ? (rec.present !== false && rec.status !== 'absent') : (Array.isArray(sess.presentIds) ? sess.presentIds.includes(student.id) : null);
-          if (!rec && isPresent === null) return null;
+          if (!sess) return null;
+          let status = null;
+          if (sess.records && typeof sess.records === 'object' && !Array.isArray(sess.records)) {
+            if (sess.records[student.id] !== undefined) status = sess.records[student.id];
+          } else if (Array.isArray(sess.records)) {
+            const rec = sess.records.find(r => r && String(r.studentId || r.id || '') === String(student.id));
+            if (rec) status = rec.status || (rec.present === false ? 'Absent' : 'Present');
+          } else if (Array.isArray(sess.presentIds) && sess.presentIds.includes(student.id)) {
+            status = 'Present';
+          }
+          if (status === null) return null;
+          const stLower = String(status).toLowerCase();
           return {
             date: sess.date || sess.createdAt || '',
             branchName: sess.branchName || student.branchName || '',
             topic: sess.topic || sess.groupName || 'Regular Training Session',
-            present: Boolean(isPresent)
+            present: stLower === 'present' || stLower === 'late' || stLower === 'excused'
           };
         })
         .filter(Boolean)
         .sort((a, b) => String(b.date).localeCompare(String(a.date)))
         .slice(0, 12)
     : [];
+  const realTotalAtt = attendanceSessions.length;
+  const realPresentAtt = attendanceSessions.filter(a => a.present).length;
+  const realAttPct = realTotalAtt > 0 ? Math.round((realPresentAtt / realTotalAtt) * 100) : Number(student?.attendancePct ?? 0);
 
   const belt = getBeltBadgeFromRating(student?.rating || 1200);
   const isPaid = String(student?.feeStatus || '').toLowerCase() === 'paid';
@@ -117,8 +127,8 @@ export function renderStudentPortalView(container, store) {
           })}
           ${renderStatCard({
             label: 'Attendance Rate',
-            value: `${Number(student.attendancePct ?? 100)}%`,
-            delta: `${Number(student.classesAttended ?? 0)}/${Number(student.totalClassesHeld ?? 0)} classes`,
+            value: `${realAttPct}%`,
+            delta: `${realPresentAtt}/${realTotalAtt} classes`,
             deltaType: 'up',
             icon: 'check-circle',
             accent: 'success'
@@ -220,7 +230,7 @@ export function renderStudentPortalView(container, store) {
                   `).join('')}
                 </div>
               ` : `
-                <div style="font-size:13px;color:var(--ds-text-muted);">Overall recorded attendance: <strong>${Number(student.attendancePct ?? 100)}%</strong> (${Number(student.classesAttended ?? 0)} of ${Number(student.totalClassesHeld ?? 0)} sessions).</div>
+                <div style="font-size:13px;color:var(--ds-text-muted);">No attendance sessions recorded yet (${realPresentAtt} of ${realTotalAtt} sessions).</div>
               `}
             </section>
           </div>
@@ -243,7 +253,7 @@ export function renderStudentPortalView(container, store) {
                 </div>
                 <div style="padding:10px;border-radius:8px;background:var(--ds-surface-2);">
                   <div class="ds-caption">Coach</div>
-                  <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">${escapeHtml(student.coachName || 'Assigned Soon')}</div>
+                  <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">${escapeHtml(student.coachName && student.coachName !== 'FM Kavindu Perera' ? student.coachName : 'Unassigned')}</div>
                 </div>
                 <div style="padding:10px;border-radius:8px;background:var(--ds-surface-2);">
                   <div class="ds-caption">FIDE ID</div>
@@ -276,15 +286,15 @@ export function renderStudentPortalView(container, store) {
                 </div>
                 <div style="text-align:center;padding:8px;border-radius:8px;border:1px solid var(--ds-border);">
                   <div class="ds-caption">Rapid</div>
-                  <div style="font-weight:800;font-size:14px;">${Number(student.rapidRating) || 1200}</div>
+                  <div style="font-weight:800;font-size:14px;">${Number(student.rapidRating) > 0 ? Number(student.rapidRating) : '—'}</div>
                 </div>
                 <div style="text-align:center;padding:8px;border-radius:8px;border:1px solid var(--ds-border);">
                   <div class="ds-caption">Blitz</div>
-                  <div style="font-weight:800;font-size:14px;">${Number(student.blitzRating) || 1200}</div>
+                  <div style="font-weight:800;font-size:14px;">${Number(student.blitzRating) > 0 ? Number(student.blitzRating) : '—'}</div>
                 </div>
                 <div style="text-align:center;padding:8px;border-radius:8px;border:1px solid var(--ds-border);">
                   <div class="ds-caption">Puzzle</div>
-                  <div style="font-weight:800;font-size:14px;">${Number(student.puzzleRating) || 1400}</div>
+                  <div style="font-weight:800;font-size:14px;">${Number(student.puzzleRating) > 0 && !(student.puzzleRating === 1400 && !student.hasCustomRatings && !student.fideId) ? Number(student.puzzleRating) : '—'}</div>
                 </div>
               </div>
             </section>

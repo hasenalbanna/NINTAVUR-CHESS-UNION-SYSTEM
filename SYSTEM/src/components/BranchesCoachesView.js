@@ -480,7 +480,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           const branchCoaches = coaches.filter(c => c.branchId === activeBranch?.id || c.name === activeBranch?.headCoachName);
           const coachPays = Array.isArray(store.coachPayments) ? store.coachPayments : [];
           const coachesPaidCount = branchCoaches.filter(c => coachPays.some(p => p.coachId === c.id && p.month === currentMonth)).length;
-          const totalStipend = branchCoaches.reduce((sum, c) => sum + (Number(c.monthlySalary) || 25000), 0);
+          const totalStipend = branchCoaches.reduce((sum, c) => sum + (Number(c.monthlySalary ?? c.baseSalary ?? 0) || 0), 0);
           return `
             <div class="ds-kpi-grid pk-branch-kpi-compact" style="margin:0;gap:10px;">
               <div class="ds-stat-card">

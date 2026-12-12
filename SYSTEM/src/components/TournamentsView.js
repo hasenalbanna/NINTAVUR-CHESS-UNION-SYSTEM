@@ -240,7 +240,7 @@ export function renderTournamentsView(container, tabOptions = {}) {
               </div>
               <div>
                 <label style="font-size:10.5px;font-weight:700;color:var(--ds-text-muted);">Chief Arbiter</label>
-                <input id="trn-new-arbiter" class="input" value="FA Kavindu Perera" style="width:100%;padding:6px 8px;border-radius:7px;font-size:12px;" />
+                <input id="trn-new-arbiter" class="input" value="${escapeHtml(store.coaches?.[0]?.name || '')}" placeholder="Chief Arbiter name" style="width:100%;padding:6px 8px;border-radius:7px;font-size:12px;" />
               </div>
             </div>
             <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--ds-border);display:flex;gap:8px;justify-content:flex-end;">

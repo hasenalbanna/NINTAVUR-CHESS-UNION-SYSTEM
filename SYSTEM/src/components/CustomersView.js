@@ -69,17 +69,92 @@ function getAttendanceVisual(pct) {
   return { val, color: 'var(--ds-danger)', bg: 'var(--ds-danger-bg)', border: 'var(--ds-danger-border)' };
 }
 
-function renderRatingSparklineSvg(rating = 1200) {
-  const base = Number(rating) || 1200;
-  const pts = [base - 85, base - 60, base - 45, base - 20, base - 10, base];
-  const min = Math.min(...pts) - 20;
-  const max = Math.max(...pts) + 20;
+function resolveRealStudentCoach(student, branches = [], coaches = []) {
+  if (!student) return 'Unassigned';
+  const matchedCoach = coaches.find(c => c.id === student.coachId)
+    || coaches.find(c => {
+      const br = branches.find(b => b.id === student.branchId || b.name === student.branchName);
+      return br && (c.id === br.headCoachId || c.branchId === br.id);
+    })
+    || coaches.find(c => student.coachName && c.name && student.coachName.includes(c.name));
+  if (matchedCoach) {
+    const title = matchedCoach.fideTitle && matchedCoach.fideTitle !== 'None / Executive Official'
+      ? matchedCoach.fideTitle.split(' ')[0] + ' '
+      : '';
+    return `${title}${matchedCoach.name}`;
+  }
+  const raw = String(student.coachName || '').trim();
+  if (raw && raw !== 'FM Kavindu Perera') return raw;
+  return 'Unassigned';
+}
+
+function getStudentRealSessions(student, attendanceSessions = []) {
+  if (!student || !Array.isArray(attendanceSessions)) return [];
+  const rows = [];
+  attendanceSessions.forEach(sess => {
+    if (!sess) return;
+    let status = null;
+    if (sess.records && typeof sess.records === 'object' && !Array.isArray(sess.records)) {
+      if (sess.records[student.id] !== undefined) status = sess.records[student.id];
+    } else if (Array.isArray(sess.records)) {
+      const rec = sess.records.find(r => r && String(r.studentId || r.id || '') === String(student.id));
+      if (rec) status = rec.status || (rec.present === false ? 'Absent' : 'Present');
+    } else if (Array.isArray(sess.presentIds) && sess.presentIds.includes(student.id)) {
+      status = 'Present';
+    }
+    if (status !== null) {
+      const stLower = String(status).toLowerCase();
+      rows.push({
+        date: String(sess.date || sess.createdAt || '').slice(0, 10),
+        topic: sess.topic || sess.groupName || 'Training Session',
+        branchName: sess.branchName || student.branchName || '',
+        status: String(status),
+        present: stLower === 'present' || stLower === 'late' || stLower === 'excused'
+      });
+    }
+  });
+  return rows.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+
+function renderRatingSparklineSvg(student, tournamentsPlayed = []) {
+  const pts = [];
+  if (Array.isArray(student?.ratingHistory)) {
+    student.ratingHistory.forEach(item => {
+      const val = Number(item?.rating);
+      if (val > 0) pts.push({ label: String(item.label || item.date || '').slice(0, 7) || 'Log', val });
+    });
+  }
+  if (pts.length === 0 && Array.isArray(tournamentsPlayed)) {
+    const dated = tournamentsPlayed
+      .filter(tp => Number(tp?.newRating || tp?.ratingAfter || tp?.elo) > 0)
+      .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+    dated.forEach(tp => {
+      pts.push({
+        label: String(tp.date || tp.tournamentName || 'Event').slice(0, 7),
+        val: Number(tp.newRating || tp.ratingAfter || tp.elo)
+      });
+    });
+  }
+  const currentRating = Number(student?.rating) || 1200;
+  if (pts.length < 2) {
+    return `
+      <div style="padding:18px 14px;border-radius:10px;background:var(--ds-surface-2);border:1px dashed var(--ds-border);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <div>
+          <div style="font-size:13px;font-weight:700;color:var(--ds-text);">Baseline ELO: <span class="ds-num">${currentRating}</span></div>
+          <div class="ds-caption" style="margin-top:3px;">No historical rating changes recorded yet (${tournamentsPlayed.length} tournament${tournamentsPlayed.length === 1 ? '' : 's'} logged).</div>
+        </div>
+        <span class="ds-caption ds-num" style="padding:3px 9px;border-radius:999px;border:1px solid var(--ds-border);font-weight:700;">Live System Data</span>
+      </div>
+    `;
+  }
+  const min = Math.min(...pts.map(p => p.val)) - 20;
+  const max = Math.max(...pts.map(p => p.val)) + 20;
   const w = 360;
   const h = 110;
-  const coords = pts.map((v, i) => {
+  const coords = pts.map((p, i) => {
     const x = 16 + (i / (pts.length - 1)) * (w - 32);
-    const y = h - 18 - ((v - min) / Math.max(1, max - min)) * (h - 36);
-    return { x: Math.round(x), y: Math.round(y), v };
+    const y = h - 18 - ((p.val - min) / Math.max(1, max - min)) * (h - 36);
+    return { x: Math.round(x), y: Math.round(y), v: p.val, label: p.label };
   });
   const polyline = coords.map(c => `${c.x},${c.y}`).join(' ');
   const area = `${coords[0].x},${h - 14} ${polyline} ${coords[coords.length - 1].x},${h - 14}`;
@@ -94,31 +169,57 @@ function renderRatingSparklineSvg(rating = 1200) {
       <line x1="16" y1="${h - 14}" x2="${w - 16}" y2="${h - 14}" stroke="var(--ds-border)" stroke-width="1"/>
       <polygon points="${area}" fill="url(#NCU-elo-grad)"/>
       <polyline points="${polyline}" fill="none" stroke="var(--ds-accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-      ${coords.map((c, idx) => `
+      ${coords.map(c => `
         <circle cx="${c.x}" cy="${c.y}" r="3.5" fill="var(--ds-surface)" stroke="var(--ds-accent)" stroke-width="2"/>
         <text x="${c.x}" y="${c.y - 8}" text-anchor="middle" font-size="9.5" fill="var(--ds-text-muted)" font-family="var(--ds-font)">${c.v}</text>
-        <text x="${c.x}" y="${h - 2}" text-anchor="middle" font-size="9" fill="var(--ds-text-subtle)" font-family="var(--ds-font)">M${idx + 1}</text>
+        <text x="${c.x}" y="${h - 2}" text-anchor="middle" font-size="9" fill="var(--ds-text-subtle)" font-family="var(--ds-font)">${escapeHtml(c.label)}</text>
       `).join('')}
     </svg>
   `;
 }
 
-function renderAttendanceBarSvg(pct = 100) {
-  const val = Math.max(0, Math.min(100, Number(pct ?? 100)));
-  const months = [
-    { label: 'Jul', v: Math.max(55, Math.min(100, val - 8)) },
-    { label: 'Aug', v: Math.max(60, Math.min(100, val - 3)) },
-    { label: 'Sep', v: Math.max(50, Math.min(100, val + 2)) },
-    { label: 'Oct', v: Math.max(60, Math.min(100, val - 1)) },
-    { label: 'Nov', v: val }
-  ];
+function renderAttendanceBarSvg(stuSessions = []) {
+  if (!Array.isArray(stuSessions) || stuSessions.length === 0) {
+    return `
+      <div style="padding:18px 14px;border-radius:10px;background:var(--ds-surface-2);border:1px dashed var(--ds-border);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <div>
+          <div style="font-size:13px;font-weight:700;color:var(--ds-text);">0 Attendance Sessions Recorded</div>
+          <div class="ds-caption" style="margin-top:3px;">Mark student attendance in Branches &amp; Coaches to populate real monthly attendance bars.</div>
+        </div>
+        <span class="ds-caption ds-num" style="padding:3px 9px;border-radius:999px;border:1px solid var(--ds-border);font-weight:700;">Live System Data</span>
+      </div>
+    `;
+  }
+  const byMonth = new Map();
+  stuSessions.forEach(s => {
+    const ym = String(s.date || '').slice(0, 7);
+    if (!ym) return;
+    if (!byMonth.has(ym)) byMonth.set(ym, { total: 0, present: 0 });
+    const entry = byMonth.get(ym);
+    entry.total++;
+    if (s.present) entry.present++;
+  });
+  const mNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const months = Array.from(byMonth.entries())
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .slice(-6)
+    .map(([ym, stats]) => {
+      const mIdx = Number(ym.slice(5, 7)) - 1;
+      const label = mNames[mIdx] ? `${mNames[mIdx]} '${ym.slice(2, 4)}` : ym;
+      return {
+        label,
+        v: Math.round((stats.present / Math.max(1, stats.total)) * 100),
+        present: stats.present,
+        total: stats.total
+      };
+    });
   return `
     <div style="display:flex;align-items:flex-end;gap:14px;height:110px;padding:10px 8px 0;">
       ${months.map(m => `
-        <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end;">
+        <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end;" title="${m.present}/${m.total} sessions present">
           <span class="ds-caption ds-num" style="font-weight:600;">${m.v}%</span>
-          <div style="width:100%;max-width:34px;height:${Math.round(m.v * 0.65)}px;border-radius:6px 6px 2px 2px;background:${m.v >= 90 ? 'var(--ds-success)' : m.v >= 75 ? 'var(--ds-warning)' : 'var(--ds-danger)'};opacity:0.85;"></div>
-          <span class="ds-caption">${m.label}</span>
+          <div style="width:100%;max-width:34px;height:${Math.max(8, Math.round(m.v * 0.65))}px;border-radius:6px 6px 2px 2px;background:${m.v >= 90 ? 'var(--ds-success)' : m.v >= 75 ? 'var(--ds-warning)' : 'var(--ds-danger)'};opacity:0.85;"></div>
+          <span class="ds-caption">${escapeHtml(m.label)}</span>
         </div>
       `).join('')}
     </div>
@@ -142,22 +243,35 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
   const activeStudent = activeStudentId ? students.find(s => s.id === activeStudentId) : null;
   if (activeStudent) {
     const belt = getBeltBadgeFromRating(activeStudent.rating || 1200);
+    const realCoachName = resolveRealStudentCoach(activeStudent, branches, coaches);
     const stuOrders = orders.filter(o => o.customerId === activeStudent.id || (o.customer?.phone && o.customer.phone === activeStudent.phone));
+    const orderIdSet = new Set(stuOrders.map(o => o.id));
     const feePayments = Array.isArray(activeStudent.feePayments) ? activeStudent.feePayments : [];
-    const monthlyPaidSum = feePayments.reduce((sum, fp) => sum + (Number(fp.amount) || 0), 0);
+    const unlinkedMonthlyPaidSum = feePayments
+      .filter(fp => fp && fp.status !== 'Free' && !(fp.orderId && orderIdSet.has(fp.orderId)))
+      .reduce((sum, fp) => sum + (Number(fp.amount) || 0), 0);
     const ordersPaidSum = stuOrders.reduce((sum, o) => sum + (Number(o.advancePayment || o.grandTotal) || 0), 0);
-    const totalPaid = ordersPaidSum + monthlyPaidSum;
+    const totalPaid = ordersPaidSum + unlinkedMonthlyPaidSum;
     const totalBalance = stuOrders.reduce((sum, o) => sum + (Number(o.balancePayment) || 0), 0);
+    const feeLedgerCount = stuOrders.length + feePayments.filter(fp => !(fp?.orderId && orderIdSet.has(fp.orderId))).length;
     const isMonthlyDue = activeStudent.feeStatus === 'Due';
     const tournamentsPlayed = Array.isArray(activeStudent.tournamentsPlayed) ? activeStudent.tournamentsPlayed : [];
     const achievements = Array.isArray(activeStudent.achievements) ? activeStudent.achievements : [];
-    const attVis = getAttendanceVisual(activeStudent.attendancePct ?? 100);
+    const allAttSessions = Array.isArray(store.attendanceSessions) ? store.attendanceSessions : [];
+    const stuSessions = getStudentRealSessions(activeStudent, allAttSessions);
+    const realTotalClasses = stuSessions.length;
+    const realPresentClasses = stuSessions.filter(s => s.present).length;
+    const realAbsentClasses = Math.max(0, realTotalClasses - realPresentClasses);
+    const effectiveAttPct = realTotalClasses > 0
+      ? Math.round((realPresentClasses / realTotalClasses) * 100)
+      : Math.max(0, Math.min(100, Number(activeStudent.attendancePct ?? 0)));
+    const attVis = getAttendanceVisual(effectiveAttPct);
 
     container.innerHTML = `
       <div class="ds-page">
         ${renderPageHeader({
           title: escapeHtml(activeStudent.name),
-          description: `${escapeHtml(activeStudent.studentNo || 'NCU-STU')} · ${escapeHtml(activeStudent.branchName || 'Main Academy')} · Coach: ${escapeHtml(activeStudent.coachName || 'Unassigned')}`,
+          description: `${escapeHtml(activeStudent.studentNo || 'NCU-STU')} · ${escapeHtml(activeStudent.branchName || 'Main Academy')} · Coach: ${escapeHtml(realCoachName)}`,
           breadcrumbs: ['People', 'Students', escapeHtml(activeStudent.name)],
           actionsHtml: `
             <button id="stu-back-dir" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('chevron-left', { size: 14 })}<span>All Students</span></button>
@@ -207,7 +321,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
             <div class="ds-tabs" role="tablist">
               ${[
                 { id: 'overview', label: 'Overview', icon: 'layout-dashboard' },
-                { id: 'fees', label: `Fees & Payments (${stuOrders.length})`, icon: 'wallet' },
+                { id: 'fees', label: `Fees & Payments (${feeLedgerCount})`, icon: 'wallet' },
                 { id: 'attendance', label: 'Attendance', icon: 'calendar-check' },
                 { id: 'tournaments', label: `Tournaments (${tournamentsPlayed.length})`, icon: 'trophy' },
                 { id: 'contacts', label: 'Parents & Contacts', icon: 'phone' },
@@ -261,8 +375,8 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
 
           const attPct = Math.max(0, Math.min(100, Number(attVis.val) || 0));
           const attDash = (attPct / 100) * ringC;
-          const classesAtt = Number(activeStudent.classesAttended ?? Math.round((attPct / 100) * 20));
-          const classesTotal = Number(activeStudent.totalClassesHeld ?? 20);
+          const classesAtt = realPresentClasses;
+          const classesTotal = realTotalClasses;
 
           const feePaidDash = (paidMoCount / totalElapsedMo) * ringC;
           const feeFreeDash = (freeMoCount / totalElapsedMo) * ringC;
@@ -271,14 +385,21 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
 
           const trnMaxPts = tournamentsPlayed.reduce((s, t) => s + (Number(t.maxPoints) || 7), 0);
           const trnEarnedPts = tournamentsPlayed.reduce((s, t) => s + (Number(t.points) || 0), 0);
-          const winRatePct = trnMaxPts > 0 ? Math.min(100, Math.round((trnEarnedPts / trnMaxPts) * 100)) : Math.min(100, Math.round(((Number(activeStudent.rating) || 1200) / 2200) * 100));
+          const winRatePct = trnMaxPts > 0 ? Math.min(100, Math.round((trnEarnedPts / trnMaxPts) * 100)) : 0;
           const winDash = (winRatePct / 100) * ringC;
 
+          const classicalVal = Number(activeStudent.rating) || 0;
+          const rapidVal = (Number(activeStudent.rapidRating) > 0 && (activeStudent.hasCustomRatings || activeStudent.rapidRating !== classicalVal || tournamentsPlayed.length > 0)) ? Number(activeStudent.rapidRating) : (Number(activeStudent.rapidRating) || 0);
+          const blitzVal = (Number(activeStudent.blitzRating) > 0 && (activeStudent.hasCustomRatings || activeStudent.blitzRating !== classicalVal || tournamentsPlayed.length > 0)) ? Number(activeStudent.blitzRating) : (Number(activeStudent.blitzRating) || 0);
+          const puzzleVal = (Number(activeStudent.puzzleRating) > 0 && (activeStudent.hasCustomRatings || activeStudent.puzzleRating !== 1400 || activeStudent.fideId || tournamentsPlayed.length > 0))
+            ? Number(activeStudent.puzzleRating)
+            : 0;
+
           const ratingsBar = [
-            { label: 'Classical', val: Number(activeStudent.rating) || 1200, color: '#2563eb' },
-            { label: 'Rapid', val: Number(activeStudent.rapidRating || activeStudent.rating) || 1200, color: '#10b981' },
-            { label: 'Blitz', val: Number(activeStudent.blitzRating || activeStudent.rating) || 1180, color: '#f59e0b' },
-            { label: 'Puzzles', val: Number(activeStudent.puzzleRating) || 1400, color: '#8b5cf6' }
+            { label: 'Classical', val: classicalVal, color: '#2563eb' },
+            { label: 'Rapid', val: rapidVal, color: '#10b981' },
+            { label: 'Blitz', val: blitzVal, color: '#f59e0b' },
+            { label: 'Puzzles', val: puzzleVal, color: '#8b5cf6' }
           ];
 
           return `
@@ -297,8 +418,8 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                 <div style="font-size:13.5px;font-weight:700;color:var(--ds-text);margin-bottom:4px;">Class Attendance</div>
                 <div class="ds-caption" style="margin-bottom:8px;">Present vs. total classes held</div>
                 <div style="display:flex;flex-direction:column;gap:4px;font-size:12px;">
-                  <div style="display:flex;justify-content:space-between;"><span style="color:var(--ds-text-muted);">&#9679; Present</span><strong style="color:#059669;">${classesAtt} classes</strong></div>
-                  <div style="display:flex;justify-content:space-between;"><span style="color:var(--ds-text-muted);">&#9679; Absent</span><strong style="color:#dc2626;">${Math.max(0, classesTotal - classesAtt)} classes</strong></div>
+                  <div style="display:flex;justify-content:space-between;"><span style="color:var(--ds-text-muted);">&#9679; Present</span><strong style="color:#059669;">${pluralize(classesAtt, 'class', 'classes')}</strong></div>
+                  <div style="display:flex;justify-content:space-between;"><span style="color:var(--ds-text-muted);">&#9679; Absent</span><strong style="color:#dc2626;">${pluralize(realAbsentClasses, 'class', 'classes')}</strong></div>
                 </div>
               </div>
             </div>
@@ -333,7 +454,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                 <circle cx="55" cy="55" r="${ringR}" fill="none" stroke="#2563eb" stroke-width="11" stroke-linecap="round"
                   stroke-dasharray="${winDash.toFixed(1)} ${ringC.toFixed(1)}" transform="rotate(-90 55 55)" />
                 <text x="55" y="53" text-anchor="middle" font-size="18" font-weight="800" fill="var(--ds-text)">${winRatePct}%</text>
-                <text x="55" y="67" text-anchor="middle" font-size="9" font-weight="600" fill="var(--ds-text-muted)">SCORE RATE</text>
+                <text x="55" y="67" text-anchor="middle" font-size="9" font-weight="600" fill="var(--ds-text-muted)">${trnMaxPts > 0 ? 'SCORE RATE' : '0 EVENTS'}</text>
               </svg>
               <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:5px;">
                 <div style="font-size:13.5px;font-weight:700;color:var(--ds-text);">ELO Breakdown</div>
@@ -341,9 +462,9 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                   <div style="display:flex;align-items:center;gap:6px;font-size:11px;">
                     <span style="width:52px;color:var(--ds-text-muted);">${rb.label}</span>
                     <div style="flex:1;height:6px;border-radius:99px;background:var(--ds-border);overflow:hidden;">
-                      <div style="width:${Math.min(100, Math.round((rb.val / 2400) * 100))}%;height:100%;background:${rb.color};"></div>
+                      <div style="width:${rb.val > 0 ? Math.min(100, Math.round((rb.val / 2400) * 100)) : 0}%;height:100%;background:${rb.color};"></div>
                     </div>
-                    <strong class="ds-num" style="width:34px;text-align:right;color:var(--ds-text);">${rb.val}</strong>
+                    <strong class="ds-num" style="width:34px;text-align:right;color:var(--ds-text);">${rb.val > 0 ? rb.val : '—'}</strong>
                   </div>
                 `).join('')}
               </div>
@@ -406,7 +527,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                 </div>
                 ${renderBadge({ text: `Current ${activeStudent.rating || 1200}`, variant: 'primary' })}
               </div>
-              ${renderRatingSparklineSvg(activeStudent.rating || 1200)}
+              ${renderRatingSparklineSvg(activeStudent, tournamentsPlayed)}
             </div>
             <div class="ds-card">
               <div class="ds-card-header">
@@ -419,7 +540,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                 </div>
                 ${renderBadge({ text: `${attVis.val}% Overall`, variant: attVis.val >= 90 ? 'success' : attVis.val >= 75 ? 'warning' : 'danger' })}
               </div>
-              ${renderAttendanceBarSvg(attVis.val)}
+              ${renderAttendanceBarSvg(stuSessions)}
             </div>
           </div>
 
@@ -558,11 +679,24 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                 <span class="ds-icon-chip success">${Icon('calendar-check', { size: 16 })}</span>
                 <div>
                   <h3 class="ds-section-title">Attendance History &amp; Analytics</h3>
-                  <div class="ds-caption">Current attendance score: ${attVis.val}%</div>
+                  <div class="ds-caption">Recorded attendance: ${attVis.val}% (${realPresentClasses}/${realTotalClasses} classes)</div>
                 </div>
               </div>
             </div>
-            ${renderAttendanceBarSvg(attVis.val)}
+            ${renderAttendanceBarSvg(stuSessions)}
+            ${stuSessions.length > 0 ? `
+              <div style="margin-top:14px;display:flex;flex-direction:column;gap:6px;">
+                ${stuSessions.slice(0, 12).map(s => `
+                  <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:8px;background:var(--ds-surface-2);font-size:12.5px;">
+                    <div>
+                      <strong style="color:var(--ds-text);">${escapeHtml(s.topic)}</strong>
+                      <div class="ds-caption">${escapeHtml(s.date)} · ${escapeHtml(s.branchName)}</div>
+                    </div>
+                    ${renderBadge({ text: escapeHtml(s.status), variant: s.present ? 'success' : 'danger' })}
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
           </div>
         ` : ''}
 
@@ -1139,7 +1273,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                 </div>
                 <div>
                   <label class="ds-caption" style="display:block;margin-bottom:4px;">Student Full Name *</label>
-                  <input id="sf-name" class="ds-input" value="${escapeHtml(editingStudent?.name || '')}" placeholder="e.g. Kavindu Perera" />
+                  <input id="sf-name" class="ds-input" value="${escapeHtml(editingStudent?.name || '')}" placeholder="e.g. Mohamed Ayaan" />
                 </div>
                 <div>
                   <label class="ds-caption" style="display:block;margin-bottom:4px;">Age Category</label>
