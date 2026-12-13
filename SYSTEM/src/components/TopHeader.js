@@ -103,6 +103,16 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
       </div>
 
       <div class="header-right-group" style="display: flex; align-items: center; gap: 0.65rem;">
+        ${!isStudent ? (() => {
+          const curTab = (typeof window !== 'undefined' && (window.__ncuActiveTab || String(window.location.hash || '').replace(/^#\/?/, '').split('?')[0])) || 'dashboard';
+          const onMainMenu = !curTab || curTab === 'dashboard';
+          return `
+            <button id="header-exit-menu-btn" type="button" class="ds-btn ds-btn-sm pk-exit-menu-btn ${onMainMenu ? 'is-on-main' : 'is-subpage'}" title="Exit current view and go to Main Menu (Dashboard)" aria-label="Exit to Main Menu">
+              ${Icon('home', { size: 14 })}
+              <span class="pk-exit-menu-label">${onMainMenu ? 'Main Menu' : 'Exit to Menu'}</span>
+            </button>
+          `;
+        })() : ''}
         ${canPos ? `
           <button id="header-new-sale-btn" type="button" class="ds-btn ds-btn-primary ds-btn-sm" title="Open Fee Billing & Chess POS" aria-label="New Sale">
             ${Icon('plus', { size: 14 })}
@@ -605,6 +615,20 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
     };
   }
 
+  const exitMenuBtn = container.querySelector('#header-exit-menu-btn');
+  if (exitMenuBtn) {
+    exitMenuBtn.onclick = () => {
+      document.getElementById('sp-fee-popover-backdrop')?.remove();
+      document.getElementById('sp-pin-modal-backdrop')?.remove();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('ncu-exit-to-main-menu'));
+        if (window.__navigateToTab) {
+          window.__navigateToTab('dashboard');
+        }
+      }
+    };
+  }
+
   const newSaleBtn = container.querySelector('#header-new-sale-btn');
   if (newSaleBtn) {
     newSaleBtn.onclick = () => {
@@ -676,6 +700,17 @@ export function updateTopHeader(container, store) {
   if (!header) {
     renderTopHeader(container, null, null, store);
     return;
+  }
+
+  // 0. Update Exit to Main Menu button state
+  const exitMenuBtn = header.querySelector('#header-exit-menu-btn');
+  if (exitMenuBtn) {
+    const curTab = (typeof window !== 'undefined' && (window.__ncuActiveTab || String(window.location.hash || '').replace(/^#\/?/, '').split('?')[0])) || 'dashboard';
+    const onMainMenu = !curTab || curTab === 'dashboard';
+    exitMenuBtn.classList.toggle('is-on-main', onMainMenu);
+    exitMenuBtn.classList.toggle('is-subpage', !onMainMenu);
+    const lbl = exitMenuBtn.querySelector('.pk-exit-menu-label');
+    if (lbl) lbl.textContent = onMainMenu ? 'Main Menu' : 'Exit to Menu';
   }
 
   // 1. Update online status pill without re-creating DOM

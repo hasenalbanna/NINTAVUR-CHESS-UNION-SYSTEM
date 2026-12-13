@@ -453,6 +453,7 @@ function switchTab(newTab, options = {}, updateUrl = true) {
   // Close mobile sidebar on tab switch
   closeMobileSidebar();
   activeTab = normTab;
+  if (typeof window !== 'undefined') window.__ncuActiveTab = activeTab;
   tabOptions = options;
   if (updateUrl) {
     syncHashAndStorage(activeTab, true);
@@ -460,6 +461,8 @@ function switchTab(newTab, options = {}, updateUrl = true) {
     syncHashAndStorage(activeTab, false);
   }
   updateSidebarActiveTab(activeTab);
+  const hdrEl = document.getElementById('top-header-container');
+  if (hdrEl) updateTopHeader(hdrEl, store);
   renderMobileBottomNav();
   renderActiveView();
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -553,7 +556,10 @@ function closeMobileSidebar() {
 }
 
 function renderActiveView() {
-  if (typeof window !== 'undefined') window.__navigateToTab = switchTab;
+  if (typeof window !== 'undefined') {
+    window.__navigateToTab = switchTab;
+    window.__ncuActiveTab = activeTab;
+  }
   const viewportContainer = document.getElementById('viewport-container');
   if (!viewportContainer) return;
 

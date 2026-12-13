@@ -1349,24 +1349,45 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
     gap: 3px !important;
   }
   #header-new-sale-btn {
-    padding: 4px 7px !important;
+    padding: 0 !important;
+    width: 26px !important;
+    min-width: 26px !important;
+    min-height: 26px !important;
+    height: 26px !important;
     font-size: 10.5px !important;
   }
+  #header-exit-menu-btn {
+    padding: 0 7px !important;
+    min-height: 26px !important;
+    height: 26px !important;
+    font-size: 10.5px !important;
+    gap: 4px !important;
+  }
   #header-status-indicator-btn,
-  #header-undo-btn,
-  #header-redo-btn,
-  #header-bin-btn,
-  #header-notif-btn,
-  #theme-toggle-btn {
+  #header-alerts-btn,
+  #header-theme-toggle-btn {
     width: 26px !important;
     height: 26px !important;
     min-width: 26px !important;
+    padding: 0 !important;
   }
+  #header-recycle-bin-btn {
+    height: 26px !important;
+    min-height: 26px !important;
+    padding: 0 5px !important;
+  }
+  #header-undo-btn,
+  #header-redo-btn {
+    width: 22px !important;
+    min-width: 22px !important;
+    height: 24px !important;
+  }
+  #header-user-avatar-btn,
   #header-user-menu-btn,
   #top-header-container .header-user-avatar {
-    width: 30px !important;
-    height: 30px !important;
-    min-width: 30px !important;
+    width: 28px !important;
+    height: 28px !important;
+    min-width: 28px !important;
   }
 
   #stu-drawer-backdrop > [role="dialog"] {
@@ -3399,5 +3420,57 @@ html:not([data-theme="dark"]) .kpi-card-creative:nth-child(4n + 4)::before {
 
   html[data-theme="dark"] #mobile-bottom-nav .mobile-nav-item.active span {
     background: transparent !important;
+  }
+}
+
+/* Global Top Header Exit to Main Menu button */
+#header-exit-menu-btn.pk-exit-menu-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+#header-exit-menu-btn.pk-exit-menu-btn.is-subpage {
+  background: rgba(239, 68, 68, 0.12) !important;
+  border: 1px solid rgba(239, 68, 68, 0.42) !important;
+  color: #dc2626 !important;
+}
+
+#header-exit-menu-btn.pk-exit-menu-btn.is-subpage:hover {
+  background: rgba(239, 68, 68, 0.20) !important;
+  border-color: #dc2626 !important;
+}
+
+html[data-theme="dark"] #header-exit-menu-btn.pk-exit-menu-btn.is-subpage {
+  background: rgba(239, 68, 68, 0.18) !important;
+  border-color: rgba(248, 113, 113, 0.48) !important;
+  color: #fca5a5 !important;
+}
+
+html[data-theme="dark"] #header-exit-menu-btn.pk-exit-menu-btn.is-on-main {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  color: #e2e8f0 !important;
+}
+
+@media (max-width: 640px) {
+  .erp-top-header {
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+    gap: 4px !important;
+  }
+  #top-header-container .header-right-group {
+    gap: 3px !important;
+    min-width: 0;
+  }
+  #header-exit-menu-btn .pk-exit-menu-label {
+    font-size: 10.5px;
+  }
+  #header-new-sale-btn span {
+    display: none;
   }
 }

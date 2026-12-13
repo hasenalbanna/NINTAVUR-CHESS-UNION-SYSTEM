@@ -54,6 +54,15 @@ let selectedIds = new Set();
 let showStudentDrawer = false;
 let editingStudentId = null;
 let openRowMenuId = null;
+if (typeof window !== 'undefined' && !window.__ncuCustomersExitBound) {
+  window.__ncuCustomersExitBound = true;
+  window.addEventListener('ncu-exit-to-main-menu', () => {
+    activeStudentId = null;
+    showStudentDrawer = false;
+    editingStudentId = null;
+    openRowMenuId = null;
+  });
+}
 
 function pluralize(count, singular, plural = `${singular}s`) {
   return `${count} ${count === 1 ? singular : plural}`;
