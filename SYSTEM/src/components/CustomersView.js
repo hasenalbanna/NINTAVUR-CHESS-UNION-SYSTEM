@@ -30,7 +30,8 @@ import {
   renderPinVerifyModalHtml,
   RatingChart,
   AttendanceChart,
-  EmptyState
+  EmptyState,
+  renderDeleteStudentModalHtml
 } from './studentProfile/StudentProfileComponents.js';
 
 export function detectCustomerGender(customerOrTitle) {
@@ -112,6 +113,7 @@ function resolveRealStudentCoach(student, branches = [], coaches = []) {
 
 function getStudentRealSessions(student, attendanceSessions = []) {
   if (!student || !Array.isArray(attendanceSessions)) return [];
+  const stuDailyHrs = Number(student.hoursPerDay ?? student.dailyHours) > 0 ? Number(student.hoursPerDay ?? student.dailyHours) : 2;
   const rows = [];
   attendanceSessions.forEach(sess => {
     if (!sess) return;
@@ -126,16 +128,32 @@ function getStudentRealSessions(student, attendanceSessions = []) {
     }
     if (status !== null) {
       const stLower = String(status).toLowerCase();
+      const isPresent = stLower === 'present' || stLower === 'late' || stLower === 'excused';
+      const loggedHrs = Number(sess.studentHours?.[student.id] ?? sess.durationHours);
       rows.push({
         date: String(sess.date || sess.createdAt || '').slice(0, 10),
         topic: sess.topic || sess.groupName || 'Training Session',
         branchName: sess.branchName || student.branchName || '',
         status: String(status),
-        present: stLower === 'present' || stLower === 'late' || stLower === 'excused'
+        present: isPresent,
+        hours: isPresent ? (loggedHrs > 0 ? loggedHrs : stuDailyHrs) : 0
       });
     }
   });
   return rows.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+
+function getStudentRealAttMetrics(student, attendanceSessions = [], monthPrefix = '') {
+  const sessions = getStudentRealSessions(student, attendanceSessions);
+  const total = sessions.length;
+  const present = sessions.filter(s => s.present).length;
+  const pct = total > 0 ? Math.round((present / total) * 100) : 0;
+  const dailyHours = Number(student?.hoursPerDay ?? student?.dailyHours) > 0 ? Number(student.hoursPerDay ?? student.dailyHours) : 2;
+  const curMonthPrefix = monthPrefix || new Date().toISOString().slice(0, 7);
+  const monthSessions = sessions.filter(s => s.present && String(s.date || '').startsWith(curMonthPrefix));
+  const monthHours = Math.round(monthSessions.reduce((sum, s) => sum + (Number(s.hours) > 0 ? Number(s.hours) : dailyHours), 0) * 10) / 10;
+  const totalHours = Math.round(sessions.filter(s => s.present).reduce((sum, s) => sum + (Number(s.hours) > 0 ? Number(s.hours) : dailyHours), 0) * 10) / 10;
+  return { sessions, total, present, absent: Math.max(0, total - present), pct, dailyHours, monthHours, monthPresentCount: monthSessions.length, totalHours };
 }
 
 function renderRatingSparklineSvg(student, tournamentsPlayed = []) {
@@ -258,6 +276,43 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
   const branches = Array.isArray(store.branches) ? store.branches : [];
   const coaches = Array.isArray(store.coaches) ? store.coaches : [];
   const orders = Array.isArray(store.orders) ? store.orders : [];
+  const allAttSessions = Array.isArray(store.attendanceSessions) ? store.attendanceSessions : [];
+  const currentMonthYm = new Date().toISOString().slice(0, 7);
+  const isSuperAdminUser = Boolean(
+    store.currentUser &&
+    (store.currentUser.role === 'super_admin' || store.isSuperAdmin?.(store.currentUser.email))
+  );
+
+  const openDeleteStudentConfirm = (stu) => {
+    if (!stu || !isSuperAdminUser) {
+      return showToast('Only Super Admins can delete student records.', 'error');
+    }
+    document.getElementById('sp-delete-stu-backdrop')?.remove();
+    const wrap = document.createElement('div');
+    wrap.innerHTML = renderDeleteStudentModalHtml({ studentName: stu.name, studentNo: stu.studentNo });
+    const backdrop = wrap.firstElementChild;
+    document.body.appendChild(backdrop);
+
+    const closeDel = () => {
+      document.removeEventListener('keydown', onEsc);
+      backdrop.remove();
+    };
+    const onEsc = (e) => { if (e.key === 'Escape') closeDel(); };
+    document.addEventListener('keydown', onEsc);
+    backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closeDel(); });
+    backdrop.querySelector('#sp-delete-stu-close')?.addEventListener('click', closeDel);
+    backdrop.querySelector('#sp-delete-stu-cancel')?.addEventListener('click', closeDel);
+    backdrop.querySelector('#sp-delete-stu-confirm')?.addEventListener('click', () => {
+      closeDel();
+      const ok = store.deleteCustomer?.(stu.id, `Deleted by Super Admin (${store.currentUser?.email || 'super_admin'})`);
+      if (ok) {
+        if (activeStudentId === stu.id) activeStudentId = null;
+        selectedIds.delete(stu.id);
+        showToast(`Deleted "${stu.name}" (moved to Recycle Bin).`, 'info');
+        renderCustomersView(container, store, switchTab);
+      }
+    });
+  };
 
   // ==========================================================================
   // 1. 360-DEGREE STUDENT PROFILE VIEW (With Tabs & Charts)
@@ -280,14 +335,16 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     const isMonthlyDue = activeStudent.feeStatus === 'Due';
     const tournamentsPlayed = Array.isArray(activeStudent.tournamentsPlayed) ? activeStudent.tournamentsPlayed : [];
     const achievements = Array.isArray(activeStudent.achievements) ? activeStudent.achievements : [];
-    const allAttSessions = Array.isArray(store.attendanceSessions) ? store.attendanceSessions : [];
-    const stuSessions = getStudentRealSessions(activeStudent, allAttSessions);
-    const realTotalClasses = stuSessions.length;
-    const realPresentClasses = stuSessions.filter(s => s.present).length;
-    const realAbsentClasses = Math.max(0, realTotalClasses - realPresentClasses);
-    const effectiveAttPct = realTotalClasses > 0
-      ? Math.round((realPresentClasses / realTotalClasses) * 100)
-      : Math.max(0, Math.min(100, Number(activeStudent.attendancePct ?? 0)));
+    const allAttSessionsLocal = allAttSessions;
+    const stuAtt = getStudentRealAttMetrics(activeStudent, allAttSessionsLocal, currentMonthYm);
+    const stuSessions = stuAtt.sessions;
+    const realTotalClasses = stuAtt.total;
+    const realPresentClasses = stuAtt.present;
+    const realAbsentClasses = stuAtt.absent;
+    const dailyHours = stuAtt.dailyHours;
+    const monthHours = stuAtt.monthHours;
+    const monthPresentCount = stuAtt.monthPresentCount;
+    const effectiveAttPct = stuAtt.pct;
     const attVis = getAttendanceVisual(effectiveAttPct);
 
     const nowD = new Date();
@@ -537,6 +594,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
           <div class="sp-actions">
             <button type="button" id="stu-prof-wa-report" class="sp-btn">${Icon('message-circle', { size: 15 })}<span>Message Parent</span></button>
             <button type="button" id="stu-prof-edit" class="sp-btn">${Icon(hasPaidProtection ? 'lock' : 'edit', { size: 15 })}<span>Edit Student</span></button>
+            ${isSuperAdminUser ? `<button type="button" id="stu-prof-delete" class="sp-btn" style="color:var(--sp-due);border-color:var(--sp-due-border);">${Icon('trash', { size: 15 })}<span>Delete</span></button>` : ''}
             <button type="button" id="stu-prof-bill" class="sp-btn sp-btn-primary">${Icon('wallet', { size: 15 })}<span>Record Payment</span></button>
           </div>
         </header>
@@ -565,7 +623,9 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                 <div class="sp-hero-subline">
                   Batch: <strong>${escapeHtml(activeStudent.batch || 'Foundation')}</strong> ·
                   Category: <strong>${escapeHtml(activeStudent.ageCategory || 'U12')}</strong> ·
-                  School: <strong>${escapeHtml(activeStudent.school || 'Not specified')}</strong>
+                  School: <strong>${escapeHtml(activeStudent.school || 'Not specified')}</strong> ·
+                  Daily Class: <strong>${dailyHours}h/day</strong> ·
+                  This Month: <strong>${monthHours}h</strong>
                 </div>
               </div>
             </div>
@@ -574,7 +634,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
               ${StatCard({
                 label: 'Attendance',
                 value: `${attVis.val}%`,
-                trend: realTotalClasses > 0 ? `${realPresentClasses}/${realTotalClasses} classes` : 'No sessions yet',
+                trend: realTotalClasses > 0 ? `${realPresentClasses}/${realTotalClasses} · ${monthHours}h mo` : `0h mo (${dailyHours}h/day)`,
                 trendType: attVis.val >= 90 ? 'up' : (realTotalClasses > 0 ? 'warn' : 'neutral'),
                 icon: 'calendar-check'
               })}
@@ -625,89 +685,96 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
 
         ${activeProfileTab === 'overview' ? `
           <div class="sp-grid-12">
-            <!-- Row 1 Card 1: Class Attendance (Single Donut) -->
-            <section class="sp-card sp-col-4" aria-label="Class attendance overview">
-              <div class="sp-card-header">
-                <div class="sp-card-title-group">
-                  <h3 class="sp-section-title">${Icon('calendar-check', { size: 17 })}<span>Class Attendance</span></h3>
-                  <p class="sp-caption">Present vs total classes held</p>
+            <!-- Row 1: All 3 Progress Cards Strictly in ONE Horizontal Row -->
+            <div class="sp-progress-row">
+              <!-- Card 1: Class Attendance (Circle Donut + Monthly Hours) -->
+              <section class="sp-card" aria-label="Class attendance overview">
+                <div class="sp-card-header">
+                  <div class="sp-card-title-group">
+                    <h3 class="sp-section-title">${Icon('calendar-check', { size: 17 })}<span>Class Attendance</span></h3>
+                    <p class="sp-caption">${dailyHours}h/day · ${monthHours}h this month</p>
+                  </div>
+                  ${StatusChip({ status: attPct >= 90 ? 'Paid' : realTotalClasses === 0 ? 'Neutral' : 'Due', label: realTotalClasses > 0 ? `${attPct}%` : '0%' })}
                 </div>
-                ${StatusChip({ status: attPct >= 90 ? 'Paid' : realTotalClasses === 0 ? 'Neutral' : 'Due', label: realTotalClasses > 0 ? `${attPct}%` : 'No data' })}
-              </div>
-              <div class="sp-donut-row">
-                <svg viewBox="0 0 100 100" style="width:94px;height:94px;flex-shrink:0;" role="img" aria-label="${attPct} percent attendance">
-                  <circle cx="50" cy="50" r="${ringR}" fill="none" stroke="var(--sp-neutral-bg)" stroke-width="10" />
-                  <circle cx="50" cy="50" r="${ringR}" fill="none" stroke="${attPct >= 90 ? 'var(--sp-paid)' : attPct >= 75 ? '#f59e0b' : 'var(--sp-due)'}" stroke-width="10" stroke-linecap="round"
-                    stroke-dasharray="${attDash.toFixed(1)} ${ringC.toFixed(1)}" transform="rotate(-90 50 50)" />
-                  <text x="50" y="54" text-anchor="middle" font-size="18" font-weight="800" fill="var(--sp-text)">${attPct}%</text>
-                </svg>
+                <div class="sp-donut-row">
+                  <svg viewBox="0 0 100 100" style="width:88px;height:88px;flex-shrink:0;" role="img" aria-label="${attPct} percent attendance">
+                    <circle cx="50" cy="50" r="${ringR}" fill="none" stroke="var(--sp-neutral-bg)" stroke-width="10" />
+                    <circle cx="50" cy="50" r="${ringR}" fill="none" stroke="${attPct >= 90 ? 'var(--sp-paid)' : attPct >= 75 ? '#f59e0b' : 'var(--sp-due)'}" stroke-width="10" stroke-linecap="round"
+                      stroke-dasharray="${attDash.toFixed(1)} ${ringC.toFixed(1)}" transform="rotate(-90 50 50)" />
+                    <text x="50" y="54" text-anchor="middle" font-size="18" font-weight="800" fill="var(--sp-text)">${attPct}%</text>
+                  </svg>
+                  <div class="sp-metric-list">
+                    <div class="sp-metric-item">
+                      <span class="sp-metric-label"><span class="sp-dot" style="background:var(--sp-paid);"></span>Present</span>
+                      <strong style="color:var(--sp-paid);">${pluralize(realPresentClasses, 'day', 'days')}</strong>
+                    </div>
+                    <div class="sp-metric-item">
+                      <span class="sp-metric-label"><span class="sp-dot" style="background:var(--sp-due);"></span>Absent</span>
+                      <strong style="color:var(--sp-due);">${pluralize(realAbsentClasses, 'day', 'days')}</strong>
+                    </div>
+                    <div class="sp-metric-item">
+                      <span class="sp-metric-label"><span class="sp-dot" style="background:#3b82f6;"></span>Month Hrs</span>
+                      <strong>${monthHours}h</strong>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Card 2: Monthly Fee Status (Circle + Segmented Bar) -->
+              <section class="sp-card" aria-label="Monthly fee settlement breakdown">
+                <div class="sp-card-header">
+                  <div class="sp-card-title-group">
+                    <h3 class="sp-section-title">${Icon('wallet', { size: 17 })}<span>Fee Status (${curYr})</span></h3>
+                    <p class="sp-caption">${paidMoCount + freeMoCount} of ${totalElapsedMo} elapsed months covered</p>
+                  </div>
+                  ${StatusChip({ status: dueMoCount > 0 ? 'Due' : 'Paid', label: `${feePct}%` })}
+                </div>
+                <div class="sp-seg-bar-track" role="img" aria-label="Paid ${paidMoCount} months, Free ${freeMoCount} months, Due ${dueMoCount} months">
+                  ${feePaidPct > 0 ? `<div class="sp-seg-slice" style="width:${feePaidPct}%;background:var(--sp-paid);"></div>` : ''}
+                  ${feeFreePct > 0 ? `<div class="sp-seg-slice" style="width:${feeFreePct}%;background:var(--sp-free);"></div>` : ''}
+                  ${feeDuePct > 0 ? `<div class="sp-seg-slice" style="width:${feeDuePct}%;background:var(--sp-due);"></div>` : ''}
+                </div>
                 <div class="sp-metric-list">
                   <div class="sp-metric-item">
-                    <span class="sp-metric-label"><span class="sp-dot" style="background:var(--sp-paid);"></span>Present</span>
-                    <strong style="color:var(--sp-paid);">${pluralize(realPresentClasses, 'class', 'classes')}</strong>
+                    <span class="sp-metric-label"><span class="sp-dot" style="background:var(--sp-paid);"></span>Paid</span>
+                    <strong>${paidMoCount}</strong>
                   </div>
                   <div class="sp-metric-item">
-                    <span class="sp-metric-label"><span class="sp-dot" style="background:var(--sp-due);"></span>Absent</span>
-                    <strong style="color:var(--sp-due);">${pluralize(realAbsentClasses, 'class', 'classes')}</strong>
+                    <span class="sp-metric-label"><span class="sp-dot" style="background:var(--sp-free);"></span>Free</span>
+                    <strong>${freeMoCount}</strong>
+                  </div>
+                  <div class="sp-metric-item">
+                    <span class="sp-metric-label"><span class="sp-dot" style="background:var(--sp-due);"></span>Due</span>
+                    <strong>${dueMoCount}</strong>
                   </div>
                 </div>
-              </div>
-            </section>
+              </section>
 
-            <!-- Row 1 Card 2: Monthly Fee Status (Segmented Progress Bar) -->
-            <section class="sp-card sp-col-4" aria-label="Monthly fee settlement breakdown">
-              <div class="sp-card-header">
-                <div class="sp-card-title-group">
-                  <h3 class="sp-section-title">${Icon('wallet', { size: 17 })}<span>Fee Status (${curYr})</span></h3>
-                  <p class="sp-caption">${paidMoCount + freeMoCount} of ${totalElapsedMo} elapsed months covered</p>
+              <!-- Card 3: ELO Breakdown (Horizontal Bars + Score Rate Tooltip) -->
+              <section class="sp-card" aria-label="ELO rating breakdown">
+                <div class="sp-card-header">
+                  <div class="sp-card-title-group">
+                    <h3 class="sp-section-title">${Icon('trophy', { size: 17 })}<span>ELO Breakdown</span></h3>
+                    <p class="sp-caption">${trnMaxPts > 0 ? `Score rate: ${winRatePct}% (${pluralize(tournamentsPlayed.length, 'event', 'events')})` : 'Ratings by format'}</p>
+                  </div>
+                  <button type="button" class="sp-tooltip-trigger" aria-label="Explain score rate">
+                    ${Icon('info', { size: 13 })}
+                    <span class="sp-tooltip-bubble">Score rate measures tournament points earned divided by maximum possible round points across logged academy and FIDE events.</span>
+                  </button>
                 </div>
-                ${StatusChip({ status: dueMoCount > 0 ? 'Due' : 'Paid', label: `${feePct}% settled` })}
-              </div>
-              <div class="sp-seg-bar-track" role="img" aria-label="Paid ${paidMoCount} months, Free ${freeMoCount} months, Due ${dueMoCount} months">
-                ${feePaidPct > 0 ? `<div class="sp-seg-slice" style="width:${feePaidPct}%;background:var(--sp-paid);"></div>` : ''}
-                ${feeFreePct > 0 ? `<div class="sp-seg-slice" style="width:${feeFreePct}%;background:var(--sp-free);"></div>` : ''}
-                ${feeDuePct > 0 ? `<div class="sp-seg-slice" style="width:${feeDuePct}%;background:var(--sp-due);"></div>` : ''}
-              </div>
-              <div class="sp-metric-list">
-                <div class="sp-metric-item">
-                  <span class="sp-metric-label"><span class="sp-dot" style="background:var(--sp-paid);"></span>Paid Months</span>
-                  <strong>${paidMoCount}</strong>
-                </div>
-                <div class="sp-metric-item">
-                  <span class="sp-metric-label"><span class="sp-dot" style="background:var(--sp-free);"></span>Free / Waiver</span>
-                  <strong>${freeMoCount}</strong>
-                </div>
-                <div class="sp-metric-item">
-                  <span class="sp-metric-label"><span class="sp-dot" style="background:var(--sp-due);"></span>Unpaid / Due</span>
-                  <strong>${dueMoCount}</strong>
-                </div>
-              </div>
-            </section>
-
-            <!-- Row 1 Card 3: ELO Breakdown (Horizontal Bars + Score Rate Tooltip) -->
-            <section class="sp-card sp-col-4" aria-label="ELO rating breakdown">
-              <div class="sp-card-header">
-                <div class="sp-card-title-group">
-                  <h3 class="sp-section-title">${Icon('trophy', { size: 17 })}<span>ELO Breakdown</span></h3>
-                  <p class="sp-caption">${trnMaxPts > 0 ? `Score rate: ${winRatePct}% of points won (${pluralize(tournamentsPlayed.length, 'event', 'events')})` : 'Official ratings by chess discipline'}</p>
-                </div>
-                <button type="button" class="sp-tooltip-trigger" aria-label="Explain score rate">
-                  ${Icon('info', { size: 13 })}
-                  <span class="sp-tooltip-bubble">Score rate measures tournament points earned divided by maximum possible round points across logged academy and FIDE events.</span>
-                </button>
-              </div>
-              <div class="sp-elo-bars">
-                ${ratingsBar.map(rb => `
-                  <div class="sp-elo-row">
-                    <span style="color:var(--sp-text-muted);font-weight:500;">${rb.label}</span>
-                    <div class="sp-elo-track">
-                      <div class="sp-elo-fill" style="width:${rb.val > 0 ? Math.min(100, Math.round((rb.val / 2400) * 100)) : 0}%;background:${rb.color};"></div>
+                <div class="sp-elo-bars">
+                  ${ratingsBar.map(rb => `
+                    <div class="sp-elo-row">
+                      <span style="color:var(--sp-text-muted);font-weight:500;">${rb.label}</span>
+                      <div class="sp-elo-track">
+                        <div class="sp-elo-fill" style="width:${rb.val > 0 ? Math.min(100, Math.round((rb.val / 2400) * 100)) : 0}%;background:${rb.color};"></div>
+                      </div>
+                      <strong style="text-align:right;font-variant-numeric:tabular-nums;">${rb.val > 0 ? rb.val : '—'}</strong>
                     </div>
-                    <strong style="text-align:right;font-variant-numeric:tabular-nums;">${rb.val > 0 ? rb.val : '—'}</strong>
-                  </div>
-                `).join('')}
-              </div>
-            </section>
+                  `).join('')}
+                </div>
+              </section>
+            </div>
 
             <!-- Row 2: Monthly Fee Tracker (Single StatusChip per cell + Click Popover) -->
             ${FeeTracker({
@@ -740,7 +807,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                 </div>
                 ${StatusChip({ status: attVis.val >= 90 ? 'Paid' : realTotalClasses === 0 ? 'Neutral' : 'Due', label: `${attVis.val}% Overall` })}
               </div>
-              ${AttendanceChart({ stuSessions })}
+              ${AttendanceChart({ stuSessions, dailyHours })}
             </section>
 
             <!-- Row 4: Achievements -->
@@ -872,18 +939,38 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
           <div class="sp-card">
             <div class="sp-card-header">
               <div class="sp-card-title-group">
-                <h3 class="sp-section-title">${Icon('calendar-check', { size: 17 })}<span>Attendance History &amp; Analytics</span></h3>
-                <p class="sp-caption">Recorded attendance: ${attVis.val}% (${realPresentClasses}/${realTotalClasses} classes)</p>
+                <h3 class="sp-section-title">${Icon('clock', { size: 17 })}<span>Daily Class Hours &amp; Monthly Total</span></h3>
+                <p class="sp-caption">Default class duration is 2 hours per day. Edit below to update monthly total hours.</p>
+              </div>
+              <span class="sp-hours-pill">${monthHours} hrs (${currentMonthYm}) · ${monthPresentCount} ${monthPresentCount === 1 ? 'day' : 'days'}</span>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;">
+              <div class="sp-field" style="width:180px;">
+                <label for="stu-att-daily-hours">Hours Per Day</label>
+                <input id="stu-att-daily-hours" type="number" min="0.5" max="12" step="0.5" class="sp-input" value="${dailyHours}" />
+              </div>
+              <button type="button" id="stu-save-hours-btn" class="sp-btn sp-btn-primary">${Icon('check', { size: 15 })}<span>Save Daily Hours</span></button>
+              <div class="sp-caption" style="padding-bottom:10px;">
+                Total Hours This Month: <strong>${monthHours} hrs</strong> · All-Time Logged: <strong>${stuAtt.totalHours} hrs</strong>
               </div>
             </div>
-            ${AttendanceChart({ stuSessions })}
+          </div>
+
+          <div class="sp-card">
+            <div class="sp-card-header">
+              <div class="sp-card-title-group">
+                <h3 class="sp-section-title">${Icon('calendar-check', { size: 17 })}<span>Attendance History &amp; Analytics</span></h3>
+                <p class="sp-caption">Real recorded attendance: ${attVis.val}% (${realPresentClasses}/${realTotalClasses} classes · ${stuAtt.totalHours} hrs total)</p>
+              </div>
+            </div>
+            ${AttendanceChart({ stuSessions, dailyHours })}
             ${stuSessions.length > 0 ? `
               <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px;">
                 ${stuSessions.slice(0, 12).map(s => `
                   <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:10px;background:var(--sp-surface-muted);border:1px solid var(--sp-border);font-size:14px;">
                     <div>
                       <strong style="color:var(--sp-text);">${escapeHtml(s.topic)}</strong>
-                      <div class="sp-caption">${formatConsistentDate(s.date)} · ${escapeHtml(s.branchName)}</div>
+                      <div class="sp-caption">${formatConsistentDate(s.date)} · ${escapeHtml(s.branchName)}${s.present ? ` · ${s.hours}h` : ''}</div>
                     </div>
                     ${StatusChip({ status: s.present ? 'Paid' : 'Due', label: s.status })}
                   </div>
@@ -998,6 +1085,26 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
         );
       } else {
         openDrawer();
+      }
+    });
+    container.querySelector('#stu-prof-delete')?.addEventListener('click', () => {
+      openDeleteStudentConfirm(activeStudent);
+    });
+    container.querySelector('#stu-save-hours-btn')?.addEventListener('click', () => {
+      const nextHrs = Math.max(0.5, Number(container.querySelector('#stu-att-daily-hours')?.value) || 2);
+      const applyHours = () => {
+        store.saveStudent({ ...activeStudent, hoursPerDay: nextHrs });
+        showToast(`Updated daily class duration to ${nextHrs} hrs/day for ${activeStudent.name}.`, 'success');
+        renderCustomersView(container, store, switchTab);
+      };
+      if (hasPaidProtection) {
+        requirePinThen(
+          'Unlock Paid Student Profile',
+          'Paid fee records exist on this profile. Enter PIN (1234) to update daily class hours.',
+          applyHours
+        );
+      } else {
+        applyHours();
       }
     });
 
@@ -1141,7 +1248,10 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
   const pageItems = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   const avgRating = students.length ? Math.round(students.reduce((a, s) => a + (Number(s.rating) || 1200), 0) / students.length) : 1200;
-  const avgAttendance = students.length ? Math.round(students.reduce((a, s) => a + (Number(s.attendancePct ?? 100)), 0) / students.length) : 100;
+  const attMetricsMap = new Map(students.map(s => [s.id, getStudentRealAttMetrics(s, allAttSessions, currentMonthYm)]));
+  const avgAttendance = students.length
+    ? Math.round(students.reduce((a, s) => a + (attMetricsMap.get(s.id)?.pct ?? 0), 0) / students.length)
+    : 0;
   const ratedCount = students.filter(s => s.fideId).length;
   const feesDueCount = students.filter(s => hasFeesDue(s, orders)).length;
 
@@ -1277,7 +1387,8 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
       }) : viewMode === 'cards' ? `
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;">
           ${pageItems.map(s => {
-            const att = getAttendanceVisual(s.attendancePct ?? 100);
+            const stuM = attMetricsMap.get(s.id) || { pct: 0, total: 0, present: 0, dailyHours: 2, monthHours: 0 };
+            const att = stuM.total > 0 ? getAttendanceVisual(stuM.pct) : { val: 0, color: 'var(--ds-text-muted)', bg: 'var(--ds-surface-2)', border: 'var(--ds-border)' };
             return `
               <div class="ds-card stu-row-card" data-id="${escapeHtml(s.id)}" style="cursor:pointer;">
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:12px;">
@@ -1295,7 +1406,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                 </div>
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
                   <div class="ds-caption">Branch: <b style="color:var(--ds-text);">${escapeHtml(s.branchName || '-')}</b></div>
-                  <div class="ds-caption">Attendance: <b style="color:${att.color};">${att.val}%</b></div>
+                  <div class="ds-caption">Attendance: <b style="color:${att.color};">${stuM.total > 0 ? `${att.val}% (${stuM.monthHours}h mo)` : `0% (${stuM.dailyHours}h/d)`}</b></div>
                 </div>
                 <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--ds-border);">
                   <span class="ds-caption">${s.tournamentsPlayed?.length || 0} events · ${s.tournamentPoints ?? 0} pts</span>
@@ -1325,7 +1436,8 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
             </thead>
             <tbody>
               ${pageItems.map(s => {
-                const att = getAttendanceVisual(s.attendancePct ?? 100);
+                const stuM = attMetricsMap.get(s.id) || { pct: 0, total: 0, present: 0, dailyHours: 2, monthHours: 0 };
+                const att = stuM.total > 0 ? getAttendanceVisual(stuM.pct) : { val: 0, color: 'var(--ds-text-muted)', bg: 'var(--ds-surface-2)', border: 'var(--ds-border)' };
                 const phone = s.whatsappPhone || s.parentPhone || s.phone || '';
                 const evCount = s.tournamentsPlayed?.length || 0;
                 return `
@@ -1372,6 +1484,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                         </div>
                         <span class="ds-num" style="font-size:11.5px;font-weight:600;color:${att.color};">${att.val}%</span>
                       </div>
+                      <div class="ds-caption ds-num" style="margin-top:2px;">${stuM.monthHours}h mo · ${stuM.dailyHours}h/day</div>
                     </td>
                     <td>
                       <div style="display:flex;align-items:center;gap:5px;font-weight:500;">
@@ -1610,6 +1723,10 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                   <label class="ds-caption" style="display:block;margin-bottom:4px;">Monthly Fee (LKR)</label>
                   <input id="sf-fee" type="number" class="ds-input ds-num" value="${editingStudent?.monthlyFee || 4500}" />
                 </div>
+                <div style="grid-column:span 2;">
+                  <label class="ds-caption" style="display:block;margin-bottom:4px;">Hours Per Day (Default: 2 hours)</label>
+                  <input id="sf-hours-per-day" type="number" min="0.5" max="12" step="0.5" class="ds-input ds-num" value="${Number(editingStudent?.hoursPerDay ?? editingStudent?.dailyHours) || 2}" />
+                </div>
               </div>
             </div>
             <div id="sf-form-error" style="display:none;padding:10px 12px;border-radius:8px;background:var(--ds-danger-bg);border:1px solid var(--ds-danger-border);color:var(--ds-danger);font-size:12.5px;"></div>
@@ -1812,6 +1929,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
       portalEnabled: portalEnabled && Boolean(email),
       portalAllowGoogle,
       monthlyFee: Number(container.querySelector('#sf-fee')?.value) || 4500,
+      hoursPerDay: Math.max(0.5, Number(container.querySelector('#sf-hours-per-day')?.value) || 2),
       photoUrl: container.querySelector('#sf-photo-data')?.value ?? (editingStudent?.photoUrl || ''),
       school: container.querySelector('#sf-school')?.value?.trim(),
       address: container.querySelector('#sf-address')?.value?.trim()
@@ -2030,7 +2148,8 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
         <button type="button" class="ds-cmdk-item" data-act="edit"><span>${Icon('edit', { size: 14 })} Edit student</span></button>
         <button type="button" class="ds-cmdk-item" data-act="bill"><span>${Icon('wallet', { size: 14 })} Record payment</span></button>
         <button type="button" class="ds-cmdk-item" data-act="wa"><span>${Icon('message-circle', { size: 14 })} Send WhatsApp</span></button>
-        <button type="button" class="ds-cmdk-item" data-act="archive" style="color:var(--ds-danger);"><span>${Icon('archive', { size: 14 })} Archive</span></button>
+        <button type="button" class="ds-cmdk-item" data-act="archive" style="color:var(--ds-warning,#d97706);"><span>${Icon('archive', { size: 14 })} Archive</span></button>
+        ${isSuperAdminUser ? `<button type="button" class="ds-cmdk-item" data-act="delete" style="color:var(--ds-danger,#dc2626);"><span>${Icon('trash', { size: 14 })} Delete student</span></button>` : ''}
       `;
       document.body.appendChild(menu);
 
@@ -2071,6 +2190,10 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
         store.saveStudent({ ...stu, status: 'Inactive', archived: true });
         showToast(`Archived ${stu.name}.`, 'info');
         renderCustomersView(container, store, switchTab);
+      });
+      menu.querySelector('[data-act="delete"]')?.addEventListener('click', () => {
+        closeFloatingRowMenu();
+        openDeleteStudentConfirm(stu);
       });
 
       const onOutsideClick = () => {

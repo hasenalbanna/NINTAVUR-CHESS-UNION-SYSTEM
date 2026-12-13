@@ -2939,12 +2939,13 @@ class Store {
       data: customer,
       deletedAt: nowIso,
       updatedAt: nowIso,
-      deletedBy: 'Admin',
+      deletedBy: this.currentUser?.name || this.currentUser?.email || 'Super Admin',
       reason
     };
     this.recycleBin.unshift(binEntry);
     this._broadcastFastOp({ kind: 'delete', prefix: 'cust', id, tombsPatch, binEntry });
     this.persist(false, 'Delete Customer', true);
+    this.notify();
     return true;
   }
 
@@ -3893,25 +3894,6 @@ class Store {
     return this.customers[idx];
   }
 
-  deleteCustomer(id) {
-    this.recordSnapshot('Delete customer');
-    const cust = this.customers.find(c => c.id === id);
-    if (!cust) return false;
-    this.customers = this.customers.filter(c => c.id !== id);
-    this.recycleBin.unshift({
-      id: 'bin-' + Date.now(),
-      type: 'customer',
-      title: cust.name,
-      meta: `Phone: ${cust.phone || 'N/A'} • Spent: Rs. ${(cust.totalSpent || 0).toLocaleString()}`,
-      data: cust,
-      deletedAt: new Date().toISOString(),
-      deletedBy: 'Admin',
-      reason: 'Deleted from CRM'
-    });
-    this.persist(false);
-    return true;
-  }
-
   saveSupplier(supplierData) {
     if (!Array.isArray(this.suppliers)) this.suppliers = [];
     let savedObj = null;
@@ -4304,6 +4286,9 @@ class Store {
       address: String(studentData.address || '').trim(),
       school: String(studentData.school || '').trim(),
       monthlyFee: Number(studentData.monthlyFee) || 4500,
+      hoursPerDay: (studentData.hoursPerDay !== undefined || studentData.dailyHours !== undefined)
+        ? (Math.max(0.5, Number(studentData.hoursPerDay ?? studentData.dailyHours) || 2))
+        : undefined,
       feeStatus: studentData.feeStatus || 'Paid',
       photoUrl: studentData.photoUrl !== undefined ? studentData.photoUrl : undefined,
       feePayments: Array.isArray(studentData.feePayments) ? studentData.feePayments : undefined,
@@ -4328,6 +4313,7 @@ class Store {
         ...normalized,
         portalEnabled: normalized.portalEnabled !== undefined ? normalized.portalEnabled : (prev.portalEnabled !== false && Boolean(normalized.email || prev.email)),
         portalAllowGoogle: normalized.portalAllowGoogle !== undefined ? normalized.portalAllowGoogle : (prev.portalAllowGoogle !== false),
+        hoursPerDay: normalized.hoursPerDay !== undefined ? normalized.hoursPerDay : (Number(prev.hoursPerDay ?? prev.dailyHours) > 0 ? Number(prev.hoursPerDay ?? prev.dailyHours) : 2),
         photoUrl: normalized.photoUrl !== undefined ? normalized.photoUrl : (prev.photoUrl || ''),
         feePayments: normalized.feePayments || prev.feePayments || [],
         tournamentsPlayed: normalized.tournamentsPlayed.length ? normalized.tournamentsPlayed : (prev.tournamentsPlayed || []),
@@ -4341,7 +4327,8 @@ class Store {
         totalSpent: 0,
         ordersCount: 0,
         createdAt: nowIso,
-        ...normalized
+        ...normalized,
+        hoursPerDay: normalized.hoursPerDay !== undefined ? normalized.hoursPerDay : 2
       };
       this.customers.unshift(saved);
     }
@@ -4830,7 +4817,19 @@ class Store {
     const branchId = sessionInput.branchId || (this.branches?.[0]?.id || '');
     const branchObj = (this.branches || []).find(b => b.id === branchId);
     const branchName = branchObj ? branchObj.name : (sessionInput.branchName || 'Main Branch');
-    const records = { ...(sessionInput.records || {}) };
+
+    const existingIdx = this.attendanceSessions.findIndex(s => s.date === dateStr && s.branchId === branchId);
+    const prevSession = existingIdx >= 0 ? this.attendanceSessions[existingIdx] : null;
+    const records = { ...(prevSession?.records || {}) };
+    Object.entries(sessionInput.records || {}).forEach(([sid, val]) => {
+      if (val === 'Present' || val === 'Absent' || val === 'Late' || val === 'Excused') {
+        records[sid] = val;
+      }
+    });
+    const studentHours = {
+      ...(prevSession?.studentHours || {}),
+      ...(sessionInput.studentHours || {})
+    };
 
     let presentCount = 0, absentCount = 0, lateCount = 0;
     Object.values(records).forEach(status => {
@@ -4839,15 +4838,15 @@ class Store {
       else if (status === 'Absent') absentCount++;
     });
 
-    const existingIdx = this.attendanceSessions.findIndex(s => s.date === dateStr && s.branchId === branchId);
     const sessionObj = {
-      id: existingIdx >= 0 ? this.attendanceSessions[existingIdx].id : `att-${dateStr}-${branchId}`,
+      id: prevSession ? prevSession.id : `att-${dateStr}-${branchId}`,
       date: dateStr,
       branchId,
       branchName,
       coachName: sessionInput.coachName || (branchObj?.headCoachName || 'Academy Coach'),
-      topic: sessionInput.topic || 'Classical Chess Strategy & Tactical Combinations',
+      topic: sessionInput.topic || prevSession?.topic || 'Classical Chess Strategy & Tactical Combinations',
       records,
+      studentHours,
       presentCount,
       absentCount,
       lateCount,
@@ -4985,6 +4984,11 @@ class Store {
         stu.totalClassesHeld = total;
         stu.attendancePct = Math.min(100, Math.max(0, Math.round((attended / total) * 100)));
         stu.attendanceHistory = history;
+      } else {
+        stu.classesAttended = 0;
+        stu.totalClassesHeld = 0;
+        stu.attendancePct = 0;
+        stu.attendanceHistory = [];
       }
     });
   }

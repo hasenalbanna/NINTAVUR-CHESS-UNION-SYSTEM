@@ -600,6 +600,31 @@ body.dark-mode .sp-tab-btn.is-active {
 .sp-col-6 { grid-column: span 6; }
 .sp-col-12 { grid-column: span 12; }
 
+/* Progress Circles Row: Strictly 3 in one horizontal row */
+.sp-progress-row {
+  grid-column: span 12;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-space-2);
+}
+
+.sp-progress-row .sp-card {
+  padding: 18px;
+}
+
+.sp-hours-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--sp-primary-soft);
+  border: 1px solid var(--sp-primary-border);
+  color: var(--sp-primary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
 .sp-card {
   background: var(--sp-surface);
   border: 1px solid var(--sp-border);
@@ -1091,9 +1116,10 @@ body.dark-mode .sp-tab-btn.is-active {
 /* Responsive Breakpoints: Tablet (2-col) & Mobile (1-col, 3-col Fee Grid)    */
 /* -------------------------------------------------------------------------- */
 @media (max-width: 1024px) {
-  .sp-col-4 { grid-column: span 6; }
-  .sp-col-6 { grid-column: span 12; }
-  .sp-fee-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .sp-progress-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .sp-col-4 { grid-column: span 4; }
+  .sp-col-6 { grid-column: span 6; }
+  .sp-fee-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .sp-hero-kpis { width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
@@ -1106,10 +1132,19 @@ body.dark-mode .sp-tab-btn.is-active {
   .sp-hero-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .sp-stat-card { min-width: 0; padding: 10px; }
   .sp-stat-value { font-size: 16px; }
+  .sp-progress-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .sp-progress-row .sp-card { padding: 10px 8px !important; gap: 6px; }
+  .sp-progress-row .sp-section-title { font-size: 12px !important; gap: 4px; }
+  .sp-progress-row .sp-caption { font-size: 10.5px; }
+  .sp-progress-row .sp-status-chip { padding: 2px 6px; font-size: 10px; }
+  .sp-progress-row .sp-donut-row { flex-direction: column; align-items: center; text-align: center; gap: 6px; }
+  .sp-progress-row .sp-donut-row svg { width: 58px !important; height: 58px !important; }
+  .sp-progress-row .sp-metric-item { font-size: 11px; gap: 4px; }
+  .sp-progress-row .sp-elo-row { grid-template-columns: 44px minmax(0, 1fr) 30px; gap: 4px; font-size: 10.5px; }
   .sp-col-4, .sp-col-6, .sp-col-12 { grid-column: span 12; }
-  .sp-card { padding: 16px; }
+  .sp-card { padding: 14px; }
   .sp-tabs-bar { top: 58px; padding: 6px 8px; }
-  .sp-fee-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .sp-fee-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .sp-fee-cell { padding: 10px; min-height: 92px; }
   .sp-actions { width: 100%; }
   .sp-actions .sp-btn { flex: 1 1 auto; }
@@ -1457,24 +1492,28 @@ export function RatingChart({ student, tournamentsPlayed = [] }) {
   `;
 }
 
-export function AttendanceChart({ stuSessions = [] }) {
+export function AttendanceChart({ stuSessions = [], dailyHours = 2 }) {
   if (!Array.isArray(stuSessions) || stuSessions.length === 0) {
     return EmptyState({
       icon: 'calendar-check',
       title: 'No attendance sessions recorded yet',
-      description: 'Mark attendance in Branches & Table Attendance to plot monthly class participation vs the 90% target.'
+      description: 'Mark attendance in Branches & Table Attendance to plot real monthly participation and hours vs the 90% target.'
     });
   }
 
   const byMonth = new Map();
   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const hrsRate = Number(dailyHours) > 0 ? Number(dailyHours) : 2;
   stuSessions.forEach(s => {
     const d = new Date(s.date);
     const key = Number.isNaN(d.getTime()) ? String(s.date || '').slice(0, 7) : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     const label = Number.isNaN(d.getTime()) ? key : monthNames[d.getMonth()];
-    const cur = byMonth.get(key) || { label, present: 0, total: 0 };
+    const cur = byMonth.get(key) || { label, present: 0, total: 0, hours: 0 };
     cur.total += 1;
-    if (s.present) cur.present += 1;
+    if (s.present) {
+      cur.present += 1;
+      cur.hours += Number(s.hours) > 0 ? Number(s.hours) : hrsRate;
+    }
     byMonth.set(key, cur);
   });
 
@@ -1483,15 +1522,17 @@ export function AttendanceChart({ stuSessions = [] }) {
     .slice(-6)
     .map(([, v]) => ({
       ...v,
+      hours: Math.round(v.hours * 10) / 10,
       pct: Math.round((v.present / Math.max(1, v.total)) * 100)
     }));
 
+  const totalHoursAll = Math.round(bars.reduce((acc, b) => acc + b.hours, 0) * 10) / 10;
   const W = 440;
-  const H = 176;
+  const H = 184;
   const padL = 38;
   const padR = 16;
   const padT = 18;
-  const padB = 28;
+  const padB = 34;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
   const targetY = (padT + plotH - (90 / 100) * plotH).toFixed(1);
@@ -1499,11 +1540,11 @@ export function AttendanceChart({ stuSessions = [] }) {
   const barW = Math.min(34, slotW * 0.56);
 
   return `
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-      <span class="sp-caption">Target threshold: 90% monthly attendance</span>
-      <span class="sp-status-chip is-neutral">${bars.length} ${bars.length === 1 ? 'month' : 'months'}</span>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;flex-wrap:wrap;">
+      <span class="sp-caption">Target threshold: 90% · Rate: ${hrsRate}h/day</span>
+      <span class="sp-status-chip is-paid">${totalHoursAll}h logged · ${bars.length} ${bars.length === 1 ? 'mo' : 'mos'}</span>
     </div>
-    <div class="sp-chart-wrap" role="img" aria-label="Monthly attendance percentage bar chart with 90 percent target line">
+    <div class="sp-chart-wrap" role="img" aria-label="Monthly attendance percentage and class hours bar chart with 90 percent target line">
       <div class="sp-chart-tooltip" id="sp-att-tooltip"></div>
       <svg viewBox="0 0 ${W} ${H}" class="sp-chart-svg">
         ${[0, 50, 100].map(pct => {
@@ -1521,13 +1562,38 @@ export function AttendanceChart({ stuSessions = [] }) {
           const y = padT + plotH - bh;
           const fill = b.pct >= 90 ? 'var(--sp-primary)' : '#f59e0b';
           return `
-            <g class="sp-chart-hover-bar" tabindex="0" data-tip="${escapeHtml(`${b.label}: ${b.pct}% (${b.present}/${b.total} classes)`)}" data-target="sp-att-tooltip" aria-label="${escapeHtml(`${b.label}: ${b.pct}% attendance`)}">
+            <g class="sp-chart-hover-bar" tabindex="0" data-tip="${escapeHtml(`${b.label}: ${b.pct}% (${b.present}/${b.total} classes · ${b.hours}h)`)}" data-target="sp-att-tooltip" aria-label="${escapeHtml(`${b.label}: ${b.pct}% attendance, ${b.hours} hours`)}">
               <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="6" fill="${fill}" />
-              <text x="${(x + barW / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="var(--sp-text-subtle)">${escapeHtml(b.label)}</text>
+              <text x="${(x + barW / 2).toFixed(1)}" y="${H - 14}" text-anchor="middle" font-size="11" fill="var(--sp-text-subtle)">${escapeHtml(b.label)}</text>
+              <text x="${(x + barW / 2).toFixed(1)}" y="${H - 2}" text-anchor="middle" font-size="10" font-weight="600" fill="var(--sp-primary)">${b.hours}h</text>
             </g>
           `;
         }).join('')}
       </svg>
+    </div>
+  `;
+}
+
+export function renderDeleteStudentModalHtml({ studentName, studentNo }) {
+  return `
+    <div class="sp-popover-backdrop" id="sp-delete-stu-backdrop" role="dialog" aria-modal="true" aria-labelledby="sp-delete-stu-title">
+      <div class="sp-popover-card" id="sp-delete-stu-card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span class="sp-empty-icon" style="width:40px;height:40px;background:var(--sp-due-bg);color:var(--sp-due);">${Icon('trash', { size: 18 })}</span>
+            <div>
+              <h3 id="sp-delete-stu-title" class="sp-section-title">Delete Student?</h3>
+              <p class="sp-caption">${escapeHtml(studentName)} (${escapeHtml(studentNo || 'NCU-STU')})</p>
+            </div>
+          </div>
+          <button type="button" class="sp-btn sp-btn-sm" id="sp-delete-stu-close" aria-label="Close delete confirmation">${Icon('x', { size: 16 })}</button>
+        </div>
+        <p class="sp-body" style="color:var(--sp-text-muted);">This will remove <strong>${escapeHtml(studentName)}</strong> from active academy rosters and move their record to the Super Admin Recycle Bin.</p>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button type="button" class="sp-btn" id="sp-delete-stu-cancel">Cancel</button>
+          <button type="button" class="sp-btn" id="sp-delete-stu-confirm" style="background:var(--sp-due);border-color:var(--sp-due);color:#ffffff;">${Icon('trash', { size: 15 })}<span>Delete Student</span></button>
+        </div>
+      </div>
     </div>
   `;
 }

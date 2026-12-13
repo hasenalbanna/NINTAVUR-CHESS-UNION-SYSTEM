@@ -161,17 +161,20 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     ? sessions.find(s => s.branchId === activeBranch.id && s.date === selectedDate)
     : null;
 
-  // Build working attendance map for the selected date & branch
+  // Build working attendance map for the selected date & branch ('' = unmarked)
   const attMap = {};
   branchStudents.forEach(s => {
-    attMap[s.id] = existingSession?.records?.[s.id] || 'Present';
+    attMap[s.id] = existingSession?.records?.[s.id] || '';
   });
 
-  const presentCount = Object.values(attMap).filter(v => v === 'Present').length;
+  const presentCount = Object.values(attMap).filter(v => v === 'Present' || v === 'Late').length;
   const absentCount = Object.values(attMap).filter(v => v === 'Absent').length;
   const avgAttPct = branchStudents.length
-    ? Math.round(branchStudents.reduce((a, s) => a + (Number(s.attendancePct) || 0), 0) / branchStudents.length)
-    : 100;
+    ? Math.round(branchStudents.reduce((a, s) => {
+        const hasReal = Number(s.totalClassesHeld) > 0 || sessions.some(se => se?.records?.[s.id] !== undefined);
+        return a + (hasReal ? (Number(s.attendancePct) || 0) : 0);
+      }, 0) / branchStudents.length)
+    : 0;
 
   // Split branch students into Left Side & Right Side for the Long Rectangular Face-to-Face Chess Table
   const leftSide = [];
@@ -681,9 +684,12 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                 </thead>
                 <tbody>
                   ${branchStudents.map((stu, idx) => {
-                    const st = attMap[stu.id] === 'Absent' ? 'Absent' : 'Present';
-                    const stColor = st === 'Present' ? '#10b981' : '#ef4444';
-                    const isPresent = st === 'Present';
+                    const st = attMap[stu.id] || '';
+                    const isPresent = st === 'Present' || st === 'Late';
+                    const isAbsent = st === 'Absent';
+                    const stColor = isPresent ? '#10b981' : isAbsent ? '#ef4444' : '#94a3b8';
+                    const realAttVal = (Number(stu.totalClassesHeld) > 0 || sessions.some(se => se?.records?.[stu.id] !== undefined)) ? (Number(stu.attendancePct) || 0) : 0;
+                    const stuHrs = Number(stu.hoursPerDay ?? stu.dailyHours) || 2;
                     const parentPhone = stu.whatsappPhone || stu.parentPhone || stu.phone || 'No WA';
                     const isFeeFree = stu.feeStatus === 'Free';
                     const isFeeDue = stu.feeStatus === 'Due';
@@ -697,8 +703,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                         <td>
                           <div class="att-stu-row-inner" style="display:flex;align-items:center;gap:7px;min-width:0;">
                             <span class="ds-num att-stu-num" style="font-weight:700;color:var(--ds-text-muted);min-width:14px;">${idx + 1}.</span>
-                            <button type="button" class="att-tick-btn" data-stu="${escapeHtml(stu.id)}" title="Click to toggle Present / Absent" style="width:22px;height:22px;border-radius:6px;border:1.5px solid ${isPresent ? '#10b981' : stColor};background:${isPresent ? '#10b981' : 'transparent'};color:${isPresent ? '#fff' : stColor};display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;">
-                              ${Icon(isPresent ? 'check' : 'x', { size: 12, strokeWidth: 2.5 })}
+                            <button type="button" class="att-tick-btn" data-stu="${escapeHtml(stu.id)}" title="${isPresent ? 'Marked Present — click to mark Absent' : isAbsent ? 'Marked Absent — click to mark Present' : 'Unmarked — click to mark Present'}" style="width:22px;height:22px;border-radius:6px;border:1.5px solid ${stColor};background:${isPresent ? '#10b981' : isAbsent ? 'rgba(239,68,68,0.12)' : 'transparent'};color:${isPresent ? '#fff' : stColor};display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;">
+                              ${Icon(isPresent ? 'check' : isAbsent ? 'x' : 'minus', { size: 12, strokeWidth: 2.5 })}
                             </button>
                             ${stu.photoUrl
                               ? `<img class="att-stu-avatar" src="${escapeHtml(stu.photoUrl)}" alt="${escapeHtml(stu.name)}" style="width:28px;height:28px;border-radius:8px;object-fit:cover;border:1px solid var(--ds-border);flex-shrink:0;" />`
@@ -709,10 +715,10 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                                 <span class="att-open-profile att-open-profile-name" data-student-id="${escapeHtml(stu.id)}" style="font-weight:700;color:var(--ds-text);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(stu.name)}">${escapeHtml(stu.name)}</span>
                                 <span class="att-stu-lifecycle-pill" style="font-size:9.5px;font-weight:700;padding:1px 5px;border-radius:99px;background:${lifecycle === 'Left' ? 'rgba(239,68,68,0.12)' : lifecycle === 'Rejoined' ? 'rgba(59,130,246,0.12)' : 'rgba(16,185,129,0.12)'};color:${lifecycle === 'Left' ? '#dc2626' : lifecycle === 'Rejoined' ? '#2563eb' : '#059669'};">${escapeHtml(lifecycle)}</span>
                               </div>
-                              <div class="ds-num att-stu-meta-full" style="font-size:10px;color:var(--ds-text-muted);white-space:nowrap;">${escapeHtml(stu.studentNo || 'PKCA')} · ELO ${Number(stu.rating) || 1200} · ${stu.attendancePct ?? 100}% · ${escapeHtml(parentPhone)}</div>
+                              <div class="ds-num att-stu-meta-full" style="font-size:10px;color:var(--ds-text-muted);white-space:nowrap;">${escapeHtml(stu.studentNo || 'NCU')} · ELO ${Number(stu.rating) || 1200} · ${realAttVal}% · ${stuHrs}h/day · ${escapeHtml(parentPhone)}</div>
                               <div class="ds-num att-stu-meta-short">
-                                <div>${escapeHtml(stu.studentNo || 'PKCA')}</div>
-                                <div>ELO ${Number(stu.rating) || 1200} · ${stu.attendancePct ?? 100}%</div>
+                                <div>${escapeHtml(stu.studentNo || 'NCU')}</div>
+                                <div>ELO ${Number(stu.rating) || 1200} · ${realAttVal}% · ${stuHrs}h/d</div>
                                 <div>${escapeHtml(parentPhone)}</div>
                                 ${lifecycle === 'Left' && stu.leftDate ? `<div style="color:#dc2626;">Left: ${escapeHtml(stu.leftDate)}</div>` : lifecycle === 'Rejoined' && stu.rejoinedDate ? `<div style="color:#2563eb;">Rejoined: ${escapeHtml(stu.rejoinedDate)}</div>` : (enrolledDt ? `<div>Enr: ${escapeHtml(enrolledDt)}</div>` : '')}
                               </div>
@@ -729,8 +735,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                               const inactiveBorder = opt === 'Present' ? 'rgba(16,185,129,0.4)' : 'rgba(239,68,68,0.45)';
                               const inactiveText = opt === 'Present' ? '#059669' : '#dc2626';
                               return `
-                                <button type="button" class="att-status-btn" data-stu="${escapeHtml(stu.id)}" data-status="${opt}" title="${opt}" style="padding:3px 7px;border-radius:6px;font-size:10.5px;font-weight:700;cursor:pointer;border:1px solid ${st === opt ? activeBg : inactiveBorder};background:${st === opt ? activeBg : inactiveBg};color:${st === opt ? '#fff' : inactiveText};">
-                                  <span class="att-lbl-full">${opt}</span><span class="att-lbl-short">${shortLbl}</span>
+                                <button type="button" class="att-status-btn" data-stu="${escapeHtml(stu.id)}" data-status="${opt}" title="${opt}" aria-pressed="${st === opt ? 'true' : 'false'}" style="padding:3px 7px;border-radius:6px;font-size:10.5px;font-weight:700;cursor:pointer;border:1px solid ${st === opt ? activeBg : inactiveBorder};background:${st === opt ? activeBg : inactiveBg};color:${st === opt ? '#fff' : inactiveText};">
+                                  <span class="att-lbl-full" style="pointer-events:none;">${opt}</span><span class="att-lbl-short" style="pointer-events:none;">${shortLbl}</span>
                                 </button>
                               `;
                             }).join('')}
@@ -1328,8 +1334,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
             <div>
-              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Attendance %</label>
-              <input id="br-stu-att" type="number" min="0" max="100" value="100" class="ds-input ds-num" />
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Hours / Day (Default 2h)</label>
+              <input id="br-stu-hours" type="number" min="0.5" max="12" step="0.5" value="2" class="ds-input ds-num" />
             </div>
             <div>
               <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Batch / Level</label>
@@ -1383,7 +1389,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       const name = modal.querySelector('#br-stu-name')?.value?.trim() || '';
       const rawPhone = modal.querySelector('#br-stu-phone')?.value?.trim() || '';
       const cleanPhone = rawPhone.replace(/[^\d+]/g, '');
-      const attPct = Math.max(0, Math.min(100, Number(modal.querySelector('#br-stu-att')?.value) || 100));
+      const hoursPerDay = Math.max(0.5, Number(modal.querySelector('#br-stu-hours')?.value) || 2);
       const batch = modal.querySelector('#br-stu-batch')?.value || 'Beginner / Foundation';
       const monthlyFee = Number(modal.querySelector('#br-stu-fee')?.value) || 4500;
       const email = (modal.querySelector('#br-stu-email')?.value?.trim() || '').toLowerCase();
@@ -1400,7 +1406,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         phone: cleanPhone,
         parentPhone: cleanPhone,
         whatsappPhone: cleanPhone,
-        attendancePct: attPct,
+        attendancePct: 0,
+        hoursPerDay,
         batch,
         monthlyFee,
         branchId: br.id,
@@ -1884,7 +1891,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     });
 
     const refreshCounters = () => {
-      const p = Object.values(attMap).filter(v => v === 'Present').length;
+      const p = Object.values(attMap).filter(v => v === 'Present' || v === 'Late').length;
       const a = Object.values(attMap).filter(v => v === 'Absent').length;
       const pk = container.querySelector('#att-present-kpi');
       const ak = container.querySelector('#att-absent-kpi');
@@ -1894,27 +1901,55 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       if (ab) ab.textContent = String(a);
     };
 
-    const updateRowStatusUI = (stuId, st) => {
+    const persistAttendanceNow = (notifyMsg = '') => {
+      if (!activeBranch) return;
+      const markedRecords = {};
+      const studentHours = {};
+      Object.entries(attMap).forEach(([sid, status]) => {
+        if (status === 'Present' || status === 'Absent' || status === 'Late') {
+          markedRecords[sid] = status;
+          const sObj = students.find(x => x.id === sid);
+          if (status === 'Present' || status === 'Late') {
+            studentHours[sid] = Number(sObj?.hoursPerDay ?? sObj?.dailyHours) || 2;
+          }
+        }
+      });
+      store.saveAttendanceSession({
+        date: selectedDate,
+        branchId: activeBranch.id,
+        branchName: activeBranch.name,
+        coachName: activeSchedule?.coachName || activeBranch.headCoachName,
+        topic: container.querySelector('#att-topic-input')?.value || activeSchedule?.groupName || 'Chess Training Session',
+        records: markedRecords,
+        studentHours
+      });
+      if (notifyMsg) showToast(notifyMsg, 'success');
+    };
+
+    const updateRowStatusUI = (stuId, st, shouldSave = true) => {
       attMap[stuId] = st;
       const card = container.querySelector(`.att-seat-card[data-student-id="${CSS.escape(stuId)}"]`);
+      const stuObj = students.find(x => x.id === stuId);
       if (card) {
-        const stColor = st === 'Present' ? '#10b981' : '#ef4444';
+        const isPresent = st === 'Present' || st === 'Late';
+        const isAbsent = st === 'Absent';
+        const stColor = isPresent ? '#10b981' : isAbsent ? '#ef4444' : '#94a3b8';
         card.style.borderLeftColor = stColor;
         card.querySelectorAll('.att-status-btn').forEach(b => {
           const isP = b.dataset.status === 'Present';
           const active = b.dataset.status === st;
           const c = isP ? '#10b981' : '#ef4444';
+          b.setAttribute('aria-pressed', active ? 'true' : 'false');
           b.style.borderColor = active ? c : (isP ? 'rgba(16,185,129,0.4)' : 'rgba(239,68,68,0.45)');
           b.style.background = active ? c : (isP ? 'rgba(16,185,129,0.08)' : 'rgba(239,68,68,0.1)');
           b.style.color = active ? '#fff' : (isP ? '#059669' : '#dc2626');
         });
         const tick = card.querySelector('.att-tick-btn');
         if (tick) {
-          const isPresent = st === 'Present';
           tick.style.borderColor = stColor;
-          tick.style.background = isPresent ? '#10b981' : 'transparent';
+          tick.style.background = isPresent ? '#10b981' : isAbsent ? 'rgba(239,68,68,0.12)' : 'transparent';
           tick.style.color = isPresent ? '#fff' : stColor;
-          tick.innerHTML = Icon(isPresent ? 'check' : 'x', { size: 12, strokeWidth: 2.5 });
+          tick.innerHTML = Icon(isPresent ? 'check' : isAbsent ? 'x' : 'minus', { size: 12, strokeWidth: 2.5 });
         }
         const waBtn = card.querySelector('.att-wa-remind');
         if (waBtn) {
@@ -1923,19 +1958,25 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         }
       }
       refreshCounters();
+      if (shouldSave) {
+        const hrs = Number(stuObj?.hoursPerDay ?? stuObj?.dailyHours) || 2;
+        persistAttendanceNow(`${stuObj?.name || 'Student'} marked ${st}${st === 'Present' ? ` (${hrs}h)` : ''} for ${selectedDate}.`);
+      }
     };
 
     container.querySelectorAll('.att-tick-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
         const stuId = btn.dataset.stu;
-        const next = (attMap[stuId] || 'Present') === 'Present' ? 'Absent' : 'Present';
-        updateRowStatusUI(stuId, next);
+        const next = attMap[stuId] === 'Present' ? 'Absent' : 'Present';
+        updateRowStatusUI(stuId, next, true);
       });
     });
 
     container.querySelectorAll('.att-status-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        updateRowStatusUI(btn.dataset.stu, btn.dataset.status);
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        updateRowStatusUI(btn.dataset.stu, btn.dataset.status, true);
       });
     });
 
@@ -2264,14 +2305,19 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     });
 
     container.querySelector('#att-mark-all-present')?.addEventListener('click', () => {
-      branchStudents.forEach(s => { attMap[s.id] = 'Present'; });
+      const studentHours = {};
+      branchStudents.forEach(s => {
+        attMap[s.id] = 'Present';
+        studentHours[s.id] = Number(s.hoursPerDay ?? s.dailyHours) || 2;
+      });
       store.saveAttendanceSession({
         date: selectedDate,
         branchId: activeBranch?.id,
         branchName: activeBranch?.name,
-        coachName: activeBranch?.headCoachName,
+        coachName: activeSchedule?.coachName || activeBranch?.headCoachName,
         topic: container.querySelector('#att-topic-input')?.value || '',
-        records: attMap
+        records: attMap,
+        studentHours
       });
       showToast(`Marked all ${branchStudents.length} students Present for ${selectedDate}!`, 'success');
       renderBranchesCoachesView(container);
@@ -2279,13 +2325,29 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
 
     container.querySelector('#att-save-btn')?.addEventListener('click', () => {
       if (!activeBranch) return;
+      const hasAnyMarked = Object.values(attMap).some(v => v === 'Present' || v === 'Absent' || v === 'Late');
+      const studentHours = {};
+      if (!hasAnyMarked) {
+        branchStudents.forEach(s => { attMap[s.id] = 'Present'; });
+      }
+      const cleanRecords = {};
+      Object.entries(attMap).forEach(([sid, val]) => {
+        if (val === 'Present' || val === 'Absent' || val === 'Late') {
+          cleanRecords[sid] = val;
+          if (val === 'Present' || val === 'Late') {
+            const sObj = students.find(x => x.id === sid);
+            studentHours[sid] = Number(sObj?.hoursPerDay ?? sObj?.dailyHours) || 2;
+          }
+        }
+      });
       store.saveAttendanceSession({
         date: selectedDate,
         branchId: activeBranch.id,
         branchName: activeBranch.name,
-        coachName: activeBranch.headCoachName,
+        coachName: activeSchedule?.coachName || activeBranch.headCoachName,
         topic: container.querySelector('#att-topic-input')?.value || 'Chess Training Session',
-        records: attMap
+        records: cleanRecords,
+        studentHours
       });
       showToast(`Attendance saved for ${activeBranch.name} (${selectedDate})! Student attendance % updated.`, 'success');
       renderBranchesCoachesView(container);
