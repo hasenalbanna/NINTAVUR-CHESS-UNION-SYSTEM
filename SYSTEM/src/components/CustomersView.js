@@ -5,6 +5,7 @@
 import { showToast, escapeHtml, formatCurrency, formatDate } from '../utils/helpers.js';
 import { openInvoiceModal } from './InvoiceModal.js';
 import { cloudflareFetchFidePlayer, isCloudflareConfigured } from '../store/cloudflareService.js';
+import { renderAdminNameRequestsBannerHtml, bindAdminNameRequestsHandlers } from '../utils/profileSelfService.js';
 import {
   getBeltBadgeFromRating,
   buildStudentProgressReportMessage,
@@ -1419,6 +1420,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
       })}
 
       <!-- KPI StatCards -->
+      ${renderAdminNameRequestsBannerHtml(store.profileChangeRequests, 'student')}
       <div class="ds-kpi-grid">
         ${renderStatCard({
           label: 'Total students',
@@ -2473,4 +2475,5 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
       if (stu) sendSmsToStudent(stu, buildStudentProgressReportMessage(stu, store));
     });
   });
+  bindAdminNameRequestsHandlers(container, store, () => renderCustomersView(container, store, switchTab));
 }

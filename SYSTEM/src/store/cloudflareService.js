@@ -169,3 +169,17 @@ export async function cloudflareFetchFideTournamentUrl(url) {
     body: JSON.stringify({ url: String(url || '').trim() })
   });
 }
+
+export async function cloudflareSaveOwnProfile(payload) {
+  return await cfFetch('/api/portal/profile', {
+    method: 'POST',
+    body: JSON.stringify(payload || {})
+  });
+}
+
+export async function cloudflareSubmitNameRequest(payload) {
+  return await cfFetch('/api/portal/name-request', {
+    method: 'POST',
+    body: JSON.stringify(payload || {})
+  });
+}

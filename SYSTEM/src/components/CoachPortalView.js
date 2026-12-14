@@ -5,6 +5,8 @@
 import { escapeHtml, formatCurrency, showToast } from '../utils/helpers.js';
 import { Icon, renderBadge, renderEmptyState, renderStatCard } from '../utils/uiSystem.js';
 import { getStudentMonthlyAttendanceData, formatYmLabel } from '../utils/academyMetrics.js';
+import { openPortalEditProfileModal, openNameChangeRequestModal } from '../utils/profileSelfService.js';
+import { openChangePasswordModal } from './ChangePasswordModal.js';
 
 let selectedCoachMonthFilter = 'ALL';
 
@@ -211,6 +213,12 @@ export function renderCoachPortalView(container, store, switchTab = null) {
   const floorNum = coach ? (Number(coach.towerFloor) >= 1 && Number(coach.towerFloor) <= 5 ? Number(coach.towerFloor) : 2) : 2;
   const yearVal = coach?.createdAt ? String(coach.createdAt).slice(0, 4) : String(new Date().getFullYear());
   const canTakeAttendance = !preview && (!store.hasPermission || store.hasPermission('branches_coaches'));
+  const myNameRequests = coach
+    ? (Array.isArray(store.profileChangeRequests) ? store.profileChangeRequests : [])
+        .filter(r => r && r.targetType === 'coach' && String(r.targetId) === String(coach.id))
+        .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+    : [];
+  const latestPendingReq = myNameRequests.find(r => r.status === 'Pending') || null;
 
   container.innerHTML = `
     <style>
@@ -261,6 +269,14 @@ export function renderCoachPortalView(container, store, switchTab = null) {
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           ${renderBadge({ text: `Coach Portal · Floor ${floorNum}`, variant: 'primary' })}
+          ${coach ? `
+            <button type="button" id="cp-edit-profile-btn" class="ds-btn ds-btn-primary ds-btn-sm">
+              ${Icon('edit', { size: 14 })}<span>Edit Profile &amp; Photo</span>
+            </button>
+            <button type="button" id="cp-req-name-btn" class="ds-btn ds-btn-secondary ds-btn-sm">
+              ${Icon('send', { size: 14 })}<span>Request Name Change</span>
+            </button>
+          ` : ''}
           ${!preview && user.authProvider === 'company' ? `
             <button type="button" id="cp-change-pwd-btn" class="ds-btn ds-btn-secondary ds-btn-sm">
               ${Icon('lock', { size: 14 })}<span>Change Password</span>
@@ -268,6 +284,15 @@ export function renderCoachPortalView(container, store, switchTab = null) {
           ` : ''}
         </div>
       </div>
+
+      ${latestPendingReq ? `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:12px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.45);font-size:13px;color:var(--ds-text);flex-wrap:wrap;">
+          <div>
+            <strong>Name Change Pending Admin Review:</strong> Requested change from <em>${escapeHtml(latestPendingReq.currentName)}</em> to <strong>"${escapeHtml(latestPendingReq.requestedName)}"</strong>.
+          </div>
+          <span class="ds-badge warning">Pending Admin Approval</span>
+        </div>
+      ` : ''}
 
       ${!coach ? `
         <div class="ds-card" style="padding:36px;text-align:center;">
@@ -300,7 +325,7 @@ export function renderCoachPortalView(container, store, switchTab = null) {
             </div>
           </div>
 
-          <div class="ncu-cp-photo">
+          <div class="ncu-cp-photo" style="position:relative;">
             ${coach.photoUrl
               ? `<img src="${escapeHtml(coach.photoUrl)}" alt="${escapeHtml(coach.name)}" />`
               : `<div style="display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:12px;">
@@ -308,6 +333,9 @@ export function renderCoachPortalView(container, store, switchTab = null) {
                    <span style="font-size:11px;color:#94a3b8;">FIDE Official</span>
                  </div>`
             }
+            <button type="button" id="cp-hero-photo-btn" style="position:absolute;bottom:8px;left:8px;right:8px;padding:5px 8px;border-radius:8px;border:1px solid rgba(212,175,99,0.55);background:rgba(9,14,26,0.86);color:#f5d58b;font-size:11px;font-weight:800;cursor:pointer;">
+              Change Photo
+            </button>
           </div>
         </section>
 
@@ -445,6 +473,95 @@ export function renderCoachPortalView(container, store, switchTab = null) {
           </div>
 
           <div style="display:flex;flex-direction:column;gap:16px;">
+            <!-- Full Coach Details & Credentials Card -->
+            <section class="ds-card" style="padding:18px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
+                <div>
+                  <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);">Coach Profile &amp; Credentials</h3>
+                  <p class="ds-caption" style="margin:2px 0 0;">Complete faculty profile details &amp; contact directory</p>
+                </div>
+                <button type="button" id="cp-card-edit-btn" class="ds-btn ds-btn-secondary ds-btn-sm">
+                  ${Icon('edit', { size: 13 })}<span>Edit Details</span>
+                </button>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;font-size:12.5px;">
+                <div style="padding:9px 11px;border-radius:9px;background:var(--ds-surface-2);grid-column:span 2;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <div>
+                    <div class="ds-caption">Registered Name (Admin Managed)</div>
+                    <div style="font-weight:800;color:var(--ds-text);margin-top:2px;">${escapeHtml(coach.name)}</div>
+                  </div>
+                  <button type="button" id="cp-card-namereq-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="font-size:11px;">Request Name Change</button>
+                </div>
+                <div style="padding:9px 11px;border-radius:9px;background:var(--ds-surface-2);">
+                  <div class="ds-caption">Staff / Coach Code</div>
+                  <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">${escapeHtml(coach.code || coach.id || 'NCU-STAFF')}</div>
+                </div>
+                <div style="padding:9px 11px;border-radius:9px;background:var(--ds-surface-2);">
+                  <div class="ds-caption">Designation &amp; Floor</div>
+                  <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">${escapeHtml(coach.post || 'FIDE Coach')} · Floor ${floorNum}</div>
+                </div>
+                <div style="padding:9px 11px;border-radius:9px;background:var(--ds-surface-2);">
+                  <div class="ds-caption">Phone / Mobile</div>
+                  <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">${escapeHtml(coach.phone || 'Not set')}</div>
+                </div>
+                <div style="padding:9px 11px;border-radius:9px;background:var(--ds-surface-2);">
+                  <div class="ds-caption">WhatsApp</div>
+                  <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">${escapeHtml(coach.whatsapp || coach.phone || 'Not set')}</div>
+                </div>
+                <div style="padding:9px 11px;border-radius:9px;background:var(--ds-surface-2);">
+                  <div class="ds-caption">FIDE Title &amp; ID</div>
+                  <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">${escapeHtml(coach.fideTitle || 'FI')}${coach.fideId ? ` · #${escapeHtml(coach.fideId)}` : ''}</div>
+                </div>
+                <div style="padding:9px 11px;border-radius:9px;background:var(--ds-surface-2);">
+                  <div class="ds-caption">FIDE Rating &amp; Experience</div>
+                  <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">${Number(coach.fideRating) || 2000} ELO · ${Number(coach.experienceYears) || 5} yrs</div>
+                </div>
+                <div style="padding:9px 11px;border-radius:9px;background:var(--ds-surface-2);grid-column:span 2;">
+                  <div class="ds-caption">Email &amp; Assigned Branch</div>
+                  <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">${escapeHtml(coach.email || user.email || 'Not linked')} · ${escapeHtml(branchLabel)}</div>
+                </div>
+                <div style="padding:9px 11px;border-radius:9px;background:var(--ds-surface-2);grid-column:span 2;">
+                  <div class="ds-caption">Teaches / Curriculum</div>
+                  <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">${escapeHtml(coach.specialization || 'Chess Coaching & Union Administration')}</div>
+                </div>
+                ${coach.qualifications ? `
+                  <div style="padding:9px 11px;border-radius:9px;background:var(--ds-surface-2);grid-column:span 2;">
+                    <div class="ds-caption">Certifications &amp; Qualifications</div>
+                    <div style="font-weight:600;color:var(--ds-text);margin-top:2px;">${escapeHtml(coach.qualifications)}</div>
+                  </div>
+                ` : ''}
+                ${coach.availability ? `
+                  <div style="padding:9px 11px;border-radius:9px;background:var(--ds-surface-2);grid-column:span 2;">
+                    <div class="ds-caption">Teaching Availability</div>
+                    <div style="font-weight:600;color:var(--ds-text);margin-top:2px;">${escapeHtml(coach.availability)}</div>
+                  </div>
+                ` : ''}
+                ${coach.address ? `
+                  <div style="padding:9px 11px;border-radius:9px;background:var(--ds-surface-2);grid-column:span 2;">
+                    <div class="ds-caption">City / Address</div>
+                    <div style="font-weight:600;color:var(--ds-text);margin-top:2px;">${escapeHtml(coach.address)}</div>
+                  </div>
+                ` : ''}
+                ${coach.bio ? `
+                  <div style="padding:9px 11px;border-radius:9px;background:var(--ds-surface-2);grid-column:span 2;">
+                    <div class="ds-caption">Bio / Coaching Notes</div>
+                    <div style="color:var(--ds-text-muted);line-height:1.45;margin-top:2px;">${escapeHtml(coach.bio)}</div>
+                  </div>
+                ` : ''}
+              </div>
+              ${myNameRequests.length > 0 ? `
+                <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--ds-border);display:flex;flex-direction:column;gap:5px;">
+                  <div class="ds-caption" style="font-weight:700;">Name Change Request History</div>
+                  ${myNameRequests.slice(0, 3).map(r => `
+                    <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;padding:6px 9px;border-radius:8px;background:var(--ds-surface-2);">
+                      <span>${escapeHtml(r.currentName)} &rarr; <strong>${escapeHtml(r.requestedName)}</strong></span>
+                      <span class="ds-badge ${r.status === 'Approved' ? 'success' : r.status === 'Rejected' ? 'danger' : 'warning'}" style="font-size:10px;">${escapeHtml(r.status)}</span>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
+            </section>
+
             <!-- Admin-Defined Monthly Payroll Card (No Estimated Assumptions) -->
             <section class="ds-card" style="padding:18px;">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
@@ -526,6 +643,32 @@ export function renderCoachPortalView(container, store, switchTab = null) {
     store.clearViewAsPreview?.();
     if (typeof window.__exitViewAsPreview === 'function') window.__exitViewAsPreview();
   });
+
+  const openCoachEdit = () => {
+    if (!coach) return;
+    openPortalEditProfileModal({
+      type: 'coach',
+      record: coach,
+      store,
+      onSaved: () => renderCoachPortalView(container, store, switchTab)
+    });
+  };
+  const openCoachNameReq = () => {
+    if (!coach) return;
+    openNameChangeRequestModal({
+      type: 'coach',
+      record: coach,
+      store,
+      onSubmitted: () => renderCoachPortalView(container, store, switchTab)
+    });
+  };
+
+  container.querySelector('#cp-edit-profile-btn')?.addEventListener('click', openCoachEdit);
+  container.querySelector('#cp-hero-photo-btn')?.addEventListener('click', openCoachEdit);
+  container.querySelector('#cp-card-edit-btn')?.addEventListener('click', openCoachEdit);
+  container.querySelector('#cp-req-name-btn')?.addEventListener('click', openCoachNameReq);
+  container.querySelector('#cp-card-namereq-btn')?.addEventListener('click', openCoachNameReq);
+  container.querySelector('#cp-change-pwd-btn')?.addEventListener('click', () => openChangePasswordModal(store));
 
   container.querySelector('#cp-month-filter')?.addEventListener('change', (e) => {
     selectedCoachMonthFilter = e.target.value || 'ALL';

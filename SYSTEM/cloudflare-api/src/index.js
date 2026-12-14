@@ -17,8 +17,10 @@ const ALLOWED_COLLECTIONS = new Set([
   'coaches',
   'tournaments',
   'attendanceSessions',
+  'coachAttendanceLogs',
   'classSchedules',
   'coachPayments',
+  'profileChangeRequests',
   'categories',
   'auditLogs',
   'recycleBin'
@@ -571,7 +573,10 @@ export default {
               photo: ch.photoUrl || ch.photo,
               photoUrl: ch.photoUrl || ch.photo
             })),
-            tournaments: collections.tournaments || []
+            tournaments: collections.tournaments || [],
+            profileChangeRequests: (collections.profileChangeRequests || []).filter(r =>
+              r && (myIds.has(String(r.targetId || '')) || (cleanEmail && String(r.requesterEmail || '').toLowerCase().trim() === cleanEmail))
+            )
           };
           const stuAllowed = Array.isArray(authUser.allowedPages) ? authUser.allowedPages : [];
           if (stuAllowed.some(p => ['inventory', 'shop_pos', 'dashboard', 'analytics', 'reports'].includes(p))) {
@@ -583,6 +588,149 @@ export default {
         }
 
         return json({ ok: true, user: authUser, collections, settings, ts: new Date().toISOString() }, 200, secHeaders);
+      }
+
+      // 6B. Self-Service Profile Edit & Photo Upload + Name Change Requests (Coach & Student)
+      if (path === '/api/portal/profile' && request.method === 'POST') {
+        if (authUser.role === 'viewer') {
+          return json({ error: 'Read-Only Mode: viewer accounts cannot edit profiles.' }, 403, secHeaders);
+        }
+        const rl = await checkIpRateLimit(env, `ip_portal_prof:${ip}`, 40, 600000);
+        if (!rl.allowed) {
+          return json({ error: 'Too many profile updates. Please wait a few minutes.' }, 429, secHeaders, { 'Retry-After': String(rl.retryAfter) });
+        }
+        const rawText = await request.text();
+        if (rawText.length > 900 * 1024) {
+          return json({ error: 'Profile image/data exceeds 900 KB limit. Please choose a smaller photo.' }, 413, secHeaders);
+        }
+        const body = JSON.parse(rawText || '{}');
+        const targetType = body.targetType === 'coach' ? 'coach' : 'student';
+        const collection = targetType === 'coach' ? 'coaches' : 'customers';
+        const cleanEmail = String(authUser.email || '').toLowerCase().trim();
+        const reqTargetId = String(body.targetId || '').trim();
+
+        const { results: rows } = await env.DB.prepare('SELECT id, data FROM records WHERE collection = ? AND deleted = 0').bind(collection).all();
+        let matchedRow = null;
+        let matchedData = null;
+
+        for (const row of (rows || [])) {
+          let d = null;
+          try { d = JSON.parse(row.data); } catch (_) { continue; }
+          if (!d) continue;
+          if (authUser.role === 'student') {
+            if (targetType !== 'student') continue;
+            const byId = authUser.studentId && String(d.id || row.id) === String(authUser.studentId);
+            const byEmail = cleanEmail && String(d.email || '').toLowerCase().trim() === cleanEmail;
+            if (byId || byEmail) {
+              matchedRow = row;
+              matchedData = d;
+              break;
+            }
+          } else if (authUser.role === 'coach') {
+            if (targetType !== 'coach') continue;
+            const byId = authUser.coachId && String(d.id || row.id) === String(authUser.coachId);
+            const byEmail = cleanEmail && String(d.email || '').toLowerCase().trim() === cleanEmail;
+            const byName = authUser.name && String(d.name || '').toLowerCase().trim() === String(authUser.name).toLowerCase().trim();
+            if (byId || byEmail || byName) {
+              matchedRow = row;
+              matchedData = d;
+              break;
+            }
+          } else {
+            if (reqTargetId && String(d.id || row.id) === reqTargetId) {
+              matchedRow = row;
+              matchedData = d;
+              break;
+            }
+          }
+        }
+
+        if (!matchedRow || !matchedData) {
+          return json({ error: 'Matching profile record not found.' }, 404, secHeaders);
+        }
+
+        const updates = (body.updates && typeof body.updates === 'object') ? body.updates : {};
+        const allowedKeys = targetType === 'coach'
+          ? ['photoUrl', 'photo', 'phone', 'whatsapp', 'specialization', 'fideId', 'fideTitle', 'fideRating', 'experienceYears', 'qualifications', 'availability', 'address', 'bio']
+          : ['photoUrl', 'photo', 'phone', 'parentName', 'parentPhone', 'whatsappPhone', 'school', 'address', 'dob', 'age', 'gender', 'fideId', 'bio', 'notes'];
+
+        const cleanUpdates = {};
+        for (const k of allowedKeys) {
+          if (updates[k] === undefined) continue;
+          if (k === 'photoUrl' || k === 'photo') {
+            const val = String(updates[k] || '');
+            if (val && !val.startsWith('data:image/') && !val.startsWith('https://') && !val.startsWith('/assets/')) {
+              return json({ error: 'Invalid photo format.' }, 400, secHeaders);
+            }
+            if (val.length > 750 * 1024) {
+              return json({ error: 'Profile photo is too large. Please upload a compressed image.' }, 413, secHeaders);
+            }
+            cleanUpdates.photoUrl = val;
+            cleanUpdates.photo = val;
+          } else if (k === 'fideRating' || k === 'experienceYears' || k === 'age') {
+            const n = Number(updates[k]);
+            if (Number.isFinite(n) && n >= 0) cleanUpdates[k] = n;
+          } else {
+            cleanUpdates[k] = String(updates[k] ?? '').slice(0, 800).trim();
+          }
+        }
+
+        const now = new Date().toISOString();
+        const nextRecord = { ...matchedData, ...cleanUpdates, updatedAt: now };
+        await env.DB.prepare(
+          'INSERT INTO records (collection, id, data, updated_at, deleted) VALUES (?, ?, ?, ?, 0) ON CONFLICT(collection, id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at, deleted=0'
+        ).bind(collection, String(matchedRow.id), JSON.stringify(nextRecord), now).run();
+
+        return json({ ok: true, record: nextRecord, ts: now }, 200, secHeaders);
+      }
+
+      if (path === '/api/portal/name-request' && request.method === 'POST') {
+        if (authUser.role === 'viewer') {
+          return json({ error: 'Read-Only Mode: viewer accounts cannot submit requests.' }, 403, secHeaders);
+        }
+        const rl = await checkIpRateLimit(env, `ip_namereq:${ip}`, 20, 600000);
+        if (!rl.allowed) {
+          return json({ error: 'Too many name change requests. Please wait a few minutes.' }, 429, secHeaders, { 'Retry-After': String(rl.retryAfter) });
+        }
+        const body = await request.json().catch(() => ({}));
+        const targetType = body.targetType === 'coach' ? 'coach' : 'student';
+        if (authUser.role === 'student' && targetType !== 'student') {
+          return json({ error: 'Students can only submit student name requests.' }, 403, secHeaders);
+        }
+        if (authUser.role === 'coach' && targetType !== 'coach') {
+          return json({ error: 'Coaches can only submit coach name requests.' }, 403, secHeaders);
+        }
+        const requestedName = String(body.requestedName || '').trim().slice(0, 140);
+        const currentName = String(body.currentName || '').trim().slice(0, 140);
+        const reason = String(body.reason || '').trim().slice(0, 400);
+        const targetId = String(body.targetId || (targetType === 'coach' ? authUser.coachId : authUser.studentId) || '').trim();
+
+        if (!requestedName || requestedName.length < 2) {
+          return json({ error: 'Please enter a valid requested name.' }, 400, secHeaders);
+        }
+        if (!targetId) {
+          return json({ error: 'Profile ID is required.' }, 400, secHeaders);
+        }
+
+        const now = new Date().toISOString();
+        const reqObj = {
+          id: String(body.id || `ncreq-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`),
+          targetType,
+          targetId,
+          currentName,
+          requestedName,
+          reason,
+          requesterEmail: String(authUser.email || '').toLowerCase().trim(),
+          requesterRole: String(authUser.role || targetType),
+          status: 'Pending',
+          createdAt: now,
+          updatedAt: now
+        };
+        await env.DB.prepare(
+          'INSERT INTO records (collection, id, data, updated_at, deleted) VALUES (?, ?, ?, ?, 0) ON CONFLICT(collection, id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at, deleted=0'
+        ).bind('profileChangeRequests', reqObj.id, JSON.stringify(reqObj), now).run();
+
+        return json({ ok: true, request: reqObj, ts: now }, 200, secHeaders);
       }
 
       if (path === '/api/sync/batch' && request.method === 'POST') {

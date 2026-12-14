@@ -5,6 +5,7 @@ import { store } from '../store/state.js';
 import { showToast, escapeHtml } from '../utils/helpers.js';
 import { sendWhatsAppToStudent, sendSmsToStudent } from '../utils/chessAcademyEngine.js';
 import { Icon, renderPageHeader, bindSafeBackdropClose, resizeImageFileToDataUrl } from '../utils/uiSystem.js';
+import { renderAdminNameRequestsBannerHtml, bindAdminNameRequestsHandlers } from '../utils/profileSelfService.js';
 import {
   COACH_SECTION_STYLES,
   renderCoachLuxuryCardHtml,
@@ -1446,6 +1447,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           : 2;
         return `
         <div style="display:flex;flex-direction:column;gap:14px;">
+          ${renderAdminNameRequestsBannerHtml(store.profileChangeRequests, 'coach')}
           ${!profileCoach ? `
           <!-- Coaches & Leadership Top Action Bar -->
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
@@ -1606,6 +1608,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
   `;
 
   // Sub-tab switchers
+  bindAdminNameRequestsHandlers(container, store, () => renderBranchesCoachesView(container));
   container.querySelector('#bc-tab-attendance')?.addEventListener('click', () => { activeSubTab = 'attendance'; renderBranchesCoachesView(container); });
   container.querySelector('#bc-tab-branches')?.addEventListener('click', () => { activeSubTab = 'branches'; renderBranchesCoachesView(container); });
   container.querySelector('#bc-tab-coaches')?.addEventListener('click', () => { activeSubTab = 'coaches'; selectedCoachProfileId = null; renderBranchesCoachesView(container); });

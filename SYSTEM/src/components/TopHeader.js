@@ -7,6 +7,7 @@ import { openChangePasswordModal } from './ChangePasswordModal.js';
 import { openUserSessionHistoryModal } from './UserSessionHistoryModal.js';
 import { SYSTEMS_META } from './PortalHubView.js';
 import { openCommandPalette, Icon } from '../utils/uiSystem.js';
+import { bindAdminNameRequestsHandlers } from '../utils/profileSelfService.js';
 
 let keyboardListenerAttached = false;
 
@@ -15,10 +16,13 @@ function computeStudentAlertNotifications(store) {
   const active = students.filter(s => s && s.status !== 'Left');
   const unpaidStudents = active.filter(s => s.feeStatus === 'Due');
   const lowAttStudents = active.filter(s => s.attendancePct !== undefined && s.attendancePct !== null && Number(s.attendancePct) < 75);
+  const nameRequests = (Array.isArray(store?.profileChangeRequests) ? store.profileChangeRequests : [])
+    .filter(r => r && r.status === 'Pending');
   return {
     unpaidStudents,
     lowAttStudents,
-    totalCount: unpaidStudents.length + lowAttStudents.length
+    nameRequests,
+    totalCount: unpaidStudents.length + lowAttStudents.length + nameRequests.length
   };
 }
 
@@ -303,35 +307,57 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
           </button>
         ` : ''}
 
-        <!-- Student Alerts Notification Bell (Unpaid Fees & Low Attendance <75%) -->
+        <!-- Student Alerts Notification Bell (Unpaid Fees, Low Attendance <75% & Name Requests) -->
         ${!canAlerts ? '' : (() => {
-          const { unpaidStudents, lowAttStudents, totalCount } = computeStudentAlertNotifications(store);
+          const { unpaidStudents, lowAttStudents, nameRequests, totalCount } = computeStudentAlertNotifications(store);
           return `
             <div id="header-alerts-wrap" style="position: relative;">
               <button id="header-alerts-btn"
                 type="button"
                 style="position: relative; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--ds-border); background: var(--ds-surface); color: var(--ds-text); cursor: pointer;"
-                title="Student Notifications: ${unpaidStudents.length} Fee Due · ${lowAttStudents.length} Low Attendance (<75%)"
-                aria-label="Student notifications"
+                title="Notifications: ${nameRequests.length} Name Requests · ${unpaidStudents.length} Fee Due · ${lowAttStudents.length} Low Attendance (<75%)"
+                aria-label="System notifications"
                 aria-expanded="false">
                 ${Icon('bell', { size: 16 })}
                 <span id="header-alerts-badge" style="display: ${totalCount > 0 ? 'inline-flex' : 'none'}; position: absolute; top: -5px; right: -5px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: #ef4444; color: #ffffff; font-size: 10px; font-weight: 800; align-items: center; justify-content: center; border: 1.5px solid var(--ds-bg, #090a0f); line-height: 1;">${totalCount}</span>
               </button>
 
-              <div id="header-alerts-dropdown" style="display: none; position: fixed; top: 58px; right: 12px; width: 340px; max-width: calc(100vw - 24px); max-height: 74vh; overflow-y: auto; background: var(--ds-surface, #ffffff); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border: 1px solid var(--ds-border-strong, #cbd5e1); border-radius: 14px; box-shadow: 0 18px 44px rgba(0,0,0,0.35); z-index: 1050; padding: 12px;">
+              <div id="header-alerts-dropdown" style="display: none; position: fixed; top: 58px; right: 12px; width: 360px; max-width: calc(100vw - 24px); max-height: 76vh; overflow-y: auto; background: var(--ds-surface, #ffffff); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border: 1px solid var(--ds-border-strong, #cbd5e1); border-radius: 14px; box-shadow: 0 18px 44px rgba(0,0,0,0.35); z-index: 1050; padding: 12px;">
                 <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--ds-border);">
                   <div>
-                    <div style="font-size: 13px; font-weight: 800; color: var(--ds-text);">Student Alerts</div>
-                    <div style="font-size: 11px; color: var(--ds-text-muted);">${unpaidStudents.length} Fee Due · ${lowAttStudents.length} Low Attendance (&lt;75%)</div>
+                    <div style="font-size: 13px; font-weight: 800; color: var(--ds-text);">Academy Notifications</div>
+                    <div style="font-size: 11px; color: var(--ds-text-muted);">${nameRequests.length} Name Requests · ${unpaidStudents.length} Fee Due · ${lowAttStudents.length} Low Att.</div>
                   </div>
                   <button type="button" id="header-alerts-close-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="padding: 3px 7px; min-height: 24px;" aria-label="Close notifications">${Icon('x', { size: 13 })}</button>
                 </div>
 
                 ${totalCount === 0 ? `
                   <div style="padding: 18px 8px; text-align: center; font-size: 12px; color: var(--ds-text-muted);">
-                    All active students have settled fees and &ge;75% attendance.
+                    No pending name requests, fee dues, or attendance alerts.
                   </div>
                 ` : `
+                  ${nameRequests.length > 0 ? `
+                    <div style="margin-top: 10px;">
+                      <div style="font-size: 10.5px; font-weight: 800; color: #2563eb; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">
+                        Name Change Requests (${nameRequests.length})
+                      </div>
+                      <div style="display: flex; flex-direction: column; gap: 6px;">
+                        ${nameRequests.map(req => `
+                          <div style="padding: 8px 9px; border-radius: 9px; background: var(--ds-surface-2); border: 1px solid var(--ds-border);">
+                            <div style="font-size: 11.5px; font-weight: 700; color: var(--ds-text);">
+                              <span style="text-transform:uppercase;font-size:9.5px;color:#2563eb;">[${escapeHeaderHtml(req.targetType || 'student')}]</span>
+                              ${escapeHeaderHtml(req.currentName)} &rarr; <strong>${escapeHeaderHtml(req.requestedName)}</strong>
+                            </div>
+                            ${req.reason ? `<div style="font-size: 10.5px; color: var(--ds-text-muted); margin-top: 2px;">${escapeHeaderHtml(req.reason)}</div>` : ''}
+                            <div style="display:flex;gap:6px;margin-top:6px;">
+                              <button type="button" class="ncu-ncreq-approve ds-btn ds-btn-primary ds-btn-sm" data-req-id="${escapeHeaderHtml(req.id)}" style="padding:2px 8px;font-size:10.5px;min-height:24px;background:#059669;border-color:#059669;">Approve</button>
+                              <button type="button" class="ncu-ncreq-reject ds-btn ds-btn-secondary ds-btn-sm" data-req-id="${escapeHeaderHtml(req.id)}" style="padding:2px 8px;font-size:10.5px;min-height:24px;color:#dc2626;">Reject</button>
+                            </div>
+                          </div>
+                        `).join('')}
+                      </div>
+                    </div>
+                  ` : ''}
                   ${unpaidStudents.length > 0 ? `
                     <div style="margin-top: 10px;">
                       <div style="font-size: 10.5px; font-weight: 800; color: #f59e0b; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">
@@ -673,6 +699,10 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
           window.__navigateToTab('customers', { studentId: btn.dataset.stu });
         }
       });
+    });
+    bindAdminNameRequestsHandlers(alertsDropdown, store, () => {
+      alertsDropdown.style.display = 'none';
+      if (typeof onRefreshView === 'function') onRefreshView();
     });
     document.addEventListener('click', (ev) => {
       if (!alertsDropdown.contains(ev.target) && ev.target !== alertsBtn && !alertsBtn.contains(ev.target)) {

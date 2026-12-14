@@ -612,19 +612,52 @@ function renderActiveView() {
   }
 
   const runViewMod = (key, fn) => {
+    const showViewErrorCard = (err) => {
+      const msg = String(err?.message || err || '');
+      const isChunkErr = /dynamically imported module|Failed to fetch|Loading chunk|Importing a module script failed/i.test(msg);
+      if (isChunkErr && typeof window !== 'undefined' && typeof sessionStorage !== 'undefined') {
+        const reloadKey = `ncu_chunk_reload_${key}`;
+        if (!sessionStorage.getItem(reloadKey)) {
+          sessionStorage.setItem(reloadKey, '1');
+          window.location.reload();
+          return;
+        }
+      }
+      viewportContainer.innerHTML = `
+        <div style="padding:2rem;font-family:Inter,sans-serif;">
+          <div style="background:var(--ds-surface,#fff);border:1px solid var(--ds-border,#cbd5e1);border-radius:14px;padding:1.5rem;max-width:520px;margin:2rem auto;text-align:center;">
+            <h3 style="margin:0 0 6px;color:var(--ds-text,#0f172a);">New App Version Available</h3>
+            <p style="font-size:13px;color:var(--ds-text-muted,#475569);margin:0 0 14px;">${isChunkErr ? 'A newer deployment was pushed while this tab was open. Reload to load the latest module.' : (msg || 'Unable to load this view.')}</p>
+            <button type="button" onclick="window.location.reload()" style="padding:8px 18px;background:#2563eb;color:#ffffff;border:none;border-radius:8px;font-weight:700;cursor:pointer;">Reload Page</button>
+          </div>
+        </div>
+      `;
+    };
+
     if (_viewCache.has(key)) {
       viewportContainer.innerHTML = '';
-      fn(_viewCache.get(key));
-      finalizeView();
+      try {
+        fn(_viewCache.get(key));
+        finalizeView();
+      } catch (err) {
+        console.error(`[Router] Render failure (${key}):`, err);
+        showViewErrorCard(err);
+      }
       return;
     }
     viewportContainer.innerHTML = '';
     getViewMod(key).then((mod) => {
       if (renderSeq !== _activeRenderSeq || !viewportContainer.isConnected || !mod) return;
-      fn(mod);
-      finalizeView();
+      try {
+        fn(mod);
+        finalizeView();
+      } catch (err) {
+        console.error(`[Router] Render failure (${key}):`, err);
+        showViewErrorCard(err);
+      }
     }).catch((err) => {
       console.error(`[Router] Load failure (${key}):`, err);
+      showViewErrorCard(err);
     });
   };
 
@@ -857,9 +890,13 @@ function renderShell(forceFullRebuild = false) {
       const t = e.target;
       if (!t || !t.closest) return;
       if (e.type === 'submit') {
-        if (t.closest('.erp-login-overlay') || t.closest('#sp-pwd-form')) return;
+        if (t.closest('.erp-login-overlay') || t.closest('#sp-pwd-form') || t.closest('#ncu-pe-form') || t.closest('#ncreq-form')) return;
         e.preventDefault();
         e.stopPropagation();
+        return;
+      }
+      // Always allow student self-service profile editing, photo upload, and name-change requests
+      if (store.isStudent && store.isStudent() && (t.closest('#ncu-self-edit-modal') || t.closest('#ncu-name-req-modal'))) {
         return;
       }
       const btn = t.closest('button');
@@ -867,6 +904,8 @@ function renderShell(forceFullRebuild = false) {
       const id = btn.id || '';
       const cls = btn.className || '';
       const txt = (btn.textContent || '').trim().toLowerCase();
+      const isSelfServiceBtn = ['sp-edit-profile-btn', 'sp-hero-photo-btn', 'sp-card-edit-btn', 'sp-req-name-btn', 'sp-card-namereq-btn', 'sp-change-pwd-btn'].includes(id);
+      if (isSelfServiceBtn && store.isStudent && store.isStudent()) return;
       const isWriteAction =
         /save|delete|remove|pay|mark|create|add|edit|reset|restore|clear|sync|push|import/i.test(id) ||
         /del-btn|fee-toggle|lifecycle-btn|pay-coach|save-btn|submit/i.test(cls) ||

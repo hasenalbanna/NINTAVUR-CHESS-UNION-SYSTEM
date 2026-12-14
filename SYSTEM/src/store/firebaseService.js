@@ -18,6 +18,7 @@ const SYNC_COLLECTIONS = [
   'coachAttendanceLogs',
   'classSchedules',
   'coachPayments',
+  'profileChangeRequests',
   'categories',
   'auditLogs',
   'recycleBin'

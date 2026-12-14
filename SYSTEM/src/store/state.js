@@ -9,7 +9,7 @@ import { dbEngine } from './databaseEngine.js';
 import { safeLocalStorageSet, evictQuotaBuffer } from '../utils/storageGuard.js';
 import { formatReceiptNumber } from '../utils/helpers.js';
 import { initFirebase, syncToFirestore, fetchFromFirestore, subscribeToFirestore, subscribeFastCollections, publishLive, subscribeLive, syncPresenceToFirestore, subscribePresence, getFirebaseStatus, logoutFirebaseAuth } from './firebaseService.js';
-import { clearCloudflareToken, cloudflareChangePassword, cloudflareDeleteUser, cloudflareListUsers, cloudflareUpsertUser, getCloudflareConfig, isCloudflareConfigured } from './cloudflareService.js';
+import { clearCloudflareToken, cloudflareChangePassword, cloudflareDeleteUser, cloudflareListUsers, cloudflareUpsertUser, cloudflareSaveOwnProfile, cloudflareSubmitNameRequest, getCloudflareConfig, isCloudflareConfigured } from './cloudflareService.js';
 import {
   signSessionUser,
   verifySessionUser,
@@ -1336,6 +1336,12 @@ class Store {
       const mergedCoachAtt = mergeById(this.coachAttendanceLogs || [], cloudData.coachAttendanceLogs, tombs, 'catt');
       this.coachAttendanceLogs = mergedCoachAtt;
     }
+    if (cloudData.coachPayments !== undefined) {
+      this.coachPayments = mergeById(this.coachPayments || [], cloudData.coachPayments, tombs, 'cpay');
+    }
+    if (cloudData.profileChangeRequests !== undefined) {
+      this.profileChangeRequests = mergeById(this.profileChangeRequests || [], cloudData.profileChangeRequests, tombs, 'ncreq');
+    }
     if (cloudData.classSchedules !== undefined) {
       const mergedCls = mergeById(this.classSchedules, cloudData.classSchedules, tombs, 'cls');
       if (mergedCls.length > 0) this.classSchedules = mergedCls;
@@ -1840,6 +1846,8 @@ class Store {
         tournaments: toArray(this.tournaments),
         attendanceSessions: toArray(this.attendanceSessions),
         coachAttendanceLogs: toArray(this.coachAttendanceLogs),
+        coachPayments: toArray(this.coachPayments),
+        profileChangeRequests: toArray(this.profileChangeRequests),
         classSchedules: toArray(this.classSchedules),
         suppliers: toArray(this.suppliers),
         purchases: toArray(this.purchases),
@@ -1892,6 +1900,8 @@ class Store {
     this.tournaments = JSON.parse(JSON.stringify(DEFAULT_TOURNAMENTS));
     this.attendanceSessions = JSON.parse(JSON.stringify(DEFAULT_ATTENDANCE));
     this.coachAttendanceLogs = [];
+    this.coachPayments = [];
+    this.profileChangeRequests = [];
     this.classSchedules = JSON.parse(JSON.stringify(RESTORED_CLASS_SCHEDULES));
 
     // Restore user modifications from LocalStorage immediately (prevents reset on refresh)
@@ -1955,6 +1965,12 @@ class Store {
         }
         if (Array.isArray(parsed.coachAttendanceLogs)) {
           this.coachAttendanceLogs = parsed.coachAttendanceLogs;
+        }
+        if (Array.isArray(parsed.coachPayments)) {
+          this.coachPayments = parsed.coachPayments;
+        }
+        if (Array.isArray(parsed.profileChangeRequests)) {
+          this.profileChangeRequests = parsed.profileChangeRequests;
         }
         if (Array.isArray(parsed.classSchedules) && parsed.classSchedules.length > 0) {
           this.classSchedules = parsed.classSchedules;
@@ -2672,6 +2688,8 @@ class Store {
           tournaments: toArray(this.tournaments),
           attendanceSessions: toArray(this.attendanceSessions),
           coachAttendanceLogs: toArray(this.coachAttendanceLogs),
+          coachPayments: toArray(this.coachPayments),
+          profileChangeRequests: toArray(this.profileChangeRequests),
           classSchedules: toArray(this.classSchedules),
           suppliers: toArray(this.suppliers),
           purchases: toArray(this.purchases),
@@ -2725,6 +2743,8 @@ class Store {
               tournaments: this.tournaments,
               attendanceSessions: this.attendanceSessions,
               coachAttendanceLogs: toArray(this.coachAttendanceLogs),
+              coachPayments: toArray(this.coachPayments),
+              profileChangeRequests: toArray(this.profileChangeRequests),
               classSchedules: this.classSchedules,
               suppliers: this.suppliers,
               purchases: this.purchases,
@@ -5025,6 +5045,148 @@ class Store {
     this.persist(true, `Save ${saved.post} ${saved.name}`, true);
     this.notify();
     return saved;
+  }
+
+  async updateOwnPortalProfile(targetType, targetId, rawUpdates = {}) {
+    const type = targetType === 'coach' ? 'coach' : 'student';
+    const { name: _discardName, id: _discardId, role: _discardRole, ...safeInput } = rawUpdates || {};
+    const nowIso = new Date().toISOString();
+
+    const allowedKeys = type === 'coach'
+      ? ['photoUrl', 'photo', 'phone', 'whatsapp', 'specialization', 'fideId', 'fideTitle', 'fideRating', 'experienceYears', 'qualifications', 'availability', 'address', 'bio']
+      : ['photoUrl', 'photo', 'phone', 'parentName', 'parentPhone', 'whatsappPhone', 'school', 'address', 'dob', 'age', 'gender', 'fideId', 'bio', 'notes'];
+
+    const cleanUpdates = {};
+    for (const k of allowedKeys) {
+      if (safeInput[k] === undefined) continue;
+      if (k === 'photoUrl' || k === 'photo') {
+        cleanUpdates.photoUrl = String(safeInput[k] || '');
+        cleanUpdates.photo = String(safeInput[k] || '');
+      } else if (k === 'fideRating' || k === 'experienceYears' || k === 'age') {
+        const n = Number(safeInput[k]);
+        if (Number.isFinite(n) && n >= 0) cleanUpdates[k] = n;
+      } else {
+        cleanUpdates[k] = String(safeInput[k] ?? '').trim();
+      }
+    }
+
+    let updated = null;
+    if (type === 'coach') {
+      if (!Array.isArray(this.coaches)) this.coaches = [];
+      const idx = this.coaches.findIndex(c => c && String(c.id) === String(targetId));
+      if (idx < 0) throw new Error('Coach profile not found.');
+      updated = { ...this.coaches[idx], ...cleanUpdates, updatedAt: nowIso };
+      this.coaches[idx] = updated;
+    } else {
+      if (!Array.isArray(this.customers)) this.customers = [];
+      const idx = this.customers.findIndex(s => s && String(s.id) === String(targetId));
+      if (idx < 0) throw new Error('Student profile not found.');
+      updated = { ...this.customers[idx], ...cleanUpdates, updatedAt: nowIso };
+      this.customers[idx] = updated;
+    }
+
+    // Update cached local snapshot + cloud
+    if (this.viewAsPreview || (!this.isStudent() && !this.isViewer())) {
+      this.persist(true, `Self-Update ${type === 'coach' ? 'Coach' : 'Student'} Profile: ${updated.name}`, true);
+    } else if (isCloudflareConfigured()) {
+      await cloudflareSaveOwnProfile({ targetType: type, targetId: updated.id, updates: cleanUpdates });
+    }
+    this.notify();
+    return updated;
+  }
+
+  async submitNameChangeRequest({ targetType, targetId, currentName = '', requestedName = '', reason = '' }) {
+    const cleanReqName = String(requestedName || '').trim();
+    if (cleanReqName.length < 2) throw new Error('Please enter your requested full name.');
+    const type = targetType === 'coach' ? 'coach' : 'student';
+    const nowIso = new Date().toISOString();
+    if (!Array.isArray(this.profileChangeRequests)) this.profileChangeRequests = [];
+
+    const reqEntry = {
+      id: `ncreq-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      targetType: type,
+      targetId: String(targetId || ''),
+      currentName: String(currentName || '').trim(),
+      requestedName: cleanReqName,
+      reason: String(reason || '').trim(),
+      requesterEmail: String(this.currentUser?.email || '').toLowerCase().trim(),
+      requesterRole: String(this.currentUser?.role || type),
+      status: 'Pending',
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+
+    if (!this.viewAsPreview && isCloudflareConfigured() && this.isStudent()) {
+      const res = await cloudflareSubmitNameRequest(reqEntry);
+      this.profileChangeRequests.unshift(res?.request || reqEntry);
+    } else {
+      this.profileChangeRequests.unshift(reqEntry);
+      if (this.viewAsPreview || (!this.isStudent() && !this.isViewer())) {
+        this.persist(true, `Name Change Request: ${reqEntry.currentName} -> ${reqEntry.requestedName}`, true);
+      } else if (isCloudflareConfigured()) {
+        await cloudflareSubmitNameRequest(reqEntry).catch(() => {});
+      }
+    }
+    this.notify();
+    return reqEntry;
+  }
+
+  reviewNameChangeRequest(requestId, decision = 'Approved', reviewNote = '') {
+    if (this.isViewer() || this.isStudent() || this.isCoach()) return null;
+    if (!Array.isArray(this.profileChangeRequests)) return null;
+    const idx = this.profileChangeRequests.findIndex(r => r && r.id === requestId);
+    if (idx < 0) return null;
+    const req = this.profileChangeRequests[idx];
+    const nowIso = new Date().toISOString();
+    const approved = decision === 'Approved';
+
+    if (approved && req.requestedName) {
+      if (req.targetType === 'coach') {
+        const c = (this.coaches || []).find(x => x && String(x.id) === String(req.targetId));
+        if (c) {
+          c.name = req.requestedName;
+          c.updatedAt = nowIso;
+          try { this.syncAllBranchCoachesToStudents(); } catch (_) {}
+        }
+      } else {
+        const s = (this.customers || []).find(x => x && String(x.id) === String(req.targetId));
+        if (s) {
+          s.name = req.requestedName;
+          s.updatedAt = nowIso;
+        }
+      }
+      // Keep linked portal login user name synced too
+      const reqEmail = String(req.requesterEmail || '').toLowerCase().trim();
+      const linkedUser = (this.users || []).find(u =>
+        (req.targetType === 'coach' && u.coachId && String(u.coachId) === String(req.targetId)) ||
+        (req.targetType === 'student' && u.studentId && String(u.studentId) === String(req.targetId)) ||
+        (reqEmail && String(u.email || '').toLowerCase().trim() === reqEmail)
+      );
+      if (linkedUser) {
+        linkedUser.name = req.requestedName;
+        if (isCloudflareConfigured()) {
+          cloudflareUpsertUser({ ...linkedUser, name: req.requestedName }).catch(() => {});
+        }
+      }
+    }
+
+    const updated = {
+      ...req,
+      status: approved ? 'Approved' : 'Rejected',
+      reviewNote: String(reviewNote || '').trim(),
+      reviewedBy: this.currentUser?.name || this.currentUser?.email || 'Admin',
+      reviewedAt: nowIso,
+      updatedAt: nowIso
+    };
+    this.profileChangeRequests[idx] = updated;
+    this.logAuditAction(
+      approved ? 'NAME_REQUEST_APPROVED' : 'NAME_REQUEST_REJECTED',
+      `${approved ? 'Approved' : 'Rejected'} ${req.targetType} name change: "${req.currentName}" -> "${req.requestedName}"`,
+      'Profile Requests'
+    );
+    this.persist(true, `${approved ? 'Approved' : 'Rejected'} Name Change: ${req.requestedName}`, true);
+    this.notify();
+    return updated;
   }
 
   deleteCoach(coachId) {

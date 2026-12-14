@@ -11,6 +11,7 @@ import {
   getStudentMonthlyAttendanceData,
   formatYmLabel
 } from '../utils/academyMetrics.js';
+import { openPortalEditProfileModal, openNameChangeRequestModal } from '../utils/profileSelfService.js';
 
 function getStudentInitials(name = '') {
   const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
@@ -86,6 +87,12 @@ export function renderStudentPortalView(container, store) {
   const curFeeStatus = String(student?.feeStatus || 'Paid');
   const isPaid = curFeeStatus.toLowerCase() === 'paid' || curFeeStatus.toLowerCase() === 'free';
   const isFrozenStatus = curFeeStatus.toLowerCase() === 'frozen';
+  const myNameRequests = student
+    ? (Array.isArray(store.profileChangeRequests) ? store.profileChangeRequests : [])
+        .filter(r => r && r.targetType === 'student' && String(r.targetId) === String(student.id))
+        .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+    : [];
+  const latestPendingReq = myNameRequests.find(r => r.status === 'Pending') || null;
 
   container.innerHTML = `
     <style>
@@ -134,6 +141,14 @@ export function renderStudentPortalView(container, store) {
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           ${renderBadge({ text: 'Student Portal (Profile & Class Times)', variant: 'primary' })}
+          ${student ? `
+            <button type="button" id="sp-edit-profile-btn" class="ds-btn ds-btn-primary ds-btn-sm">
+              ${Icon('edit', { size: 14 })}<span>Edit Profile &amp; Photo</span>
+            </button>
+            <button type="button" id="sp-req-name-btn" class="ds-btn ds-btn-secondary ds-btn-sm">
+              ${Icon('send', { size: 14 })}<span>Request Name Change</span>
+            </button>
+          ` : ''}
           ${!preview && user.authProvider === 'company' ? `
             <button id="sp-change-pwd-btn" class="ds-btn ds-btn-secondary ds-btn-sm">
               ${Icon('lock', { size: 14 })}<span>Change Password</span>
@@ -141,6 +156,15 @@ export function renderStudentPortalView(container, store) {
           ` : ''}
         </div>
       </div>
+
+      ${latestPendingReq ? `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:12px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.45);font-size:13px;color:var(--ds-text);flex-wrap:wrap;">
+          <div>
+            <strong>Name Change Pending Admin Review:</strong> Requested change from <em>${escapeHtml(latestPendingReq.currentName)}</em> to <strong>"${escapeHtml(latestPendingReq.requestedName)}"</strong>.
+          </div>
+          <span class="ds-badge warning">Pending Admin Approval</span>
+        </div>
+      ` : ''}
 
       ${!student ? `
         <div class="ds-card" style="padding:36px;text-align:center;">
@@ -154,12 +178,13 @@ export function renderStudentPortalView(container, store) {
         <!-- Beautiful Student Hero Banner -->
         <section class="ncu-sp-hero" aria-label="Student summary banner">
           <div style="display:flex;align-items:center;gap:16px;min-width:0;">
-            <div style="width:76px;height:76px;border-radius:18px;overflow:hidden;border:2px solid rgba(52,211,153,0.55);background:linear-gradient(135deg,#059669,#0284c7);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+            <button type="button" id="sp-hero-photo-btn" title="Upload or change profile photo" style="position:relative;width:82px;height:82px;border-radius:18px;overflow:hidden;border:2px solid rgba(52,211,153,0.6);background:linear-gradient(135deg,#059669,#0284c7);display:flex;align-items:center;justify-content:center;flex-shrink:0;padding:0;cursor:pointer;">
               ${student.photoUrl
                 ? `<img src="${escapeHtml(student.photoUrl)}" alt="${escapeHtml(student.name)}" style="width:100%;height:100%;object-fit:cover;" />`
                 : `<span style="font-size:24px;font-weight:900;color:#fff;">${escapeHtml(getStudentInitials(student.name))}</span>`
               }
-            </div>
+              <span style="position:absolute;inset:auto 0 0 0;background:rgba(2,6,23,0.72);color:#a7f3d0;font-size:9.5px;font-weight:800;padding:2px 0;text-align:center;">Photo</span>
+            </button>
             <div style="min-width:0;">
               <div style="font-size:11px;font-weight:800;letter-spacing:0.1em;text-transform:uppercase;color:#6ee7b7;">Nintavur Chess Union · Academy Player</div>
               <h2 style="margin:4px 0 0;font-size:24px;font-weight:900;color:#fff;">${escapeHtml(student.name)}</h2>
@@ -189,7 +214,7 @@ export function renderStudentPortalView(container, store) {
           ${renderStatCard({
             label: 'Classical / Rapid Rating',
             value: `${Number(student.rating) || 1200} ELO`,
-            delta: belt?.label || student.beltLevel || 'Academy Player',
+            delta: belt?.title || student.beltLevel || 'Academy Player',
             deltaType: 'neutral',
             icon: 'chess-knight',
             accent: 'primary'
@@ -378,40 +403,80 @@ export function renderStudentPortalView(container, store) {
             </section>
 
             <section class="ds-card" style="padding:20px;">
-              <h3 style="margin:0 0 14px;font-size:15px;font-weight:800;color:var(--ds-text);">My Student Profile</h3>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap;">
+                <div>
+                  <h3 style="margin:0;font-size:15px;font-weight:800;color:var(--ds-text);">My Student Profile</h3>
+                  <p class="ds-caption" style="margin:2px 0 0;">Personal bio, contacts, ELO ratings &amp; guardian info</p>
+                </div>
+                <button type="button" id="sp-card-edit-btn" class="ds-btn ds-btn-secondary ds-btn-sm">
+                  ${Icon('edit', { size: 13 })}<span>Edit Details</span>
+                </button>
+              </div>
               <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;font-size:13px;">
-                <div style="padding:10px;border-radius:8px;background:var(--ds-surface-2);">
-                  <div class="ds-caption">Student ID</div>
-                  <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">${escapeHtml(student.studentNo || 'N/A')}</div>
+                <div style="padding:10px;border-radius:8px;background:var(--ds-surface-2);grid-column:span 2;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <div>
+                    <div class="ds-caption">Registered Name (Admin Managed)</div>
+                    <div style="font-weight:800;color:var(--ds-text);margin-top:2px;">${escapeHtml(student.name)}</div>
+                  </div>
+                  <button type="button" id="sp-card-namereq-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="font-size:11px;">Request Name Change</button>
                 </div>
                 <div style="padding:10px;border-radius:8px;background:var(--ds-surface-2);">
-                  <div class="ds-caption">Age / Category</div>
-                  <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">${Number(student.age) || '-'} yrs (${escapeHtml(student.ageCategory || 'N/A')})</div>
+                  <div class="ds-caption">Student ID &amp; Joined</div>
+                  <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">${escapeHtml(student.studentNo || 'N/A')} · ${escapeHtml(formatYmLabel(feeSummary.enrolledYM))}</div>
                 </div>
                 <div style="padding:10px;border-radius:8px;background:var(--ds-surface-2);">
-                  <div class="ds-caption">Batch / Group</div>
-                  <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">${escapeHtml(student.batch || 'N/A')}</div>
+                  <div class="ds-caption">Age / Gender / Category</div>
+                  <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">${Number(student.age) || '-'} yrs · ${escapeHtml(student.gender || 'Player')} (${escapeHtml(student.ageCategory || 'N/A')})</div>
                 </div>
                 <div style="padding:10px;border-radius:8px;background:var(--ds-surface-2);">
-                  <div class="ds-caption">Coach</div>
+                  <div class="ds-caption">Batch / Chess Level</div>
+                  <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">${escapeHtml(student.batch || 'N/A')} · ${escapeHtml((belt?.title || student.beltLevel || 'Foundation').trim())}</div>
+                </div>
+                <div style="padding:10px;border-radius:8px;background:var(--ds-surface-2);">
+                  <div class="ds-caption">Assigned Coach(es)</div>
                   <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">${escapeHtml(resolvedCoachesText || 'Unassigned')}</div>
                 </div>
                 <div style="padding:10px;border-radius:8px;background:var(--ds-surface-2);">
-                  <div class="ds-caption">FIDE ID</div>
-                  <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">${escapeHtml(student.fideId || 'Pending')}</div>
-                </div>
-                <div style="padding:10px;border-radius:8px;background:var(--ds-surface-2);">
-                  <div class="ds-caption">Class Hours</div>
-                  <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">${attMetrics.dailyHours}h/day · ${attMetrics.totalHours}h total</div>
-                </div>
-                <div style="padding:10px;border-radius:8px;background:var(--ds-surface-2);grid-column:span 2;">
-                  <div class="ds-caption">Portal Email &amp; Guardian Contact</div>
-                  <div style="font-weight:600;color:var(--ds-text);margin-top:2px;">${escapeHtml(student.email || user.email || 'N/A')}</div>
-                  <div style="font-size:12px;color:var(--ds-text-muted);margin-top:3px;">
-                    ${student.parentName ? `Guardian: ${escapeHtml(student.parentName)} • ` : ''}${escapeHtml(student.parentPhone || student.phone || 'No phone on file')}
+                  <div class="ds-caption">FIDE ID &amp; ELO Ratings</div>
+                  <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">
+                    ${escapeHtml(student.fideId || 'Pending')} · Std ${Number(student.rating) || 1200}${student.rapidRating ? ` / Rpd ${Number(student.rapidRating)}` : ''}${student.blitzRating ? ` / Blz ${Number(student.blitzRating)}` : ''}
                   </div>
                 </div>
+                <div style="padding:10px;border-radius:8px;background:var(--ds-surface-2);">
+                  <div class="ds-caption">Class Hours &amp; School</div>
+                  <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">${attMetrics.dailyHours}h/day · ${attMetrics.totalHours}h total</div>
+                  ${student.school ? `<div class="ds-caption" style="margin-top:2px;">${escapeHtml(student.school)}</div>` : ''}
+                </div>
+                <div style="padding:10px;border-radius:8px;background:var(--ds-surface-2);grid-column:span 2;">
+                  <div class="ds-caption">Contact, WhatsApp &amp; Guardian</div>
+                  <div style="font-weight:600;color:var(--ds-text);margin-top:2px;">${escapeHtml(student.email || user.email || 'N/A')}</div>
+                  <div style="font-size:12px;color:var(--ds-text-muted);margin-top:3px;">
+                    Phone: ${escapeHtml(student.phone || 'Not set')}${student.whatsappPhone ? ` · WA: ${escapeHtml(student.whatsappPhone)}` : ''}
+                  </div>
+                  <div style="font-size:12px;color:var(--ds-text-muted);margin-top:2px;">
+                    ${student.parentName ? `Guardian: ${escapeHtml(student.parentName)} · ` : ''}${escapeHtml(student.parentPhone || student.phone || 'No guardian contact')}
+                  </div>
+                  ${student.dob ? `<div style="font-size:12px;color:var(--ds-text-muted);margin-top:2px;">DOB: ${escapeHtml(student.dob)}</div>` : ''}
+                  ${student.address ? `<div style="font-size:12px;color:var(--ds-text-muted);margin-top:2px;">Address: ${escapeHtml(student.address)}</div>` : ''}
+                </div>
+                ${student.bio ? `
+                  <div style="padding:10px;border-radius:8px;background:var(--ds-surface-2);grid-column:span 2;">
+                    <div class="ds-caption">Player Bio &amp; Chess Goals</div>
+                    <div style="font-size:12.5px;color:var(--ds-text-muted);margin-top:3px;line-height:1.45;">${escapeHtml(student.bio)}</div>
+                  </div>
+                ` : ''}
               </div>
+              ${myNameRequests.length > 0 ? `
+                <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--ds-border);display:flex;flex-direction:column;gap:5px;">
+                  <div class="ds-caption" style="font-weight:700;">Name Change Request History</div>
+                  ${myNameRequests.slice(0, 3).map(r => `
+                    <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;padding:6px 9px;border-radius:8px;background:var(--ds-surface-2);">
+                      <span>${escapeHtml(r.currentName)} &rarr; <strong>${escapeHtml(r.requestedName)}</strong></span>
+                      <span class="ds-badge ${r.status === 'Approved' ? 'success' : r.status === 'Rejected' ? 'danger' : 'warning'}" style="font-size:10px;">${escapeHtml(r.status)}</span>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
             </section>
           </div>
         </div>
@@ -444,6 +509,31 @@ export function renderStudentPortalView(container, store) {
     store.clearViewAsPreview?.();
     if (typeof window.__exitViewAsPreview === 'function') window.__exitViewAsPreview();
   });
+
+  const openStuEdit = () => {
+    if (!student) return;
+    openPortalEditProfileModal({
+      type: 'student',
+      record: student,
+      store,
+      onSaved: () => renderStudentPortalView(container, store)
+    });
+  };
+  const openStuNameReq = () => {
+    if (!student) return;
+    openNameChangeRequestModal({
+      type: 'student',
+      record: student,
+      store,
+      onSubmitted: () => renderStudentPortalView(container, store)
+    });
+  };
+
+  container.querySelector('#sp-edit-profile-btn')?.addEventListener('click', openStuEdit);
+  container.querySelector('#sp-hero-photo-btn')?.addEventListener('click', openStuEdit);
+  container.querySelector('#sp-card-edit-btn')?.addEventListener('click', openStuEdit);
+  container.querySelector('#sp-req-name-btn')?.addEventListener('click', openStuNameReq);
+  container.querySelector('#sp-card-namereq-btn')?.addEventListener('click', openStuNameReq);
 
   const pwdModal = container.querySelector('#sp-pwd-modal');
   container.querySelector('#sp-change-pwd-btn')?.addEventListener('click', () => {
