@@ -94,17 +94,45 @@ function getAttendanceVisual(pct) {
 
 function resolveRealStudentCoach(student, branches = [], coaches = []) {
   if (!student) return 'Unassigned';
-  const matchedCoach = coaches.find(c => c.id === student.coachId)
-    || coaches.find(c => {
-      const br = branches.find(b => b.id === student.branchId || b.name === student.branchName);
-      return br && (c.id === br.headCoachId || c.branchId === br.id);
-    })
-    || coaches.find(c => student.coachName && c.name && student.coachName.includes(c.name));
-  if (matchedCoach) {
-    const title = matchedCoach.fideTitle && matchedCoach.fideTitle !== 'None / Executive Official'
-      ? matchedCoach.fideTitle.split(' ')[0] + ' '
+  const br = branches.find(b =>
+    (student.branchId && b.id === student.branchId) ||
+    (student.branchName && b.name && b.name.trim().toLowerCase() === String(student.branchName).trim().toLowerCase())
+  ) || null;
+  const normBrName = String(br?.name || student.branchName || '').trim().toLowerCase();
+
+  const matched = [];
+  const seen = new Set();
+  const addCoach = (c) => {
+    if (!c || !c.id || seen.has(c.id)) return;
+    seen.add(c.id);
+    matched.push(c);
+  };
+
+  if (br?.headCoachId) {
+    addCoach(coaches.find(c => c.id === br.headCoachId));
+  }
+  coaches.forEach(c => {
+    if (!c) return;
+    const byId = (br?.id && c.branchId === br.id) || (student.branchId && c.branchId === student.branchId);
+    const byName = normBrName && c.branchName && c.branchName.trim().toLowerCase() === normBrName;
+    if (byId || byName) addCoach(c);
+  });
+
+  if (matched.length > 0) {
+    return matched.map(c => {
+      const title = c.fideTitle && c.fideTitle !== 'None / Executive Official'
+        ? c.fideTitle.split(' ')[0] + ' '
+        : '';
+      return `${title}${c.name}`;
+    }).join(', ');
+  }
+
+  const fallbackCoach = coaches.find(c => c.id === student.coachId);
+  if (fallbackCoach) {
+    const title = fallbackCoach.fideTitle && fallbackCoach.fideTitle !== 'None / Executive Official'
+      ? fallbackCoach.fideTitle.split(' ')[0] + ' '
       : '';
-    return `${title}${matchedCoach.name}`;
+    return `${title}${fallbackCoach.name}`;
   }
   const raw = String(student.coachName || '').trim();
   if (raw && raw !== 'FM Kavindu Perera') return raw;
@@ -588,7 +616,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
               <span>·</span>
               <span>${escapeHtml(activeStudent.branchName || 'Main Academy')}</span>
               <span>·</span>
-              <span>Coach: <strong style="color:var(--sp-text);">${escapeHtml(realCoachName)}</strong></span>
+              <span>${realCoachName.includes(',') ? 'Coaches' : 'Coach'}: <strong style="color:var(--sp-text);">${escapeHtml(realCoachName)}</strong></span>
             </div>
           </div>
           <div class="sp-actions">
@@ -1440,6 +1468,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                 const att = stuM.total > 0 ? getAttendanceVisual(stuM.pct) : { val: 0, color: 'var(--ds-text-muted)', bg: 'var(--ds-surface-2)', border: 'var(--ds-border)' };
                 const phone = s.whatsappPhone || s.parentPhone || s.phone || '';
                 const evCount = s.tournamentsPlayed?.length || 0;
+                const stuCoachLabel = resolveRealStudentCoach(s, branches, coaches);
                 return `
                   <tr class="stu-table-row" data-id="${escapeHtml(s.id)}" style="height:56px;cursor:pointer;">
                     <td onclick="event.stopPropagation()">
@@ -1466,8 +1495,8 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                     </td>
                     <td style="max-width:190px;">
                       <div style="font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(s.branchName || '-')}">${escapeHtml(s.branchName || '-')}</div>
-                      <div class="ds-caption" style="display:flex;align-items:center;gap:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(s.coachName || '-')}">
-                        ${Icon('user', { size: 11 })}<span>${escapeHtml(s.coachName || 'Unassigned')}</span>
+                      <div class="ds-caption" style="display:flex;align-items:center;gap:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(stuCoachLabel)}">
+                        ${Icon('user', { size: 11 })}<span>${escapeHtml(stuCoachLabel)}</span>
                       </div>
                     </td>
                     <td>
@@ -1671,13 +1700,14 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                 </div>
                 <div>
                   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-                    <label class="ds-caption" style="margin:0;">Assigned Coach</label>
+                    <label class="ds-caption" style="margin:0;">Branch Coaches (Auto-Synced)</label>
                     <button type="button" id="sf-toggle-new-coach" style="background:none;border:none;padding:0;font-size:11px;font-weight:700;color:var(--ds-accent);cursor:pointer;">+ New Coach</button>
                   </div>
                   <select id="sf-coach" class="ds-select">
                     ${coaches.map(c => `<option value="${escapeHtml(c.id)}" ${editingStudent?.coachId === c.id ? 'selected' : ''}>${escapeHtml((c.fideTitle ? c.fideTitle.split(' ')[0] + ' ' : '') + c.name)}</option>`).join('')}
                     <option value="__NEW__">+ Create New Coach...</option>
                   </select>
+                  <div id="sf-branch-coaches-hint" style="font-size:10.5px;color:var(--ds-text-muted);margin-top:3px;">All coaches in the selected branch apply automatically.</div>
                 </div>
 
                 <!-- Inline Quick Create Branch -->
@@ -1807,9 +1837,27 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
       container.querySelector('#sf-new-br-name')?.focus();
     }
   };
+  const coaSelect = container.querySelector('#sf-coach');
+  const updateBranchCoachesHint = () => {
+    const selBr = branches.find(b => b.id === brSelect?.value);
+    const brCoaches = selBr
+      ? coaches.filter(c => c.id === selBr.headCoachId || c.branchId === selBr.id || (c.branchName && c.branchName.trim().toLowerCase() === selBr.name.trim().toLowerCase()))
+      : [];
+    const hintEl = container.querySelector('#sf-branch-coaches-hint');
+    if (hintEl) {
+      hintEl.textContent = brCoaches.length > 0
+        ? `Auto-applies (${brCoaches.length}): ${brCoaches.map(c => (c.fideTitle && c.fideTitle !== 'None / Executive Official' ? c.fideTitle.split(' ')[0] + ' ' : '') + c.name).join(', ')}`
+        : 'All coaches in the selected branch apply automatically.';
+    }
+    if (coaSelect && brCoaches[0] && coaSelect.value !== '__NEW__') {
+      coaSelect.value = brCoaches[0].id;
+    }
+  };
+  updateBranchCoachesHint();
   container.querySelector('#sf-toggle-new-branch')?.addEventListener('click', openNewBranchBox);
   brSelect?.addEventListener('change', () => {
     if (brSelect.value === '__NEW__') openNewBranchBox();
+    else updateBranchCoachesHint();
   });
   container.querySelector('#sf-cancel-new-branch')?.addEventListener('click', () => {
     if (brBox) brBox.style.display = 'none';
@@ -1839,7 +1887,6 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     showToast(`Branch "${createdBr.name}" created & connected across the system!`, 'success');
   });
 
-  const coaSelect = container.querySelector('#sf-coach');
   const coaBox = container.querySelector('#sf-new-coach-box');
   const openNewCoachBox = () => {
     if (coaBox) {

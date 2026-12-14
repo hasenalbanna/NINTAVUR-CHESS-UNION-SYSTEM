@@ -14,9 +14,21 @@ export function renderStudentPortalView(container, store) {
   const todayIso = new Date().toISOString().split('T')[0];
   const allSchedules = Array.isArray(store.classSchedules) ? store.classSchedules : [];
   const branches = Array.isArray(store.branches) ? store.branches : [];
+  const coaches = Array.isArray(store.coaches) ? store.coaches : [];
   const studentBranch = student
     ? branches.find(b => b.id === student.branchId || b.name === student.branchName)
     : null;
+  const branchCoachList = student
+    ? coaches.filter(c =>
+        (studentBranch?.headCoachId && c.id === studentBranch.headCoachId) ||
+        (studentBranch?.id && c.branchId === studentBranch.id) ||
+        (student.branchId && c.branchId === student.branchId) ||
+        (student.branchName && c.branchName && c.branchName.trim().toLowerCase() === String(student.branchName).trim().toLowerCase())
+      )
+    : [];
+  const resolvedCoachesText = branchCoachList.length > 0
+    ? branchCoachList.map(c => (c.fideTitle && c.fideTitle !== 'None / Executive Official' ? `${c.fideTitle.split(' ')[0]} ${c.name}` : c.name)).join(', ')
+    : (student?.coachName || '');
 
   const mySchedules = student
     ? allSchedules
@@ -166,7 +178,7 @@ export function renderStudentPortalView(container, store) {
                     <div><strong>Branch:</strong> ${escapeHtml(studentBranch.name || student.branchName || '')}</div>
                     ${studentBranch.schedule || studentBranch.timings || studentBranch.classDays ? `<div><strong>Class Timings:</strong> ${escapeHtml(studentBranch.schedule || studentBranch.timings || studentBranch.classDays)}</div>` : ''}
                     ${studentBranch.address ? `<div><strong>Location:</strong> ${escapeHtml(studentBranch.address)}</div>` : ''}
-                    ${student.coachName ? `<div><strong>Assigned Coach:</strong> ${escapeHtml(student.coachName)}</div>` : ''}
+                    ${resolvedCoachesText ? `<div><strong>${resolvedCoachesText.includes(',') ? 'Assigned Coaches' : 'Assigned Coach'}:</strong> ${escapeHtml(resolvedCoachesText)}</div>` : ''}
                   </div>
                 </div>
               ` : ''}
@@ -196,7 +208,7 @@ export function renderStudentPortalView(container, store) {
                 </div>
               ` : `
                 <div style="padding:18px;border-radius:10px;background:var(--ds-surface-2);text-align:center;color:var(--ds-text-muted);font-size:13px;">
-                  No upcoming dated sessions posted on the calendar yet. Your enrolled batch is <strong>${escapeHtml(student.batch || 'Regular')}</strong> at <strong>${escapeHtml(student.branchName || 'Main Branch')}</strong>${student.coachName ? ` with Coach <strong>${escapeHtml(student.coachName)}</strong>` : ''}.
+                  No upcoming dated sessions posted on the calendar yet. Your enrolled batch is <strong>${escapeHtml(student.batch || 'Regular')}</strong> at <strong>${escapeHtml(student.branchName || 'Main Branch')}</strong>${resolvedCoachesText ? ` with ${resolvedCoachesText.includes(',') ? 'Coaches' : 'Coach'} <strong>${escapeHtml(resolvedCoachesText)}</strong>` : ''}.
                 </div>
               `}
 

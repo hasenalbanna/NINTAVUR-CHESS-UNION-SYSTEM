@@ -1632,6 +1632,7 @@ class Store {
       this.userPresences = cloudData.userPresences;
     }
     this.sanitizeLegacyAccountsAndSettings();
+    this.syncAllBranchCoachesToStudents();
     this.repairLegacyInvoiceDates();
     // Merging is not a user deletion — re-baseline so nothing gets tombstoned by accident.
     this._snapshotKnownIds();
@@ -2150,6 +2151,7 @@ class Store {
     this.activeThreadId = null;
     this.ensureChatThreads();
     this.ensureA4PortraitAndCustomizerFields();
+    this.syncAllBranchCoachesToStudents();
     this._snapshotKnownIds();
     console.info(`[Store : ${this.activeSystem}]  State loaded with user persistence.`);
   }
@@ -4238,19 +4240,92 @@ class Store {
     return `NCU-STU-${String(next).padStart(4, '0')}`;
   }
 
+  _formatCoachTitleName(coach) {
+    if (!coach || !coach.name) return '';
+    return coach.fideTitle && coach.fideTitle !== 'None / Executive Official'
+      ? `${coach.fideTitle.split(' ')[0]} ${coach.name}`
+      : coach.name;
+  }
+
+  _getCoachesForBranch(branchId = '', branchName = '') {
+    const branchObj = (this.branches || []).find(b =>
+      (branchId && b.id === branchId) ||
+      (branchName && b.name && b.name.trim().toLowerCase() === String(branchName).trim().toLowerCase())
+    ) || null;
+    const normBranchName = String(branchObj?.name || branchName || '').trim().toLowerCase();
+    const matched = [];
+    const seenIds = new Set();
+    const addIfMatch = (c) => {
+      if (!c || !c.id || seenIds.has(c.id)) return;
+      seenIds.add(c.id);
+      matched.push(c);
+    };
+    if (branchObj?.headCoachId) {
+      addIfMatch((this.coaches || []).find(c => c.id === branchObj.headCoachId));
+    }
+    (this.coaches || []).forEach(c => {
+      if (!c) return;
+      const byId = (branchObj?.id && c.branchId === branchObj.id) || (branchId && c.branchId === branchId);
+      const byName = normBranchName && c.branchName && c.branchName.trim().toLowerCase() === normBranchName;
+      if (byId || byName) addIfMatch(c);
+    });
+    const coachIds = matched.map(c => c.id);
+    const coachNames = matched.map(c => this._formatCoachTitleName(c)).filter(Boolean);
+    return {
+      branchObj,
+      coaches: matched,
+      coachIds,
+      coachNames,
+      coachName: coachNames.join(', ')
+    };
+  }
+
+  syncAllBranchCoachesToStudents(targetBranchId = null) {
+    if (!Array.isArray(this.customers)) return;
+    const targetNorm = targetBranchId ? String(targetBranchId) : '';
+    const targetBrObj = targetNorm ? (this.branches || []).find(b => b.id === targetNorm) : null;
+    const targetBrName = String(targetBrObj?.name || '').trim().toLowerCase();
+    this.customers.forEach(stu => {
+      if (!stu) return;
+      if (targetNorm) {
+        const matchId = stu.branchId === targetNorm;
+        const matchName = targetBrName && String(stu.branchName || '').trim().toLowerCase() === targetBrName;
+        if (!matchId && !matchName) return;
+      }
+      const { branchObj, coachIds, coachNames, coachName } = this._getCoachesForBranch(stu.branchId, stu.branchName);
+      if (branchObj) {
+        stu.branchId = branchObj.id;
+        stu.branchName = branchObj.name;
+      }
+      stu.coachIds = coachIds;
+      stu.coachNames = coachNames;
+      if (coachIds.length > 0) {
+        stu.coachId = coachIds[0];
+        stu.coachName = coachName;
+      } else {
+        stu.coachId = '';
+        stu.coachName = '';
+      }
+    });
+  }
+
   saveStudent(studentData) {
     if (!Array.isArray(this.customers)) this.customers = [];
     const nowIso = new Date().toISOString();
     const branchObj = (this.branches || []).find(b => b.id === studentData.branchId || b.name === studentData.branchName);
-    const coachObj = (this.coaches || []).find(c => c.id === studentData.coachId || c.name === studentData.coachName);
-
-    const fallbackBranchCoach = branchObj
-      ? (this.coaches || []).find(c => c.id === branchObj.headCoachId || c.branchId === branchObj.id)
-      : null;
-    const effectiveCoach = coachObj || fallbackBranchCoach || null;
+    const finalBranchId = branchObj ? branchObj.id : (studentData.branchId || (this.branches?.[0]?.id || ''));
+    const finalBranchName = branchObj ? branchObj.name : (studentData.branchName || (this.branches?.[0]?.name || ''));
+    const branchCoaches = this._getCoachesForBranch(finalBranchId, finalBranchName);
+    const explicitCoach = (this.coaches || []).find(c => c.id === studentData.coachId || c.name === studentData.coachName);
     const rawCoachName = studentData.coachName && studentData.coachName !== 'FM Kavindu Perera'
       ? studentData.coachName
       : '';
+    const resolvedCoachIds = branchCoaches.coachIds.length > 0
+      ? branchCoaches.coachIds
+      : (explicitCoach ? [explicitCoach.id] : []);
+    const resolvedCoachNames = branchCoaches.coachNames.length > 0
+      ? branchCoaches.coachNames
+      : (explicitCoach ? [this._formatCoachTitleName(explicitCoach)] : (rawCoachName ? [rawCoachName] : []));
 
     const normalized = {
       ...studentData,
@@ -4265,14 +4340,12 @@ class Store {
       age: Number(studentData.age) || 10,
       gender: studentData.gender || 'Boy',
       beltLevel: studentData.beltLevel || 'Knight Level (Intermediate)',
-      branchId: branchObj ? branchObj.id : (studentData.branchId || (this.branches?.[0]?.id || '')),
-      branchName: branchObj ? branchObj.name : (studentData.branchName || (this.branches?.[0]?.name || '')),
-      coachId: effectiveCoach ? effectiveCoach.id : (studentData.coachId || ''),
-      coachName: effectiveCoach
-        ? (effectiveCoach.fideTitle && effectiveCoach.fideTitle !== 'None / Executive Official'
-            ? `${effectiveCoach.fideTitle.split(' ')[0]} ${effectiveCoach.name}`
-            : effectiveCoach.name)
-        : rawCoachName,
+      branchId: finalBranchId,
+      branchName: finalBranchName,
+      coachId: resolvedCoachIds[0] || (studentData.coachId || ''),
+      coachIds: resolvedCoachIds,
+      coachNames: resolvedCoachNames,
+      coachName: resolvedCoachNames.join(', '),
       batch: studentData.batch || 'Intermediate / FIDE Rated',
       phone: String(studentData.phone || studentData.parentPhone || '').trim(),
       parentName: String(studentData.parentName || '').trim(),
@@ -4709,6 +4782,7 @@ class Store {
       this.branches.push(saved);
     }
 
+    this.syncAllBranchCoachesToStudents(saved.id);
     this.logAuditAction('SAVE_BRANCH', `Saved Academy Branch '${saved.name}' (${saved.code})`, 'Branches & Coaches');
     this.persist(true, `Save Branch ${saved.name}`, true);
     this.notify();
@@ -4792,6 +4866,7 @@ class Store {
       this.coaches.push(saved);
     }
 
+    this.syncAllBranchCoachesToStudents();
     this.logAuditAction('SAVE_COACH', `Saved '${saved.name}' (${saved.post} • Tower Floor ${saved.towerFloor} • ${saved.branchName})`, 'Branches & Coaches');
     this.persist(true, `Save ${saved.post} ${saved.name}`, true);
     this.notify();
@@ -4804,6 +4879,7 @@ class Store {
     if (!co) return false;
     this.recordSnapshot('Delete Coach');
     this.coaches = this.coaches.filter(c => c.id !== coachId);
+    this.syncAllBranchCoachesToStudents();
     this.persist(true, `Delete Coach ${co.name}`, true);
     this.notify();
     return true;

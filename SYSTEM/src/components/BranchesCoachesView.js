@@ -646,7 +646,12 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               </button>
               <div>
                 <h3 class="ds-section-title" style="margin:0;">${escapeHtml(activeBranch?.name || 'Academy Branch')}${activeSchedule ? ` — ${escapeHtml(activeSchedule.groupName)}` : ''} (${escapeHtml(selectedDate)})</h3>
-                <div class="ds-caption">Head Coach: <b>${escapeHtml(activeSchedule?.coachName || activeBranch?.headCoachName || 'Assigned Coach')}</b> · ${branchStudents.length} ${branchStudents.length === 1 ? 'student' : 'students'} · Tick Present / Absent or send WhatsApp reminders.</div>
+                <div class="ds-caption">${(() => {
+                  const brCoaches = coaches.filter(c => (activeBranch?.headCoachId && c.id === activeBranch.headCoachId) || (activeBranch?.id && c.branchId === activeBranch.id));
+                  const names = brCoaches.map(c => (c.fideTitle && c.fideTitle !== 'None / Executive Official' ? `${c.fideTitle.split(' ')[0]} ${c.name}` : c.name)).join(', ');
+                  const label = activeSchedule?.coachName || names || activeBranch?.headCoachName || 'Assigned Coach';
+                  return `${brCoaches.length > 1 && !activeSchedule?.coachName ? 'Coaches' : 'Coach'}: <b>${escapeHtml(label)}</b>`;
+                })()} · ${branchStudents.length} ${branchStudents.length === 1 ? 'student' : 'students'} · Tick Present / Absent or send WhatsApp reminders.</div>
               </div>
             </div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
