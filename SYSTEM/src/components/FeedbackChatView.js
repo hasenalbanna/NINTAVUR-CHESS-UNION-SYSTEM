@@ -189,26 +189,30 @@ export function renderFeedbackChatView(container, store) {
 
   container.innerHTML = `
     <style>
-      .ncu-fb-root { padding: 14px 18px 64px; max-width: 1320px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
-      .ncu-fb-grid { display: grid; grid-template-columns: minmax(320px, 0.92fr) minmax(360px, 1.08fr); gap: 16px; align-items: start; }
-      .ncu-fb-cat-row { display: flex; flex-wrap: wrap; gap: 6px; }
+      .ncu-fb-root { padding: 14px 18px 64px; max-width: 1320px; width: 100%; box-sizing: border-box; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+      .ncu-fb-root *, .ncu-fb-root *::before, .ncu-fb-root *::after { box-sizing: border-box; }
+      .ncu-fb-grid { display: grid; grid-template-columns: minmax(300px, 0.92fr) minmax(340px, 1.08fr); gap: 16px; align-items: start; width: 100%; min-width: 0; }
+      .ncu-fb-grid > * { min-width: 0; max-width: 100%; }
+      .ncu-fb-root .ds-card { min-width: 0; max-width: 100%; overflow: hidden; }
+      .ncu-fb-cat-row { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; max-width: 100%; }
       .ncu-fb-cat-pill {
-        padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer;
+        padding: 5px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 700; cursor: pointer;
         border: 1px solid var(--ds-border); background: var(--ds-surface-2); color: var(--ds-text-muted); transition: all 0.15s ease;
+        max-width: 100%;
       }
       .ncu-fb-cat-pill.is-active {
         background: #2563eb; color: #ffffff; border-color: #2563eb;
       }
       .ncu-fb-item {
         padding: 11px 12px; border-radius: 11px; border: 1px solid var(--ds-border); background: var(--ds-surface-2);
-        cursor: pointer; transition: border-color 0.15s ease, transform 0.12s ease; text-align: left; width: 100%;
+        cursor: pointer; transition: border-color 0.15s ease, transform 0.12s ease; text-align: left; width: 100%; max-width: 100%; min-width: 0; overflow: hidden;
       }
       .ncu-fb-item.is-selected {
         border-color: var(--ds-accent, #2563eb);
         box-shadow: 0 0 0 2px rgba(37,99,235,0.18);
       }
       @media (max-width: 900px) {
-        .ncu-fb-grid { grid-template-columns: 1fr !important; }
+        .ncu-fb-grid { grid-template-columns: minmax(0, 1fr) !important; gap: 12px !important; }
       }
       @media (max-width: 768px) {
         .ncu-fb-root { padding: 10px 8px 80px !important; }
@@ -341,7 +345,7 @@ export function renderFeedbackChatView(container, store) {
                       <div class="ds-caption" style="margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">
                         ${escapeHtml(t.message || '')}
                       </div>
-                      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:10.5px;color:var(--ds-text-muted);">
+                      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;margin-top:6px;font-size:10.5px;color:var(--ds-text-muted);">
                         <span class="ds-num">${escapeHtml(formatExactDateTime(t.updatedAt || t.createdAt))}</span>
                         <span>${t.branchName ? `${escapeHtml(t.branchName)} · ` : ''}${rCount} ${rCount === 1 ? 'reply' : 'replies'}</span>
                       </div>
