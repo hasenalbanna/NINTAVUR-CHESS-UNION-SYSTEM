@@ -219,46 +219,35 @@ export function renderStudentPortalView(container, store, opts = {}) {
               </div>
               <span style="position:absolute;bottom:-4px;right:-4px;width:24px;height:24px;border-radius:999px;background:#10b981;border:2px solid #07131f;display:flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 2px 6px rgba(0,0,0,0.4);" title="Add or change photo">${Icon('camera', { size: 12, color: '#fff' })}</span>
             </button>
-            <div class="ncu-hero-meta">
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                <span style="font-size:11px;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;color:#6ee7b7;">Welcome Back · Academy Player</span>
-                <span style="padding:2px 8px;border-radius:999px;background:rgba(255,255,255,0.12);color:#cbd5e1;font-size:10px;font-weight:700;">View Only</span>
-              </div>
-              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:2px;">
-                <h2 class="ncu-hero-name">${escapeHtml(student.name)}</h2>
-              </div>
-              <div class="ncu-hero-badge-row" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:11.5px;color:#cbd5e1;">
-                <span style="padding:2px 9px;border-radius:999px;background:rgba(255,255,255,0.1);font-weight:700;">${escapeHtml(student.studentNo || 'NCU-STU')}</span>
-                <span style="padding:2px 9px;border-radius:999px;background:rgba(16,185,129,0.18);color:#6ee7b7;font-weight:700;">FIDE ${escapeHtml(student.fideId || 'Pending')} · ELO ${Number(student.rating) || 1200}</span>
-                <span style="padding:2px 9px;border-radius:999px;background:rgba(56,189,248,0.16);color:#7dd3fc;font-weight:700;">${attMetrics.dailyHours}h/day · ${attMetrics.monthHours}h this mo</span>
-              </div>
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:6px;margin-top:10px;font-size:11.5px;color:#e2e8f0;">
-                <div style="padding:6px 9px;border-radius:8px;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.1);min-width:0;">
-                  <div style="font-size:9px;text-transform:uppercase;color:#94a3b8;font-weight:700;">School &amp; Batch</div>
-                  <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(student.school || 'Academy')} · ${escapeHtml(student.batch || 'Regular')}</div>
+            <div class="ncu-hero-meta" style="display:flex;flex-direction:column;gap:5px;min-width:0;">
+              <div style="font-size:9.5px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#6ee7b7;">Nintavur Chess Union · Student Profile</div>
+              <h2 class="ncu-hero-name" style="margin:0;font-size:20px;font-weight:900;letter-spacing:0.02em;line-height:1.15;">${escapeHtml(student.name)}</h2>
+              <div style="display:flex;flex-direction:column;gap:3px;margin-top:4px;font-size:10.5px;line-height:1.35;color:#cbd5e1;">
+                <div style="display:flex;align-items:baseline;gap:6px;min-width:0;">
+                  <span style="font-size:9px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#94a3b8;flex-shrink:0;">Branch</span>
+                  <span style="font-weight:600;color:#f1f5f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(student.branchName || 'Main Branch')}</span>
                 </div>
-                <div style="padding:6px 9px;border-radius:8px;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.1);min-width:0;">
-                  <div style="font-size:9px;text-transform:uppercase;color:#94a3b8;font-weight:700;">Email &amp; Phone / WA</div>
-                  <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(student.email || user.email || '')}">${escapeHtml(student.whatsappPhone || student.phone || 'No phone')} · ${escapeHtml(student.email || user.email || 'Not linked')}</div>
+                <div style="display:flex;align-items:baseline;gap:6px;min-width:0;">
+                  <span style="font-size:9px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#94a3b8;flex-shrink:0;">Email</span>
+                  <span style="font-weight:500;color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(student.email || user.email || '')}">${escapeHtml(student.email || user.email || 'Not linked')}</span>
                 </div>
-                <div style="padding:6px 9px;border-radius:8px;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.1);min-width:0;">
-                  <div style="font-size:9px;text-transform:uppercase;color:#94a3b8;font-weight:700;">Guardian &amp; Schedule</div>
-                  <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(student.parentName || 'Parent')}${studentBranch?.schedule ? ` · ${escapeHtml(studentBranch.schedule)}` : ''}</div>
+                <div style="display:flex;align-items:baseline;gap:6px;min-width:0;">
+                  <span style="font-size:9px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#94a3b8;flex-shrink:0;">FIDE &amp; ELO</span>
+                  <span class="ds-num" style="font-weight:600;color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">FIDE ${escapeHtml(student.fideId || 'Pending')} · ELO ${Number(student.rating) || 1200} · ${escapeHtml(student.studentNo || 'NCU-STU')}</span>
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- Right Side Coach & Branch Assignment Box -->
-          <div class="ncu-hero-right" style="background:rgba(15,23,42,0.68);border:1px solid rgba(52,211,153,0.4);">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
-              <span style="font-size:10px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#6ee7b7;">Assigned Coaches &amp; Fee</span>
-              <span style="padding:2px 8px;border-radius:6px;background:${isFrozenStatus ? 'rgba(56,189,248,0.2)' : isPaid ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.22)'};font-size:10.5px;font-weight:800;color:${isFrozenStatus ? '#7dd3fc' : isPaid ? '#6ee7b7' : '#fca5a5'};">${isFrozenStatus ? 'Frozen (Ice)' : escapeHtml(curFeeStatus)}</span>
+          <!-- Right Side Coach & Fee Status Box -->
+          <div class="ncu-hero-right" style="background:rgba(15,23,42,0.58);border:1px solid rgba(52,211,153,0.38);">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+              <span style="font-size:9.5px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#6ee7b7;">Coach</span>
+              <span style="padding:1px 7px;border-radius:6px;background:${isFrozenStatus ? 'rgba(56,189,248,0.2)' : isPaid ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.22)'};font-size:9.5px;font-weight:800;color:${isFrozenStatus ? '#7dd3fc' : isPaid ? '#6ee7b7' : '#fca5a5'};">${isFrozenStatus ? 'Frozen (Ice)' : escapeHtml(curFeeStatus)}</span>
             </div>
-            <div style="font-size:13.5px;font-weight:800;color:#fff;">${escapeHtml(resolvedCoachesText || 'Branch Faculty')}</div>
-            <div style="font-size:11.5px;color:#cbd5e1;margin-top:2px;">${escapeHtml(student.branchName || 'Main Branch')}</div>
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;padding-top:7px;border-top:1px solid rgba(255,255,255,0.1);font-size:11px;color:#94a3b8;">
-              <span>Joined <strong style="color:#fff;">${escapeHtml(formatYmLabel(feeSummary.enrolledYM))}</strong></span>
+            <div style="font-size:13px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(resolvedCoachesText || 'Branch Faculty')}</div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;padding-top:6px;border-top:1px solid rgba(255,255,255,0.08);font-size:10px;color:#94a3b8;">
+              <span>Joined <strong style="color:#e2e8f0;">${escapeHtml(formatYmLabel(feeSummary.enrolledYM))}</strong></span>
               <span style="color:#6ee7b7;font-weight:700;">${escapeHtml((belt?.title || student.beltLevel || 'Foundation').trim())}</span>
             </div>
           </div>
