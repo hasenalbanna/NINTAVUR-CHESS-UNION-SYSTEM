@@ -1,25 +1,25 @@
-# 🔒 SYSTEM INTEGRITY & DATA PROTECTION RULES - LOCKED
+# 🔒 SYSTEM INTEGRITY & DATA PROTECTION RULES — NINTAVUR CHESS UNION
 
-> **SEE COMPLETE GUIDE:** [AGENTS.md](file:///e:/1.PROFESSIONAL%20APPLICATIONS/TECH%20DRIVE%20SOLUTION/AGENTS.md)
+> **SEE MASTER PROTOCOL:** [AGENTS.md](file:///e:/1.PROFESSIONAL%20APPLICATIONS/NINTAVUR%20CHESS%20UNION%20SYSTEM/AGENTS.md)
 
 ## 1. ABSOLUTE RULE: NEVER DELETE USER DATA
 During any coding changes, deployments, or modifications:
-1. **NEVER** delete, clear, reset, or overwrite any existing data in Firebase Firestore (`erp_data/main_store`).
-2. **NEVER** use `resetToDefaults()`, `clearAllDemoDataKeepSettings()`, or `purgeAllTransactionalData()` in code unless the admin explicitly clicks the reset button in the UI.
-3. **NEVER** wipe out orders, customers, products, quotations, payments, or audit logs. There is **NO mock data** — all records are live client transactions.
-4. **ALL** deletes by the admin in the UI must go to the **Recycle Bin** first via tombstones (`deletedIds: "<prefix>:<id>" -> "D|ISO"`).
+1. **NEVER** delete, clear, reset, or overwrite existing live academy data in **Cloudflare D1** (`nintavur-chess-union-db`) or local **IndexedDB** (`nintavur_chess_union_v1_db`).
+2. **NEVER** use `resetToDefaults()`, `clearAllDemoDataKeepSettings()`, or `purgeAllTransactionalData()` in automated scripts unless an Admin explicitly confirms a reset in the UI.
+3. **NEVER** wipe orders, students, branches, coaches, attendance sessions, products, quotations, payments, or audit logs. All records are live academy data.
+4. **ALL** deletions in the UI must route through the **Recycle Bin** soft-delete flow via tombstones (`deletedIds: "<prefix>:<id>" -> "D|ISO"`).
 
-## 2. SETTINGS & UTILITY FUNCTION INTEGRITY
-1. **NEVER** remove or overwrite `store.settings` (company address, phone, email, registration number `REG NO : 250929044`, bank details, logo/watermark/stamp URLs). Always merge settings safely.
-2. **NEVER** delete or "optimize away" existing utility functions, formatters (`formatDate`, `formatCurrency`), WhatsApp dispatchers, or canvas helpers under the assumption that they look unused.
+## 2. SETTINGS, STORAGE ISOLATION & HELPER INTEGRITY
+1. **NEVER** overwrite `store.settings` with empty objects—always merge (`{ ...(store.settings || {}), ...(newSettings || {}) }`).
+2. **NEVER** connect this codebase to external/legacy Firebase projects or other academies' Cloudflare Workers / D1 databases. Keep `nintavur_chess_union_v1_db`, `ncu__`, and `nintavur-chess-union-db` strictly isolated.
+3. **NEVER** remove or "optimize away" utility helpers (`formatDate`, `formatCurrency`, WhatsApp dispatchers, or PDF/print helpers).
 
-## 3. INVOICE & QUOTATION FLOW ENGINE
-1. **NEVER** revert `TECH TRIBE OFFICIAL (Final)` to absolute pixel coordinates (`top: Xpx; left: Ypx;`).
-2. All official invoices and quotations must use standard document flow (`renderOfficialA4DocumentFlowHtml` / `.invoice-flow-sheet`) with wrapping descriptions, `@page { size: A4 portrait; margin: 10mm; }`, internal padding for boxes, and multi-page pagination.
+## 3. INVOICE, RECEIPT & ROLE ACCESS SAFETY
+1. Official receipts, A4 invoices, and quotations in `InvoiceModal.js` must preserve semantic document flow (`renderOfficialA4DocumentFlowHtml` / `.invoice-flow-sheet`) and `@page { size: A4 portrait; margin: 10mm; }`.
+2. Enforce strict least-privilege RBAC across UI and `cloudflare-api/src/index.js`: Coaches & Students can only access their 3 portal pages (**Profile**, **NCU Shopping**, **Feedback & Chat**) and may never delete, edit, archive students, modify branch/fee settings, chat to parents, or trigger `View as Student`.
 
-## 4. WHAT IS ALLOWED:
-- Adding new features and UI components
-- Fixing bugs and styling anomalies
-- Adding new fields to data schemas (additive only; never delete existing fields)
-- Deploying verified production builds (`npm run build`)
-
+## 4. PERMITTED OPERATIONS
+- Adding new features, UI improvements, charts, and responsive refinements
+- Fixing bugs and hardening authentication, RBAC, and sync endpoints
+- Additive schema updates (never dropping historic fields)
+- Verifying production builds (`npm run build` exits `0`), deploying Cloudflare Workers, and syncing `origin/main`
