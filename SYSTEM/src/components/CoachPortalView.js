@@ -347,51 +347,35 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
               </div>
               <span style="position:absolute;bottom:-4px;right:-4px;width:24px;height:24px;border-radius:999px;background:#10b981;border:2px solid #0b1528;display:flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 2px 6px rgba(0,0,0,0.4);" title="Add or change photo">${Icon('camera', { size: 12, color: '#fff' })}</span>
             </button>
-            <div class="ncu-hero-meta">
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                <span style="font-size:11px;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;color:#e2c179;">Welcome Back · Coach &amp; Leadership Portal</span>
-                <span style="padding:2px 8px;border-radius:999px;background:rgba(255,255,255,0.12);color:#cbd5e1;font-size:10px;font-weight:700;">View Only</span>
-              </div>
-              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:2px;">
-                <h2 class="ncu-hero-name">${escapeHtml(coach.name)}</h2>
-                <button type="button" id="cp-card-namereq-btn" style="padding:2px 8px;border-radius:7px;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.22);color:#f8fafc;font-size:10.5px;font-weight:700;cursor:pointer;">Rename</button>
-              </div>
-              <div class="ncu-hero-badge-row" style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:11.5px;font-weight:700;color:#cbd5e1;">
-                <span style="padding:2px 9px;border-radius:999px;background:rgba(255,255,255,0.1);">${escapeHtml(coach.code || 'NCU-STAFF')}</span>
-                <span style="padding:2px 9px;border-radius:999px;background:rgba(212,175,99,0.2);border:1px solid rgba(212,175,99,0.45);color:#f5d58b;">${escapeHtml(coach.post || 'FIDE Coach')} · Floor ${floorNum}</span>
-                <span style="padding:2px 9px;border-radius:999px;background:rgba(37,99,235,0.22);color:#93c5fd;">&#9733; ${Number(coach.fideRating) || 2000} ELO</span>
-                <span style="padding:2px 9px;border-radius:999px;background:rgba(16,185,129,0.18);color:#6ee7b7;">${coachAttPct}% Att (${coachAttendedCount}/${branchTotalClasses})</span>
-              </div>
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:6px;margin-top:10px;font-size:11.5px;color:#e2e8f0;">
-                <div style="padding:6px 9px;border-radius:8px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.09);min-width:0;">
-                  <div style="font-size:9px;text-transform:uppercase;color:#94a3b8;font-weight:700;">Branch &amp; Schedule</div>
-                  <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(branchLabel)} · ${escapeHtml(coach.availability || assignedBranch?.schedule || 'Scheduled Days')}</div>
+            <div class="ncu-hero-meta" style="display:flex;flex-direction:column;gap:5px;min-width:0;">
+              <div style="font-size:9.5px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#d4af63;">Nintavur Chess Union · Coach Profile</div>
+              <h2 class="ncu-hero-name" style="margin:0;font-size:20px;font-weight:900;letter-spacing:0.02em;line-height:1.15;">${escapeHtml(coach.name)}</h2>
+              <div style="display:flex;flex-direction:column;gap:3px;margin-top:4px;font-size:10.5px;line-height:1.35;color:#cbd5e1;">
+                <div style="display:flex;align-items:baseline;gap:6px;min-width:0;">
+                  <span style="font-size:9px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#94a3b8;flex-shrink:0;">Branch</span>
+                  <span style="font-weight:600;color:#f1f5f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(branchLabel)}</span>
                 </div>
-                <div style="padding:6px 9px;border-radius:8px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.09);min-width:0;">
-                  <div style="font-size:9px;text-transform:uppercase;color:#94a3b8;font-weight:700;">Email &amp; Contact</div>
-                  <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(coach.email || user.email || '')}">${escapeHtml(coach.email || user.email || 'Not linked')}${coach.phone || coach.whatsapp ? ` · ${escapeHtml(coach.phone || coach.whatsapp)}` : ''}</div>
+                <div style="display:flex;align-items:baseline;gap:6px;min-width:0;">
+                  <span style="font-size:9px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#94a3b8;flex-shrink:0;">Email</span>
+                  <span style="font-weight:500;color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(coach.email || user.email || '')}">${escapeHtml(coach.email || user.email || 'Not linked')}</span>
                 </div>
-                <div style="padding:6px 9px;border-radius:8px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.09);min-width:0;">
-                  <div style="font-size:9px;text-transform:uppercase;color:#94a3b8;font-weight:700;">FIDE ID · Experience · Teaches</div>
-                  <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(coach.fideId || 'N/A')} · ${Number(coach.experienceYears) || 5}y · ${escapeHtml(coach.specialization || 'Chess Coaching')}</div>
+                <div style="display:flex;align-items:baseline;gap:6px;min-width:0;">
+                  <span style="font-size:9px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#94a3b8;flex-shrink:0;">FIDE &amp; Exp</span>
+                  <span class="ds-num" style="font-weight:600;color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">FIDE ${escapeHtml(coach.fideId || 'N/A')} · ${Number(coach.experienceYears) || 5} yrs experience</span>
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- Right Side Assignment & Admin Payroll Card inside Hero -->
-          <div class="ncu-hero-right" style="background:rgba(15,23,42,0.72);border:1px solid rgba(212,175,99,0.45);">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
-              <span style="font-size:10px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#fcd34d;">
-                ${activeMonthPayrollTotal > 0 ? 'Payroll Settled' : 'Admin-Defined Payroll'}
-              </span>
-              <span style="padding:2px 8px;border-radius:6px;background:rgba(255,255,255,0.1);font-size:10.5px;font-weight:700;color:#e2e8f0;">${escapeHtml(formatYmLabel(activePayrollMonth))}</span>
+          <!-- Classic Minimal Payroll Summary inside Hero -->
+          <div class="ncu-hero-right" style="background:rgba(15,23,42,0.58);border:1px solid rgba(212,175,99,0.38);">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+              <span style="font-size:9.5px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#d4af63;">Payroll</span>
+              <span style="font-size:10px;font-weight:700;color:#cbd5e1;">${escapeHtml(formatYmLabel(activePayrollMonth))}</span>
             </div>
-            <div style="font-size:16px;font-weight:900;color:#ffffff;" class="ds-num">${escapeHtml(formatCurrency(activeMonthPayrollTotal, currency))}</div>
-            <div style="font-size:11.5px;color:#cbd5e1;margin-top:3px;">Students: <strong>${myStudents.length}</strong> · Since <strong>${escapeHtml(yearVal)}</strong></div>
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;padding-top:7px;border-top:1px solid rgba(255,255,255,0.1);font-size:11px;color:#94a3b8;">
-              <span>All-Time: <strong style="color:#6ee7b7;" class="ds-num">${escapeHtml(formatCurrency(totalPayrollAllTime, currency))}</strong></span>
-              <span>${escapeHtml(coach.fideTitle || 'FI')}</span>
+            <div style="font-size:16px;font-weight:800;color:#ffffff;" class="ds-num">${escapeHtml(formatCurrency(activeMonthPayrollTotal, currency))}</div>
+            <div style="margin-top:6px;padding-top:6px;border-top:1px solid rgba(255,255,255,0.1);font-size:10px;color:#94a3b8;">
+              All-Time: <strong style="color:#6ee7b7;" class="ds-num">${escapeHtml(formatCurrency(totalPayrollAllTime, currency))}</strong>
             </div>
           </div>
         </section>
