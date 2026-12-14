@@ -7421,7 +7421,7 @@ class Store {
 
     const coachPreset = getRolePreset('coach');
     if (existingLinked) {
-      const strictCoachPages = ['coach_portal', 'ncu_shopping', 'feedback_chat'];
+      const strictCoachPages = ['coach_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];
       await this.updateCompanyUser(existingLinked.id, {
         email: cleanEmail,
         name: coach.name || existingLinked.name,

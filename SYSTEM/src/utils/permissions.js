@@ -7,6 +7,7 @@
 export const ALL_SYSTEM_PAGES = [
   { id: 'dashboard', label: 'Academy Dashboard & 3D' },
   { id: 'shop_pos', label: 'Fee Billing & Chess POS' },
+  { id: 'ncu_coaches', label: 'Academy Coaches Directory' },
   { id: 'ncu_shopping', label: 'NCU Shopping Store' },
   { id: 'feedback_chat', label: 'Feedback, Suggestions & Chat' },
   { id: 'branches_coaches', label: 'Branches, Coaches & Tables' },
@@ -75,7 +76,7 @@ export const ROLE_PRESETS = {
   },
   coach: {
     label: 'FIDE Coach / Instructor',
-    pages: ['coach_portal', 'ncu_shopping', 'feedback_chat'],
+    pages: ['coach_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'],
     actions: []
   },
   cashier: {
@@ -105,7 +106,7 @@ export const ROLE_PRESETS = {
   },
   student: {
     label: 'Student Portal (Profile & Class Times)',
-    pages: ['student_portal', 'ncu_shopping', 'feedback_chat'],
+    pages: ['student_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'],
     actions: []
   }
 };
@@ -144,10 +145,10 @@ export function getAllowedPages(user) {
     return [...ALL_PAGE_IDS];
   }
   if (isStudentRole(user)) {
-    return ['student_portal', 'ncu_shopping', 'feedback_chat'];
+    return ['student_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];
   }
   if (isCoachRole(user)) {
-    return ['coach_portal', 'ncu_shopping', 'feedback_chat'];
+    return ['coach_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];
   }
   const r = String(user.role || '').toLowerCase().trim();
   if (Array.isArray(user.allowedPages) && (user.allowedPages.length > 0 || user.explicitPermissions || r === 'custom')) {

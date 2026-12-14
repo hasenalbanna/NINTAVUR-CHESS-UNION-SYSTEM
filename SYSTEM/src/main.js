@@ -118,6 +118,7 @@ const VIEW_LOADERS = {
   dashboard: () => import('./components/DashboardView.js'),
   student_portal: () => import('./components/StudentPortalView.js'),
   coach_portal: () => import('./components/CoachPortalView.js'),
+  ncu_coaches: () => import('./components/NcuCoachesView.js'),
   ncu_shopping: () => import('./components/NcuShoppingView.js'),
   feedback_chat: () => import('./components/FeedbackChatView.js'),
   shop_pos: () => import('./components/ShopSalesView.js'),
@@ -166,9 +167,9 @@ function scheduleBackgroundPreload(curStore) {
     const isStu = curStore?.isStudent?.();
     const isCoa = curStore?.isCoach?.();
     const queue = isStu
-      ? ['student_portal', 'ncu_shopping', 'feedback_chat']
+      ? ['student_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat']
       : isCoa
-        ? ['coach_portal', 'ncu_shopping', 'feedback_chat']
+        ? ['coach_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat']
         : ['dashboard', 'customers', 'branches_coaches', 'feedback_chat', 'activity_monitor', 'shop_pos', 'purchase_history', 'tournaments', 'payments', 'quotations', 'inventory', 'settings', 'analytics', 'reports'];
     let i = 0;
     const step = () => {
@@ -197,6 +198,7 @@ const VALID_TABS = [
   'dashboard',
   'student_portal',
   'coach_portal',
+  'ncu_coaches',
   'ncu_shopping',
   'feedback_chat',
   'shop_pos',
@@ -222,6 +224,7 @@ const PAGE_LABELS = {
   dashboard: 'Academy Dashboard & 3D',
   student_portal: 'Student Portal & Profile',
   coach_portal: 'Coach Portal & Classes',
+  ncu_coaches: 'Available Coaches',
   ncu_shopping: 'NCU Shopping Store',
   feedback_chat: 'Feedback & Admin Chat',
   branches_coaches: 'Branches & Coaches',
@@ -252,6 +255,8 @@ const TAB_ALIASES = {
   'my_profile': 'student_portal',
   'coach': 'coach_portal',
   'coach_profile': 'coach_portal',
+  'coaches': 'ncu_coaches',
+  'faculty': 'ncu_coaches',
   'shopping': 'ncu_shopping',
   'shop': 'ncu_shopping',
   'store': 'ncu_shopping',
@@ -422,10 +427,10 @@ async function initApp() {
     const linkState = store.getPortalLinkState?.() || 'none';
     if (linkState === 'verifying' || linkState === 'unlinked') return false;
     if (store.viewAsPreview?.mode === 'student') {
-      return ['student_portal', 'ncu_shopping', 'feedback_chat'].includes(targetTab);
+      return ['student_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'].includes(targetTab);
     }
     if (store.viewAsPreview?.mode === 'coach') {
-      return ['coach_portal', 'ncu_shopping', 'feedback_chat'].includes(targetTab);
+      return ['coach_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'].includes(targetTab);
     }
     return !store.hasPermission || store.hasPermission(targetTab);
   };
@@ -604,7 +609,7 @@ function switchTab(newTab, options = {}, updateUrl = true) {
     _lastDashboardDataSig = ""; // Always reset signature on navigation so dashboard renders completely fresh
   }
   _lastViewDataSig = ""; // Reset view signature so new tab renders fresh
-  const isPortalSpecialTab = normTab === 'student_portal' || normTab === 'coach_portal' || normTab === 'ncu_shopping' || normTab === 'feedback_chat';
+  const isPortalSpecialTab = normTab === 'student_portal' || normTab === 'coach_portal' || normTab === 'ncu_coaches' || normTab === 'ncu_shopping' || normTab === 'feedback_chat';
   if (store.hasPermission && !store.hasPermission(normTab) && !isPortalSpecialTab) {
     const fallback = getDefaultPageForUser(store.currentUser);
     if (fallback && fallback !== normTab && store.hasPermission(fallback)) {
@@ -679,18 +684,21 @@ function renderMobileBottomNav() {
       : (fb.unreadByAdmin || fb.status === 'New')
   )).length;
 
+  const coachesTab = { id: 'ncu_coaches', label: 'Coaches', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>' };
   const shopTab = { id: 'ncu_shopping', label: 'Shop', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>' };
   const chatTab = { id: 'feedback_chat', label: 'Chat', badge: unreadReplies, svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>' };
 
   const tabs = isStu
     ? [
         { id: 'student_portal', label: 'Profile', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>' },
+        coachesTab,
         shopTab,
         chatTab
       ]
     : isCoa
       ? [
           { id: 'coach_portal', label: 'Profile', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>' },
+          coachesTab,
           shopTab,
           chatTab
         ]
@@ -915,6 +923,10 @@ function renderActiveView() {
 
     case 'coach_portal':
       runViewMod('coach_portal', m => m.renderCoachPortalView(viewportContainer, store, switchTab));
+      break;
+
+    case 'ncu_coaches':
+      runViewMod('ncu_coaches', m => m.renderNcuCoachesView(viewportContainer, store));
       break;
 
     case 'ncu_shopping':
@@ -1147,8 +1159,8 @@ function renderShell(forceFullRebuild = false) {
 
   // Ensure user has permission for active tab
   const isPreviewPortalTab = Boolean(
-    (store.viewAsPreview?.mode === 'student' && ['student_portal', 'ncu_shopping', 'feedback_chat'].includes(activeTab)) ||
-    (store.viewAsPreview?.mode === 'coach' && ['coach_portal', 'ncu_shopping', 'feedback_chat'].includes(activeTab))
+    (store.viewAsPreview?.mode === 'student' && ['student_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'].includes(activeTab)) ||
+    (store.viewAsPreview?.mode === 'coach' && ['coach_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'].includes(activeTab))
   );
   if (!isPreviewPortalTab && store.hasPermission && !store.hasPermission(activeTab)) {
     activeTab = getDefaultPageForUser(store.currentUser);

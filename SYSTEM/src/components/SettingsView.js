@@ -3601,9 +3601,9 @@ export function renderSettings(container, store) {
         }
         const checkedPages = Array.from(container.querySelectorAll('.chk-new-user-page:checked')).map(cb => cb.value);
         const allowedPages = role === 'student'
-          ? ['student_portal', 'ncu_shopping', 'feedback_chat']
+          ? ['student_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat']
           : role === 'coach'
-            ? ['coach_portal', 'ncu_shopping', 'feedback_chat']
+            ? ['coach_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat']
             : checkedPages;
         const allowedActions = role === 'student'
           ? []
@@ -3842,9 +3842,9 @@ export function renderSettings(container, store) {
           const nextStudentId = nextRole === 'student' ? (modal.querySelector('#edit-user-student-id')?.value || userObj.studentId || undefined) : undefined;
           const checkedEditPages = Array.from(modal.querySelectorAll('.chk-edit-user-page:checked')).map(cb => cb.value);
           const nextPages = nextRole === 'student'
-            ? ['student_portal', 'ncu_shopping', 'feedback_chat']
+            ? ['student_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat']
             : nextRole === 'coach'
-              ? ['coach_portal', 'ncu_shopping', 'feedback_chat']
+              ? ['coach_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat']
               : checkedEditPages;
           const nextActions = (nextRole === 'student' || nextRole === 'coach')
             ? []

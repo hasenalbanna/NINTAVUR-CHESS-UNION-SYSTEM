@@ -244,6 +244,16 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
   const previewMode = store?.viewAsPreview?.mode || '';
   const isStu = previewMode === 'student' || (!previewMode && Boolean(store?.isStudent?.()));
   const isCoa = previewMode === 'coach' || (!previewMode && Boolean(store?.isCoach?.()));
+  const coachesNavItem = {
+    id: 'ncu_coaches',
+    label: 'Available Coaches',
+    icon: 'award',
+    tooltip: 'View Available Academy Coaches & FIDE Faculty',
+    getBadge: (st) => {
+      const cnt = (st?.coaches || []).filter(c => c && c.name).length;
+      return cnt > 0 ? { count: cnt, type: 'neutral', title: `${cnt} Available Coaches` } : null;
+    }
+  };
   const shopNavItem = {
     id: 'ncu_shopping',
     label: 'NCU Shopping',
@@ -279,6 +289,7 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
               icon: 'users',
               tooltip: 'View your student profile, ratings, fee receipts & class timetable'
             },
+            coachesNavItem,
             shopNavItem,
             feedbackNavItem
           ]
@@ -296,6 +307,7 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
                 icon: 'crown',
                 tooltip: 'View your Coach Profile, scheduled classes & student roster'
               },
+              coachesNavItem,
               shopNavItem,
               feedbackNavItem
             ]
@@ -508,8 +520,8 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
 
       if (tab) {
         const previewTabs = curStore?.viewAsPreview?.mode === 'coach'
-          ? ['coach_portal', 'ncu_shopping', 'feedback_chat']
-          : ['student_portal', 'ncu_shopping', 'feedback_chat'];
+          ? ['coach_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat']
+          : ['student_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];
         const allowViaPreview = Boolean(curStore?.viewAsPreview && previewTabs.includes(tab));
         if (!allowViaPreview && curStore && curStore.hasPermission && !curStore.hasPermission(tab)) {
           showAccessDeniedToast(`Your role cannot access ${tab.toUpperCase()}.`);
