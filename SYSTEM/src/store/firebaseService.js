@@ -88,17 +88,49 @@ export async function syncToFirestore(data) {
       }
     }
 
-    const deletes = [];
+    const TOMB_PREFIX_TO_COLLECTION = {
+      prod: 'products',
+      cust: 'customers',
+      supp: 'suppliers',
+      pur: 'purchases',
+      ord: 'orders',
+      quo: 'quotations',
+      pay: 'payments',
+      br: 'branches',
+      coa: 'coaches',
+      cls: 'classSchedules',
+      trn: 'tournaments',
+      att: 'attendanceSessions',
+      catt: 'coachAttendanceLogs',
+      cpay: 'coachPayments',
+      fb: 'feedbackMessages',
+      ncreq: 'profileChangeRequests',
+      bin: 'recycleBin'
+    };
+    const deleteEntries = [];
     const deletedIds = data.settings?.deletedIds || {};
     if (deletedIds && typeof deletedIds === 'object') {
-      for (const [col, ids] of Object.entries(deletedIds)) {
-        if (!SYNC_COLLECTIONS.includes(col)) continue;
-        const idList = Array.isArray(ids) ? ids : Object.keys(ids || {});
-        for (const id of idList) {
-          if (id) deletes.push({ collection: col, id: String(id) });
+      for (const [k, v] of Object.entries(deletedIds)) {
+        if (SYNC_COLLECTIONS.includes(k)) {
+          const idList = Array.isArray(v) ? v : Object.keys(v || {});
+          for (const id of idList) {
+            if (id) deleteEntries.push({ collection: k, id: String(id), ts: 0 });
+          }
+          continue;
+        }
+        const colonIdx = k.indexOf(':');
+        if (colonIdx > 0 && typeof v === 'string' && v.startsWith('D|')) {
+          const prefix = k.slice(0, colonIdx);
+          const recId = k.slice(colonIdx + 1);
+          const col = TOMB_PREFIX_TO_COLLECTION[prefix];
+          if (col && recId && SYNC_COLLECTIONS.includes(col)) {
+            deleteEntries.push({ collection: col, id: recId, ts: Date.parse(v.slice(2)) || 0 });
+          }
         }
       }
     }
+    deleteEntries.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    const deletes = deleteEntries.map(({ collection, id }) => ({ collection, id }));
 
     const kvSettings = {};
     if (data.settings) kvSettings.settings = data.settings;

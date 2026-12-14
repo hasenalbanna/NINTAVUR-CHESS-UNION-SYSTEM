@@ -3798,10 +3798,11 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     });
 
     container.querySelectorAll('.coa-del-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        if (confirm('Delete this coach?')) {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (confirm('Delete this coach permanently?')) {
           store.deleteCoach(btn.dataset.id);
-          showToast('Coach deleted.', 'info');
+          showToast('Coach deleted permanently.', 'info');
           renderBranchesCoachesView(container);
         }
       });
