@@ -445,9 +445,10 @@ export function renderStudentPortalView(container, store) {
         <!-- Interactive GitHub-Style Attendance Activity Heatmap -->
         ${renderAttendanceHeatmapCardHtml({
           title: 'Daily Attendance Activity Heatmap',
-          subtitle: `Visualize your attended classes and sessions across ${student.branchName || 'Nintavur Chess Union'}`,
+          subtitle: `Visualize your attended classes from start date across ${student.branchName || 'Nintavur Chess Union'}`,
           summaryPill: `${realPresentAtt} attended`,
-          dayMap: heatmapDays
+          dayMap: heatmapDays,
+          startDate: student.enrolledDate || (student.createdAt ? String(student.createdAt).slice(0, 10) : '')
         })}
 
         <!-- Centered Pill Switcher Tabs -->

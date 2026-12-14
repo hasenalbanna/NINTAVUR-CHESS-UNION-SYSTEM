@@ -578,9 +578,10 @@ export function renderCoachPortalView(container, store, switchTab = null) {
         <!-- Interactive GitHub-Style Coaching Activity Heatmap -->
         ${renderAttendanceHeatmapCardHtml({
           title: 'Daily Coaching Activity Heatmap',
-          subtitle: `Classes happened & attendance across ${branchLabel}`,
+          subtitle: `Classes happened & attendance from start date across ${branchLabel}`,
           summaryPill: `${coachAttendedCount} / ${branchTotalClasses} attended`,
-          dayMap: heatmapDays
+          dayMap: heatmapDays,
+          startDate: coach.createdAt ? String(coach.createdAt).slice(0, 10) : ''
         })}
 
         <!-- Centered Pill Switcher Tabs -->

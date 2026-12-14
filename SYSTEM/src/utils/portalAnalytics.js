@@ -330,36 +330,63 @@ export function renderRecentActivityCardHtml({ title = 'Recent Activity', items 
  */
 export function renderAttendanceHeatmapCardHtml({
   title = 'Class & Attendance Activity Heatmap',
-  subtitle = 'Visualize daily class sessions and attendance across recent months',
+  subtitle = 'Visualize daily class sessions and attendance from your start date',
   summaryPill = '0 attended',
   dayMap = new Map(),
-  weeksCount = 22
+  startDate = '',
+  maxWeeks = 26
 }) {
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const today = new Date();
   today.setHours(0, 0, 0, 0);
+  const toIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const todayIso = toIso(today);
 
-  // Align start to Monday N weeks ago
-  const dayOfWeek = (today.getDay() + 6) % 7; // Mon=0..Sun=6
-  const start = new Date(today);
-  start.setDate(today.getDate() - dayOfWeek - ((weeksCount - 1) * 7));
+  // Determine earliest real start date from explicit startDate prop & logged dayMap entries
+  const candidateDates = [];
+  if (startDate && /^\d{4}-\d{2}-\d{2}/.test(String(startDate))) {
+    candidateDates.push(String(startDate).slice(0, 10));
+  }
+  if (dayMap instanceof Map) {
+    dayMap.forEach((_, k) => {
+      if (k && /^\d{4}-\d{2}-\d{2}/.test(k) && k <= todayIso) candidateDates.push(k.slice(0, 10));
+    });
+  }
+  candidateDates.sort();
+  const effectiveStartIso = candidateDates[0] || `${todayIso.slice(0, 7)}-01`;
+  const effectiveStart = new Date(`${effectiveStartIso}T00:00:00`);
+  if (Number.isNaN(effectiveStart.getTime())) effectiveStart.setTime(today.getTime());
+  effectiveStart.setHours(0, 0, 0, 0);
+
+  // Clamp if older than maxWeeks ago
+  const currentWeekMon = new Date(today);
+  currentWeekMon.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+  const earliestAllowedMon = new Date(currentWeekMon);
+  earliestAllowedMon.setDate(currentWeekMon.getDate() - ((maxWeeks - 1) * 7));
+
+  const startWeekMon = new Date(effectiveStart);
+  startWeekMon.setDate(effectiveStart.getDate() - ((effectiveStart.getDay() + 6) % 7));
+  const gridStart = startWeekMon < earliestAllowedMon ? earliestAllowedMon : startWeekMon;
+
+  const totalDaysSpan = Math.round((currentWeekMon - gridStart) / 86400000);
+  const weeksCount = Math.max(1, Math.floor(totalDaysSpan / 7) + 1);
+  const cellPx = weeksCount <= 8 ? 20 : weeksCount <= 14 ? 17 : 15;
 
   const weeks = [];
-  const cursor = new Date(start);
+  const cursor = new Date(gridStart);
   for (let w = 0; w < weeksCount; w++) {
     const col = [];
     for (let d = 0; d < 7; d++) {
-      const y = cursor.getFullYear();
-      const m = String(cursor.getMonth() + 1).padStart(2, '0');
-      const dd = String(cursor.getDate()).padStart(2, '0');
-      const iso = `${y}-${m}-${dd}`;
+      const iso = toIso(cursor);
       const isFuture = cursor > today;
-      const entry = (!isFuture && dayMap instanceof Map) ? dayMap.get(iso) : null;
+      const isBeforeStart = cursor < effectiveStart;
+      const entry = (!isFuture && !isBeforeStart && dayMap instanceof Map) ? dayMap.get(iso) : null;
       col.push({
         iso,
         monthIdx: cursor.getMonth(),
         dayNum: cursor.getDate(),
         isFuture,
+        isBeforeStart,
         entry
       });
       cursor.setDate(cursor.getDate() + 1);
@@ -368,7 +395,7 @@ export function renderAttendanceHeatmapCardHtml({
   }
 
   const getCellStyle = (cell) => {
-    if (cell.isFuture) return 'background:transparent;border:1px solid transparent;';
+    if (cell.isFuture || cell.isBeforeStart) return 'background:transparent;border:1px solid transparent;';
     if (!cell.entry) return 'background:var(--ds-surface);border:1px solid var(--ds-border);';
     const st = String(cell.entry.status || '').toLowerCase();
     if (st === 'present') return 'background:#16a34a;border:1px solid #15803d;';
@@ -395,7 +422,7 @@ export function renderAttendanceHeatmapCardHtml({
             </div>
             <div>
               <div style="font-size:13.5px;font-weight:800;color:var(--ds-text);">Daily Class Activity</div>
-              <div class="ds-caption ds-num">${escapeHtml(formatPureDate(weeks[0][0].iso))} &ndash; ${escapeHtml(formatPureDate(weeks[weeks.length - 1][6].iso))}</div>
+              <div class="ds-caption ds-num">From ${escapeHtml(formatPureDate(effectiveStartIso))} &ndash; ${escapeHtml(formatPureDate(todayIso))}</div>
             </div>
           </div>
           <span style="padding:4px 10px;border-radius:999px;background:rgba(16,185,129,0.14);border:1px solid rgba(16,185,129,0.35);color:#059669;font-size:11.5px;font-weight:800;" class="ds-num">${escapeHtml(summaryPill)}</span>
@@ -404,7 +431,7 @@ export function renderAttendanceHeatmapCardHtml({
         <div class="ncu-hm-scroll">
           <div style="display:inline-flex;flex-direction:column;gap:4px;min-width:max-content;">
             <!-- Month header row -->
-            <div style="display:grid;grid-template-columns:28px repeat(${weeks.length},15px);gap:4px;align-items:end;margin-bottom:2px;">
+            <div style="display:grid;grid-template-columns:28px repeat(${weeks.length},${cellPx}px);gap:4px;align-items:end;margin-bottom:2px;">
               <span></span>
               ${weeks.map(col => {
                 const mo = col[0].monthIdx;
@@ -418,14 +445,14 @@ export function renderAttendanceHeatmapCardHtml({
             ${[0, 1, 2, 3, 4, 5, 6].map(rowIdx => {
               const rowLabel = rowIdx === 0 ? 'Mon' : rowIdx === 2 ? 'Wed' : rowIdx === 4 ? 'Fri' : '';
               return `
-                <div style="display:grid;grid-template-columns:28px repeat(${weeks.length},15px);gap:4px;align-items:center;">
+                <div style="display:grid;grid-template-columns:28px repeat(${weeks.length},${cellPx}px);gap:4px;align-items:center;">
                   <span style="font-size:9.5px;font-weight:600;color:var(--ds-text-muted);">${rowLabel}</span>
                   ${weeks.map(col => {
                     const cell = col[rowIdx];
                     const tip = cell.entry
                       ? `${formatPureDate(cell.iso)} • ${cell.entry.tooltip}`
-                      : (cell.isFuture ? '' : `${formatPureDate(cell.iso)} • No class`);
-                    return `<div class="ncu-hm-cell" data-hm-tip="${escapeHtml(tip)}" title="${escapeHtml(tip)}" style="width:15px;height:15px;border-radius:3.5px;cursor:${cell.entry ? 'pointer' : 'default'};transition:transform 0.1s ease;${getCellStyle(cell)}"></div>`;
+                      : (cell.isFuture || cell.isBeforeStart ? '' : `${formatPureDate(cell.iso)} • No class`);
+                    return `<div class="ncu-hm-cell" data-hm-tip="${escapeHtml(tip)}" title="${escapeHtml(tip)}" style="width:${cellPx}px;height:${cellPx}px;border-radius:4px;cursor:${cell.entry ? 'pointer' : 'default'};transition:transform 0.1s ease;${getCellStyle(cell)}"></div>`;
                   }).join('')}
                 </div>
               `;
