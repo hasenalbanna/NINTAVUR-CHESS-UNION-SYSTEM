@@ -1054,9 +1054,12 @@ export default {
         }
 
         const updates = (body.updates && typeof body.updates === 'object') ? body.updates : {};
-        const allowedKeys = targetType === 'coach'
-          ? ['photoUrl', 'photo', 'phone', 'whatsapp', 'specialization', 'fideId', 'fideTitle', 'fideRating', 'experienceYears', 'qualifications', 'availability', 'address', 'bio']
-          : ['photoUrl', 'photo', 'phone', 'parentName', 'parentPhone', 'whatsappPhone', 'school', 'address', 'dob', 'age', 'gender', 'fideId', 'bio', 'notes'];
+        const isRestrictedMember = authUser.role === 'student' || authUser.role === 'coach';
+        const allowedKeys = isRestrictedMember
+          ? ['photoUrl', 'photo']
+          : (targetType === 'coach'
+              ? ['photoUrl', 'photo', 'phone', 'whatsapp', 'specialization', 'fideId', 'fideTitle', 'fideRating', 'experienceYears', 'qualifications', 'availability', 'address', 'bio']
+              : ['photoUrl', 'photo', 'phone', 'parentName', 'parentPhone', 'whatsappPhone', 'school', 'address', 'dob', 'age', 'gender', 'fideId', 'bio', 'notes']);
 
         const cleanUpdates = {};
         for (const k of allowedKeys) {

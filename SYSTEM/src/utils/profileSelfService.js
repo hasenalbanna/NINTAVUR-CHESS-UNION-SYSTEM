@@ -241,17 +241,17 @@ export function openPortalEditProfileModal({ type = 'student', record, store, on
   };
 
   backdrop.innerHTML = `
-    <div class="ds-card" role="dialog" aria-modal="true" aria-label="Edit My Profile" style="width:100%;max-width:620px;padding:22px;max-height:92vh;overflow-y:auto;">
+    <div class="ds-card" role="dialog" aria-modal="true" aria-label="Change Profile Picture" style="width:100%;max-width:480px;padding:22px;max-height:92vh;overflow-y:auto;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--ds-border);margin-bottom:16px;">
         <div>
-          <h3 style="margin:0;font-size:18px;font-weight:800;color:var(--ds-text);">Edit ${type === 'coach' ? 'Coach' : 'Student'} Profile</h3>
-          <p class="ds-caption" style="margin:2px 0 0;">Upload your profile photo and keep your details up to date.</p>
+          <h3 style="margin:0;font-size:18px;font-weight:800;color:var(--ds-text);">Change ${type === 'coach' ? 'Coach' : 'Student'} Profile Photo</h3>
+          <p class="ds-caption" style="margin:2px 0 0;">All profile &amp; branch details are Admin-managed (View Only). You can upload or change your profile picture here.</p>
         </div>
         <button type="button" id="ncu-pe-close" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('x', { size: 14 })}</button>
       </div>
 
       <form id="ncu-pe-form" style="display:flex;flex-direction:column;gap:16px;">
-        <!-- Profile Picture Upload -->
+        <!-- Profile Picture Upload (Only Self-Editable Field) -->
         <div style="display:flex;align-items:center;gap:16px;padding:14px;border-radius:14px;background:var(--ds-surface-2);border:1px solid var(--ds-border);flex-wrap:wrap;">
           <div id="ncu-pe-avatar-box" style="width:82px;height:82px;border-radius:16px;overflow:hidden;border:2px solid var(--ds-accent);background:linear-gradient(135deg,#0f172a,#1e3a8a);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
             ${draftPhotoUrl
@@ -264,7 +264,7 @@ export function openPortalEditProfileModal({ type = 'student', record, store, on
             <div class="ds-caption" style="margin:2px 0 8px;">JPG, PNG, or WebP. Automatically optimized for fast loading.</div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <label for="ncu-pe-photo-input" class="ds-btn ds-btn-primary ds-btn-sm" style="cursor:pointer;">
-                ${Icon('plus', { size: 13 })}<span>Upload Photo</span>
+                ${Icon('camera', { size: 13 })}<span>Upload Photo</span>
               </label>
               <input id="ncu-pe-photo-input" type="file" accept="image/*" style="display:none;" />
               <button type="button" id="ncu-pe-photo-remove" class="ds-btn ds-btn-secondary ds-btn-sm" ${!draftPhotoUrl ? 'style="display:none;"' : ''}>Remove</button>
@@ -272,12 +272,12 @@ export function openPortalEditProfileModal({ type = 'student', record, store, on
           </div>
         </div>
 
-        <!-- Locked Name + Request Name Change to Admin -->
+        <!-- Locked Details Notice + Request Name Change to Admin -->
         <div style="padding:12px 14px;border-radius:12px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
             <div style="flex:1;min-width:190px;">
               <label class="ds-caption" style="display:flex;align-items:center;gap:5px;font-weight:700;margin-bottom:4px;">
-                ${Icon('lock', { size: 12 })}<span>Full Name (Locked — Admin Approval Required)</span>
+                ${Icon('lock', { size: 12 })}<span>Full Name &amp; Branch Details (Admin-Managed · View Only)</span>
               </label>
               <input type="text" class="ds-input" value="${escapeHtml(record.name || '')}" disabled style="opacity:0.8;cursor:not-allowed;font-weight:700;" />
             </div>
@@ -292,17 +292,12 @@ export function openPortalEditProfileModal({ type = 'student', record, store, on
           ` : ''}
         </div>
 
-        <!-- Editable Profile Fields -->
-        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;">
-          ${schema.map(renderFieldHtml).join('')}
-        </div>
-
         <div id="ncu-pe-err" style="display:none;font-size:12px;color:var(--ds-danger);font-weight:600;"></div>
 
         <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:10px;border-top:1px solid var(--ds-border);">
           <button type="button" id="ncu-pe-cancel" class="ds-btn ds-btn-secondary">Cancel</button>
           <button type="submit" id="ncu-pe-save" class="ds-btn ds-btn-primary">
-            ${Icon('check', { size: 14 })}<span>Save Profile Changes</span>
+            ${Icon('check', { size: 14 })}<span>Save Photo</span>
           </button>
         </div>
       </form>

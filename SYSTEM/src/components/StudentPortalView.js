@@ -180,13 +180,10 @@ export function renderStudentPortalView(container, store, opts = {}) {
             </a>
           ` : ''}
           ${student ? `
-            <label for="sp-direct-photo-input" id="sp-direct-photo-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="cursor:pointer;">
-              ${Icon('camera', { size: 14 })}<span>${(student.photoUrl || student.photo) ? 'Change Photo' : 'Add Photo'}</span>
+            <label for="sp-direct-photo-input" id="sp-direct-photo-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="cursor:pointer;">
+              ${Icon('camera', { size: 14 })}<span>${(student.photoUrl || student.photo) ? 'Change Profile Photo' : 'Add Profile Photo'}</span>
             </label>
             <input id="sp-direct-photo-input" type="file" accept="image/*" style="display:none;" />
-            <button type="button" id="sp-edit-profile-btn" class="ds-btn ds-btn-primary ds-btn-sm">
-              ${Icon('edit', { size: 14 })}<span>Edit Profile &amp; Photo</span>
-            </button>
             <button type="button" id="sp-req-name-btn" class="ds-btn ds-btn-secondary ds-btn-sm">
               ${Icon('send', { size: 14 })}<span>Request Name Change</span>
             </button>
@@ -403,7 +400,7 @@ export function renderStudentPortalView(container, store, opts = {}) {
                 <span class="ds-icon-chip primary" style="width:28px;height:28px;border-radius:8px;">${Icon('user', { size: 14 })}</span>
                 <h3 style="margin:0;font-size:14px;font-weight:800;color:var(--ds-text);">Personal Information</h3>
               </div>
-              <button type="button" id="sp-card-edit-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="font-size:11px;padding:3px 9px;min-height:26px;">Edit</button>
+              <span class="ds-badge neutral" style="font-size:10px;">View Only</span>
             </div>
             <div style="display:flex;flex-direction:column;gap:7px;font-size:12px;">
               <div class="ncu-bento-2col">
@@ -698,7 +695,7 @@ export function renderStudentPortalView(container, store, opts = {}) {
               <section class="ds-card" style="padding:20px;">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
                   <h3 style="margin:0;font-size:15.5px;font-weight:800;color:var(--ds-text);">Extended Profile &amp; Bio</h3>
-                  <button type="button" id="sp-tab-edit-btn" class="ds-btn ds-btn-secondary ds-btn-sm">Edit Details</button>
+                  <span class="ds-badge neutral" style="font-size:10.5px;">Admin Managed · View Only</span>
                 </div>
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12.5px;">
                   <div style="padding:9px 10px;border-radius:8px;background:var(--ds-surface-2);">

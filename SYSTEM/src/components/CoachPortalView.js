@@ -298,7 +298,7 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
           ` : ''}
           ${coach ? `
             <button type="button" id="cp-edit-profile-btn" class="ds-btn ds-btn-primary ds-btn-sm">
-              ${Icon('edit', { size: 14 })}<span>Edit Profile &amp; Photo</span>
+              ${Icon('camera', { size: 14 })}<span>${coach.photoUrl ? 'Change Profile Photo' : 'Add Profile Photo'}</span>
             </button>
             <button type="button" id="cp-req-name-btn" class="ds-btn ds-btn-secondary ds-btn-sm">
               ${Icon('send', { size: 14 })}<span>Request Name Change</span>
@@ -340,7 +340,7 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
                   : `<span style="font-size:26px;font-weight:900;color:#e2c179;">${escapeHtml(getCoachInitials(coach.name))}</span>`
                 }
               </div>
-              <span style="position:absolute;bottom:-3px;right:-3px;width:14px;height:14px;border-radius:999px;background:#10b981;border:2px solid #0b1528;"></span>
+              <span style="position:absolute;bottom:-4px;right:-4px;width:24px;height:24px;border-radius:999px;background:#10b981;border:2px solid #0b1528;display:flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 2px 6px rgba(0,0,0,0.4);" title="Add or change photo">${Icon('camera', { size: 12, color: '#fff' })}</span>
             </button>
             <div class="ncu-hero-meta">
               <div style="font-size:11px;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;color:#e2c179;">Welcome Back · Coach &amp; Leadership Portal</div>
@@ -447,7 +447,7 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
                 <span class="ds-icon-chip primary" style="width:28px;height:28px;border-radius:8px;">${Icon('user', { size: 14 })}</span>
                 <h3 style="margin:0;font-size:14px;font-weight:800;color:var(--ds-text);">Coach Information</h3>
               </div>
-              <button type="button" id="cp-card-edit-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="font-size:11px;padding:3px 9px;min-height:26px;">Edit</button>
+              <span class="ds-badge neutral" style="font-size:10px;">View Only</span>
             </div>
             <div style="display:flex;flex-direction:column;gap:7px;font-size:12px;">
               <div class="ncu-bento-2col">

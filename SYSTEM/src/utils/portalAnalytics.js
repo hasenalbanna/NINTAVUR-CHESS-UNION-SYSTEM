@@ -589,12 +589,19 @@ export function renderAttendanceHeatmapCardHtml({
   const earliestAllowedMon = new Date(currentWeekMon);
   earliestAllowedMon.setDate(currentWeekMon.getDate() - ((maxWeeks - 1) * 7));
 
+  // Always show at least 20 weeks (full multi-month calendar grid — "show all days")
+  const minWeeks = 20;
+  const minGridStart = new Date(currentWeekMon);
+  minGridStart.setDate(currentWeekMon.getDate() - ((minWeeks - 1) * 7));
+
   const startWeekMon = new Date(effectiveStart);
   startWeekMon.setDate(effectiveStart.getDate() - ((effectiveStart.getDay() + 6) % 7));
-  const gridStart = startWeekMon < earliestAllowedMon ? earliestAllowedMon : startWeekMon;
+  const candidateGridStart = startWeekMon < minGridStart ? startWeekMon : minGridStart;
+  const gridStart = candidateGridStart < earliestAllowedMon ? earliestAllowedMon : candidateGridStart;
+  const gridStartIso = toIso(gridStart);
 
   const totalDaysSpan = Math.round((currentWeekMon - gridStart) / 86400000);
-  const weeksCount = Math.max(1, Math.floor(totalDaysSpan / 7) + 1);
+  const weeksCount = Math.max(minWeeks, Math.floor(totalDaysSpan / 7) + 1);
   const cellPx = weeksCount <= 8 ? 20 : weeksCount <= 14 ? 17 : 15;
 
   const weeks = [];
@@ -605,7 +612,7 @@ export function renderAttendanceHeatmapCardHtml({
       const iso = toIso(cursor);
       const isFuture = cursor > today;
       const isBeforeStart = cursor < effectiveStart;
-      const entry = (!isFuture && !isBeforeStart && dayMap instanceof Map) ? dayMap.get(iso) : null;
+      const entry = (!isFuture && dayMap instanceof Map) ? dayMap.get(iso) : null;
       col.push({
         iso,
         monthIdx: cursor.getMonth(),
@@ -620,14 +627,17 @@ export function renderAttendanceHeatmapCardHtml({
   }
 
   const getCellStyle = (cell) => {
-    if (cell.isFuture || cell.isBeforeStart) return 'background:transparent;border:1px solid transparent;';
-    if (!cell.entry) return 'background:var(--ds-surface);border:1px solid var(--ds-border);';
-    const st = String(cell.entry.status || '').toLowerCase();
-    if (st === 'present') return 'background:#16a34a;border:1px solid #15803d;';
-    if (st === 'special') return 'background:#7c3aed;border:1px solid #6d28d9;';
-    if (st === 'partial' || st === 'late') return 'background:#f59e0b;border:1px solid #d97706;';
-    if (st === 'absent' || st === 'unmarked') return 'background:#ef4444;border:1px solid #dc2626;';
-    return 'background:#3b82f6;border:1px solid #2563eb;';
+    if (cell.isFuture) return 'background:var(--ds-surface);border:1px dashed var(--ds-border);opacity:0.45;';
+    if (cell.entry) {
+      const st = String(cell.entry.status || '').toLowerCase();
+      if (st === 'present') return 'background:#16a34a;border:1px solid #15803d;';
+      if (st === 'special') return 'background:#7c3aed;border:1px solid #6d28d9;';
+      if (st === 'partial' || st === 'late') return 'background:#f59e0b;border:1px solid #d97706;';
+      if (st === 'absent' || st === 'unmarked') return 'background:#ef4444;border:1px solid #dc2626;';
+      return 'background:#3b82f6;border:1px solid #2563eb;';
+    }
+    if (cell.isBeforeStart) return 'background:var(--ds-surface);border:1px solid var(--ds-border);opacity:0.55;';
+    return 'background:var(--ds-surface);border:1px solid var(--ds-border);';
   };
 
   let lastMonthSeen = -1;
@@ -647,7 +657,7 @@ export function renderAttendanceHeatmapCardHtml({
             </div>
             <div>
               <div style="font-size:13.5px;font-weight:800;color:var(--ds-text);">Daily Class Activity</div>
-              <div class="ds-caption ds-num">From ${escapeHtml(formatPureDate(effectiveStartIso))} &ndash; ${escapeHtml(formatPureDate(todayIso))}</div>
+              <div class="ds-caption ds-num">${escapeHtml(formatPureDate(gridStartIso))} &ndash; ${escapeHtml(formatPureDate(todayIso))} · Joined ${escapeHtml(formatPureDate(effectiveStartIso))}</div>
             </div>
           </div>
           <span style="padding:4px 10px;border-radius:999px;background:rgba(16,185,129,0.14);border:1px solid rgba(16,185,129,0.35);color:#059669;font-size:11.5px;font-weight:800;" class="ds-num">${escapeHtml(summaryPill)}</span>
