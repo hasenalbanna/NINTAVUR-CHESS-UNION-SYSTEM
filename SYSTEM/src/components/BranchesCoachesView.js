@@ -5,7 +5,7 @@ import { store } from '../store/state.js';
 import { showToast, escapeHtml } from '../utils/helpers.js';
 import { sendWhatsAppToStudent, sendSmsToStudent } from '../utils/chessAcademyEngine.js';
 import { Icon, renderPageHeader, bindSafeBackdropClose, resizeImageFileToDataUrl } from '../utils/uiSystem.js';
-import { renderAdminNameRequestsBannerHtml, bindAdminNameRequestsHandlers } from '../utils/profileSelfService.js';
+import { renderAdminNameRequestsBannerHtml, bindAdminNameRequestsHandlers, openProfilePhotoCropModal } from '../utils/profileSelfService.js';
 import {
   COACH_SECTION_STYLES,
   renderCoachLuxuryCardHtml,
@@ -1339,6 +1339,56 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                   <div>
                     <label style="font-size:11px;font-weight:700;color:var(--ds-text-muted);">Target (LKR)</label>
                     <input id="br-target" type="number" value="${editBranch?.monthlyTarget || 150000}" class="input" style="width:100%;padding:8px 10px;border-radius:8px;" />
+                  </div>
+                </div>
+
+                <!-- Assign / Transfer Existing Coaches & Students to This Branch -->
+                <div style="padding:10px 12px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);display:flex;flex-direction:column;gap:10px;">
+                  <div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;flex-wrap:wrap;">
+                      <label style="font-size:11px;font-weight:800;color:var(--ds-text);">Select / Transfer Existing Coaches (${coaches.length})</label>
+                      <input type="text" id="br-transfer-coach-search" class="input" placeholder="Search coach..." style="height:26px;padding:2px 8px;font-size:11px;width:140px;" />
+                    </div>
+                    <div id="br-transfer-coaches-list" style="max-height:110px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;padding:4px;border-radius:8px;background:var(--ds-surface);border:1px solid var(--ds-border);">
+                      ${coaches.length === 0 ? `<div class="ds-caption" style="padding:6px;text-align:center;">No existing coaches found.</div>` : coaches.map(c => {
+                        const alreadyHere = Boolean(editBranch && (c.branchId === editBranch.id || c.id === editBranch.headCoachId));
+                        return `
+                          <label class="br-transfer-coach-item" data-search="${escapeHtml(`${c.name || ''} ${c.branchName || ''} ${c.post || ''}`.toLowerCase())}" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 7px;border-radius:6px;cursor:pointer;font-size:11.5px;">
+                            <span style="display:flex;align-items:center;gap:6px;min-width:0;">
+                              <input type="checkbox" class="br-transfer-coach-chk" value="${escapeHtml(c.id)}" ${alreadyHere ? 'checked' : ''} />
+                              <strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.name)}</strong>
+                            </span>
+                            <span class="ds-caption" style="font-size:10px;white-space:nowrap;">${escapeHtml(c.branchName || 'HQ')}</span>
+                          </label>
+                        `;
+                      }).join('')}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;flex-wrap:wrap;">
+                      <label style="font-size:11px;font-weight:800;color:var(--ds-text);">Select / Transfer Existing Students (${students.length})</label>
+                      <div style="display:flex;align-items:center;gap:6px;">
+                        <button type="button" id="br-transfer-stu-all" class="ds-btn ds-btn-ghost ds-btn-sm" style="font-size:10px;padding:2px 6px;min-height:22px;">All</button>
+                        <button type="button" id="br-transfer-stu-none" class="ds-btn ds-btn-ghost ds-btn-sm" style="font-size:10px;padding:2px 6px;min-height:22px;">Clear</button>
+                        <input type="text" id="br-transfer-stu-search" class="input" placeholder="Search student..." style="height:26px;padding:2px 8px;font-size:11px;width:140px;" />
+                      </div>
+                    </div>
+                    <div id="br-transfer-stu-list" style="max-height:135px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;padding:4px;border-radius:8px;background:var(--ds-surface);border:1px solid var(--ds-border);">
+                      ${students.length === 0 ? `<div class="ds-caption" style="padding:6px;text-align:center;">No existing students found.</div>` : students.map(s => {
+                        const alreadyHere = Boolean(editBranch && (s.branchId === editBranch.id || s.branchName === editBranch.name));
+                        return `
+                          <label class="br-transfer-stu-item" data-search="${escapeHtml(`${s.name || ''} ${s.studentNo || ''} ${s.branchName || ''}`.toLowerCase())}" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 7px;border-radius:6px;cursor:pointer;font-size:11.5px;">
+                            <span style="display:flex;align-items:center;gap:6px;min-width:0;">
+                              <input type="checkbox" class="br-transfer-stu-chk" value="${escapeHtml(s.id)}" ${alreadyHere ? 'checked' : ''} />
+                              <strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.name)}</strong>
+                              <span class="ds-caption ds-num" style="font-size:10px;">${escapeHtml(s.studentNo || '')}</span>
+                            </span>
+                            <span class="ds-caption" style="font-size:10px;white-space:nowrap;">${escapeHtml(s.branchName || 'Unassigned')}</span>
+                          </label>
+                        `;
+                      }).join('')}
+                    </div>
                   </div>
                 </div>
                 <div style="display:flex;gap:8px;margin-top:6px;padding-top:10px;border-top:1px solid var(--ds-border);justify-content:flex-end;">
@@ -3143,11 +3193,37 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       document.addEventListener('keydown', window._ncuBrEscHandler);
     }
 
+    container.querySelector('#br-transfer-coach-search')?.addEventListener('input', (e) => {
+      const q = String(e.target.value || '').trim().toLowerCase();
+      container.querySelectorAll('.br-transfer-coach-item').forEach(el => {
+        el.style.display = (!q || (el.dataset.search || '').includes(q)) ? 'flex' : 'none';
+      });
+    });
+    container.querySelector('#br-transfer-stu-search')?.addEventListener('input', (e) => {
+      const q = String(e.target.value || '').trim().toLowerCase();
+      container.querySelectorAll('.br-transfer-stu-item').forEach(el => {
+        el.style.display = (!q || (el.dataset.search || '').includes(q)) ? 'flex' : 'none';
+      });
+    });
+    container.querySelector('#br-transfer-stu-all')?.addEventListener('click', () => {
+      container.querySelectorAll('.br-transfer-stu-item').forEach(el => {
+        if (el.style.display !== 'none') {
+          const cb = el.querySelector('.br-transfer-stu-chk');
+          if (cb) cb.checked = true;
+        }
+      });
+    });
+    container.querySelector('#br-transfer-stu-none')?.addEventListener('click', () => {
+      container.querySelectorAll('.br-transfer-stu-chk').forEach(cb => { cb.checked = false; });
+    });
+
     container.querySelector('#br-save-btn')?.addEventListener('click', () => {
       const name = container.querySelector('#br-name')?.value?.trim();
       if (!name) return showToast('Please enter Branch Name.', 'error');
-      const coachId = container.querySelector('#br-coach')?.value;
-      store.saveBranch({
+      const selectedCoachIds = Array.from(container.querySelectorAll('.br-transfer-coach-chk:checked')).map(cb => cb.value);
+      const selectedStudentIds = Array.from(container.querySelectorAll('.br-transfer-stu-chk:checked')).map(cb => cb.value);
+      const coachId = container.querySelector('#br-coach')?.value || selectedCoachIds[0] || '';
+      const savedBranch = store.saveBranch({
         id: container.querySelector('#br-id')?.value || undefined,
         name,
         city: container.querySelector('#br-city')?.value?.trim() || '',
@@ -3159,9 +3235,36 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         monthlyTarget: Number(container.querySelector('#br-target')?.value) || 150000,
         schedule: container.querySelector('#br-schedule')?.value?.trim() || ''
       });
+
+      let movedCoaches = 0;
+      let movedStudents = 0;
+      if (savedBranch?.id) {
+        selectedCoachIds.forEach(cid => {
+          const cObj = (store.coaches || []).find(x => String(x.id) === String(cid));
+          if (cObj && String(cObj.branchId || '') !== String(savedBranch.id)) {
+            store.saveCoach({ ...cObj, branchId: savedBranch.id, branchName: savedBranch.name });
+            movedCoaches++;
+          }
+        });
+        selectedStudentIds.forEach(sid => {
+          const sObj = (store.customers || []).find(x => String(x.id) === String(sid));
+          if (sObj && String(sObj.branchId || '') !== String(savedBranch.id)) {
+            store.saveStudent({ ...sObj, branchId: savedBranch.id, branchName: savedBranch.name });
+            movedStudents++;
+          }
+        });
+        if (movedCoaches > 0 || movedStudents > 0) {
+          store.syncAllBranchCoachesToStudents?.(savedBranch.id);
+          store.syncAllBranchStudentsToSchedules?.(savedBranch.id);
+        }
+      }
+
       showBranchForm = false;
       editingBranchId = null;
-      showToast(`Branch "${name}" saved & 3D space updated!`, 'success');
+      const suffix = (movedCoaches > 0 || movedStudents > 0)
+        ? ` · Assigned ${movedCoaches} coach${movedCoaches === 1 ? '' : 'es'} & ${movedStudents} student${movedStudents === 1 ? '' : 's'}!`
+        : ' & 3D space updated!';
+      showToast(`Branch "${name}" saved${suffix}`, 'success');
       renderBranchesCoachesView(container);
     });
 
@@ -3276,8 +3379,9 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     container.querySelector('#coa-photo-input')?.addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
+      e.target.value = '';
       try {
-        const dataUrl = await resizeImageFileToDataUrl(file, { maxSide: 420, quality: 0.85 });
+        const dataUrl = await openProfilePhotoCropModal(file, { title: 'Crop & Fit Coach Photo', maxSize: 420 });
         const dataInput = container.querySelector('#coa-photo-data');
         const prev = container.querySelector('#coa-photo-preview');
         const clr = container.querySelector('#coa-photo-clear');
@@ -3285,7 +3389,9 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         if (prev) prev.innerHTML = `<img src="${dataUrl}" alt="Coach Preview" style="width:100%;height:100%;object-fit:cover;" />`;
         if (clr) clr.style.display = 'inline-flex';
       } catch (err) {
-        showToast(err?.message || 'Could not load image.', 'error');
+        if (err?.message !== 'CANCELLED') {
+          showToast(err?.message || 'Could not load image.', 'error');
+        }
       }
     });
 

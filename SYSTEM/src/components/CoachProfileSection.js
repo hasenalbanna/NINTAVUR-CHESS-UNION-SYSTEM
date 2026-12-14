@@ -359,6 +359,72 @@ function formatSchedDayLabel(dateStr = '') {
   return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: '2-digit', year: 'numeric' });
 }
 
+function renderCoachAttendanceBarChartHtml({ title = 'Coach Attendance Chart', subtitle = '', items = [], summaryPill = '' }) {
+  if (!Array.isArray(items) || items.length === 0) {
+    return `
+      <div class="ds-card" style="padding:14px 16px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+          <div>
+            <h4 style="margin:0;font-size:14px;font-weight:800;color:var(--ds-text);">${escapeHtml(title)}</h4>
+            ${subtitle ? `<div class="ds-caption">${escapeHtml(subtitle)}</div>` : ''}
+          </div>
+          ${summaryPill ? `<span class="ds-badge neutral ds-num">${escapeHtml(summaryPill)}</span>` : ''}
+        </div>
+        <div style="padding:14px;border-radius:10px;background:var(--ds-surface-2);border:1px dashed var(--ds-border);font-size:12px;color:var(--ds-text-muted);text-align:center;">
+          No scheduled or logged coach sessions available to chart yet.
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="ds-card" style="padding:15px 17px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span class="ds-icon-chip primary" style="width:28px;height:28px;border-radius:8px;">${Icon('bar-chart', { size: 14 })}</span>
+          <div>
+            <h4 style="margin:0;font-size:14.5px;font-weight:800;color:var(--ds-text);">${escapeHtml(title)}</h4>
+            ${subtitle ? `<div class="ds-caption" style="font-size:11px;">${escapeHtml(subtitle)}</div>` : ''}
+          </div>
+        </div>
+        ${summaryPill ? `<span class="ds-badge primary ds-num" style="font-size:11px;">${escapeHtml(summaryPill)}</span>` : ''}
+      </div>
+
+      <div style="position:relative;padding:12px 6px 4px 32px;border-radius:12px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
+        <div style="position:relative;height:132px;border-bottom:1px solid var(--ds-border);">
+          ${[100, 75, 50, 25].map(tick => `
+            <div style="position:absolute;left:0;right:0;bottom:${tick}%;border-top:1px dashed var(--ds-border);pointer-events:none;">
+              <span class="ds-num" style="position:absolute;left:-30px;top:-7px;font-size:9.5px;color:var(--ds-text-muted);width:26px;text-align:right;">${tick}%</span>
+            </div>
+          `).join('')}
+          <div style="position:relative;z-index:1;height:100%;display:flex;align-items:flex-end;justify-content:space-around;gap:8px;padding:0 6px;overflow-x:auto;">
+            ${items.map(it => {
+              const pct = Math.max(0, Math.min(100, Math.round(Number(it.pct) || 0)));
+              const barH = Math.max(4, Math.round((pct / 100) * 108));
+              const col = pct >= 80 ? 'linear-gradient(180deg,#10b981 0%,#059669 100%)' : pct >= 50 ? 'linear-gradient(180deg,#f59e0b 0%,#d97706 100%)' : 'linear-gradient(180deg,#f87171 0%,#ef4444 100%)';
+              const txtCol = pct >= 80 ? '#059669' : pct >= 50 ? '#d97706' : '#dc2626';
+              return `
+                <div style="flex:1 1 0;min-width:44px;max-width:96px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;" title="${escapeHtml(it.label)}: ${pct}% (${escapeHtml(it.sub || '')})">
+                  <span class="ds-num" style="font-size:10px;font-weight:800;color:${txtCol};margin-bottom:3px;line-height:1;">${pct}%</span>
+                  <div style="width:24px;height:${barH}px;border-radius:6px 6px 2px 2px;background:${col};box-shadow:0 3px 8px rgba(2,6,23,0.16);transition:height 0.2s ease;"></div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+        <div style="display:flex;justify-content:space-around;gap:8px;padding:6px 6px 2px;overflow-x:auto;">
+          ${items.map(it => `
+            <div style="flex:1 1 0;min-width:44px;max-width:96px;text-align:center;">
+              <div style="font-size:10.5px;font-weight:700;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(it.label)}">${escapeHtml(it.label)}</div>
+              ${it.sub ? `<div class="ds-caption ds-num" style="font-size:9.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(it.sub)}</div>` : ''}
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function getCoachScheduledOptions(coach, branch, classSchedules = [], coachLogs = []) {
   const all = (Array.isArray(classSchedules) ? classSchedules : []).filter(s => s && s.date);
   let filtered = all;
@@ -646,6 +712,46 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
         `}
       </div>
 
+      <!-- Coach Attendance Analytics Chart (Monthly Attendance Rate) -->
+      ${(() => {
+        const byMonth = new Map();
+        schedOptions.forEach(opt => {
+          const ym = String(opt.sched?.date || '').slice(0, 7);
+          if (!ym) return;
+          if (!byMonth.has(ym)) byMonth.set(ym, { total: 0, present: 0 });
+          const entry = byMonth.get(ym);
+          entry.total += 1;
+          if (opt.isMarked && opt.status !== 'Absent') entry.present += 1;
+        });
+        myLogs.forEach(l => {
+          const ym = String(l.date || '').slice(0, 7);
+          if (!ym) return;
+          if (!byMonth.has(ym)) byMonth.set(ym, { total: 1, present: l.status !== 'Absent' ? 1 : 0 });
+        });
+        const mNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        const chartItems = Array.from(byMonth.entries())
+          .sort((a, b) => a[0].localeCompare(b[0]))
+          .slice(-6)
+          .map(([ym, stats]) => {
+            const mIdx = Number(ym.slice(5, 7)) - 1;
+            const lbl = mNames[mIdx] ? `${mNames[mIdx]} '${ym.slice(2, 4)}` : ym;
+            return {
+              label: lbl,
+              pct: stats.total > 0 ? Math.round((stats.present / stats.total) * 100) : 0,
+              sub: `${stats.present}/${stats.total} cls`
+            };
+          });
+        const overallPct = schedOptions.length > 0
+          ? Math.round((schedOptions.filter(o => o.isMarked && o.status !== 'Absent').length / schedOptions.length) * 100)
+          : (myLogs.length > 0 ? Math.round((presentLogs.length / myLogs.length) * 100) : 0);
+        return renderCoachAttendanceBarChartHtml({
+          title: 'Coach Monthly Attendance Chart',
+          subtitle: 'Present vs scheduled branch class days by month',
+          items: chartItems,
+          summaryPill: `${overallPct}% Overall`
+        });
+      })()}
+
       <!-- Coach Teaching & Attendance Log History -->
       <div class="ds-card" style="padding:16px 18px;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
@@ -717,6 +823,26 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
           <span class="ncu-glow-pill ncu-pill-teaches">What He Teaches</span>
         </div>
       </div>
+
+      ${(() => {
+        const coachChartItems = coaches.map(c => {
+          const opts = getCoachScheduledOptions(c, activeBranch || null, classSchedules, coachLogs);
+          const total = opts.length;
+          const present = opts.filter(o => o.isMarked && o.status !== 'Absent').length;
+          return {
+            label: c.name,
+            pct: total > 0 ? Math.round((present / total) * 100) : 0,
+            sub: `${present}/${total} cls`
+          };
+        });
+        const totalMarkedAll = coachChartItems.reduce((s, x) => s + Number((x.sub || '0/0').split('/')[0] || 0), 0);
+        return renderCoachAttendanceBarChartHtml({
+          title: `Coach Attendance Chart — ${activeBranch?.name || 'Academy'}`,
+          subtitle: 'Live scheduled class attendance rate per coach',
+          items: coachChartItems,
+          summaryPill: `${totalMarkedAll} sessions marked`
+        });
+      })()}
 
       ${coaches.length === 0 ? `
         <div style="padding:22px;text-align:center;color:var(--ds-text-muted);border:1px dashed var(--ds-border);border-radius:12px;">

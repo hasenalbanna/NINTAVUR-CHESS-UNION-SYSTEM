@@ -227,7 +227,7 @@ export function renderStudentPortalView(container, store, opts = {}) {
               <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:2px;">
                 <h2 class="ncu-hero-name">${escapeHtml(student.name)}</h2>
               </div>
-              <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:11.5px;color:#cbd5e1;">
+              <div class="ncu-hero-badge-row" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:11.5px;color:#cbd5e1;">
                 <span style="padding:2px 9px;border-radius:999px;background:rgba(255,255,255,0.1);font-weight:700;">${escapeHtml(student.studentNo || 'NCU-STU')}</span>
                 <span style="padding:2px 9px;border-radius:999px;background:rgba(16,185,129,0.18);color:#6ee7b7;font-weight:700;">FIDE ${escapeHtml(student.fideId || 'Pending')} · ELO ${Number(student.rating) || 1200}</span>
                 <span style="padding:2px 9px;border-radius:999px;background:rgba(56,189,248,0.16);color:#7dd3fc;font-weight:700;">${attMetrics.dailyHours}h/day · ${attMetrics.monthHours}h this mo</span>

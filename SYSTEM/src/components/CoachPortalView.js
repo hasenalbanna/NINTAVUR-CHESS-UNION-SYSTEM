@@ -356,7 +356,7 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
                 <h2 class="ncu-hero-name">${escapeHtml(coach.name)}</h2>
                 <button type="button" id="cp-card-namereq-btn" style="padding:2px 8px;border-radius:7px;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.22);color:#f8fafc;font-size:10.5px;font-weight:700;cursor:pointer;">Rename</button>
               </div>
-              <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:11.5px;font-weight:700;color:#cbd5e1;">
+              <div class="ncu-hero-badge-row" style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:11.5px;font-weight:700;color:#cbd5e1;">
                 <span style="padding:2px 9px;border-radius:999px;background:rgba(255,255,255,0.1);">${escapeHtml(coach.code || 'NCU-STAFF')}</span>
                 <span style="padding:2px 9px;border-radius:999px;background:rgba(212,175,99,0.2);border:1px solid rgba(212,175,99,0.45);color:#f5d58b;">${escapeHtml(coach.post || 'FIDE Coach')} · Floor ${floorNum}</span>
                 <span style="padding:2px 9px;border-radius:999px;background:rgba(37,99,235,0.22);color:#93c5fd;">&#9733; ${Number(coach.fideRating) || 2000} ELO</span>

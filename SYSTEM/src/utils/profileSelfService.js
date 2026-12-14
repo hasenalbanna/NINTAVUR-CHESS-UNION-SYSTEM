@@ -70,6 +70,201 @@ export function compressProfilePhotoFile(file, maxSize = 420, quality = 0.84) {
   });
 }
 
+/**
+ * Interactive Crop & Fit modal for Student and Coach profile pictures.
+ * Supports mouse/touch drag, Zoom (0.4x Fit All -> 3.0x Crop), Fit/Fill presets, and 90° rotation.
+ */
+export function openProfilePhotoCropModal(file, { title = 'Crop & Fit Profile Photo', maxSize = 420 } = {}) {
+  return new Promise((resolve, reject) => {
+    if (!file || !String(file.type || '').startsWith('image/')) {
+      reject(new Error('Please select a valid image file (JPG, PNG, or WebP).'));
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read the selected image file.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Unsupported or corrupted image file.'));
+      img.onload = () => {
+        document.getElementById('ncu-photo-crop-modal')?.remove();
+
+        const viewSize = 240;
+        let rotDeg = 0;
+        let zoom = 1;
+        let offsetX = 0;
+        let offsetY = 0;
+
+        const getBaseScale = (mode = 'cover') => {
+          const rotated = (rotDeg % 180) !== 0;
+          const iw = rotated ? (img.naturalHeight || img.height) : (img.naturalWidth || img.width);
+          const ih = rotated ? (img.naturalWidth || img.width) : (img.naturalHeight || img.height);
+          if (!iw || !ih) return 1;
+          return mode === 'contain'
+            ? Math.min(viewSize / iw, viewSize / ih)
+            : Math.max(viewSize / iw, viewSize / ih);
+        };
+
+        const backdrop = document.createElement('div');
+        backdrop.id = 'ncu-photo-crop-modal';
+        backdrop.style.cssText = 'position:fixed;inset:0;z-index:999999;background:rgba(2,6,23,0.78);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:14px;';
+        backdrop.innerHTML = `
+          <div class="ds-card" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}" style="width:100%;max-width:390px;padding:18px;border-radius:18px;display:flex;flex-direction:column;gap:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <div>
+                <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);">${escapeHtml(title)}</h3>
+                <p class="ds-caption" style="margin:2px 0 0;">Drag to reposition · Zoom to crop or fit</p>
+              </div>
+              <button type="button" id="ncu-crop-close" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('x', { size: 14 })}</button>
+            </div>
+
+            <div style="display:flex;justify-content:center;">
+              <div id="ncu-crop-stage" style="position:relative;width:${viewSize}px;height:${viewSize}px;border-radius:16px;overflow:hidden;border:2px solid var(--ds-accent);background:#0f172a;cursor:grab;touch-action:none;user-select:none;">
+                <canvas id="ncu-crop-canvas" width="${viewSize}" height="${viewSize}" style="display:block;width:100%;height:100%;pointer-events:none;"></canvas>
+                <div style="position:absolute;inset:0;pointer-events:none;border-radius:14px;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.22);"></div>
+                <div style="position:absolute;inset:12px;pointer-events:none;border-radius:999px;border:1.5px dashed rgba(255,255,255,0.42);"></div>
+              </div>
+            </div>
+
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="ds-caption" style="font-weight:700;min-width:38px;">Zoom</span>
+              <input id="ncu-crop-zoom" type="range" min="0.45" max="3" step="0.02" value="1" style="flex:1;accent-color:var(--ds-accent);" />
+              <span id="ncu-crop-zoom-val" class="ds-caption ds-num" style="min-width:36px;text-align:right;font-weight:700;">1.0x</span>
+            </div>
+
+            <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;">
+              <button type="button" id="ncu-crop-fit" class="ds-btn ds-btn-secondary ds-btn-sm">Fit Whole Image</button>
+              <button type="button" id="ncu-crop-fill" class="ds-btn ds-btn-secondary ds-btn-sm">Fill Frame</button>
+              <button type="button" id="ncu-crop-rot" class="ds-btn ds-btn-secondary ds-btn-sm">Rotate 90°</button>
+            </div>
+
+            <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:6px;border-top:1px solid var(--ds-border);">
+              <button type="button" id="ncu-crop-cancel" class="ds-btn ds-btn-secondary ds-btn-sm">Cancel</button>
+              <button type="button" id="ncu-crop-apply" class="ds-btn ds-btn-primary ds-btn-sm">${Icon('check', { size: 14 })}<span>Apply Photo</span></button>
+            </div>
+          </div>
+        `;
+        document.body.appendChild(backdrop);
+
+        const stage = backdrop.querySelector('#ncu-crop-stage');
+        const previewCanvas = backdrop.querySelector('#ncu-crop-canvas');
+        const zoomInput = backdrop.querySelector('#ncu-crop-zoom');
+        const zoomLbl = backdrop.querySelector('#ncu-crop-zoom-val');
+
+        const drawToCanvas = (canvas, size) => {
+          const ctx = canvas.getContext('2d');
+          ctx.clearRect(0, 0, size, size);
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(0, 0, size, size);
+          const ratio = size / viewSize;
+          const coverScale = getBaseScale('cover');
+          const effScale = coverScale * zoom * ratio;
+
+          ctx.save();
+          ctx.translate((size / 2) + offsetX * ratio, (size / 2) + offsetY * ratio);
+          ctx.rotate((rotDeg * Math.PI) / 180);
+          ctx.scale(effScale, effScale);
+          const iw = img.naturalWidth || img.width;
+          const ih = img.naturalHeight || img.height;
+          ctx.drawImage(img, -iw / 2, -ih / 2, iw, ih);
+          ctx.restore();
+        };
+
+        const redraw = () => {
+          drawToCanvas(previewCanvas, viewSize);
+          if (zoomLbl) zoomLbl.textContent = `${zoom.toFixed(1)}x`;
+          if (zoomInput && Number(zoomInput.value) !== zoom) zoomInput.value = String(zoom);
+        };
+        redraw();
+
+        let dragging = false;
+        let lastX = 0;
+        let lastY = 0;
+        stage?.addEventListener('pointerdown', (ev) => {
+          dragging = true;
+          lastX = ev.clientX;
+          lastY = ev.clientY;
+          stage.style.cursor = 'grabbing';
+          try { stage.setPointerCapture(ev.pointerId); } catch (_) {}
+        });
+        stage?.addEventListener('pointermove', (ev) => {
+          if (!dragging) return;
+          offsetX += (ev.clientX - lastX);
+          offsetY += (ev.clientY - lastY);
+          lastX = ev.clientX;
+          lastY = ev.clientY;
+          redraw();
+        });
+        const stopDrag = () => {
+          dragging = false;
+          if (stage) stage.style.cursor = 'grab';
+        };
+        stage?.addEventListener('pointerup', stopDrag);
+        stage?.addEventListener('pointercancel', stopDrag);
+
+        zoomInput?.addEventListener('input', (ev) => {
+          zoom = Math.max(0.45, Math.min(3, Number(ev.target.value) || 1));
+          redraw();
+        });
+        backdrop.querySelector('#ncu-crop-fit')?.addEventListener('click', () => {
+          const cover = getBaseScale('cover') || 1;
+          const contain = getBaseScale('contain') || 1;
+          zoom = Math.max(0.45, Math.min(1, Number((contain / cover).toFixed(2))));
+          offsetX = 0;
+          offsetY = 0;
+          redraw();
+        });
+        backdrop.querySelector('#ncu-crop-fill')?.addEventListener('click', () => {
+          zoom = 1;
+          offsetX = 0;
+          offsetY = 0;
+          redraw();
+        });
+        backdrop.querySelector('#ncu-crop-rot')?.addEventListener('click', () => {
+          rotDeg = (rotDeg + 90) % 360;
+          offsetX = 0;
+          offsetY = 0;
+          redraw();
+        });
+
+        const cleanup = () => {
+          document.removeEventListener('keydown', onEsc);
+          backdrop.remove();
+        };
+        const cancel = () => {
+          cleanup();
+          reject(new Error('CANCELLED'));
+        };
+        const onEsc = (ev) => { if (ev.key === 'Escape') cancel(); };
+        document.addEventListener('keydown', onEsc);
+        backdrop.addEventListener('click', (ev) => { if (ev.target === backdrop) cancel(); });
+        backdrop.querySelector('#ncu-crop-close')?.addEventListener('click', cancel);
+        backdrop.querySelector('#ncu-crop-cancel')?.addEventListener('click', cancel);
+
+        backdrop.querySelector('#ncu-crop-apply')?.addEventListener('click', () => {
+          try {
+            const outCanvas = document.createElement('canvas');
+            outCanvas.width = maxSize;
+            outCanvas.height = maxSize;
+            drawToCanvas(outCanvas, maxSize);
+            let out = outCanvas.toDataURL('image/webp', 0.88);
+            if (!out.startsWith('data:image/webp') || out.length > 480000) {
+              out = outCanvas.toDataURL('image/jpeg', 0.85);
+            }
+            cleanup();
+            resolve(out);
+          } catch (err) {
+            cleanup();
+            reject(err);
+          }
+        });
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 function getInitials(name = '') {
   const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
   if (!parts.length) return 'NC';
@@ -424,12 +619,17 @@ export function openPortalEditProfileModal({ type = 'student', record, store, on
   backdrop.querySelector('#ncu-pe-photo-input')?.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = '';
     try {
-      draftPhotoUrl = await compressProfilePhotoFile(file);
+      draftPhotoUrl = await openProfilePhotoCropModal(file, {
+        title: `Crop & Fit ${isCoach ? 'Coach' : 'Student'} Photo`
+      });
       refreshAvatarPreview();
-      showToast('Photo ready — click Save Settings to apply.', 'info');
+      showToast('Photo cropped & ready — click Save Settings to apply.', 'info');
     } catch (err) {
-      showToast(err.message || 'Could not process image.', 'error');
+      if (err?.message !== 'CANCELLED') {
+        showToast(err.message || 'Could not process image.', 'error');
+      }
     }
   });
 

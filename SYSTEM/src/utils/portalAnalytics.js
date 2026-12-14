@@ -316,28 +316,45 @@ export const PORTAL_ANALYTICS_STYLES = `
     .ncu-portal-hero {
       flex-direction: column !important;
       align-items: stretch !important;
-      padding: 16px !important;
-      gap: 14px !important;
+      padding: 13px 12px !important;
+      gap: 11px !important;
     }
     .ncu-hero-left {
       flex: none !important;
       width: 100% !important;
-      gap: 12px !important;
+      gap: 10px !important;
       align-items: flex-start !important;
     }
     .ncu-hero-avatar {
-      width: 68px !important;
-      height: 74px !important;
-      border-radius: 14px !important;
+      width: 58px !important;
+      height: 62px !important;
+      border-radius: 13px !important;
     }
     .ncu-hero-name {
-      font-size: 18px !important;
+      font-size: 16px !important;
+      line-height: 1.12 !important;
+    }
+    .ncu-hero-badge-row {
+      display: flex !important;
+      flex-wrap: nowrap !important;
+      overflow-x: auto !important;
+      gap: 4px !important;
+      padding-bottom: 2px;
+      scrollbar-width: none;
+    }
+    .ncu-hero-badge-row::-webkit-scrollbar { display: none; }
+    .ncu-hero-badge-row > span {
+      font-size: 9.5px !important;
+      padding: 2px 6px !important;
+      white-space: nowrap !important;
+      flex-shrink: 0 !important;
     }
     .ncu-hero-right {
       flex: none !important;
       width: 100% !important;
       min-width: 0 !important;
       max-width: 100% !important;
+      padding: 10px 12px !important;
     }
     .ncu-hist-table { min-width: 0 !important; width: 100% !important; }
     .ncu-bento-card { padding: 12px 13px !important; }
@@ -348,15 +365,26 @@ export const PORTAL_ANALYTICS_STYLES = `
   @media (max-width: 680px) {
     .ncu-3bento { grid-template-columns: 1fr; gap: 10px; }
     .ncu-5tile-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-    .ncu-tile-card { min-height: 88px; padding: 12px 13px; }
-    .ncu-pill-tabs { width: 100%; border-radius: 14px; justify-content: center; }
-    .ncu-pill-tab { padding: 6px 11px; font-size: 11.5px; }
+    .ncu-tile-card { min-height: 82px; padding: 10px 11px; }
+    .ncu-tile-card .ds-num { font-size: 19px !important; margin: 5px 0 2px !important; }
+    .ncu-pill-tabs {
+      width: 100%;
+      border-radius: 14px;
+      justify-content: flex-start;
+      flex-wrap: nowrap !important;
+      overflow-x: auto !important;
+      scrollbar-width: none;
+      gap: 4px;
+      padding: 4px;
+    }
+    .ncu-pill-tabs::-webkit-scrollbar { display: none; }
+    .ncu-pill-tab { padding: 5px 9px; font-size: 10.5px; gap: 4px; flex-shrink: 0; }
     .ncu-cmp-cols { gap: 4px; left: 26px; right: 0; }
     .ncu-cmp-labels { gap: 4px; }
     .ncu-cmp-pair { gap: 3px; }
     .ncu-cmp-bar { width: 16px; border-radius: 5px 5px 2px 2px; }
     .ncu-cmp-plot { padding-left: 24px; }
-    .ncu-hist-table th, .ncu-hist-table td { padding: 8px 6px; font-size: 11px; }
+    .ncu-hist-table th, .ncu-hist-table td { padding: 7px 6px; font-size: 10.5px; }
     .ncu-hide-sm { display: none !important; }
   }
 `;

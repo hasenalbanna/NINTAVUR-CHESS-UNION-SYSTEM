@@ -345,11 +345,14 @@ export function renderNcuShoppingView(container, store) {
         color: #052e16;
       }
       @media (max-width: 680px) {
-        .ncu-shop-root { padding: 8px 8px 78px; gap: 14px; }
+        .ncu-shop-root { padding: 8px 8px 78px; gap: 12px; }
         .ncu-shop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-        .ncu-shop-card { min-height: 290px; padding: 12px; border-radius: 18px; }
-        .ncu-shop-stage { height: 130px; padding: 10px; border-radius: 14px; }
-        .ncu-shop-promo-card { min-height: 290px; padding: 16px 14px; border-radius: 18px; grid-column: span 2; }
+        .ncu-shop-card { min-height: 270px; padding: 10px; border-radius: 16px; }
+        .ncu-shop-stage { height: 125px; padding: 6px; border-radius: 12px; }
+        .ncu-shop-promo-card { min-height: 270px; padding: 14px 12px; border-radius: 16px; grid-column: span 2; }
+        .ncu-shop-cat-strip { flex-wrap: nowrap !important; overflow-x: auto !important; width: 100%; scrollbar-width: none; padding-bottom: 2px; }
+        .ncu-shop-cat-strip::-webkit-scrollbar { display: none; }
+        .ncu-shop-chip { font-size: 10.5px; padding: 4px 10px; flex-shrink: 0; }
       }
     </style>
 
@@ -383,7 +386,7 @@ export function renderNcuShoppingView(container, store) {
           <span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--ds-text-muted);display:flex;pointer-events:none;z-index:2;">${Icon('search', { size: 15 })}</span>
           <input type="text" id="ncu-shop-search" class="ds-input" value="${escapeHtml(shopSearchQuery)}" placeholder="Search chess boards, clocks, books, SKU..." style="padding-left:38px !important;height:36px;" />
         </div>
-        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <div class="ncu-shop-cat-strip" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
           <button type="button" class="ncu-shop-chip ${shopSelectedCategory === 'ALL' ? 'is-active' : ''}" data-shop-cat="ALL">All (${activeProducts.length})</button>
           ${categories.map(cat => `
             <button type="button" class="ncu-shop-chip ${shopSelectedCategory === cat ? 'is-active' : ''}" data-shop-cat="${escapeHtml(cat)}">${escapeHtml(cat)}</button>

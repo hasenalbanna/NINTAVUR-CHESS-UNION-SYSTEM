@@ -5,7 +5,7 @@
 import { showToast, escapeHtml, formatCurrency, formatDate } from '../utils/helpers.js';
 import { openInvoiceModal } from './InvoiceModal.js';
 import { cloudflareFetchFidePlayer, isCloudflareConfigured } from '../store/cloudflareService.js';
-import { renderAdminNameRequestsBannerHtml, bindAdminNameRequestsHandlers } from '../utils/profileSelfService.js';
+import { renderAdminNameRequestsBannerHtml, bindAdminNameRequestsHandlers, openProfilePhotoCropModal } from '../utils/profileSelfService.js';
 import {
   getBeltBadgeFromRating,
   buildStudentProgressReportMessage,
@@ -2017,31 +2017,23 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
   container.querySelector('#sf-cancel-btn')?.addEventListener('click', closeDrawer);
   bindSafeBackdropClose(container.querySelector('#stu-drawer-backdrop'), closeDrawer);
 
-  container.querySelector('#sf-photo-input')?.addEventListener('change', (e) => {
+  container.querySelector('#sf-photo-input')?.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const maxSide = 256;
-        const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(img.width * scale));
-        canvas.height = Math.max(1, Math.round(img.height * scale));
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
-        const dataInput = container.querySelector('#sf-photo-data');
-        const prev = container.querySelector('#sf-photo-preview');
-        const clr = container.querySelector('#sf-photo-clear');
-        if (dataInput) dataInput.value = dataUrl;
-        if (prev) prev.innerHTML = `<img src="${dataUrl}" alt="Preview" style="width:100%;height:100%;object-fit:cover;" />`;
-        if (clr) clr.style.display = 'inline-flex';
-      };
-      img.src = reader.result;
-    };
-    reader.readAsDataURL(file);
+    e.target.value = '';
+    try {
+      const dataUrl = await openProfilePhotoCropModal(file, { title: 'Crop & Fit Student Photo', maxSize: 420 });
+      const dataInput = container.querySelector('#sf-photo-data');
+      const prev = container.querySelector('#sf-photo-preview');
+      const clr = container.querySelector('#sf-photo-clear');
+      if (dataInput) dataInput.value = dataUrl;
+      if (prev) prev.innerHTML = `<img src="${dataUrl}" alt="Preview" style="width:100%;height:100%;object-fit:cover;" />`;
+      if (clr) clr.style.display = 'inline-flex';
+    } catch (err) {
+      if (err?.message !== 'CANCELLED') {
+        showToast(err?.message || 'Could not process student image.', 'error');
+      }
+    }
   });
 
   container.querySelector('#sf-photo-clear')?.addEventListener('click', () => {
