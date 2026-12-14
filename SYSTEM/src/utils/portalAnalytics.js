@@ -8,6 +8,60 @@ import { escapeHtml } from './helpers.js';
 import { Icon } from './uiSystem.js';
 
 export const PORTAL_ANALYTICS_STYLES = `
+  .ncu-portal-hero {
+    position: relative;
+    overflow: hidden;
+    border-radius: 18px;
+    padding: 22px 24px;
+    color: #f8fafc;
+    box-shadow: 0 22px 48px -14px rgba(2, 6, 23, 0.55);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+    box-sizing: border-box;
+  }
+  .ncu-hero-left {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex: 1 1 380px;
+    min-width: 0;
+  }
+  .ncu-hero-avatar {
+    position: relative;
+    width: 86px;
+    height: 92px;
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    padding: 0;
+    cursor: pointer;
+  }
+  .ncu-hero-meta {
+    flex: 1;
+    min-width: 0;
+  }
+  .ncu-hero-name {
+    margin: 4px 0 0;
+    font-size: 24px;
+    font-weight: 900;
+    color: #ffffff;
+    text-transform: uppercase;
+    line-height: 1.15;
+    word-break: break-word;
+  }
+  .ncu-hero-right {
+    flex: 0 1 330px;
+    min-width: 240px;
+    max-width: 100%;
+    padding: 13px 15px;
+    border-radius: 14px;
+    box-sizing: border-box;
+  }
   .ncu-3bento {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -212,6 +266,35 @@ export const PORTAL_ANALYTICS_STYLES = `
     .ncu-3bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .ncu-5tile-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .ncu-analytics-row { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 768px) {
+    .ncu-portal-hero {
+      flex-direction: column !important;
+      align-items: stretch !important;
+      padding: 16px !important;
+      gap: 14px !important;
+    }
+    .ncu-hero-left {
+      flex: none !important;
+      width: 100% !important;
+      gap: 12px !important;
+      align-items: flex-start !important;
+    }
+    .ncu-hero-avatar {
+      width: 68px !important;
+      height: 74px !important;
+      border-radius: 14px !important;
+    }
+    .ncu-hero-name {
+      font-size: 18px !important;
+    }
+    .ncu-hero-right {
+      flex: none !important;
+      width: 100% !important;
+      min-width: 0 !important;
+      max-width: 100% !important;
+    }
+    .ncu-hist-table { min-width: 0 !important; width: 100% !important; }
   }
   @media (max-width: 680px) {
     .ncu-3bento { grid-template-columns: 1fr; gap: 10px; }

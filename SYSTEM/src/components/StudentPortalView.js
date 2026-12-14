@@ -172,11 +172,8 @@ export function renderStudentPortalView(container, store) {
       ${PORTAL_ANALYTICS_STYLES}
       .ncu-sp-root { padding: 14px 18px 48px; max-width: 1320px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
       .ncu-sp-hero {
-        position: relative; overflow: hidden; border-radius: 18px; padding: 22px 24px;
         background: linear-gradient(135deg, #07131f 0%, #0b2434 55%, #071722 100%);
-        border: 1.5px solid rgba(52, 211, 153, 0.35); color: #f8fafc;
-        box-shadow: 0 22px 48px -14px rgba(2, 6, 23, 0.55);
-        display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;
+        border: 1.5px solid rgba(52, 211, 153, 0.35);
       }
       .ncu-sp-ice-chip {
         background: linear-gradient(135deg, rgba(14,116,144,0.28), rgba(56,189,248,0.16));
@@ -185,7 +182,6 @@ export function renderStudentPortalView(container, store) {
       [data-theme="dark"] .ncu-sp-ice-chip { color: #7dd3fc; }
       @media (max-width: 768px) {
         .ncu-sp-root { padding: 8px 8px 72px !important; width: 100% !important; box-sizing: border-box !important; gap: 12px !important; }
-        .ncu-sp-hero { padding: 16px; }
       }
     </style>
 
@@ -252,9 +248,9 @@ export function renderStudentPortalView(container, store) {
         </div>
       ` : `
         <!-- Beautiful Hero Banner matching Internship Dashboard Reference -->
-        <section class="ncu-sp-hero" aria-label="Student summary banner">
-          <div style="display:flex;align-items:center;gap:16px;min-width:0;flex:1;">
-            <button type="button" id="sp-hero-photo-btn" title="Upload or change profile photo" style="position:relative;width:86px;height:86px;border-radius:18px;overflow:visible;border:2px solid rgba(52,211,153,0.65);background:linear-gradient(135deg,#059669,#0284c7);display:flex;align-items:center;justify-content:center;flex-shrink:0;padding:0;cursor:pointer;">
+        <section class="ncu-portal-hero ncu-sp-hero" aria-label="Student summary banner">
+          <div class="ncu-hero-left">
+            <button type="button" id="sp-hero-photo-btn" class="ncu-hero-avatar" title="Upload or change profile photo" style="border:2px solid rgba(52,211,153,0.65);background:linear-gradient(135deg,#059669,#0284c7);">
               <div style="width:100%;height:100%;border-radius:16px;overflow:hidden;display:flex;align-items:center;justify-content:center;">
                 ${student.photoUrl
                   ? `<img src="${escapeHtml(student.photoUrl)}" alt="${escapeHtml(student.name)}" style="width:100%;height:100%;object-fit:cover;" />`
@@ -263,9 +259,9 @@ export function renderStudentPortalView(container, store) {
               </div>
               <span style="position:absolute;bottom:-3px;right:-3px;width:14px;height:14px;border-radius:999px;background:#10b981;border:2px solid #07131f;"></span>
             </button>
-            <div style="min-width:0;">
+            <div class="ncu-hero-meta">
               <div style="font-size:11px;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;color:#6ee7b7;">Welcome Back · Academy Player</div>
-              <h2 style="margin:4px 0 0;font-size:24px;font-weight:900;color:#fff;text-transform:uppercase;line-height:1.15;">${escapeHtml(student.name)}</h2>
+              <h2 class="ncu-hero-name">${escapeHtml(student.name)}</h2>
               <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;font-size:12px;color:#cbd5e1;">
                 <span style="padding:2px 9px;border-radius:999px;background:rgba(255,255,255,0.1);font-weight:700;">${escapeHtml(student.studentNo || 'NCU-STU')}</span>
                 <span style="padding:2px 9px;border-radius:999px;background:rgba(16,185,129,0.18);color:#6ee7b7;font-weight:700;">ELO ${Number(student.rating) || 1200}</span>
@@ -275,7 +271,7 @@ export function renderStudentPortalView(container, store) {
           </div>
 
           <!-- Right Side Coach & Branch Assignment Box -->
-          <div style="min-width:265px;max-width:340px;padding:13px 15px;border-radius:14px;background:rgba(15,23,42,0.68);border:1px solid rgba(52,211,153,0.4);">
+          <div class="ncu-hero-right" style="background:rgba(15,23,42,0.68);border:1px solid rgba(52,211,153,0.4);">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
               <span style="font-size:10px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#6ee7b7;">Assigned Coaches &amp; Fee</span>
               <span style="padding:2px 8px;border-radius:6px;background:${isFrozenStatus ? 'rgba(56,189,248,0.2)' : isPaid ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.22)'};font-size:10.5px;font-weight:800;color:${isFrozenStatus ? '#7dd3fc' : isPaid ? '#6ee7b7' : '#fca5a5'};">${isFrozenStatus ? 'Frozen (Ice)' : escapeHtml(curFeeStatus)}</span>

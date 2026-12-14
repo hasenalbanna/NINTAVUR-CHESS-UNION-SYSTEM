@@ -305,15 +305,11 @@ export function renderCoachPortalView(container, store, switchTab = null) {
       ${PORTAL_ANALYTICS_STYLES}
       .ncu-cp-root { padding: 10px 16px 48px; max-width: 1320px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
       .ncu-cp-hero {
-        position: relative; overflow: hidden; border-radius: 18px; padding: 22px 24px;
         background: linear-gradient(135deg, #090e1a 0%, #101e36 55%, #0c172b 100%);
-        border: 1.5px solid rgba(212, 175, 99, 0.42); color: #f8fafc;
-        box-shadow: 0 22px 48px -14px rgba(2, 6, 23, 0.55);
-        display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;
+        border: 1.5px solid rgba(212, 175, 99, 0.42);
       }
       @media (max-width: 768px) {
         .ncu-cp-root { padding: 8px 8px 72px; gap: 12px; }
-        .ncu-cp-hero { padding: 16px; }
       }
     </style>
 
@@ -380,9 +376,9 @@ export function renderCoachPortalView(container, store, switchTab = null) {
         </div>
       ` : `
         <!-- Signature Hero Banner -->
-        <section class="ncu-cp-hero" aria-label="Coach Summary Hero">
-          <div style="display:flex;align-items:center;gap:16px;min-width:0;flex:1;">
-            <button type="button" id="cp-hero-photo-btn" title="Upload or change portrait photo" style="position:relative;width:88px;height:96px;border-radius:16px;overflow:visible;border:2px solid rgba(212,175,99,0.65);background:#101b33;display:flex;align-items:center;justify-content:center;flex-shrink:0;padding:0;cursor:pointer;">
+        <section class="ncu-portal-hero ncu-cp-hero" aria-label="Coach Summary Hero">
+          <div class="ncu-hero-left">
+            <button type="button" id="cp-hero-photo-btn" class="ncu-hero-avatar" title="Upload or change portrait photo" style="border:2px solid rgba(212,175,99,0.65);background:#101b33;">
               <div style="width:100%;height:100%;border-radius:14px;overflow:hidden;display:flex;align-items:center;justify-content:center;">
                 ${coach.photoUrl
                   ? `<img src="${escapeHtml(coach.photoUrl)}" alt="${escapeHtml(coach.name)}" style="width:100%;height:100%;object-fit:cover;" />`
@@ -391,9 +387,9 @@ export function renderCoachPortalView(container, store, switchTab = null) {
               </div>
               <span style="position:absolute;bottom:-3px;right:-3px;width:14px;height:14px;border-radius:999px;background:#10b981;border:2px solid #0b1528;"></span>
             </button>
-            <div style="min-width:0;">
+            <div class="ncu-hero-meta">
               <div style="font-size:11px;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;color:#e2c179;">Welcome Back · Coach &amp; Leadership Portal</div>
-              <h2 style="margin:4px 0 0;font-size:24px;font-weight:900;color:#ffffff;text-transform:uppercase;line-height:1.15;">${escapeHtml(coach.name)}</h2>
+              <h2 class="ncu-hero-name">${escapeHtml(coach.name)}</h2>
               <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:8px;font-size:12px;font-weight:700;color:#cbd5e1;">
                 <span style="padding:2px 9px;border-radius:999px;background:rgba(255,255,255,0.1);">${escapeHtml(coach.code || 'NCU-STAFF')}</span>
                 <span style="padding:2px 9px;border-radius:999px;background:rgba(212,175,99,0.2);border:1px solid rgba(212,175,99,0.45);color:#f5d58b;">Tower Floor ${floorNum}</span>
@@ -404,7 +400,7 @@ export function renderCoachPortalView(container, store, switchTab = null) {
           </div>
 
           <!-- Right Side Assignment & Admin Payroll Card inside Hero -->
-          <div style="min-width:265px;max-width:340px;padding:13px 15px;border-radius:14px;background:rgba(15,23,42,0.72);border:1px solid rgba(212,175,99,0.45);">
+          <div class="ncu-hero-right" style="background:rgba(15,23,42,0.72);border:1px solid rgba(212,175,99,0.45);">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
               <span style="font-size:10px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#fcd34d;">
                 ${activeMonthPayrollTotal > 0 ? 'Payroll Settled' : 'Admin-Defined Payroll'}
