@@ -1256,7 +1256,7 @@ export function renderDashboard(container, store, onNavigate) {
       <!-- FOOTER -->
       <div class="NCU-dash-footer" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:6px 4px;font-size:11.5px;color:var(--ds-text-muted);">
         <span>&copy; ${now.getFullYear()} ${esc(academyName)}. All rights reserved.</span>
-        <span>Secure &bull; Reliable &bull; Grandmaster Standard</span>
+        <span>Created by <strong style="color:var(--ds-text);">MOYLOXOR SYNDICATE</strong> &bull; Grandmaster Standard</span>
       </div>
     </div>
   `;

@@ -410,6 +410,9 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
         </div>
         <div id="cp-slot-heatmap">${immediate ? '' : renderProgressiveSkeletonSlot('heatmap')}</div>
       `}
+      <div style="text-align:center;font-size:11px;color:var(--ds-text-muted);padding:4px 0 8px;">
+        Nintavur Chess Union · Created by <strong style="color:var(--ds-text);">MOYLOXOR SYNDICATE</strong>
+      </div>
     </div>
   `;
 

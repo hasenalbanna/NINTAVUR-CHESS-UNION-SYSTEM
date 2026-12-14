@@ -87,6 +87,7 @@ function renderUnlinkedPortalLockView(container, curStore, linkState = 'unlinked
             Sign Out &amp; Use Another Account
           </button>
         </div>
+        <div style="margin-top:18px;font-size:10.5px;color:#64748b;">Created by <strong style="color:#cbd5e1;">MOYLOXOR SYNDICATE</strong></div>
       </div>
     </div>
   `;

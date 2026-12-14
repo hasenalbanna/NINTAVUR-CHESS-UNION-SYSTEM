@@ -374,7 +374,7 @@ export function renderLoginView(container, store, onLoginSuccess, onBackToHub) {
           </div>
 
           <div style="font-size:12px;color:#bfdbfe;font-weight:500;">
-            NINTAVUR CHESS UNION © 2026 • Sri Lanka
+            NINTAVUR CHESS UNION © 2026 • Sri Lanka · Created by <strong style="color:#ffffff;">MOYLOXOR SYNDICATE</strong>
           </div>
         </div>
       </div>
@@ -442,6 +442,9 @@ export function renderLoginView(container, store, onLoginSuccess, onBackToHub) {
               </p>
             </div>
           `}
+          <div style="margin-top:22px;padding-top:12px;border-top:1px solid #e2e8f0;text-align:center;font-size:11px;color:#64748b;letter-spacing:0.04em;">
+            Created by <strong style="color:#0f172a;">MOYLOXOR SYNDICATE</strong>
+          </div>
         </div>
       </div>
     </div>

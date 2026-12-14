@@ -283,6 +283,9 @@ export function renderStudentPortalView(container, store, opts = {}) {
         </div>
         <div id="sp-slot-heatmap">${immediate ? '' : renderProgressiveSkeletonSlot('heatmap')}</div>
       `}
+      <div style="text-align:center;font-size:11px;color:var(--ds-text-muted);padding:4px 0 8px;">
+        Nintavur Chess Union · Created by <strong style="color:var(--ds-text);">MOYLOXOR SYNDICATE</strong>
+      </div>
     </div>
 
     <div id="sp-pwd-modal" class="hidden" style="position:fixed;inset:0;z-index:2000;background:rgba(15,23,42,0.65);display:none;align-items:center;justify-content:center;padding:16px;">

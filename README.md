@@ -141,4 +141,4 @@ Inside `SYSTEM/`:
 
 ---
 
-*Maintained for **Nintavur Chess Union** — Academy Operations, Coaching & Member Portal Suite.*
+*Maintained for **Nintavur Chess Union** — Created by **MOYLOXOR SYNDICATE**.*
