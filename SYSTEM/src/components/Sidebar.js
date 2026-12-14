@@ -507,7 +507,9 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
       }
 
       if (tab) {
-        if (curStore && curStore.hasPermission && !curStore.hasPermission(tab)) {
+        const previewTabs = ['student_portal', 'coach_portal', 'ncu_shopping', 'feedback_chat', 'branches_coaches', 'customers'];
+        const allowViaPreview = Boolean(curStore?.viewAsPreview && previewTabs.includes(tab));
+        if (!allowViaPreview && curStore && curStore.hasPermission && !curStore.hasPermission(tab)) {
           showAccessDeniedToast(`Your role cannot access ${tab.toUpperCase()}.`);
           return;
         }

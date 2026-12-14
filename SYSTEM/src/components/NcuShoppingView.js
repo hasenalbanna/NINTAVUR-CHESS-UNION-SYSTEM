@@ -377,8 +377,8 @@ export function renderNcuShoppingView(container, store) {
       <!-- Search & Category Filter Row -->
       <div class="ds-card" style="padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
         <div style="position:relative;flex:1;min-width:210px;max-width:380px;">
-          <span style="position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--ds-text-muted);display:flex;pointer-events:none;">${Icon('search', { size: 15 })}</span>
-          <input type="text" id="ncu-shop-search" class="ds-input" value="${escapeHtml(shopSearchQuery)}" placeholder="Search chess boards, clocks, books, SKU..." style="padding-left:34px;height:36px;" />
+          <span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--ds-text-muted);display:flex;pointer-events:none;z-index:2;">${Icon('search', { size: 15 })}</span>
+          <input type="text" id="ncu-shop-search" class="ds-input" value="${escapeHtml(shopSearchQuery)}" placeholder="Search chess boards, clocks, books, SKU..." style="padding-left:38px !important;height:36px;" />
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
           <button type="button" class="ncu-shop-chip ${shopSelectedCategory === 'ALL' ? 'is-active' : ''}" data-shop-cat="ALL">All (${activeProducts.length})</button>

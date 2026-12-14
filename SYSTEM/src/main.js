@@ -315,21 +315,22 @@ async function initApp() {
   }
 
   // Handle browser back/forward buttons or hash navigation
+  const canNavigateHash = (targetTab) => {
+    if (!store.currentUser) return false;
+    if (store.viewAsPreview && ['student_portal', 'coach_portal', 'ncu_shopping', 'feedback_chat', 'branches_coaches', 'customers'].includes(targetTab)) return true;
+    return !store.hasPermission || store.hasPermission(targetTab);
+  };
   window.addEventListener('hashchange', () => {
     const targetTab = getTabFromHash();
-    if (targetTab && targetTab !== activeTab) {
-      if (store.currentUser && (!store.hasPermission || store.hasPermission(targetTab))) {
-        switchTab(targetTab, {}, false);
-      }
+    if (targetTab && targetTab !== activeTab && canNavigateHash(targetTab)) {
+      switchTab(targetTab, {}, false);
     }
   });
 
   window.addEventListener('popstate', () => {
     const targetTab = getTabFromHash();
-    if (targetTab && targetTab !== activeTab) {
-      if (store.currentUser && (!store.hasPermission || store.hasPermission(targetTab))) {
-        switchTab(targetTab, {}, false);
-      }
+    if (targetTab && targetTab !== activeTab && canNavigateHash(targetTab)) {
+      switchTab(targetTab, {}, false);
     }
   });
 
@@ -982,7 +983,8 @@ function renderShell(forceFullRebuild = false) {
   }
 
   // Ensure user has permission for active tab
-  if (store.hasPermission && !store.hasPermission(activeTab)) {
+  const isPreviewPortalTab = Boolean(store.viewAsPreview && ['student_portal', 'coach_portal', 'ncu_shopping', 'feedback_chat', 'branches_coaches', 'customers'].includes(activeTab));
+  if (!isPreviewPortalTab && store.hasPermission && !store.hasPermission(activeTab)) {
     activeTab = getDefaultPageForUser(store.currentUser);
     syncHashAndStorage(activeTab, false);
   } else {

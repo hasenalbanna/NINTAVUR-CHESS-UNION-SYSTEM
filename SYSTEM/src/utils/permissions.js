@@ -134,6 +134,10 @@ export function getAllowedPages(user) {
   if (!user) return [];
   if (isAdminRole(user)) {
     if (user.explicitPermissions === true && Array.isArray(user.allowedPages)) {
+      const legacyAllCount = user.allowedPages.length;
+      if (legacyAllCount >= 17 && !user.allowedPages.includes('feedback_chat')) {
+        return [...new Set([...user.allowedPages, 'ncu_shopping', 'feedback_chat'])];
+      }
       return user.allowedPages;
     }
     return [...ALL_PAGE_IDS];
@@ -143,6 +147,12 @@ export function getAllowedPages(user) {
       ? user.allowedPages.filter(p => p && p !== 'student_portal' && p !== 'ncu_shopping' && p !== 'feedback_chat')
       : [];
     return ['student_portal', 'ncu_shopping', 'feedback_chat', ...extra];
+  }
+  if (isCoachRole(user)) {
+    const base = Array.isArray(user.allowedPages) && (user.allowedPages.length > 0 || user.explicitPermissions)
+      ? user.allowedPages
+      : ROLE_PRESETS.coach.pages;
+    return [...new Set(['coach_portal', 'ncu_shopping', 'feedback_chat', ...base])];
   }
   const r = String(user.role || '').toLowerCase().trim();
   if (Array.isArray(user.allowedPages) && (user.allowedPages.length > 0 || user.explicitPermissions || r === 'custom')) {
