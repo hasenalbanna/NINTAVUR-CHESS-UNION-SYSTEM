@@ -1642,6 +1642,7 @@ class Store {
       this.userPresences = cloudData.userPresences;
     }
     this.sanitizeLegacyAccountsAndSettings();
+    try { this.recalculateAllStudentAttendancePercentages(); } catch (_) {}
     this.syncAllBranchCoachesToStudents();
     this.syncAllBranchStudentsToSchedules();
     this.repairLegacyInvoiceDates();
@@ -1690,7 +1691,7 @@ class Store {
     }
 
     // 5. Strip legacy mockup seed records if any cached IndexedDB/localStorage snapshot still contains them
-    const isMockSeedId = (id) => /^(prod-chess-|br-colombo-hq$|br-kandy-royal$|br-galle-southern$|coach-0[1-4]$|stu-00\d$|trn-2026-0[12]$|att-2026-|cls-auto-|ord-mock-|qt-mock-)/i.test(String(id || ''));
+    const isMockSeedId = (id) => /^(prod-chess-|br-colombo-hq$|br-kandy-royal$|br-galle-southern$|coach-0[1-4]$|stu-00\d$|trn-2026-0[12]$|att-2026-11-(?:08|15)-(?:colombo|kandy|galle)$|cls-auto-|ord-mock-|qt-mock-)/i.test(String(id || ''));
     if (Array.isArray(this.products)) this.products = this.products.filter(x => x && !isMockSeedId(x.id));
     if (Array.isArray(this.customers)) this.customers = this.customers.filter(x => x && !isMockSeedId(x.id));
     if (Array.isArray(this.branches)) this.branches = this.branches.filter(x => x && !isMockSeedId(x.id));
@@ -1979,7 +1980,7 @@ class Store {
         // One-time production cleanup: strip legacy mockup records while preserving real data & settings
         try {
           if (!localStorage.getItem('ncu_prod_clean_v2')) {
-            const isMockId = (id) => /^(prod-chess-|br-colombo-hq$|br-kandy-royal$|br-galle-southern$|coach-0[1-4]$|stu-00\d$|trn-2026-0[12]$|att-2026-|cls-auto-|ord-mock-|qt-mock-)/i.test(String(id || ''));
+            const isMockId = (id) => /^(prod-chess-|br-colombo-hq$|br-kandy-royal$|br-galle-southern$|coach-0[1-4]$|stu-00\d$|trn-2026-0[12]$|att-2026-11-(?:08|15)-(?:colombo|kandy|galle)$|cls-auto-|ord-mock-|qt-mock-)/i.test(String(id || ''));
             this.products = (this.products || []).filter(x => !isMockId(x?.id));
             this.customers = (this.customers || []).filter(x => !isMockId(x?.id));
             this.branches = (this.branches || []).filter(x => !isMockId(x?.id));
