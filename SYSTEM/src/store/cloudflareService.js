@@ -197,3 +197,15 @@ export async function cloudflareReplyFeedback(payload) {
     body: JSON.stringify(payload || {})
   });
 }
+
+export async function cloudflareTrackActivity(payload) {
+  if (!getCloudflareConfig().configured || !getCloudflareToken()) return null;
+  return await cfFetch('/api/telemetry/track', {
+    method: 'POST',
+    body: JSON.stringify(payload || {})
+  }).catch(() => null);
+}
+
+export async function cloudflareFetchActivityMonitor() {
+  return await cfFetch('/api/admin/activity-monitor', { method: 'GET' });
+}

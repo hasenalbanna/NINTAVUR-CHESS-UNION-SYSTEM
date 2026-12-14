@@ -172,6 +172,62 @@ async function logSecurityEvent(env, { eventType, ip = '', country = '', path = 
   } catch (_) {}
 }
 
+let _activitySchemaEnsured = false;
+async function ensureActivitySchema(env) {
+  if (_activitySchemaEnsured) return;
+  try {
+    await env.DB.prepare(
+      'CREATE TABLE IF NOT EXISTS user_activity_logs (id TEXT PRIMARY KEY, user_id TEXT DEFAULT "", email TEXT NOT NULL, user_name TEXT DEFAULT "", role TEXT DEFAULT "viewer", auth_provider TEXT DEFAULT "google", event_type TEXT NOT NULL, page_id TEXT DEFAULT "", page_label TEXT DEFAULT "", action_name TEXT DEFAULT "", detail TEXT DEFAULT "", device TEXT DEFAULT "", ip TEXT DEFAULT "", country TEXT DEFAULT "", session_id TEXT DEFAULT "", created_at TEXT NOT NULL)'
+    ).run();
+    await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_activity_email ON user_activity_logs(email, created_at DESC)').run();
+    await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_activity_created ON user_activity_logs(created_at DESC)').run();
+    _activitySchemaEnsured = true;
+  } catch (_) {}
+}
+
+function summarizeUserAgent(ua = '') {
+  const s = String(ua || '');
+  if (!s) return 'Unknown Device';
+  const os = /Android/i.test(s) ? 'Android'
+    : /iPhone|iPad|iOS/i.test(s) ? 'iOS'
+    : /Windows/i.test(s) ? 'Windows'
+    : /Mac OS/i.test(s) ? 'macOS'
+    : /Linux/i.test(s) ? 'Linux' : 'Web';
+  const br = /Edg\//i.test(s) ? 'Edge'
+    : /Chrome\//i.test(s) ? 'Chrome'
+    : /Safari\//i.test(s) ? 'Safari'
+    : /Firefox\//i.test(s) ? 'Firefox' : 'Browser';
+  return `${br} on ${os}`;
+}
+
+async function recordActivityEvent(env, evt = {}) {
+  try {
+    await ensureActivitySchema(env);
+    const now = new Date().toISOString();
+    const id = `act-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    await env.DB.prepare(
+      'INSERT INTO user_activity_logs (id, user_id, email, user_name, role, auth_provider, event_type, page_id, page_label, action_name, detail, device, ip, country, session_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    ).bind(
+      id,
+      String(evt.userId || '').slice(0, 80),
+      String(evt.email || '').toLowerCase().trim().slice(0, 160),
+      String(evt.userName || '').trim().slice(0, 140),
+      String(evt.role || 'viewer').slice(0, 40),
+      String(evt.authProvider || 'google').slice(0, 30),
+      String(evt.eventType || 'page_view').slice(0, 30),
+      String(evt.pageId || '').slice(0, 80),
+      String(evt.pageLabel || '').slice(0, 120),
+      String(evt.actionName || '').slice(0, 100),
+      String(evt.detail || '').slice(0, 600),
+      String(evt.device || '').slice(0, 80),
+      String(evt.ip || '').slice(0, 64),
+      String(evt.country || '').slice(0, 16),
+      String(evt.sessionId || '').slice(0, 80),
+      now
+    ).run();
+  } catch (_) {}
+}
+
 async function checkIpRateLimit(env, key, maxRequests, windowMs) {
   const now = Date.now();
   const row = await env.DB.prepare('SELECT count, window_start FROM rate_limits WHERE key = ?').bind(key).first();
@@ -367,6 +423,21 @@ export default {
 
         await clearEmailFailures(env, cleanEmail);
         const user = sanitizeUser(userRow);
+        await recordActivityEvent(env, {
+          userId: user.id,
+          email: user.email,
+          userName: user.name,
+          role: user.role,
+          authProvider: 'password',
+          eventType: 'login',
+          pageId: 'login',
+          pageLabel: 'Signed In (Email/Password)',
+          actionName: 'USER_LOGIN',
+          detail: `${user.name} signed in via email & password`,
+          device: summarizeUserAgent(request.headers.get('User-Agent') || ''),
+          ip,
+          country
+        });
         const token = await signJwt({ id: user.id, email: user.email, role: user.role }, env.JWT_SECRET, Number(env.JWT_TTL_SECONDS) || 36000);
         return json({ token, user }, 200, secHeaders);
       }
@@ -391,6 +462,21 @@ export default {
           return json({ error: 'Account is not allowlisted in D1 users.' }, 403, secHeaders);
         }
         const user = sanitizeUser(userRow);
+        await recordActivityEvent(env, {
+          userId: user.id,
+          email: user.email,
+          userName: gInfo.name || user.name,
+          role: user.role,
+          authProvider: 'google',
+          eventType: 'login',
+          pageId: 'login',
+          pageLabel: 'Signed In (Google Account)',
+          actionName: 'GOOGLE_LOGIN',
+          detail: `${gInfo.name || user.name} signed in with Google account ${cleanEmail}`,
+          device: summarizeUserAgent(request.headers.get('User-Agent') || ''),
+          ip,
+          country
+        });
         const token = await signJwt({ id: user.id, email: user.email, role: user.role }, env.JWT_SECRET, Number(env.JWT_TTL_SECONDS) || 36000);
         return json({ token, user }, 200, secHeaders);
       }
@@ -483,6 +569,228 @@ export default {
         if (authUser.role !== 'admin') return json({ error: 'Admin access required.' }, 403, secHeaders);
         const { results } = await env.DB.prepare('SELECT * FROM security_events ORDER BY created_at DESC LIMIT 100').all();
         return json({ events: results || [] }, 200, secHeaders);
+      }
+
+      // 6D. Authenticated User Activity, Page Views & Adoption Telemetry
+      if (path === '/api/telemetry/track' && request.method === 'POST') {
+        const rl = await checkIpRateLimit(env, `ip_tele:${ip}`, 300, 600000);
+        if (!rl.allowed) {
+          return json({ ok: false, skipped: 'rate_limit' }, 200, secHeaders);
+        }
+        const body = await request.json().catch(() => ({}));
+        const allowedTypes = new Set(['login', 'page_view', 'action', 'heartbeat']);
+        const eventType = allowedTypes.has(String(body.eventType || '')) ? String(body.eventType) : 'page_view';
+        await recordActivityEvent(env, {
+          userId: authUser.id,
+          email: authUser.email,
+          userName: body.userName || authUser.name,
+          role: authUser.role,
+          authProvider: body.authProvider || 'session',
+          eventType,
+          pageId: body.pageId || '',
+          pageLabel: body.pageLabel || body.pageId || '',
+          actionName: body.actionName || '',
+          detail: body.detail || '',
+          device: body.device || summarizeUserAgent(request.headers.get('User-Agent') || ''),
+          ip,
+          country,
+          sessionId: body.sessionId || ''
+        });
+        return json({ ok: true, ts: new Date().toISOString() }, 200, secHeaders);
+      }
+
+      // 6E. Admin Activity Monitor & Adoption Analytics Endpoint
+      if (path === '/api/admin/activity-monitor' && request.method === 'GET') {
+        if (authUser.role !== 'admin') return json({ error: 'Admin access required.' }, 403, secHeaders);
+        await ensureActivitySchema(env);
+
+        const [{ results: allUsers }, { results: logRows }, { results: stuRows }, { results: coaRows }] = await Promise.all([
+          env.DB.prepare('SELECT id, email, name, role, allow_google, active, permissions_json, avatar, created_at, updated_at FROM users ORDER BY created_at DESC').all(),
+          env.DB.prepare('SELECT * FROM user_activity_logs ORDER BY created_at DESC LIMIT 2000').all(),
+          env.DB.prepare("SELECT id, data FROM records WHERE collection = 'customers' AND deleted = 0").all(),
+          env.DB.prepare("SELECT id, data FROM records WHERE collection = 'coaches' AND deleted = 0").all()
+        ]);
+
+        const logs = logRows || [];
+        const sanitizedUsers = (allUsers || []).map(sanitizeUser);
+        const students = (stuRows || []).map(r => { try { return JSON.parse(r.data); } catch (_) { return null; } }).filter(Boolean);
+        const coaches = (coaRows || []).map(r => { try { return JSON.parse(r.data); } catch (_) { return null; } }).filter(Boolean);
+
+        const todayStartIso = new Date().toISOString().slice(0, 10);
+        const sevenDaysAgoIso = new Date(Date.now() - 7 * 86400000).toISOString();
+
+        const byEmail = new Map();
+        const featureMap = new Map();
+
+        const getOrCreateAcc = (emailRaw, fallback = {}) => {
+          const em = String(emailRaw || '').toLowerCase().trim();
+          if (!em) return null;
+          if (!byEmail.has(em)) {
+            byEmail.set(em, {
+              email: em,
+              userId: fallback.id || '',
+              name: fallback.name || em.split('@')[0],
+              role: fallback.role || 'viewer',
+              allowGoogle: fallback.allow_google !== 0,
+              active: fallback.active !== 0,
+              branchName: fallback.branchName || '',
+              linkedCode: fallback.linkedCode || '',
+              joinedAt: fallback.created_at || '',
+              firstLoginAt: '',
+              lastSeenAt: '',
+              lastAuthProvider: '',
+              lastDevice: '',
+              lastIp: '',
+              lastCountry: '',
+              loginCount: 0,
+              pageViewsCount: 0,
+              actionsCount: 0,
+              pagesMap: new Map(),
+              recentActions: []
+            });
+          }
+          return byEmail.get(em);
+        };
+
+        for (const u of sanitizedUsers) {
+          let linkedBranch = '';
+          let linkedCode = '';
+          if (u.role === 'student') {
+            const st = students.find(s => (u.studentId && String(s.id) === String(u.studentId)) || String(s.email || '').toLowerCase().trim() === u.email);
+            if (st) { linkedBranch = st.branchName || ''; linkedCode = st.studentNo || ''; }
+          } else if (u.role === 'coach') {
+            const ch = coaches.find(c => (u.coachId && String(c.id) === String(u.coachId)) || String(c.email || '').toLowerCase().trim() === u.email);
+            if (ch) { linkedBranch = ch.branchName || ''; linkedCode = ch.code || ''; }
+          }
+          getOrCreateAcc(u.email, { ...u, branchName: linkedBranch, linkedCode });
+        }
+
+        for (const ev of logs) {
+          const em = String(ev.email || '').toLowerCase().trim();
+          const acc = getOrCreateAcc(em, { id: ev.user_id, name: ev.user_name, role: ev.role, created_at: ev.created_at });
+          if (!acc) continue;
+          if (!acc.name && ev.user_name) acc.name = ev.user_name;
+          if (ev.role && acc.role === 'viewer') acc.role = ev.role;
+          if (!acc.lastSeenAt || ev.created_at > acc.lastSeenAt) {
+            acc.lastSeenAt = ev.created_at;
+            if (ev.device) acc.lastDevice = ev.device;
+            if (ev.ip) acc.lastIp = ev.ip;
+            if (ev.country) acc.lastCountry = ev.country;
+          }
+          if (ev.auth_provider && (!acc.lastAuthProvider || ev.event_type === 'login')) {
+            if (ev.auth_provider === 'google' || ev.auth_provider === 'password' || !acc.lastAuthProvider) {
+              acc.lastAuthProvider = ev.auth_provider;
+            }
+          }
+          if (ev.event_type === 'login') {
+            acc.loginCount += 1;
+            if (!acc.firstLoginAt || ev.created_at < acc.firstLoginAt) acc.firstLoginAt = ev.created_at;
+          } else if (ev.event_type === 'page_view') {
+            acc.pageViewsCount += 1;
+            if (!acc.firstLoginAt || ev.created_at < acc.firstLoginAt) acc.firstLoginAt = ev.created_at;
+            const pid = String(ev.page_id || ev.page_label || 'unknown');
+            const pLabel = String(ev.page_label || pid);
+            const curP = acc.pagesMap.get(pid) || { pageId: pid, label: pLabel, count: 0, lastAt: '' };
+            curP.count += 1;
+            if (!curP.lastAt || ev.created_at > curP.lastAt) curP.lastAt = ev.created_at;
+            acc.pagesMap.set(pid, curP);
+
+            const fCur = featureMap.get(pid) || { pageId: pid, label: pLabel, views: 0, users: new Set() };
+            fCur.views += 1;
+            if (em) fCur.users.add(em);
+            featureMap.set(pid, fCur);
+          } else if (ev.event_type === 'action') {
+            acc.actionsCount += 1;
+            if (!acc.firstLoginAt || ev.created_at < acc.firstLoginAt) acc.firstLoginAt = ev.created_at;
+            if (acc.recentActions.length < 12) {
+              acc.recentActions.push({
+                actionName: ev.action_name,
+                detail: ev.detail,
+                pageId: ev.page_id,
+                createdAt: ev.created_at
+              });
+            }
+          }
+        }
+
+        const usersSummary = Array.from(byEmail.values()).map(acc => {
+          const pagesVisited = Array.from(acc.pagesMap.values()).sort((a, b) => b.count - a.count);
+          const hasSignedIn = Boolean(acc.firstLoginAt || acc.loginCount > 0 || acc.pageViewsCount > 0 || acc.actionsCount > 0);
+          const activeToday = Boolean(acc.lastSeenAt && acc.lastSeenAt.slice(0, 10) === todayStartIso);
+          const activeLast7d = Boolean(acc.lastSeenAt && acc.lastSeenAt >= sevenDaysAgoIso);
+          return {
+            email: acc.email,
+            userId: acc.userId,
+            name: acc.name,
+            role: acc.role,
+            allowGoogle: acc.allowGoogle,
+            active: acc.active,
+            branchName: acc.branchName,
+            linkedCode: acc.linkedCode,
+            joinedAt: acc.joinedAt,
+            firstLoginAt: acc.firstLoginAt,
+            lastSeenAt: acc.lastSeenAt,
+            lastAuthProvider: acc.lastAuthProvider || (acc.allowGoogle ? 'google' : 'password'),
+            lastDevice: acc.lastDevice,
+            lastIp: acc.lastIp,
+            lastCountry: acc.lastCountry,
+            loginCount: acc.loginCount,
+            pageViewsCount: acc.pageViewsCount,
+            actionsCount: acc.actionsCount,
+            pagesVisited,
+            recentActions: acc.recentActions,
+            hasSignedIn,
+            activeToday,
+            activeLast7d
+          };
+        }).sort((a, b) => String(b.lastSeenAt || b.joinedAt || '').localeCompare(String(a.lastSeenAt || a.joinedAt || '')));
+
+        const registeredCount = sanitizedUsers.length;
+        const adoptedCount = usersSummary.filter(u => u.hasSignedIn).length;
+        const activeTodayCount = usersSummary.filter(u => u.activeToday).length;
+        const active7dCount = usersSummary.filter(u => u.activeLast7d).length;
+        const googleAdoptedCount = usersSummary.filter(u => u.hasSignedIn && u.lastAuthProvider === 'google').length;
+
+        const roleStats = ['student', 'coach', 'admin'].map(r => {
+          const subset = usersSummary.filter(u => r === 'admin' ? !['student', 'coach'].includes(u.role) : u.role === r);
+          const signedIn = subset.filter(u => u.hasSignedIn).length;
+          return {
+            role: r,
+            total: subset.length,
+            adopted: signedIn,
+            adoptionPct: subset.length > 0 ? Math.round((signedIn / subset.length) * 100) : 0
+          };
+        });
+
+        const featureStats = Array.from(featureMap.values()).map(f => ({
+          pageId: f.pageId,
+          label: f.label,
+          views: f.views,
+          uniqueUsers: f.users.size,
+          adoptionPct: adoptedCount > 0 ? Math.min(100, Math.round((f.users.size / adoptedCount) * 100)) : 0
+        })).sort((a, b) => b.views - a.views);
+
+        return json({
+          ok: true,
+          adoptionMetrics: {
+            registeredAccounts: registeredCount,
+            adoptedAccounts: adoptedCount,
+            overallAdoptionPct: registeredCount > 0 ? Math.round((adoptedCount / registeredCount) * 100) : 0,
+            activeTodayCount,
+            active7dCount,
+            googleAdoptedCount,
+            totalPageViews: logs.filter(l => l.event_type === 'page_view').length,
+            totalActions: logs.filter(l => l.event_type === 'action').length,
+            totalLogins: logs.filter(l => l.event_type === 'login').length,
+            totalStudentsInAcademy: students.length,
+            totalCoachesInAcademy: coaches.length,
+            roleStats
+          },
+          featureStats,
+          usersSummary,
+          recentLogs: logs.slice(0, 300),
+          ts: new Date().toISOString()
+        }, 200, secHeaders);
       }
 
       if (path === '/api/sync/bootstrap' && request.method === 'GET') {

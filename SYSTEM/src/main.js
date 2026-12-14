@@ -61,6 +61,7 @@ const VIEW_LOADERS = {
   reports: () => import('./components/TemplateEngineView.js'),
   market_planner: () => import('./components/TemplateEngineView.js'),
   quotations: () => import('./components/QuotationsView.js'),
+  activity_monitor: () => import('./components/ActivityMonitorView.js'),
   settings: () => import('./components/SettingsView.js'),
   invoice_customizer_beta: () => import('./components/InvoiceCustomizerBetaView.js'),
   public_bill: () => import('./components/PublicBillViewer.js'),
@@ -95,7 +96,7 @@ function scheduleBackgroundPreload(curStore) {
       ? ['student_portal', 'ncu_shopping', 'feedback_chat']
       : isCoa
         ? ['coach_portal', 'ncu_shopping', 'feedback_chat', 'branches_coaches', 'customers', 'tournaments']
-        : ['dashboard', 'customers', 'branches_coaches', 'feedback_chat', 'shop_pos', 'purchase_history', 'tournaments', 'payments', 'quotations', 'inventory', 'settings', 'analytics', 'reports'];
+        : ['dashboard', 'customers', 'branches_coaches', 'feedback_chat', 'activity_monitor', 'shop_pos', 'purchase_history', 'tournaments', 'payments', 'quotations', 'inventory', 'settings', 'analytics', 'reports'];
     let i = 0;
     const step = () => {
       if (i >= queue.length) return;
@@ -139,9 +140,33 @@ const VALID_TABS = [
   'quotations',
   'reports',
   'market_planner',
+  'activity_monitor',
   'settings',
   'invoice_customizer_beta'
 ];
+
+const PAGE_LABELS = {
+  dashboard: 'Academy Dashboard & 3D',
+  student_portal: 'Student Portal & Profile',
+  coach_portal: 'Coach Portal & Classes',
+  ncu_shopping: 'NCU Shopping Store',
+  feedback_chat: 'Feedback & Admin Chat',
+  branches_coaches: 'Branches & Coaches',
+  tournaments: 'Tournaments & Pairings',
+  customers: 'Students Directory',
+  shop_pos: 'Fee Billing & POS',
+  purchase_history: 'Sales & Invoices',
+  payments: 'Payments History',
+  inventory: 'Inventory Catalog',
+  add_purchase: 'Add Purchase',
+  suppliers: 'Suppliers',
+  analytics: 'Business Analytics',
+  reports: 'Reports & Statements',
+  market_planner: 'Print Registers',
+  quotations: 'Quotations',
+  activity_monitor: 'Activity & Adoption Monitor',
+  settings: 'Academy Settings'
+};
 
 const TAB_ALIASES = {
   'sales': 'purchase_history',
@@ -160,6 +185,10 @@ const TAB_ALIASES = {
   'feedback': 'feedback_chat',
   'chat': 'feedback_chat',
   'suggestions': 'feedback_chat',
+  'monitor': 'activity_monitor',
+  'activity': 'activity_monitor',
+  'adoption': 'activity_monitor',
+  'audit': 'activity_monitor',
   'stock': 'inventory',
   'supplier': 'suppliers',
   'suppliers_directory': 'suppliers',
@@ -666,6 +695,16 @@ function renderActiveView() {
     syncHashAndStorage(activeTab, false);
   }
 
+  // Track every page seen in real-time telemetry (Students, Coaches & Staff)
+  if (store.currentUser && typeof store.trackActivity === 'function') {
+    const label = PAGE_LABELS[activeTab] || activeTab;
+    store.trackActivity('page_view', {
+      pageId: activeTab,
+      pageLabel: label,
+      detail: store.viewAsPreview ? `Admin preview (${store.viewAsPreview.name || store.viewAsPreview.mode})` : `Opened ${label}`
+    });
+  }
+
   const runViewMod = (key, fn) => {
     const showViewErrorCard = (err) => {
       const msg = String(err?.message || err || '');
@@ -854,6 +893,10 @@ function renderActiveView() {
 
     case 'settings':
       runViewMod('settings', m => m.renderSettings(viewportContainer, store));
+      break;
+
+    case 'activity_monitor':
+      runViewMod('activity_monitor', m => m.renderActivityMonitorView(viewportContainer, store));
       break;
 
     case 'invoice_customizer_beta':

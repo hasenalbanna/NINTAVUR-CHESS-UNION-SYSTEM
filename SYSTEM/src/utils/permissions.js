@@ -23,6 +23,7 @@ export const ALL_SYSTEM_PAGES = [
   { id: 'market_planner', label: 'Print Registers & Market Analysis' },
   { id: 'equipment_service_report', label: 'Equipment Service Report' },
   { id: 'invoice_customizer_beta', label: 'Canva Studio (Pro)' },
+  { id: 'activity_monitor', label: 'Activity & Adoption Monitor' },
   { id: 'settings', label: 'Settings & Creators Creation' }
 ];
 
@@ -135,8 +136,8 @@ export function getAllowedPages(user) {
   if (isAdminRole(user)) {
     if (user.explicitPermissions === true && Array.isArray(user.allowedPages)) {
       const legacyAllCount = user.allowedPages.length;
-      if (legacyAllCount >= 17 && !user.allowedPages.includes('feedback_chat')) {
-        return [...new Set([...user.allowedPages, 'ncu_shopping', 'feedback_chat'])];
+      if (legacyAllCount >= 17 && (!user.allowedPages.includes('feedback_chat') || !user.allowedPages.includes('activity_monitor'))) {
+        return [...new Set([...user.allowedPages, 'ncu_shopping', 'feedback_chat', 'activity_monitor'])];
       }
       return user.allowedPages;
     }

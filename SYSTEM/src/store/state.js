@@ -9,7 +9,7 @@ import { dbEngine } from './databaseEngine.js';
 import { safeLocalStorageSet, evictQuotaBuffer } from '../utils/storageGuard.js';
 import { formatReceiptNumber } from '../utils/helpers.js';
 import { initFirebase, syncToFirestore, fetchFromFirestore, subscribeToFirestore, subscribeFastCollections, publishLive, subscribeLive, syncPresenceToFirestore, subscribePresence, getFirebaseStatus, logoutFirebaseAuth } from './firebaseService.js';
-import { clearCloudflareToken, cloudflareChangePassword, cloudflareDeleteUser, cloudflareListUsers, cloudflareUpsertUser, cloudflareSaveOwnProfile, cloudflareSubmitNameRequest, cloudflareSubmitFeedback, cloudflareReplyFeedback, getCloudflareConfig, isCloudflareConfigured } from './cloudflareService.js';
+import { clearCloudflareToken, cloudflareChangePassword, cloudflareDeleteUser, cloudflareListUsers, cloudflareUpsertUser, cloudflareSaveOwnProfile, cloudflareSubmitNameRequest, cloudflareSubmitFeedback, cloudflareReplyFeedback, cloudflareTrackActivity, getCloudflareConfig, isCloudflareConfigured } from './cloudflareService.js';
 import {
   signSessionUser,
   verifySessionUser,
@@ -2506,8 +2506,8 @@ class Store {
           ...snapshot,
           settings: slimSettings,
           products: (snapshot.products || []).map(p => {
-            if (p.imageUrl && typeof p.imageUrl === 'string' && p.imageUrl.startsWith('data:') && p.imageUrl.length > 20000) {
-              return { ...p, imageUrl: this.getProductImage ? this.getProductImage(p) : '/assets/thumb_cctv_camera.jpg' };
+            if (p.imageUrl && typeof p.imageUrl === 'string' && p.imageUrl.startsWith('data:') && p.imageUrl.length > 220000) {
+              return { ...p, imageUrl: '' };
             }
             return p;
           })
@@ -2736,8 +2736,8 @@ class Store {
             // Sanitize massive base64 image strings from the synchronous localStorage copy only
             // (Full uncompressed images are saved permanently to IndexedDB and Cloud Firestore)
             const safeLocalProducts = Array.isArray(this.products) ? this.products.map(p => {
-              if (p.imageUrl && typeof p.imageUrl === 'string' && p.imageUrl.startsWith('data:') && p.imageUrl.length > 25000) {
-                return { ...p, imageUrl: this.getProductImage ? this.getProductImage(p) : '/assets/thumb_cctv_camera.jpg' };
+              if (p.imageUrl && typeof p.imageUrl === 'string' && p.imageUrl.startsWith('data:') && p.imageUrl.length > 220000) {
+                return { ...p, imageUrl: '' };
               }
               return p;
             }) : this.products;
@@ -3278,10 +3278,10 @@ class Store {
     }
 
     if (cat.includes('access') || cat.includes('other')) {
-      return '/assets/thumb_power_adapter.jpg';
+      return '';
     }
 
-    return product?.imageUrl || '/assets/thumb_cctv_camera.jpg';
+    return (product?.imageUrl && product.imageUrl !== '/assets/thumb_cctv_camera.jpg') ? product.imageUrl : '';
   }
 
   setCustomProductImage(id, sku, imageUrl) {
@@ -5120,6 +5120,14 @@ class Store {
       } catch (_) {}
     }
     this.notify();
+    if (!this.viewAsPreview) {
+      this.trackActivity('action', {
+        pageId: type === 'coach' ? 'coach_portal' : 'student_portal',
+        pageLabel: cleanUpdates.photoUrl ? 'Uploaded Profile Photo' : 'Updated Profile Details',
+        actionName: cleanUpdates.photoUrl ? 'PROFILE_PHOTO_UPLOAD' : 'PROFILE_SELF_UPDATE',
+        detail: `${updated.name} updated their ${type} profile`
+      });
+    }
     return updated;
   }
 
@@ -5156,6 +5164,14 @@ class Store {
       }
     }
     this.notify();
+    if (!this.viewAsPreview) {
+      this.trackActivity('action', {
+        pageId: type === 'coach' ? 'coach_portal' : 'student_portal',
+        pageLabel: 'Requested Name Change',
+        actionName: 'NAME_CHANGE_REQUEST',
+        detail: `${reqEntry.currentName} -> ${reqEntry.requestedName}`
+      });
+    }
     return reqEntry;
   }
 
@@ -5250,11 +5266,17 @@ class Store {
       updatedAt: nowIso
     };
 
-    if (!this.viewAsPreview && isCloudflareConfigured()) {
+      if (!this.viewAsPreview && isCloudflareConfigured()) {
       try {
         const res = await cloudflareSubmitFeedback(payload);
         const saved = res?.thread || payload;
         this.feedbackMessages.unshift(saved);
+        this.trackActivity('action', {
+          pageId: 'feedback_chat',
+          pageLabel: 'Feedback & Chat',
+          actionName: 'SEND_FEEDBACK',
+          detail: `[${payload.category}] ${payload.subject}`
+        });
         this.notify();
         return saved;
       } catch (err) {
@@ -7617,6 +7639,39 @@ class Store {
     if (this.auditLogs.length > 500) this.auditLogs = this.auditLogs.slice(0, 500);
 
     this.updateUserPresence(u, 'ACTIVE');
+    if (actionType && actionType !== 'USER_LOGIN' && !this.viewAsPreview) {
+      this.trackActivity('action', {
+        pageId: category || 'system',
+        pageLabel: category || 'Academy Action',
+        actionName: actionType,
+        detail: details
+      });
+    }
+  }
+
+  trackActivity(eventType = 'page_view', { pageId = '', pageLabel = '', actionName = '', detail = '' } = {}) {
+    if (!this.currentUser) return;
+    if (eventType === 'page_view') {
+      const nowMs = Date.now();
+      const key = `${pageId}|${detail}`;
+      if (this._lastTrackKey === key && (nowMs - (this._lastTrackAt || 0)) < 4000) return;
+      this._lastTrackKey = key;
+      this._lastTrackAt = nowMs;
+    }
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+    const isMob = /Android|iPhone|iPad|Mobile/i.test(ua);
+    const os = /Android/i.test(ua) ? 'Android' : /iPhone|iPad/i.test(ua) ? 'iOS' : /Windows/i.test(ua) ? 'Windows' : /Mac OS/i.test(ua) ? 'macOS' : 'Web';
+    cloudflareTrackActivity({
+      eventType,
+      userName: this.currentUser.name || this.currentUser.email || 'User',
+      authProvider: this.currentUser.authProvider || 'session',
+      pageId,
+      pageLabel: pageLabel || pageId,
+      actionName,
+      detail,
+      device: `${isMob ? 'Mobile' : 'Desktop'} (${os})`,
+      sessionId: getTabSessionId()
+    });
   }
 
   updateUserPresence(user = null, status = 'ACTIVE') {

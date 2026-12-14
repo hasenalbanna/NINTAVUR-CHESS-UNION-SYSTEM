@@ -50,6 +50,28 @@ CREATE TABLE IF NOT EXISTS security_events (
 
 CREATE INDEX IF NOT EXISTS idx_security_events_created ON security_events(created_at DESC);
 
+CREATE TABLE IF NOT EXISTS user_activity_logs (
+  id TEXT PRIMARY KEY,
+  user_id TEXT DEFAULT '',
+  email TEXT NOT NULL,
+  user_name TEXT DEFAULT '',
+  role TEXT DEFAULT 'viewer',
+  auth_provider TEXT DEFAULT 'google',
+  event_type TEXT NOT NULL,
+  page_id TEXT DEFAULT '',
+  page_label TEXT DEFAULT '',
+  action_name TEXT DEFAULT '',
+  detail TEXT DEFAULT '',
+  device TEXT DEFAULT '',
+  ip TEXT DEFAULT '',
+  country TEXT DEFAULT '',
+  session_id TEXT DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_activity_email ON user_activity_logs(email, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_activity_created ON user_activity_logs(created_at DESC);
+
 CREATE TABLE IF NOT EXISTS backup_index (
   id TEXT PRIMARY KEY,
   kind TEXT NOT NULL DEFAULT 'manual',

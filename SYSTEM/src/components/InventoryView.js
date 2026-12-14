@@ -359,7 +359,7 @@ export function renderInventory(container, store, options = {}) {
                         decoding="async"
                         style="width: 32px; height: 32px; border-radius: 6px; object-fit: cover; border: 1px solid #e2e8f0; background: #f8fafc; flex-shrink: 0; cursor: pointer;"
                         title="Click photo to edit product & image"
-                        onerror="this.src='/assets/thumb_cctv_camera.jpg'"
+                        onerror="this.onerror=null;this.style.display='none';"
                       />
               <div style="min-width: 0; flex: 1;">
                 <div class="prod-name-wrap prod-name-click" data-id="${p.id}" style="cursor: pointer;" title="Click to edit: ${p.name}">${p.name}</div>
@@ -877,7 +877,7 @@ export function renderInventory(container, store, options = {}) {
             if (typeof createImageBitmap === 'function') {
               try {
                 const bmp = await createImageBitmap(file);
-                const maxDim = 160; // 160px is crisp for table (32px), popup (68px), keeping base64 under 15KB
+                const maxDim = 760; // High-res 760px for crisp retina Shopping cards & modals
                 let w = bmp.width, h = bmp.height;
                 if (w > maxDim || h > maxDim) {
                   if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
@@ -891,10 +891,13 @@ export function renderInventory(container, store, options = {}) {
                 ctx.drawImage(bmp, 0, 0, w, h);
                 bmp.close(); // Immediate memory free of hardware bitmap!
 
-                let q = 0.75;
-                let dataUrl = canvas.toDataURL('image/jpeg', q);
-                while (dataUrl.length > 20000 && q > 0.35) {
-                  q -= 0.1;
+                let q = 0.88;
+                let dataUrl = canvas.toDataURL('image/webp', q);
+                if (!dataUrl.startsWith('data:image/webp')) {
+                  dataUrl = canvas.toDataURL('image/jpeg', q);
+                }
+                while (dataUrl.length > 180000 && q > 0.52) {
+                  q -= 0.08;
                   dataUrl = canvas.toDataURL('image/jpeg', q);
                 }
                 base64FallbackUrl = dataUrl;
@@ -916,7 +919,7 @@ export function renderInventory(container, store, options = {}) {
                 resolve(null);
               };
               img.onload = () => {
-                const maxDim = 160;
+                const maxDim = 760;
                 let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
                 if (w > maxDim || h > maxDim) {
                   if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
@@ -930,10 +933,13 @@ export function renderInventory(container, store, options = {}) {
                 ctx.drawImage(img, 0, 0, w, h);
                 try { URL.revokeObjectURL(blobUrl); } catch (_) {} // Immediate cleanup of blob reference
 
-                let q = 0.75;
-                let dataUrl = canvas.toDataURL('image/jpeg', q);
-                while (dataUrl.length > 20000 && q > 0.35) {
-                  q -= 0.1;
+                let q = 0.88;
+                let dataUrl = canvas.toDataURL('image/webp', q);
+                if (!dataUrl.startsWith('data:image/webp')) {
+                  dataUrl = canvas.toDataURL('image/jpeg', q);
+                }
+                while (dataUrl.length > 180000 && q > 0.52) {
+                  q -= 0.08;
                   dataUrl = canvas.toDataURL('image/jpeg', q);
                 }
                 base64FallbackUrl = dataUrl;

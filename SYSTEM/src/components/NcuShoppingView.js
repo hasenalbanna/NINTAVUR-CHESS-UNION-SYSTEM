@@ -518,13 +518,31 @@ export function renderNcuShoppingView(container, store) {
 
   // Clicking a product card opens detail preview + direct WhatsApp button; direct WhatsApp link stops propagation cleanly
   container.querySelectorAll('.ncu-shop-direct-wa').forEach(a => {
-    a.addEventListener('click', (e) => e.stopPropagation());
+    a.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const card = a.closest('.ncu-shop-card');
+      const prod = activeProducts.find(p => String(p.id) === String(card?.dataset?.prodId || ''));
+      store?.trackActivity?.('action', {
+        pageId: 'ncu_shopping',
+        pageLabel: 'NCU Shopping Store',
+        actionName: 'SHOP_WHATSAPP_INQUIRY',
+        detail: `Clicked WhatsApp inquiry for "${prod?.name || 'Product'}"`
+      });
+    });
   });
   container.querySelectorAll('.ncu-shop-card').forEach(card => {
     const open = () => {
       const pid = card.dataset.prodId;
       const prod = activeProducts.find(p => String(p.id) === String(pid));
-      if (prod) openProductDetailModal(prod, store);
+      if (prod) {
+        store?.trackActivity?.('action', {
+          pageId: 'ncu_shopping',
+          pageLabel: 'NCU Shopping Store',
+          actionName: 'VIEW_PRODUCT',
+          detail: `Viewed product "${prod.name}"`
+        });
+        openProductDetailModal(prod, store);
+      }
     };
     card.addEventListener('click', open);
     card.addEventListener('keydown', (e) => {

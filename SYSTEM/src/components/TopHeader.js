@@ -672,6 +672,16 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
     document.addEventListener('click', handleStatusOutsideClick);
   }
 
+  // Open Admin Activity & Adoption Monitor from Status Popover
+  container.querySelector('#popover-open-audit-btn')?.addEventListener('click', () => {
+    if (statusPopover) statusPopover.style.display = 'none';
+    if (typeof window.__navigateToTab === 'function') {
+      window.__navigateToTab('activity_monitor');
+    } else if (typeof window.switchTab === 'function') {
+      window.switchTab('activity_monitor');
+    }
+  });
+
   // Online Team Members inside Popover -> open session history modal
   container.querySelectorAll('.header-online-user-item').forEach(item => {
     item.onclick = (e) => {
