@@ -199,7 +199,8 @@ export async function cloudflareReplyFeedback(payload) {
 }
 
 export async function cloudflareTrackActivity(payload) {
-  if (!getCloudflareConfig().configured || !getCloudflareToken()) return null;
+  const { workerUrl, token } = getCloudflareConfig();
+  if (!workerUrl || !token) return null;
   return await cfFetch('/api/telemetry/track', {
     method: 'POST',
     body: JSON.stringify(payload || {})

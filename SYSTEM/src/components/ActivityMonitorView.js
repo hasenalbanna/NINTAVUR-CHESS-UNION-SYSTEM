@@ -206,10 +206,11 @@ export async function renderActivityMonitorView(container, store) {
 
   container.innerHTML = `
     <style>
-      .ncu-am-root { padding: 14px 18px 64px; max-width: 1380px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
-      .ncu-am-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
-      .ncu-am-kpi { padding: 14px 16px; border-radius: 14px; border: 1px solid var(--ds-border); background: var(--ds-surface); display: flex; flex-direction: column; gap: 4px; }
-      .ncu-am-table-wrap { overflow-x: auto; border: 1px solid var(--ds-border); border-radius: 12px; }
+      .ncu-am-root { padding: 14px 18px 64px; width: 100%; max-width: 1380px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; box-sizing: border-box; overflow-x: hidden; }
+      .ncu-am-root > * { min-width: 0; max-width: 100%; box-sizing: border-box; }
+      .ncu-am-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; width: 100%; }
+      .ncu-am-kpi { padding: 14px 16px; border-radius: 14px; border: 1px solid var(--ds-border); background: var(--ds-surface); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+      .ncu-am-table-wrap { width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--ds-border); border-radius: 12px; }
       .ncu-am-table { width: 100%; border-collapse: collapse; min-width: 860px; font-size: 12.5px; }
       .ncu-am-table th { text-align: left; padding: 10px 12px; font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ds-text-muted); background: var(--ds-surface-2); border-bottom: 1px solid var(--ds-border); }
       .ncu-am-table td { padding: 11px 12px; border-bottom: 1px solid var(--ds-border); vertical-align: top; color: var(--ds-text); }
@@ -218,8 +219,8 @@ export async function renderActivityMonitorView(container, store) {
       .ncu-am-pill.is-active { background: var(--ds-accent, #2563eb); color: #ffffff; border-color: var(--ds-accent, #2563eb); }
       @media (max-width: 1080px) { .ncu-am-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
       @media (max-width: 768px) {
-        .ncu-am-root { padding: 10px 8px 80px !important; }
-        .ncu-am-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+        .ncu-am-root { padding: 10px 8px 84px !important; }
+        .ncu-am-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px; }
       }
     </style>
 
