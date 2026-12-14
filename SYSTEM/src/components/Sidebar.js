@@ -227,7 +227,10 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
     }))
     .filter(g => g.items.length > 0);
 
-  const filteredGroups = store?.isStudent?.()
+  const previewMode = store?.viewAsPreview?.mode || '';
+  const isStu = previewMode === 'student' || (!previewMode && Boolean(store?.isStudent?.()));
+  const isCoa = previewMode === 'coach' || (!previewMode && Boolean(store?.isCoach?.()));
+  const filteredGroups = isStu
     ? [
         {
           id: 'student',
@@ -239,9 +242,23 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
             tooltip: 'View your student profile, ratings, fee receipts & class timetable'
           }]
         },
-        ...permittedGroups
+        ...(previewMode ? [] : permittedGroups)
       ]
-    : permittedGroups;
+    : isCoa
+      ? [
+          {
+            id: 'coach',
+            label: 'COACH PORTAL',
+            items: [{
+              id: 'coach_portal',
+              label: 'Coach Portal & Classes',
+              icon: 'crown',
+              tooltip: 'View your Coach Profile, scheduled classes & student roster'
+            }]
+          },
+          ...(previewMode ? [] : permittedGroups.map(g => ({ ...g, items: g.items.filter(i => i.id !== 'coach_portal') })).filter(g => g.items.length > 0))
+        ]
+      : permittedGroups;
 
   // Current user details
   const currentUser = store?.currentUser || {

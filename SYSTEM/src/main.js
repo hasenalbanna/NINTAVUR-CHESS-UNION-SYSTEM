@@ -44,6 +44,7 @@ let _activeRenderSeq = 0;
 const VIEW_LOADERS = {
   dashboard: () => import('./components/DashboardView.js'),
   student_portal: () => import('./components/StudentPortalView.js'),
+  coach_portal: () => import('./components/CoachPortalView.js'),
   shop_pos: () => import('./components/ShopSalesView.js'),
   branches_coaches: () => import('./components/BranchesCoachesView.js'),
   tournaments: () => import('./components/TournamentsView.js'),
@@ -87,9 +88,12 @@ function scheduleBackgroundPreload(curStore) {
   _preloadStarted = true;
   const run = () => {
     const isStu = curStore?.isStudent?.();
+    const isCoa = curStore?.isCoach?.();
     const queue = isStu
       ? ['student_portal']
-      : ['dashboard', 'customers', 'branches_coaches', 'shop_pos', 'purchase_history', 'tournaments', 'payments', 'quotations', 'inventory', 'settings', 'analytics', 'reports'];
+      : isCoa
+        ? ['coach_portal', 'branches_coaches', 'customers', 'tournaments']
+        : ['dashboard', 'customers', 'branches_coaches', 'shop_pos', 'purchase_history', 'tournaments', 'payments', 'quotations', 'inventory', 'settings', 'analytics', 'reports'];
     let i = 0;
     const step = () => {
       if (i >= queue.length) return;
@@ -116,6 +120,7 @@ function scheduleBackgroundPreload(curStore) {
 const VALID_TABS = [
   'dashboard',
   'student_portal',
+  'coach_portal',
   'shop_pos',
   'branches_coaches',
   'tournaments',
@@ -143,6 +148,8 @@ const TAB_ALIASES = {
   'home': 'dashboard',
   'student': 'student_portal',
   'my_profile': 'student_portal',
+  'coach': 'coach_portal',
+  'coach_profile': 'coach_portal',
   'stock': 'inventory',
   'supplier': 'suppliers',
   'suppliers_directory': 'suppliers',
@@ -443,7 +450,14 @@ function switchTab(newTab, options = {}, updateUrl = true) {
     _lastDashboardDataSig = ""; // Always reset signature on navigation so dashboard renders completely fresh
   }
   _lastViewDataSig = ""; // Reset view signature so new tab renders fresh
-  if (store.hasPermission && !store.hasPermission(normTab)) {
+  if (store.hasPermission && !store.hasPermission(normTab) && normTab !== 'student_portal' && normTab !== 'coach_portal') {
+    const fallback = getDefaultPageForUser(store.currentUser);
+    if (fallback && fallback !== normTab && store.hasPermission(fallback)) {
+      return switchTab(fallback, {}, updateUrl);
+    }
+    return;
+  }
+  if ((normTab === 'student_portal' || normTab === 'coach_portal') && store.hasPermission && !store.hasPermission(normTab) && !store.viewAsPreview) {
     const fallback = getDefaultPageForUser(store.currentUser);
     if (fallback && fallback !== normTab && store.hasPermission(fallback)) {
       return switchTab(fallback, {}, updateUrl);
@@ -460,9 +474,19 @@ function switchTab(newTab, options = {}, updateUrl = true) {
   } else {
     syncHashAndStorage(activeTab, false);
   }
-  updateSidebarActiveTab(activeTab);
+  if (store.viewAsPreview) {
+    const sidebarContainer = document.getElementById('sidebar-container');
+    if (sidebarContainer) {
+      renderSidebar(sidebarContainer, activeTab, switchTab, store, isSidebarCollapsed, () => {
+        isViewingHub = true;
+        renderShell(true);
+      });
+    }
+  } else {
+    updateSidebarActiveTab(activeTab);
+  }
   const hdrEl = document.getElementById('top-header-container');
-  if (hdrEl) updateTopHeader(hdrEl, store);
+  if (hdrEl) renderTopHeader(hdrEl, toggleSidebar, () => {}, store, () => renderActiveView());
   renderMobileBottomNav();
   renderActiveView();
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -471,6 +495,18 @@ function switchTab(newTab, options = {}, updateUrl = true) {
 if (typeof window !== 'undefined') {
   window.switchTab = switchTab;
   window._switchTab = switchTab;
+  window.__exitViewAsPreview = () => {
+    store.clearViewAsPreview?.();
+    const backTab = getDefaultPageForUser(store.currentUser) || 'dashboard';
+    switchTab(backTab, {}, true);
+    const sidebarContainer = document.getElementById('sidebar-container');
+    if (sidebarContainer) {
+      renderSidebar(sidebarContainer, backTab, switchTab, store, isSidebarCollapsed, () => {
+        isViewingHub = true;
+        renderShell(true);
+      });
+    }
+  };
 }
 
 function renderMobileBottomNav() {
@@ -570,7 +606,7 @@ function renderActiveView() {
     unmountDashboard3D();
   }
 
-  if (store.currentUser && store.hasPermission && !store.hasPermission(activeTab)) {
+  if (store.currentUser && store.hasPermission && !store.hasPermission(activeTab) && !store.viewAsPreview) {
     activeTab = getDefaultPageForUser(store.currentUser);
     syncHashAndStorage(activeTab, false);
   }
@@ -639,6 +675,10 @@ function renderActiveView() {
   switch (activeTab) {
     case 'student_portal':
       runViewMod('student_portal', m => m.renderStudentPortalView(viewportContainer, store));
+      break;
+
+    case 'coach_portal':
+      runViewMod('coach_portal', m => m.renderCoachPortalView(viewportContainer, store, switchTab));
       break;
 
     case 'dashboard':

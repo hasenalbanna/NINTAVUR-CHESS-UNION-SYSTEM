@@ -56,6 +56,11 @@ export const STUDENT_PROFILE_STYLES = `
   --sp-due-bg: #fef2f2;
   --sp-due-border: #fecaca;
 
+  --sp-frozen: #0369a1;
+  --sp-frozen-bg: #e0f2fe;
+  --sp-frozen-border: #7dd3fc;
+  --sp-frozen-grad: linear-gradient(135deg, #e0f2fe 0%, #f0f9ff 52%, #cffafe 100%);
+
   --sp-neutral: #475569;
   --sp-neutral-bg: #f1f5f9;
   --sp-neutral-border: #e2e8f0;
@@ -105,6 +110,11 @@ body.dark-mode .sp-root {
   --sp-due: #fca5a5;
   --sp-due-bg: rgba(239, 68, 68, 0.16);
   --sp-due-border: rgba(248, 113, 113, 0.38);
+
+  --sp-frozen: #7dd3fc;
+  --sp-frozen-bg: rgba(14, 116, 144, 0.28);
+  --sp-frozen-border: rgba(125, 211, 252, 0.45);
+  --sp-frozen-grad: linear-gradient(135deg, rgba(14, 116, 144, 0.42) 0%, rgba(56, 189, 248, 0.20) 55%, rgba(186, 230, 253, 0.14) 100%);
 
   --sp-neutral: #94a3b8;
   --sp-neutral-bg: rgba(148, 163, 184, 0.12);
@@ -707,6 +717,12 @@ body.dark-mode .sp-tab-btn.is-active {
   border-color: var(--sp-due-border);
 }
 
+.sp-status-chip.is-frozen {
+  color: var(--sp-frozen);
+  background: var(--sp-frozen-bg);
+  border-color: var(--sp-frozen-border);
+}
+
 .sp-status-chip.is-neutral {
   color: var(--sp-neutral);
   background: var(--sp-neutral-bg);
@@ -898,6 +914,40 @@ body.dark-mode .sp-tab-btn.is-active {
   border-color: var(--sp-due-border);
 }
 
+.sp-fee-cell.is-frozen {
+  background: var(--sp-frozen-grad);
+  border-color: var(--sp-frozen-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 4px 14px -4px rgba(14, 165, 233, 0.28);
+  overflow: hidden;
+}
+
+.sp-fee-cell.is-frozen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(125deg, rgba(255, 255, 255, 0.38) 0%, transparent 45%, rgba(186, 230, 253, 0.25) 100%);
+  pointer-events: none;
+}
+
+.sp-fee-ice-icon {
+  color: var(--sp-frozen);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.sp-fee-prev-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--sp-neutral-bg);
+  border: 1px solid var(--sp-border-strong);
+  color: var(--sp-text-muted);
+}
+
 .sp-fee-cell.is-preenroll {
   opacity: 0.68;
 }
@@ -1027,7 +1077,7 @@ body.dark-mode .sp-tab-btn.is-active {
 
 .sp-status-choice-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -1037,12 +1087,12 @@ body.dark-mode .sp-tab-btn.is-active {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  padding: 10px 8px;
+  padding: 10px 6px;
   border-radius: 10px;
   border: 1.5px solid var(--sp-border);
   background: var(--sp-surface-muted);
   color: var(--sp-text);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   transition: all 150ms ease;
@@ -1060,10 +1110,28 @@ body.dark-mode .sp-tab-btn.is-active {
   color: var(--sp-free);
 }
 
+.sp-choice-pill.is-selected[data-status="Frozen"] {
+  border-color: var(--sp-frozen);
+  background: var(--sp-frozen-grad);
+  color: var(--sp-frozen);
+  box-shadow: 0 2px 10px -2px rgba(14, 165, 233, 0.35);
+}
+
 .sp-choice-pill.is-selected[data-status="Due"] {
   border-color: var(--sp-due);
   background: var(--sp-due-bg);
   color: var(--sp-due);
+}
+
+.sp-ice-banner {
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--sp-frozen-grad);
+  border: 1px solid var(--sp-frozen-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--sp-frozen);
 }
 
 .sp-pin-box {
@@ -1145,6 +1213,7 @@ body.dark-mode .sp-tab-btn.is-active {
   .sp-card { padding: 14px; }
   .sp-tabs-bar { top: 58px; padding: 6px 8px; }
   .sp-fee-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .sp-status-choice-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sp-fee-cell { padding: 10px; min-height: 92px; }
   .sp-actions { width: 100%; }
   .sp-actions .sp-btn { flex: 1 1 auto; }
@@ -1195,6 +1264,10 @@ export function StatusChip({ status = 'Neutral', label = '', iconOnly = false })
     cls = 'is-free';
     iconSvg = Icon('sparkles', { size: 12 });
     defaultLabel = 'Free';
+  } else if (norm === 'frozen' || norm === 'freeze' || norm === 'ice') {
+    cls = 'is-frozen';
+    iconSvg = Icon('snowflake', { size: 12 });
+    defaultLabel = 'Frozen';
   } else if (norm === 'due' || norm === 'unpaid') {
     cls = 'is-due';
     iconSvg = Icon('alert-circle', { size: 12 });
@@ -1220,39 +1293,50 @@ export function StatCard({ label, value, trend = '', trendType = 'neutral', icon
 }
 
 export function FeeMonthCell({ monthCell, curYr, monthlyFee = 4500 }) {
-  const { monthIdx, monthShort, fp, status, isBeforeEnroll, isFuture } = monthCell;
+  const { idx, ym, monthLabel, monthShort, fp, status, isBeforeEnroll, isFuture } = monthCell;
+  const labelText = monthLabel || `${monthShort} ${curYr}`;
   const isPaid = status === 'Paid';
   const isFree = status === 'Free';
+  const isFrozen = status === 'Frozen';
   const isDue = status === 'Due';
-  const isMuted = !isPaid && !isFree && !isDue;
+  const isMuted = !isPaid && !isFree && !isFrozen && !isDue;
   const cellStateCls = isPaid
     ? 'is-paid'
     : isFree
       ? 'is-free'
-      : isDue
-        ? 'is-due'
-        : 'is-preenroll';
+      : isFrozen
+        ? 'is-frozen'
+        : isDue
+          ? 'is-due'
+          : 'is-preenroll';
 
-  const chipStatus = isPaid ? 'Paid' : isFree ? 'Free' : isDue ? 'Due' : 'Neutral';
-  const chipLabel = isPaid ? 'Paid' : isFree ? 'Free' : isDue ? 'Due' : (isFuture && !isBeforeEnroll ? 'Upcoming' : 'Not enrolled');
+  const chipStatus = isPaid ? 'Paid' : isFree ? 'Free' : isFrozen ? 'Frozen' : isDue ? 'Due' : 'Neutral';
+  const chipLabel = isPaid ? 'Paid' : isFree ? 'Free' : isFrozen ? 'Frozen' : isDue ? 'Due' : (isFuture ? 'Upcoming' : 'Not enrolled');
   const amountText = isPaid
     ? formatCompactRs(fp?.amount || monthlyFee)
     : isFree
       ? 'Waived (Rs. 0)'
-      : isDue
-        ? formatCompactRs(monthlyFee)
-        : '—';
+      : isFrozen
+        ? 'Ice · Frozen (Rs. 0)'
+        : isDue
+          ? formatCompactRs(monthlyFee)
+          : '—';
 
   return `
     <button
       type="button"
       class="sp-fee-cell ${cellStateCls} sp-month-cell-trigger ${isMuted ? 'is-muted-cell' : ''}"
-      data-month-idx="${monthIdx}"
-      aria-label="${escapeHtml(`${monthShort} ${curYr}: ${chipLabel}, ${amountText}. Click to update fee status.`)}"
+      data-month-idx="${idx ?? monthCell.monthIdx}"
+      data-ym="${escapeHtml(ym || '')}"
+      aria-label="${escapeHtml(`${labelText}: ${chipLabel}, ${amountText}. Click to update fee status or freeze/unfreeze.`)}"
     >
       <div class="sp-fee-cell-month">
-        <span>${escapeHtml(monthShort)} ${curYr}</span>
-        ${isPaid ? `<span title="PIN protected">${Icon('lock', { size: 12 })}</span>` : ''}
+        <span>${escapeHtml(labelText)}</span>
+        <span style="display:inline-flex;align-items:center;gap:4px;">
+          ${isBeforeEnroll ? `<span class="sp-fee-prev-tag" title="Added Previous Month">Prev</span>` : ''}
+          ${isFrozen ? `<span class="sp-fee-ice-icon" title="Month Frozen (Ice)">${Icon('snowflake', { size: 13 })}</span>` : ''}
+          ${isPaid ? `<span title="PIN protected">${Icon('lock', { size: 12 })}</span>` : ''}
+        </span>
       </div>
       ${StatusChip({ status: chipStatus, label: chipLabel })}
       <div class="sp-fee-cell-amount">${escapeHtml(amountText)}</div>
@@ -1260,17 +1344,25 @@ export function FeeMonthCell({ monthCell, curYr, monthlyFee = 4500 }) {
   `;
 }
 
-export function FeeTracker({ monthCells, curYr, monthlyFee = 4500, paidCount, freeCount, dueCount, totalPaidAmount }) {
-  const summaryText = `${paidCount} paid · ${freeCount} free · ${dueCount} due · ${formatCompactRs(totalPaidAmount)}`;
+export function FeeTracker({ monthCells, enrolledLabel = '', curYr, monthlyFee = 4500, paidCount, freeCount, frozenCount = 0, dueCount, totalPaidAmount }) {
+  const parts = [`${paidCount} paid`, `${freeCount} free`];
+  if (frozenCount > 0) parts.push(`${frozenCount} frozen`);
+  parts.push(`${dueCount} due`, formatCompactRs(totalPaidAmount));
+  const summaryText = parts.join(' · ');
   return `
-    <div class="sp-card sp-col-12" role="region" aria-label="Monthly Fee Payment Tracker ${curYr}">
+    <div class="sp-card sp-col-12" role="region" aria-label="Monthly Fee Payment Tracker">
       <div class="sp-card-header">
         <div class="sp-card-title-group">
-          <h3 class="sp-section-title">${Icon('calendar', { size: 18 })}<span>Monthly Fee Tracker (${curYr})</span></h3>
-          <p class="sp-caption">Click any month to record Paid, Free, or Due status. Months before enrollment are muted.</p>
+          <h3 class="sp-section-title">${Icon('calendar', { size: 18 })}<span>Monthly Fee Tracker${enrolledLabel ? ` (Joined ${escapeHtml(enrolledLabel)})` : ` (${curYr})`}</span></h3>
+          <p class="sp-caption">Showing joined month onward (${monthCells.length} ${monthCells.length === 1 ? 'month' : 'months'}). Click any month to mark Paid, Free, Due, or Freeze (Ice) / Unfreeze.</p>
         </div>
-        <div class="sp-fee-summary" aria-label="Annual fee summary">
-          <span>${escapeHtml(summaryText)}</span>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="sp-add-prev-month-btn" class="sp-btn sp-btn-sm">
+            ${Icon('plus', { size: 14 })}<span>Add Previous Month</span>
+          </button>
+          <div class="sp-fee-summary" aria-label="Fee summary">
+            <span>${escapeHtml(summaryText)}</span>
+          </div>
         </div>
       </div>
       <div class="sp-fee-grid">
@@ -1280,26 +1372,42 @@ export function FeeTracker({ monthCells, curYr, monthlyFee = 4500, paidCount, fr
   `;
 }
 
-export function renderFeeMonthPopoverHtml({ monthShort, curYr, currentStatus, currentAmount, currentDateVal, isProtectedPaid, studentName }) {
-  const active = currentStatus === 'Paid' || currentStatus === 'Free' || currentStatus === 'Due' ? currentStatus : 'Paid';
+export function renderFeeMonthPopoverHtml({ monthLabel, monthShort, curYr, currentStatus, currentAmount, currentDateVal, isProtectedPaid, studentName }) {
+  const titleLabel = monthLabel || `${monthShort} ${curYr}`;
+  const isCurrentlyFrozen = currentStatus === 'Frozen';
+  const active = (currentStatus === 'Paid' || currentStatus === 'Free' || currentStatus === 'Frozen' || currentStatus === 'Due') ? currentStatus : 'Paid';
   const dateInputVal = currentDateVal || new Date().toISOString().slice(0, 10);
   return `
     <div class="sp-popover-backdrop" id="sp-fee-popover-backdrop" role="dialog" aria-modal="true" aria-labelledby="sp-fee-popover-title">
-      <div class="sp-popover-card" id="sp-fee-popover-card">
+      <div class="sp-popover-card" id="sp-fee-popover-card" style="max-width:460px;">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
           <div>
-            <h3 id="sp-fee-popover-title" class="sp-section-title">${escapeHtml(monthShort)} ${curYr} Fee Status</h3>
+            <h3 id="sp-fee-popover-title" class="sp-section-title">${escapeHtml(titleLabel)} Fee Status</h3>
             <p class="sp-caption">${escapeHtml(studentName)}</p>
           </div>
           <button type="button" class="sp-btn sp-btn-sm" id="sp-fee-popover-close" aria-label="Close fee dialog">${Icon('x', { size: 16 })}</button>
         </div>
+
+        ${isCurrentlyFrozen ? `
+          <div class="sp-ice-banner" role="status">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <span style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;">
+                ${Icon('snowflake', { size: 15 })}<span>Month Frozen (Ice)</span>
+              </span>
+              <button type="button" id="sp-fee-unfreeze-btn" class="sp-btn sp-btn-sm" style="border-color:var(--sp-frozen-border);color:var(--sp-frozen);">
+                ${Icon('sun', { size: 13 })}<span>Unfreeze Now</span>
+              </button>
+            </div>
+            <p class="sp-caption" style="color:inherit;opacity:0.9;">This month is frozen (student was absent, excluded from dues). Click Unfreeze or select Paid / Free below.</p>
+          </div>
+        ` : ''}
 
         ${isProtectedPaid ? `
           <div class="sp-pin-box" role="alert">
             <div style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--sp-due);">
               ${Icon('lock', { size: 14 })}<span>Protected Paid Payment</span>
             </div>
-            <p class="sp-caption" style="color:var(--sp-due);">This month is already marked Paid. Enter admin PIN to change or modify it.</p>
+            <p class="sp-caption" style="color:var(--sp-due);">This month is already marked Paid. Enter admin PIN to change or freeze it.</p>
             <input
               type="password"
               inputmode="numeric"
@@ -1316,15 +1424,20 @@ export function renderFeeMonthPopoverHtml({ monthShort, curYr, currentStatus, cu
         <div class="sp-field">
           <label>Select Status</label>
           <div class="sp-status-choice-grid" role="radiogroup" aria-label="Monthly fee status">
-            ${['Paid', 'Free', 'Due'].map(opt => `
+            ${[
+              { val: 'Paid', label: 'Paid', icon: 'check-circle' },
+              { val: 'Free', label: 'Free', icon: 'sparkles' },
+              { val: 'Frozen', label: 'Freeze (Ice)', icon: 'snowflake' },
+              { val: 'Due', label: isCurrentlyFrozen ? 'Unfreeze (Due)' : 'Due', icon: 'alert-circle' }
+            ].map(opt => `
               <button
                 type="button"
-                class="sp-choice-pill ${active === opt ? 'is-selected' : ''}"
-                data-status="${opt}"
-                aria-pressed="${active === opt ? 'true' : 'false'}"
+                class="sp-choice-pill ${active === opt.val ? 'is-selected' : ''}"
+                data-status="${opt.val}"
+                aria-pressed="${active === opt.val ? 'true' : 'false'}"
               >
-                ${Icon(opt === 'Paid' ? 'check-circle' : opt === 'Free' ? 'sparkles' : 'alert-circle', { size: 16 })}
-                <span>${opt === 'Free' ? 'Free / Waiver' : opt}</span>
+                ${Icon(opt.icon, { size: 16 })}
+                <span>${opt.label}</span>
               </button>
             `).join('')}
           </div>
@@ -1344,6 +1457,45 @@ export function renderFeeMonthPopoverHtml({ monthShort, curYr, currentStatus, cu
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
           <button type="button" class="sp-btn" id="sp-fee-popover-cancel">Cancel</button>
           <button type="button" class="sp-btn sp-btn-primary" id="sp-fee-popover-save">${Icon('check', { size: 15 })}<span>Save Status</span></button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+export function renderAddPreviousMonthModalHtml({ studentName, defaultMonthVal, monthlyFee = 4500 }) {
+  return `
+    <div class="sp-popover-backdrop" id="sp-prev-month-backdrop" role="dialog" aria-modal="true" aria-labelledby="sp-prev-month-title">
+      <div class="sp-popover-card" id="sp-prev-month-card" style="max-width:420px;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+          <div>
+            <h3 id="sp-prev-month-title" class="sp-section-title">Add Previous Fee Month</h3>
+            <p class="sp-caption">${escapeHtml(studentName)} · Track earlier months before enrollment</p>
+          </div>
+          <button type="button" class="sp-btn sp-btn-sm" id="sp-prev-month-close" aria-label="Close dialog">${Icon('x', { size: 16 })}</button>
+        </div>
+        <div class="sp-field">
+          <label for="sp-prev-month-input">Select Previous Month *</label>
+          <input type="month" id="sp-prev-month-input" class="sp-input" value="${escapeHtml(defaultMonthVal)}" />
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div class="sp-field">
+            <label for="sp-prev-month-status">Initial Status</label>
+            <select id="sp-prev-month-status" class="sp-input">
+              <option value="Due" selected>Due (Unpaid)</option>
+              <option value="Paid">Paid (Generate Invoice)</option>
+              <option value="Free">Free / Waiver</option>
+              <option value="Frozen">Frozen (Ice — Absent Month)</option>
+            </select>
+          </div>
+          <div class="sp-field">
+            <label for="sp-prev-month-amount">Fee Amount (Rs.)</label>
+            <input type="number" min="0" step="100" id="sp-prev-month-amount" class="sp-input" value="${Number(monthlyFee) || 4500}" />
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+          <button type="button" class="sp-btn" id="sp-prev-month-cancel">Cancel</button>
+          <button type="button" class="sp-btn sp-btn-primary" id="sp-prev-month-save">${Icon('plus', { size: 15 })}<span>Add Month</span></button>
         </div>
       </div>
     </div>
@@ -1492,39 +1644,50 @@ export function RatingChart({ student, tournamentsPlayed = [] }) {
   `;
 }
 
-export function AttendanceChart({ stuSessions = [], dailyHours = 2 }) {
-  if (!Array.isArray(stuSessions) || stuSessions.length === 0) {
+export function AttendanceChart({ stuSessions = [], monthlyBreakdown = null, dailyHours = 2 }) {
+  const hasBreakdown = Array.isArray(monthlyBreakdown) && monthlyBreakdown.length > 0;
+  if (!hasBreakdown && (!Array.isArray(stuSessions) || stuSessions.length === 0)) {
     return EmptyState({
       icon: 'calendar-check',
       title: 'No attendance sessions recorded yet',
-      description: 'Mark attendance in Branches & Table Attendance to plot real monthly participation and hours vs the 90% target.'
+      description: 'Mark attendance in Branches & Table Attendance to plot real monthly classes held vs attended.'
     });
   }
 
-  const byMonth = new Map();
-  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const hrsRate = Number(dailyHours) > 0 ? Number(dailyHours) : 2;
-  stuSessions.forEach(s => {
-    const d = new Date(s.date);
-    const key = Number.isNaN(d.getTime()) ? String(s.date || '').slice(0, 7) : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    const label = Number.isNaN(d.getTime()) ? key : monthNames[d.getMonth()];
-    const cur = byMonth.get(key) || { label, present: 0, total: 0, hours: 0 };
-    cur.total += 1;
-    if (s.present) {
-      cur.present += 1;
-      cur.hours += Number(s.hours) > 0 ? Number(s.hours) : hrsRate;
-    }
-    byMonth.set(key, cur);
-  });
-
-  const bars = Array.from(byMonth.entries())
-    .sort((a, b) => a[0].localeCompare(b[0]))
-    .slice(-6)
-    .map(([, v]) => ({
-      ...v,
-      hours: Math.round(v.hours * 10) / 10,
-      pct: Math.round((v.present / Math.max(1, v.total)) * 100)
+  let bars = [];
+  if (hasBreakdown) {
+    bars = monthlyBreakdown.slice(-6).map(m => ({
+      label: m.label,
+      present: m.attendedCount,
+      total: m.totalClassesInMonth,
+      hours: m.hours,
+      pct: m.pct
     }));
+  } else {
+    const byMonth = new Map();
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    stuSessions.forEach(s => {
+      const d = new Date(s.date);
+      const key = Number.isNaN(d.getTime()) ? String(s.date || '').slice(0, 7) : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const label = Number.isNaN(d.getTime()) ? key : monthNames[d.getMonth()];
+      const cur = byMonth.get(key) || { label, present: 0, total: 0, hours: 0 };
+      cur.total += 1;
+      if (s.present) {
+        cur.present += 1;
+        cur.hours += Number(s.hours) > 0 ? Number(s.hours) : hrsRate;
+      }
+      byMonth.set(key, cur);
+    });
+    bars = Array.from(byMonth.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .slice(-6)
+      .map(([, v]) => ({
+        ...v,
+        hours: Math.round(v.hours * 10) / 10,
+        pct: Math.round((v.present / Math.max(1, v.total)) * 100)
+      }));
+  }
 
   const totalHoursAll = Math.round(bars.reduce((acc, b) => acc + b.hours, 0) * 10) / 10;
   const W = 440;

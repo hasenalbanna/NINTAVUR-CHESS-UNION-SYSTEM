@@ -27,12 +27,19 @@ import {
   StatusChip,
   FeeTracker,
   renderFeeMonthPopoverHtml,
+  renderAddPreviousMonthModalHtml,
   renderPinVerifyModalHtml,
   RatingChart,
   AttendanceChart,
   EmptyState,
   renderDeleteStudentModalHtml
 } from './studentProfile/StudentProfileComponents.js';
+import {
+  getStudentFeeMonthEntries,
+  getStudentMonthlyAttendanceData,
+  getStudentEnrolledYM,
+  formatYmLabel
+} from '../utils/academyMetrics.js';
 
 export function detectCustomerGender(customerOrTitle) {
   const g = typeof customerOrTitle === 'object' ? (customerOrTitle?.gender || '') : '';
@@ -172,17 +179,15 @@ function getStudentRealSessions(student, attendanceSessions = []) {
   return rows.sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
 
-function getStudentRealAttMetrics(student, attendanceSessions = [], monthPrefix = '') {
-  const sessions = getStudentRealSessions(student, attendanceSessions);
-  const total = sessions.length;
-  const present = sessions.filter(s => s.present).length;
-  const pct = total > 0 ? Math.round((present / total) * 100) : 0;
-  const dailyHours = Number(student?.hoursPerDay ?? student?.dailyHours) > 0 ? Number(student.hoursPerDay ?? student.dailyHours) : 2;
-  const curMonthPrefix = monthPrefix || new Date().toISOString().slice(0, 7);
-  const monthSessions = sessions.filter(s => s.present && String(s.date || '').startsWith(curMonthPrefix));
-  const monthHours = Math.round(monthSessions.reduce((sum, s) => sum + (Number(s.hours) > 0 ? Number(s.hours) : dailyHours), 0) * 10) / 10;
-  const totalHours = Math.round(sessions.filter(s => s.present).reduce((sum, s) => sum + (Number(s.hours) > 0 ? Number(s.hours) : dailyHours), 0) * 10) / 10;
-  return { sessions, total, present, absent: Math.max(0, total - present), pct, dailyHours, monthHours, monthPresentCount: monthSessions.length, totalHours };
+function getStudentRealAttMetrics(student, attendanceSessions = [], monthPrefix = '', classSchedules = []) {
+  const res = getStudentMonthlyAttendanceData(student, attendanceSessions, classSchedules, new Date());
+  if (monthPrefix) {
+    const mEntry = (res.monthlyBreakdown || []).find(m => m.ym === monthPrefix);
+    if (mEntry) {
+      return { ...res, monthHours: mEntry.hours, monthPresentCount: mEntry.attendedCount, monthTotalClasses: mEntry.totalClassesInMonth };
+    }
+  }
+  return res;
 }
 
 function renderRatingSparklineSvg(student, tournamentsPlayed = []) {
@@ -306,6 +311,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
   const coaches = Array.isArray(store.coaches) ? store.coaches : [];
   const orders = Array.isArray(store.orders) ? store.orders : [];
   const allAttSessions = Array.isArray(store.attendanceSessions) ? store.attendanceSessions : [];
+  const allClassSchedules = Array.isArray(store.classSchedules) ? store.classSchedules : [];
   const currentMonthYm = new Date().toISOString().slice(0, 7);
   const isSuperAdminUser = Boolean(
     store.currentUser &&
@@ -365,8 +371,9 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     const tournamentsPlayed = Array.isArray(activeStudent.tournamentsPlayed) ? activeStudent.tournamentsPlayed : [];
     const achievements = Array.isArray(activeStudent.achievements) ? activeStudent.achievements : [];
     const allAttSessionsLocal = allAttSessions;
-    const stuAtt = getStudentRealAttMetrics(activeStudent, allAttSessionsLocal, currentMonthYm);
+    const stuAtt = getStudentRealAttMetrics(activeStudent, allAttSessionsLocal, currentMonthYm, allClassSchedules);
     const stuSessions = stuAtt.sessions;
+    const stuMonthlyBreakdown = stuAtt.monthlyBreakdown || [];
     const realTotalClasses = stuAtt.total;
     const realPresentClasses = stuAtt.present;
     const realAbsentClasses = stuAtt.absent;
@@ -378,47 +385,17 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
 
     const nowD = new Date();
     const curYr = nowD.getFullYear();
-    const curMoIdx = nowD.getMonth();
-    const mLabels = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const fpMap = new Map(feePayments.map(fp => [fp.month, fp]));
-    const enrollRaw = activeStudent.enrolledDate || activeStudent.createdAt || `${curYr}-01-01`;
-    const ed = new Date(enrollRaw);
-    const startMoIdx = (!Number.isNaN(ed.getTime()) && ed.getFullYear() === curYr) ? ed.getMonth() : 0;
     const baseMonthlyFee = Number(activeStudent.monthlyFee) || 4500;
+    const feeSummary = getStudentFeeMonthEntries(activeStudent, nowD);
+    const monthCells = feeSummary.entries;
+    const paidMoCount = feeSummary.paidCount;
+    const freeMoCount = feeSummary.freeCount;
+    const frozenMoCount = feeSummary.frozenCount;
+    const dueMoCount = feeSummary.dueCount;
+    const annualPaidTotal = feeSummary.totalPaidAmount;
+    const enrolledLabel = formatYmLabel(feeSummary.enrolledYM);
 
-    let paidMoCount = 0;
-    let freeMoCount = 0;
-    let dueMoCount = 0;
-    let annualPaidTotal = 0;
-    const monthCells = mLabels.map((lbl, mIdx) => {
-      const ym = `${curYr}-${String(mIdx + 1).padStart(2, '0')}`;
-      const fp = fpMap.get(ym);
-      const isFuture = mIdx > curMoIdx;
-      const isBeforeEnroll = mIdx < startMoIdx;
-      let status = 'Upcoming';
-      if (fp) {
-        status = fp.status === 'Free' ? 'Free' : 'Paid';
-      } else if (isBeforeEnroll) {
-        status = 'Not enrolled';
-      } else if (!isFuture) {
-        status = (mIdx === curMoIdx && activeStudent.feeStatus === 'Paid')
-          ? 'Paid'
-          : (mIdx === curMoIdx && activeStudent.feeStatus === 'Free')
-            ? 'Free'
-            : 'Due';
-      }
-      if (status === 'Paid') {
-        paidMoCount++;
-        annualPaidTotal += Number(fp?.amount) || baseMonthlyFee;
-      } else if (status === 'Free') {
-        freeMoCount++;
-      } else if (status === 'Due') {
-        dueMoCount++;
-      }
-      return { monthIdx: mIdx, monthShort: lbl, ym, status, fp, isFuture, isBeforeEnroll };
-    });
-
-    const hasPaidProtection = totalPaid > 0 || paidMoCount > 0 || !isMonthlyDue;
+    const hasPaidProtection = totalPaid > 0 || paidMoCount > 0 || (activeStudent.feeStatus === 'Paid');
 
     const triggerFideSync = async () => {
       const fid = String(activeStudent.fideId || '').replace(/\D/g, '');
@@ -510,8 +487,9 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
       const defaultDate = cell.fp?.date ? String(cell.fp.date).slice(0, 10) : new Date().toISOString().slice(0, 10);
       const wrap = document.createElement('div');
       wrap.innerHTML = renderFeeMonthPopoverHtml({
+        monthLabel: cell.monthLabel,
         monthShort: cell.monthShort,
-        curYr,
+        curYr: cell.year || curYr,
         currentStatus: cell.status,
         currentAmount: cell.fp?.amount || baseMonthlyFee,
         currentDateVal: defaultDate,
@@ -521,7 +499,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
       const backdrop = wrap.firstElementChild;
       document.body.appendChild(backdrop);
 
-      let chosenStatus = (cell.status === 'Paid' || cell.status === 'Free' || cell.status === 'Due') ? cell.status : 'Paid';
+      let chosenStatus = (cell.status === 'Paid' || cell.status === 'Free' || cell.status === 'Frozen' || cell.status === 'Due') ? cell.status : 'Paid';
       const closePopover = () => {
         document.removeEventListener('keydown', onKey);
         backdrop.remove();
@@ -532,15 +510,28 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
       backdrop.querySelector('#sp-fee-popover-close')?.addEventListener('click', closePopover);
       backdrop.querySelector('#sp-fee-popover-cancel')?.addEventListener('click', closePopover);
 
-      backdrop.querySelectorAll('.sp-choice-pill').forEach(pill => {
-        pill.addEventListener('click', () => {
-          chosenStatus = pill.dataset.status;
-          backdrop.querySelectorAll('.sp-choice-pill').forEach(p => {
-            const active = p === pill;
-            p.classList.toggle('is-selected', active);
-            p.setAttribute('aria-pressed', active ? 'true' : 'false');
-          });
+      const syncChoicePills = (nextStatus) => {
+        chosenStatus = nextStatus;
+        backdrop.querySelectorAll('.sp-choice-pill').forEach(p => {
+          const active = p.dataset.status === nextStatus;
+          p.classList.toggle('is-selected', active);
+          p.setAttribute('aria-pressed', active ? 'true' : 'false');
         });
+      };
+
+      backdrop.querySelectorAll('.sp-choice-pill').forEach(pill => {
+        pill.addEventListener('click', () => syncChoicePills(pill.dataset.status));
+      });
+
+      backdrop.querySelector('#sp-fee-unfreeze-btn')?.addEventListener('click', () => {
+        if (typeof store.setStudentMonthlyFeeStatus !== 'function') return;
+        store.setStudentMonthlyFeeStatus(activeStudent.id, 'Due', {
+          month: cell.ym,
+          note: `Unfrozen (${cell.monthLabel})`
+        });
+        closePopover();
+        showToast(`${activeStudent.name} (${cell.monthLabel}) unfrozen and marked Due.`, 'info');
+        renderCustomersView(container, store, switchTab);
       });
 
       backdrop.querySelector('#sp-fee-popover-save')?.addEventListener('click', () => {
@@ -565,9 +556,48 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
           date: dtVal ? `${dtVal}T12:00:00` : undefined
         });
         closePopover();
-        showToast(`${activeStudent.name} (${cell.monthShort} ${curYr}) updated to ${chosenStatus}.`, chosenStatus === 'Paid' ? 'success' : 'info');
+        const msgSuffix = chosenStatus === 'Frozen' ? 'Frozen (Ice — Excluded from dues)' : chosenStatus;
+        showToast(`${activeStudent.name} (${cell.monthLabel || cell.ym}) updated to ${msgSuffix}.`, chosenStatus === 'Paid' ? 'success' : 'info');
         renderCustomersView(container, store, switchTab);
         if (chosenStatus === 'Paid' && res?.order) openInvoiceModal(res.order, store);
+      });
+    };
+
+    const openAddPreviousMonthModal = () => {
+      document.getElementById('sp-prev-month-backdrop')?.remove();
+      const [ey, em] = (feeSummary.enrolledYM || currentMonthYm).split('-').map(Number);
+      const prevDt = new Date(ey, (em || 1) - 2, 1);
+      const defaultPrev = `${prevDt.getFullYear()}-${String(prevDt.getMonth() + 1).padStart(2, '0')}`;
+      const wrap = document.createElement('div');
+      wrap.innerHTML = renderAddPreviousMonthModalHtml({
+        studentName: activeStudent.name,
+        defaultMonthVal: defaultPrev,
+        monthlyFee: baseMonthlyFee
+      });
+      const backdrop = wrap.firstElementChild;
+      document.body.appendChild(backdrop);
+
+      const closeModal = () => {
+        document.removeEventListener('keydown', onKey);
+        backdrop.remove();
+      };
+      const onKey = (e) => { if (e.key === 'Escape') closeModal(); };
+      document.addEventListener('keydown', onKey);
+      backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closeModal(); });
+      backdrop.querySelector('#sp-prev-month-close')?.addEventListener('click', closeModal);
+      backdrop.querySelector('#sp-prev-month-cancel')?.addEventListener('click', closeModal);
+      backdrop.querySelector('#sp-prev-month-save')?.addEventListener('click', () => {
+        const ymVal = backdrop.querySelector('#sp-prev-month-input')?.value || '';
+        const statusVal = backdrop.querySelector('#sp-prev-month-status')?.value || 'Due';
+        const amtVal = Number(backdrop.querySelector('#sp-prev-month-amount')?.value) || baseMonthlyFee;
+        if (!/^\d{4}-\d{2}$/.test(ymVal)) {
+          return showToast('Please pick a valid month (YYYY-MM).', 'error');
+        }
+        const res = store.addStudentPreviousFeeMonth?.(activeStudent.id, ymVal, statusVal, { amount: amtVal });
+        closeModal();
+        showToast(`Added ${formatYmLabel(ymVal)} (${statusVal}) to ${activeStudent.name}.`, statusVal === 'Paid' ? 'success' : 'info');
+        renderCustomersView(container, store, switchTab);
+        if (statusVal === 'Paid' && res?.order) openInvoiceModal(res.order, store);
       });
     };
 
@@ -621,6 +651,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
             </div>
           </div>
           <div class="sp-actions">
+            <button type="button" id="stu-prof-view-as-btn" class="sp-btn" title="Preview how this student sees the portal when signing in">${Icon('eye', { size: 15 })}<span>View as Student</span></button>
             <button type="button" id="stu-prof-wa-report" class="sp-btn">${Icon('message-circle', { size: 15 })}<span>Message Parent</span></button>
             <button type="button" id="stu-prof-edit" class="sp-btn">${Icon(hasPaidProtection ? 'lock' : 'edit', { size: 15 })}<span>Edit Student</span></button>
             ${isSuperAdminUser ? `<button type="button" id="stu-prof-delete" class="sp-btn" style="color:var(--sp-due);border-color:var(--sp-due-border);">${Icon('trash', { size: 15 })}<span>Delete</span></button>` : ''}
@@ -776,6 +807,12 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                     <span class="sp-metric-label"><span class="sp-dot" style="background:var(--sp-due);"></span>Due</span>
                     <strong>${dueMoCount}</strong>
                   </div>
+                  ${frozenMoCount > 0 ? `
+                    <div class="sp-metric-item">
+                      <span class="sp-metric-label"><span class="sp-dot" style="background:var(--sp-frozen);"></span>Frozen (Ice)</span>
+                      <strong style="color:var(--sp-frozen);">${frozenMoCount}</strong>
+                    </div>
+                  ` : ''}
                 </div>
               </section>
 
@@ -805,13 +842,15 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
               </section>
             </div>
 
-            <!-- Row 2: Monthly Fee Tracker (Single StatusChip per cell + Click Popover) -->
+            <!-- Row 2: Monthly Fee Tracker (Joined Onward + Freeze Ice + Add Previous Month) -->
             ${FeeTracker({
               monthCells,
+              enrolledLabel,
               curYr,
               monthlyFee: baseMonthlyFee,
               paidCount: paidMoCount,
               freeCount: freeMoCount,
+              frozenCount: frozenMoCount,
               dueCount: dueMoCount,
               totalPaidAmount: annualPaidTotal
             })}
@@ -836,7 +875,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                 </div>
                 ${StatusChip({ status: attVis.val >= 90 ? 'Paid' : realTotalClasses === 0 ? 'Neutral' : 'Due', label: `${attVis.val}% Overall` })}
               </div>
-              ${AttendanceChart({ stuSessions, dailyHours })}
+              ${AttendanceChart({ stuSessions, monthlyBreakdown: stuMonthlyBreakdown, dailyHours })}
             </section>
 
             <!-- Row 4: Achievements -->
@@ -988,17 +1027,36 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
           <div class="sp-card">
             <div class="sp-card-header">
               <div class="sp-card-title-group">
-                <h3 class="sp-section-title">${Icon('calendar-check', { size: 17 })}<span>Attendance History &amp; Analytics</span></h3>
-                <p class="sp-caption">Real recorded attendance: ${attVis.val}% (${realPresentClasses}/${realTotalClasses} classes · ${stuAtt.totalHours} hrs total)</p>
+                <h3 class="sp-section-title">${Icon('calendar-check', { size: 17 })}<span>Attendance History &amp; Monthly Class Analytics</span></h3>
+                <p class="sp-caption">Attended ${realPresentClasses} of ${realTotalClasses} classes happened in tracked months (${attVis.val}% · ${stuAtt.totalHours} hrs total)</p>
               </div>
             </div>
-            ${AttendanceChart({ stuSessions, dailyHours })}
+            ${AttendanceChart({ stuSessions, monthlyBreakdown: stuMonthlyBreakdown, dailyHours })}
+            ${stuMonthlyBreakdown.length > 0 ? `
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:8px;">
+                ${[...stuMonthlyBreakdown].reverse().map(mb => `
+                  <div style="padding:10px 12px;border-radius:10px;border:1px solid var(--sp-border);background:var(--sp-surface-muted);display:flex;flex-direction:column;gap:4px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                      <strong style="font-size:13.5px;color:var(--sp-text);">${escapeHtml(mb.monthLabel)}</strong>
+                      ${StatusChip({ status: mb.pct >= 90 ? 'Paid' : mb.pct >= 60 ? 'Free' : 'Due', label: `${mb.pct}%` })}
+                    </div>
+                    <div class="sp-caption">
+                      Attended <strong>${mb.attendedCount}</strong> of <strong>${mb.totalClassesInMonth}</strong> ${mb.totalClassesInMonth === 1 ? 'class happened' : 'classes happened'} · <strong>${mb.hours}h</strong>
+                    </div>
+                    ${mb.specialCount > 0 ? `<div class="sp-caption" style="color:var(--sp-free);">Includes ${mb.specialCount} Special ${mb.specialCount === 1 ? 'Class' : 'Classes'}</div>` : ''}
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
             ${stuSessions.length > 0 ? `
-              <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px;">
-                ${stuSessions.slice(0, 12).map(s => `
-                  <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:10px;background:var(--sp-surface-muted);border:1px solid var(--sp-border);font-size:14px;">
+              <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">
+                ${stuSessions.slice(0, 24).map(s => `
+                  <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:10px;background:var(--sp-surface-muted);border:1px solid ${s.isSpecialClass ? 'var(--sp-free-border)' : 'var(--sp-border)'};font-size:14px;">
                     <div>
-                      <strong style="color:var(--sp-text);">${escapeHtml(s.topic)}</strong>
+                      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                        <strong style="color:var(--sp-text);">${escapeHtml(s.topic)}</strong>
+                        ${s.isSpecialClass ? `<span style="font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--sp-free-bg);color:var(--sp-free);border:1px solid var(--sp-free-border);">Special Class</span>` : ''}
+                      </div>
                       <div class="sp-caption">${formatConsistentDate(s.date)} · ${escapeHtml(s.branchName)}${s.present ? ` · ${s.hours}h` : ''}</div>
                     </div>
                     ${StatusChip({ status: s.present ? 'Paid' : 'Due', label: s.status })}
@@ -1116,6 +1174,12 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
         openDrawer();
       }
     });
+    container.querySelector('#stu-prof-view-as-btn')?.addEventListener('click', () => {
+      store.setViewAsPreview?.({ mode: 'student', studentId: activeStudent.id, name: activeStudent.name });
+      showToast(`Previewing Student Portal as "${activeStudent.name}".`, 'info');
+      if (typeof window.__navigateToTab === 'function') window.__navigateToTab('student_portal');
+      else if (typeof switchTab === 'function') switchTab('student_portal');
+    });
     container.querySelector('#stu-prof-delete')?.addEventListener('click', () => {
       openDeleteStudentConfirm(activeStudent);
     });
@@ -1154,9 +1218,10 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
       else if (typeof switchTab === 'function') switchTab('tournaments');
     });
 
+    container.querySelector('#sp-add-prev-month-btn')?.addEventListener('click', openAddPreviousMonthModal);
     container.querySelectorAll('.sp-month-cell-trigger').forEach(btn => {
       btn.addEventListener('click', () => {
-        const cell = monthCells[Number(btn.dataset.monthIdx)];
+        const cell = monthCells[Number(btn.dataset.monthIdx)] || monthCells.find(c => c.ym === btn.dataset.ym);
         if (cell) openMonthFeePopover(cell);
       });
     });
@@ -1266,8 +1331,9 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     const matchesBranch = filterBranch === 'ALL' || s.branchId === filterBranch;
     const matchesBatch = filterBatch === 'ALL' || s.batch === filterBatch;
     const isDue = hasFeesDue(s, orders);
+    const isFrozenStu = s.feeStatus === 'Frozen';
     const isFreeStu = s.feeStatus === 'Free';
-    const isPaidStu = !isFreeStu && !isDue;
+    const isPaidStu = !isFreeStu && !isFrozenStu && !isDue;
     const isInactive = s.status === 'Inactive' || s.archived === true;
     const matchesStatus =
       filterStatus === 'ALL' ||
@@ -1275,19 +1341,20 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
       (filterStatus === 'inactive' && isInactive) ||
       (filterStatus === 'paid' && isPaidStu) ||
       (filterStatus === 'free' && isFreeStu) ||
+      (filterStatus === 'frozen' && isFrozenStu) ||
       (filterStatus === 'fees_due' && isDue);
     return matchesQ && matchesBranch && matchesBatch && matchesStatus;
   });
 
   if (sortBy !== 'DEFAULT') {
-    const getFeeMoney = (s) => (s.feeStatus === 'Free' ? 0 : (Number(s.monthlyFee) || 4500));
-    const getFeeCat = (s) => (s.feeStatus === 'Free' ? 'Free' : hasFeesDue(s, orders) ? 'Due' : 'Paid');
+    const getFeeMoney = (s) => ((s.feeStatus === 'Free' || s.feeStatus === 'Frozen') ? 0 : (Number(s.monthlyFee) || 4500));
+    const getFeeCat = (s) => (s.feeStatus === 'Free' ? 'Free' : s.feeStatus === 'Frozen' ? 'Frozen' : hasFeesDue(s, orders) ? 'Due' : 'Paid');
     const rankMap = sortBy === 'FREE_FIRST'
-      ? { Free: 0, Paid: 1, Due: 2 }
+      ? { Free: 0, Paid: 1, Frozen: 2, Due: 3 }
       : sortBy === 'PAID_FIRST'
-        ? { Paid: 0, Free: 1, Due: 2 }
+        ? { Paid: 0, Free: 1, Frozen: 2, Due: 3 }
         : sortBy === 'DUE_FIRST'
-          ? { Due: 0, Paid: 1, Free: 2 }
+          ? { Due: 0, Paid: 1, Free: 2, Frozen: 3 }
           : null;
     filtered.sort((a, b) => {
       if (sortBy === 'NAME_ASC') return String(a.name || '').localeCompare(String(b.name || ''));
@@ -1301,14 +1368,14 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     });
   }
 
-  const filteredTotalMoney = filtered.reduce((sum, s) => sum + (s.feeStatus === 'Free' ? 0 : (Number(s.monthlyFee) || 4500)), 0);
+  const filteredTotalMoney = filtered.reduce((sum, s) => sum + ((s.feeStatus === 'Free' || s.feeStatus === 'Frozen') ? 0 : (Number(s.monthlyFee) || 4500)), 0);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   if (currentPage > totalPages) currentPage = totalPages;
   const pageItems = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   const avgRating = students.length ? Math.round(students.reduce((a, s) => a + (Number(s.rating) || 1200), 0) / students.length) : 1200;
-  const attMetricsMap = new Map(students.map(s => [s.id, getStudentRealAttMetrics(s, allAttSessions, currentMonthYm)]));
+  const attMetricsMap = new Map(students.map(s => [s.id, getStudentRealAttMetrics(s, allAttSessions, currentMonthYm, allClassSchedules)]));
   const avgAttendance = students.length
     ? Math.round(students.reduce((a, s) => a + (attMetricsMap.get(s.id)?.pct ?? 0), 0) / students.length)
     : 0;
@@ -1411,6 +1478,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
           <option value="ALL" ${filterStatus === 'ALL' ? 'selected' : ''}>All status</option>
           <option value="paid" ${filterStatus === 'paid' ? 'selected' : ''}>Paid Only</option>
           <option value="free" ${filterStatus === 'free' ? 'selected' : ''}>Free Studying</option>
+          <option value="frozen" ${filterStatus === 'frozen' ? 'selected' : ''}>Frozen (Ice)</option>
           <option value="fees_due" ${filterStatus === 'fees_due' ? 'selected' : ''}>Fees due</option>
           <option value="active" ${filterStatus === 'active' ? 'selected' : ''}>Active</option>
           <option value="inactive" ${filterStatus === 'inactive' ? 'selected' : ''}>Inactive</option>
@@ -1479,8 +1547,8 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
                   <div class="ds-caption">Branch: <b style="color:var(--ds-text);">${escapeHtml(s.branchName || '-')}</b></div>
                   <div class="ds-caption">Attendance: <b style="color:${att.color};">${stuM.total > 0 ? `${att.val}% (${stuM.monthHours}h mo)` : `0% (${stuM.dailyHours}h/d)`}</b></div>
-                  <div class="ds-caption">Fee Status: <b style="color:${s.feeStatus === 'Free' ? '#7c3aed' : hasFeesDue(s, orders) ? '#dc2626' : '#059669'};">${s.feeStatus === 'Free' ? 'Free Studying' : hasFeesDue(s, orders) ? 'Due' : 'Paid'}</b></div>
-                  <div class="ds-caption">Monthly Fee: <b class="ds-num">${s.feeStatus === 'Free' ? 'Rs. 0' : formatCompactRs(Number(s.monthlyFee) || 4500)}</b></div>
+                  <div class="ds-caption">Fee Status: <b style="color:${s.feeStatus === 'Free' ? '#7c3aed' : s.feeStatus === 'Frozen' ? '#0284c7' : hasFeesDue(s, orders) ? '#dc2626' : '#059669'};">${s.feeStatus === 'Free' ? 'Free Studying' : s.feeStatus === 'Frozen' ? 'Frozen (Ice)' : hasFeesDue(s, orders) ? 'Due' : 'Paid'}</b></div>
+                  <div class="ds-caption">Monthly Fee: <b class="ds-num">${(s.feeStatus === 'Free' || s.feeStatus === 'Frozen') ? 'Rs. 0' : formatCompactRs(Number(s.monthlyFee) || 4500)}</b></div>
                 </div>
                 <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--ds-border);">
                   <span class="ds-caption">${s.tournamentsPlayed?.length || 0} events · ${s.tournamentPoints ?? 0} pts</span>
@@ -1564,10 +1632,10 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                     <td>
                       <div style="display:flex;align-items:center;gap:5px;font-weight:600;">
                         ${StatusChip({
-                          status: s.feeStatus === 'Free' ? 'Free' : hasFeesDue(s, orders) ? 'Due' : 'Paid',
-                          label: s.feeStatus === 'Free' ? 'Free' : hasFeesDue(s, orders) ? 'Due' : 'Paid'
+                          status: s.feeStatus === 'Free' ? 'Free' : s.feeStatus === 'Frozen' ? 'Frozen' : hasFeesDue(s, orders) ? 'Due' : 'Paid',
+                          label: s.feeStatus === 'Free' ? 'Free' : s.feeStatus === 'Frozen' ? 'Frozen' : hasFeesDue(s, orders) ? 'Due' : 'Paid'
                         })}
-                        <span class="ds-num" style="font-size:12px;">${s.feeStatus === 'Free' ? 'Rs. 0' : formatCompactRs(Number(s.monthlyFee) || 4500)}</span>
+                        <span class="ds-num" style="font-size:12px;">${(s.feeStatus === 'Free' || s.feeStatus === 'Frozen') ? 'Rs. 0' : formatCompactRs(Number(s.monthlyFee) || 4500)}</span>
                       </div>
                       <div class="ds-caption ds-num" style="margin-top:2px;">${pluralize(evCount, 'event')} · ${s.tournamentPoints ?? 0} pts</div>
                     </td>
@@ -1802,9 +1870,31 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                   <label class="ds-caption" style="display:block;margin-bottom:4px;">Monthly Fee (LKR)</label>
                   <input id="sf-fee" type="number" class="ds-input ds-num" value="${editingStudent?.monthlyFee || 4500}" />
                 </div>
-                <div style="grid-column:span 2;">
+                <div>
                   <label class="ds-caption" style="display:block;margin-bottom:4px;">Hours Per Day (Default: 2 hours)</label>
                   <input id="sf-hours-per-day" type="number" min="0.5" max="12" step="0.5" class="ds-input ds-num" value="${Number(editingStudent?.hoursPerDay ?? editingStudent?.dailyHours) || 2}" />
+                </div>
+                <div>
+                  <label class="ds-caption" style="display:block;margin-bottom:4px;">Joined / Enrolled Date</label>
+                  <input id="sf-enrolled-date" type="date" class="ds-input ds-num" value="${escapeHtml((editingStudent?.enrolledDate || editingStudent?.createdAt || new Date().toISOString()).slice(0, 10))}" />
+                </div>
+                <div style="grid-column:span 2;padding:10px 12px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+                    <label class="ds-caption" style="margin:0;font-weight:700;color:var(--ds-text);">Add Previous Months (Optional — before Joined Date)</label>
+                  </div>
+                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                    <input type="month" id="sf-prev-month-picker" class="ds-input" style="flex:1;min-width:150px;" />
+                    <button type="button" id="sf-prev-month-add-btn" class="ds-btn ds-btn-secondary ds-btn-sm">+ Add Month</button>
+                  </div>
+                  <div id="sf-prev-months-list" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+                    ${(Array.isArray(editingStudent?.addedFeeMonths) ? editingStudent.addedFeeMonths : []).map(ym => `
+                      <span class="ds-badge neutral sf-prev-chip" data-ym="${escapeHtml(ym)}" style="gap:6px;">
+                        <span>${escapeHtml(formatYmLabel(ym))}</span>
+                        <button type="button" class="sf-prev-chip-del" data-ym="${escapeHtml(ym)}" style="border:none;background:none;color:var(--ds-danger);cursor:pointer;padding:0;font-weight:800;">&times;</button>
+                      </span>
+                    `).join('')}
+                  </div>
+                  <input type="hidden" id="sf-prev-months-val" value="${escapeHtml(JSON.stringify(Array.isArray(editingStudent?.addedFeeMonths) ? editingStudent.addedFeeMonths : []))}" />
                 </div>
               </div>
             </div>
@@ -1875,6 +1965,46 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     if (fileInput) fileInput.value = '';
     if (prev) prev.innerHTML = Icon('user', { size: 22 });
     if (clr) clr.style.display = 'none';
+  });
+
+  const prevMonthsHidden = container.querySelector('#sf-prev-months-val');
+  const prevMonthsList = container.querySelector('#sf-prev-months-list');
+  const prevMonthPicker = container.querySelector('#sf-prev-month-picker');
+  const syncPrevMonthChips = (arr) => {
+    const clean = Array.from(new Set(arr.filter(m => /^\d{4}-\d{2}$/.test(String(m))))).sort();
+    if (prevMonthsHidden) prevMonthsHidden.value = JSON.stringify(clean);
+    if (prevMonthsList) {
+      prevMonthsList.innerHTML = clean.map(ym => `
+        <span class="ds-badge neutral sf-prev-chip" data-ym="${escapeHtml(ym)}" style="gap:6px;">
+          <span>${escapeHtml(formatYmLabel(ym))}</span>
+          <button type="button" class="sf-prev-chip-del" data-ym="${escapeHtml(ym)}" style="border:none;background:none;color:var(--ds-danger);cursor:pointer;padding:0;font-weight:800;">&times;</button>
+        </span>
+      `).join('');
+      prevMonthsList.querySelectorAll('.sf-prev-chip-del').forEach(btn => {
+        btn.addEventListener('click', () => {
+          syncPrevMonthChips(clean.filter(x => x !== btn.dataset.ym));
+        });
+      });
+    }
+  };
+  if (prevMonthsList) {
+    prevMonthsList.querySelectorAll('.sf-prev-chip-del').forEach(btn => {
+      btn.addEventListener('click', () => {
+        try {
+          const cur = JSON.parse(prevMonthsHidden?.value || '[]');
+          syncPrevMonthChips(Array.isArray(cur) ? cur.filter(x => x !== btn.dataset.ym) : []);
+        } catch (_) {}
+      });
+    });
+  }
+  container.querySelector('#sf-prev-month-add-btn')?.addEventListener('click', () => {
+    const val = prevMonthPicker?.value || '';
+    if (!/^\d{4}-\d{2}$/.test(val)) return showToast('Select a month (YYYY-MM) to add.', 'error');
+    try {
+      const cur = JSON.parse(prevMonthsHidden?.value || '[]');
+      syncPrevMonthChips([...(Array.isArray(cur) ? cur : []), val]);
+      if (prevMonthPicker) prevMonthPicker.value = '';
+    } catch (_) {}
   });
 
   // Inline Quick Create Branch & Coach (Connected across entire system)
@@ -2026,6 +2156,13 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
       portalAllowGoogle,
       monthlyFee: Number(container.querySelector('#sf-fee')?.value) || 4500,
       hoursPerDay: Math.max(0.5, Number(container.querySelector('#sf-hours-per-day')?.value) || 2),
+      enrolledDate: container.querySelector('#sf-enrolled-date')?.value || undefined,
+      addedFeeMonths: (() => {
+        try {
+          const parsed = JSON.parse(container.querySelector('#sf-prev-months-val')?.value || '[]');
+          return Array.isArray(parsed) ? parsed : [];
+        } catch (_) { return []; }
+      })(),
       photoUrl: container.querySelector('#sf-photo-data')?.value ?? (editingStudent?.photoUrl || ''),
       school: container.querySelector('#sf-school')?.value?.trim(),
       address: container.querySelector('#sf-address')?.value?.trim()

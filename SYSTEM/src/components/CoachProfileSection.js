@@ -497,6 +497,9 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
           <span class="ds-caption">Coach Profile · ${escapeHtml(coach.code || 'NCU-STAFF')}</span>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="coa-prof-view-as-btn" class="ds-btn ds-btn-secondary ds-btn-sm" title="Preview Coach Portal as this coach sees it">
+            ${Icon('eye', { size: 14 })}<span>View as Coach</span>
+          </button>
           ${coach.phone || coach.whatsapp ? `
             <button type="button" id="coa-prof-wa" class="ds-btn ds-btn-secondary ds-btn-sm" style="color:#059669;border-color:rgba(16,185,129,0.4);">
               ${Icon('message-circle', { size: 14 })}<span>WhatsApp</span>

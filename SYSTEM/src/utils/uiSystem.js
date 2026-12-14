@@ -87,7 +87,8 @@ const ICON_PATHS = {
   'chess-knight': '<path d="M19 21H5v-2a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v2Z"/><path d="M8 17c.5-3.5 1-5.5 3-7.5l-2.5.5-2-2.5 2-4 3-1 1.5 1.5c2.5 0 5 2.5 5 6.5 0 2.5-1 4.5-2 6.5"/><circle cx="10.5" cy="6.5" r="0.5"/>',
   'chess-king': '<path d="M12 2v4"/><path d="M10 4h4"/><path d="M7 17h10l1.5-6.5a3 3 0 0 0-5.2-2.5L12 9.5 10.7 8a3 3 0 0 0-5.2 2.5L7 17Z"/><path d="M5 21h14v-2a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v2Z"/>',
   'chess-pawn': '<circle cx="12" cy="7" r="3"/><path d="M9 10h6l-1 4 2 3H8l2-3-1-4Z"/><path d="M6 21h12v-2a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v2Z"/>',
-  'chess-board': '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/>'
+  'chess-board': '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/>',
+  'snowflake': '<line x1="2" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="22"/><path d="m20 16-4-4 4-4"/><path d="m4 8 4 4-4 4"/><path d="m16 4-4 4-4-4"/><path d="m8 20 4-4 4 4"/>'
 };
 
 export function Icon(name, { size = 18, color = 'currentColor', strokeWidth = 1.65, className = '' } = {}) {
@@ -176,6 +177,7 @@ export function openCommandPalette(store, onNavigate) {
 
   const rawRoutes = [
     { label: 'My Profile & Class Times', tab: 'student_portal', group: 'Student Portal', icon: 'user' },
+    { label: 'Coach Portal & My Classes', tab: 'coach_portal', group: 'Coach Portal', icon: 'chess-king' },
     { label: 'Academy Dashboard & 3D', tab: 'dashboard', group: 'Navigate', icon: 'layout-dashboard' },
     { label: 'Fee Billing & Chess POS', tab: 'shop_pos', group: 'Navigate', icon: 'shopping-cart' },
     { label: 'Branches, Coaches & Tables', tab: 'branches_coaches', group: 'Navigate', icon: 'building' },

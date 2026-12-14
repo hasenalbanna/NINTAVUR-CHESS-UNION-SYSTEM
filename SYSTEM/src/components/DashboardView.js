@@ -87,13 +87,12 @@ export function renderDashboard(container, store, onNavigate) {
 
   const activeStudents = students.filter(s => s && s.status !== 'left' && s.status !== 'inactive');
   const paidStudents = activeStudents.filter(s => {
+    const fs = String(s.feeStatus || '').toLowerCase();
+    if (fs === 'paid' || fs === 'free' || fs === 'frozen') return true;
     const mf = s.monthlyFees && s.monthlyFees[currentMonthKey];
-    return mf && (mf.status === 'paid' || mf.status === 'free');
+    return mf && (mf.status === 'paid' || mf.status === 'free' || mf.status === 'frozen');
   });
-  const dueStudents = activeStudents.filter(s => {
-    const mf = s.monthlyFees && s.monthlyFees[currentMonthKey];
-    return !mf || (mf.status !== 'paid' && mf.status !== 'free');
-  });
+  const dueStudents = activeStudents.filter(s => !paidStudents.includes(s));
 
   // Inventory metrics
   const totalItemsCount = products.reduce((sum, p) => sum + Math.max(0, Number(p.stock) || 0), 0);

@@ -1,18 +1,33 @@
 // ==========================================================================
 // NINTAVUR CHESS UNION — DEDICATED STUDENT PORTAL (READ-ONLY)
-// Shows ONLY the signed-in student's profile, class times, attendance & fees
+// Shows ONLY the signed-in student's profile, class times, monthly held-class
+// attendance & joined-onward monthly fees (including Frozen Ice months)
 // ==========================================================================
 import { escapeHtml, formatCurrency, formatDate, showToast } from '../utils/helpers.js';
 import { getBeltBadgeFromRating } from '../utils/chessAcademyEngine.js';
-import { Icon, renderBadge, renderEmptyState, renderPageHeader, renderStatCard } from '../utils/uiSystem.js';
+import { Icon, renderBadge, renderEmptyState, renderStatCard } from '../utils/uiSystem.js';
+import {
+  getStudentFeeMonthEntries,
+  getStudentMonthlyAttendanceData,
+  formatYmLabel
+} from '../utils/academyMetrics.js';
+
+function getStudentInitials(name = '') {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'ST';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
 
 export function renderStudentPortalView(container, store) {
   const user = store.currentUser || {};
+  const preview = store.viewAsPreview?.mode === 'student' ? store.viewAsPreview : null;
   const student = store.getMyStudentProfile ? store.getMyStudentProfile() : null;
   const currency = store.settings?.currency || 'LKR';
 
   const todayIso = new Date().toISOString().split('T')[0];
   const allSchedules = Array.isArray(store.classSchedules) ? store.classSchedules : [];
+  const allAttSessions = Array.isArray(store.attendanceSessions) ? store.attendanceSessions : [];
   const branches = Array.isArray(store.branches) ? store.branches : [];
   const coaches = Array.isArray(store.coaches) ? store.coaches : [];
   const studentBranch = student
@@ -28,17 +43,21 @@ export function renderStudentPortalView(container, store) {
     : [];
   const resolvedCoachesText = branchCoachList.length > 0
     ? branchCoachList.map(c => (c.fideTitle && c.fideTitle !== 'None / Executive Official' ? `${c.fideTitle.split(' ')[0]} ${c.name}` : c.name)).join(', ')
-    : (student?.coachName || '');
+    : (student?.coachName && student.coachName !== 'FM Kavindu Perera' ? student.coachName : '');
 
   const mySchedules = student
     ? allSchedules
         .filter(cs => {
+          const isSpec = Boolean(cs.isSpecialClass || cs.classType === 'special');
+          if (isSpec) {
+            return Array.isArray(cs.studentIds) && cs.studentIds.some(id => String(id) === String(student.id));
+          }
           if (Array.isArray(cs.studentIds) && cs.studentIds.length > 0) {
             return cs.studentIds.some(id => String(id) === String(student.id));
           }
           return (
             (student.branchId && String(cs.branchId || '') === String(student.branchId)) ||
-            (student.branchName && String(cs.branchName || '').toLowerCase().trim() === String(student.branchName || '').toLowerCase().trim())
+            (student.branchName && String(cs.branchName || '').toLowerCase().trim() === String(student.branchName).toLowerCase().trim())
           );
         })
         .sort((a, b) => `${a.date || ''} ${a.startTime || ''}`.localeCompare(`${b.date || ''} ${b.startTime || ''}`))
@@ -55,64 +74,76 @@ export function renderStudentPortalView(container, store) {
       )
     : [];
 
-  const attendanceSessions = student && Array.isArray(store.attendanceSessions)
-    ? store.attendanceSessions
-        .map(sess => {
-          if (!sess) return null;
-          let status = null;
-          if (sess.records && typeof sess.records === 'object' && !Array.isArray(sess.records)) {
-            if (sess.records[student.id] !== undefined) status = sess.records[student.id];
-          } else if (Array.isArray(sess.records)) {
-            const rec = sess.records.find(r => r && String(r.studentId || r.id || '') === String(student.id));
-            if (rec) status = rec.status || (rec.present === false ? 'Absent' : 'Present');
-          } else if (Array.isArray(sess.presentIds) && sess.presentIds.includes(student.id)) {
-            status = 'Present';
-          }
-          if (status === null) return null;
-          const stLower = String(status).toLowerCase();
-          return {
-            date: sess.date || sess.createdAt || '',
-            branchName: sess.branchName || student.branchName || '',
-            topic: sess.topic || sess.groupName || 'Regular Training Session',
-            present: stLower === 'present' || stLower === 'late' || stLower === 'excused'
-          };
-        })
-        .filter(Boolean)
-        .sort((a, b) => String(b.date).localeCompare(String(a.date)))
-        .slice(0, 12)
-    : [];
-  const realTotalAtt = attendanceSessions.length;
-  const realPresentAtt = attendanceSessions.filter(a => a.present).length;
-  const realAttPct = realTotalAtt > 0 ? Math.round((realPresentAtt / realTotalAtt) * 100) : Number(student?.attendancePct ?? 0);
+  const attMetrics = getStudentMonthlyAttendanceData(student, allAttSessions, allSchedules);
+  const attendanceEvents = attMetrics.events.slice(0, 14);
+  const monthlyBreakdown = [...(attMetrics.monthlyBreakdown || [])].reverse();
+  const realTotalAtt = attMetrics.total;
+  const realPresentAtt = attMetrics.present;
+  const realAttPct = attMetrics.pct;
 
+  const feeSummary = student ? getStudentFeeMonthEntries(student) : { entries: [], paidCount: 0, freeCount: 0, frozenCount: 0, dueCount: 0, enrolledYM: '' };
   const belt = getBeltBadgeFromRating(student?.rating || 1200);
-  const isPaid = String(student?.feeStatus || '').toLowerCase() === 'paid';
+  const curFeeStatus = String(student?.feeStatus || 'Paid');
+  const isPaid = curFeeStatus.toLowerCase() === 'paid' || curFeeStatus.toLowerCase() === 'free';
+  const isFrozenStatus = curFeeStatus.toLowerCase() === 'frozen';
 
   container.innerHTML = `
     <style>
+      .ncu-sp-root { padding: 18px 22px 48px; max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+      .ncu-sp-hero {
+        position: relative; overflow: hidden; border-radius: 18px; padding: 22px 24px;
+        background: linear-gradient(135deg, #07131f 0%, #0b2434 55%, #071722 100%);
+        border: 1.5px solid rgba(52, 211, 153, 0.35); color: #f8fafc;
+        box-shadow: 0 22px 48px -14px rgba(2, 6, 23, 0.55);
+        display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;
+      }
+      .ncu-sp-ice-chip {
+        background: linear-gradient(135deg, rgba(14,116,144,0.28), rgba(56,189,248,0.16));
+        border: 1px solid rgba(125,211,252,0.55); color: #0284c7;
+      }
+      [data-theme="dark"] .ncu-sp-ice-chip { color: #7dd3fc; }
       @media (max-width: 768px) {
-        .ncu-student-portal-root { padding: 0 0 72px !important; width: 100% !important; box-sizing: border-box !important; }
-        .sp-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; margin-bottom: 12px !important; }
-        .sp-main-grid { grid-template-columns: 1fr !important; gap: 10px !important; }
+        .ncu-sp-root { padding: 10px 8px 72px !important; width: 100% !important; box-sizing: border-box !important; gap: 12px !important; }
+        .ncu-sp-hero { padding: 16px; }
+        .sp-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; }
+        .sp-main-grid { grid-template-columns: 1fr !important; gap: 12px !important; }
       }
     </style>
-    <div class="ncu-student-portal-root" style="padding:20px 24px 48px;max-width:1280px;margin:0 auto;">
-      ${renderPageHeader({
-        title: student ? `Welcome, ${escapeHtml(student.name)}` : 'Student Portal',
-        description: student
-          ? `${escapeHtml(student.studentNo || 'NCU Student')} • ${escapeHtml(student.branchName || 'Nintavur Chess Union')} • Read-Only Student Access (${escapeHtml(user.email || student.email || '')})`
-          : `Signed in as ${escapeHtml(user.email || 'Student')} • Personal Profile & Class Timetable`,
-        actionsHtml: `
-          ${renderBadge({ text: 'Student Portal (Profile & Class Times)', variant: 'primary' })}
-          <button id="sp-change-pwd-btn" class="ds-btn ds-btn-secondary">
-            ${Icon('settings', { size: 15 })}
-            <span>Change Password</span>
+
+    <div class="ncu-sp-root">
+      ${preview ? `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;border-radius:12px;background:linear-gradient(90deg,rgba(16,185,129,0.16),rgba(14,165,233,0.14));border:1px solid rgba(16,185,129,0.45);color:var(--ds-text);">
+          <div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;">
+            ${Icon('eye', { size: 16, color: '#10b981' })}
+            <span>Admin Preview Mode — Viewing Student Portal as <strong>${escapeHtml(student?.name || preview.name || 'Student')}</strong></span>
+          </div>
+          <button type="button" id="sp-exit-preview-btn" class="ds-btn ds-btn-primary ds-btn-sm">
+            ${Icon('x', { size: 14 })}<span>Exit to Admin View</span>
           </button>
-        `
-      })}
+        </div>
+      ` : ''}
+
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div>
+          <h1 style="margin:0;font-size:24px;font-weight:800;color:var(--ds-text);">${student ? `Welcome, ${escapeHtml(student.name)}` : 'Student Portal'}</h1>
+          <p class="ds-caption" style="margin:3px 0 0;">
+            ${student
+              ? `${escapeHtml(student.studentNo || 'NCU Student')} • ${escapeHtml(student.branchName || 'Nintavur Chess Union')} • Joined ${escapeHtml(formatYmLabel(feeSummary.enrolledYM))} • ${escapeHtml(user.email || student.email || '')}`
+              : `Signed in as ${escapeHtml(user.email || 'Student')} • Personal Profile & Class Timetable`}
+          </p>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          ${renderBadge({ text: 'Student Portal (Profile & Class Times)', variant: 'primary' })}
+          ${!preview && user.authProvider === 'company' ? `
+            <button id="sp-change-pwd-btn" class="ds-btn ds-btn-secondary ds-btn-sm">
+              ${Icon('lock', { size: 14 })}<span>Change Password</span>
+            </button>
+          ` : ''}
+        </div>
+      </div>
 
       ${!student ? `
-        <div class="ds-card" style="padding:36px;text-align:center;margin-top:16px;">
+        <div class="ds-card" style="padding:36px;text-align:center;">
           ${renderEmptyState({
             icon: 'user',
             title: 'Student Profile Not Linked Yet',
@@ -120,7 +151,41 @@ export function renderStudentPortalView(container, store) {
           })}
         </div>
       ` : `
-        <div class="ds-kpi-grid sp-stats-grid" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:20px;">
+        <!-- Beautiful Student Hero Banner -->
+        <section class="ncu-sp-hero" aria-label="Student summary banner">
+          <div style="display:flex;align-items:center;gap:16px;min-width:0;">
+            <div style="width:76px;height:76px;border-radius:18px;overflow:hidden;border:2px solid rgba(52,211,153,0.55);background:linear-gradient(135deg,#059669,#0284c7);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+              ${student.photoUrl
+                ? `<img src="${escapeHtml(student.photoUrl)}" alt="${escapeHtml(student.name)}" style="width:100%;height:100%;object-fit:cover;" />`
+                : `<span style="font-size:24px;font-weight:900;color:#fff;">${escapeHtml(getStudentInitials(student.name))}</span>`
+              }
+            </div>
+            <div style="min-width:0;">
+              <div style="font-size:11px;font-weight:800;letter-spacing:0.1em;text-transform:uppercase;color:#6ee7b7;">Nintavur Chess Union · Academy Player</div>
+              <h2 style="margin:4px 0 0;font-size:24px;font-weight:900;color:#fff;">${escapeHtml(student.name)}</h2>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;font-size:12px;color:#cbd5e1;">
+                <span style="padding:2px 9px;border-radius:999px;background:rgba(255,255,255,0.1);font-weight:700;">${escapeHtml(student.studentNo || 'NCU-STU')}</span>
+                <span style="padding:2px 9px;border-radius:999px;background:rgba(16,185,129,0.18);color:#6ee7b7;font-weight:700;">ELO ${Number(student.rating) || 1200}</span>
+                <span style="padding:2px 9px;border-radius:999px;background:rgba(56,189,248,0.16);color:#7dd3fc;font-weight:700;">${attMetrics.dailyHours}h/day · ${attMetrics.monthHours}h this mo</span>
+              </div>
+              <div style="font-size:12px;color:#94a3b8;margin-top:6px;">
+                ${escapeHtml(student.branchName || 'Main Branch')}${resolvedCoachesText ? ` • Coach: <strong style="color:#fff;">${escapeHtml(resolvedCoachesText)}</strong>` : ''} • Joined: <strong style="color:#fff;">${escapeHtml(formatYmLabel(feeSummary.enrolledYM))}</strong>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <div style="padding:10px 14px;border-radius:12px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);min-width:110px;">
+              <div style="font-size:11px;color:#94a3b8;">Classes Held</div>
+              <div class="ds-num" style="font-size:18px;font-weight:800;color:#fff;">${realPresentAtt} / ${realTotalAtt}</div>
+            </div>
+            <div style="padding:10px 14px;border-radius:12px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);min-width:110px;">
+              <div style="font-size:11px;color:#94a3b8;">Attendance</div>
+              <div class="ds-num" style="font-size:18px;font-weight:800;color:#6ee7b7;">${realAttPct}%</div>
+            </div>
+          </div>
+        </section>
+
+        <div class="ds-kpi-grid sp-stats-grid" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;">
           ${renderStatCard({
             label: 'Classical / Rapid Rating',
             value: `${Number(student.rating) || 1200} ELO`,
@@ -140,18 +205,18 @@ export function renderStudentPortalView(container, store) {
           ${renderStatCard({
             label: 'Attendance Rate',
             value: `${realAttPct}%`,
-            delta: `${realPresentAtt}/${realTotalAtt} classes`,
+            delta: `${realPresentAtt}/${realTotalAtt} classes · ${attMetrics.monthHours}h mo`,
             deltaType: 'up',
             icon: 'check-circle',
             accent: 'success'
           })}
           ${renderStatCard({
             label: 'Monthly Fee Status',
-            value: escapeHtml(student.feeStatus || 'Active'),
-            delta: `${formatCurrency(student.monthlyFee || 0, currency)}/mo`,
-            deltaType: isPaid ? 'up' : 'down',
-            icon: 'credit-card',
-            accent: isPaid ? 'success' : 'warning'
+            value: isFrozenStatus ? 'Frozen (Ice)' : escapeHtml(curFeeStatus),
+            delta: `${feeSummary.paidCount} paid · ${feeSummary.frozenCount > 0 ? `${feeSummary.frozenCount} frozen · ` : ''}${feeSummary.dueCount} due`,
+            deltaType: isPaid || isFrozenStatus ? 'up' : 'down',
+            icon: isFrozenStatus ? 'snowflake' : 'credit-card',
+            accent: isPaid || isFrozenStatus ? 'success' : 'warning'
           })}
         </div>
 
@@ -165,7 +230,7 @@ export function renderStudentPortalView(container, store) {
                   </div>
                   <div>
                     <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);">My Class Times &amp; Schedule</h3>
-                    <p style="margin:2px 0 0;font-size:12px;color:var(--ds-text-muted);">Assigned branch &amp; training sessions for ${escapeHtml(student.name)}</p>
+                    <p style="margin:2px 0 0;font-size:12px;color:var(--ds-text-muted);">Assigned branch &amp; special training sessions for ${escapeHtml(student.name)}</p>
                   </div>
                 </div>
                 ${renderBadge({ text: escapeHtml(student.branchName || 'Assigned Branch'), variant: 'primary' })}
@@ -187,11 +252,13 @@ export function renderStudentPortalView(container, store) {
                 <div style="display:flex;flex-direction:column;gap:10px;">
                   ${upcomingSchedules.map(cs => {
                     const isToday = cs.date === todayIso;
+                    const isSpec = Boolean(cs.isSpecialClass || cs.classType === 'special');
                     return `
-                      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;border-radius:10px;border:1px solid ${isToday ? 'var(--ds-accent)' : 'var(--ds-border)'};background:${isToday ? 'rgba(37,99,235,0.06)' : 'var(--ds-surface)'};flex-wrap:wrap;">
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;border-radius:10px;border:1px solid ${isSpec ? 'rgba(139,92,246,0.45)' : isToday ? 'var(--ds-accent)' : 'var(--ds-border)'};background:${isSpec ? 'rgba(139,92,246,0.06)' : isToday ? 'rgba(37,99,235,0.06)' : 'var(--ds-surface)'};flex-wrap:wrap;">
                         <div>
                           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                             <span style="font-weight:700;font-size:14px;color:var(--ds-text);">${escapeHtml(cs.groupName || student.batch || 'Chess Training Class')}</span>
+                            ${isSpec ? `<span style="font-size:10px;font-weight:800;padding:2px 8px;border-radius:999px;background:rgba(139,92,246,0.14);color:#7c3aed;">Special Class</span>` : ''}
                             ${isToday ? renderBadge({ text: 'Today', variant: 'success' }) : ''}
                           </div>
                           <div style="font-size:12px;color:var(--ds-text-muted);margin-top:4px;">
@@ -228,16 +295,38 @@ export function renderStudentPortalView(container, store) {
             </section>
 
             <section class="ds-card" style="padding:20px;">
-              <h3 style="margin:0 0 12px;font-size:15px;font-weight:800;color:var(--ds-text);">Recent Class Attendance</h3>
-              ${attendanceSessions.length > 0 ? `
-                <div style="display:flex;flex-direction:column;gap:8px;">
-                  ${attendanceSessions.map(att => `
-                    <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:8px;background:var(--ds-surface-2);font-size:13px;">
-                      <div>
-                        <div style="font-weight:600;color:var(--ds-text);">${escapeHtml(att.topic)}</div>
-                        <div style="font-size:11px;color:var(--ds-text-muted);">${att.date ? formatDate(att.date) : ''} • ${escapeHtml(att.branchName)}</div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+                <div>
+                  <h3 style="margin:0;font-size:15px;font-weight:800;color:var(--ds-text);">Monthly Class Attendance</h3>
+                  <p class="ds-caption" style="margin:2px 0 0;">All classes happened in each month vs attended (${realPresentAtt}/${realTotalAtt})</p>
+                </div>
+                ${renderBadge({ text: `${realAttPct}% Overall`, variant: realAttPct >= 90 ? 'success' : 'primary' })}
+              </div>
+              ${monthlyBreakdown.length > 0 ? `
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;margin-bottom:12px;">
+                  ${monthlyBreakdown.map(mb => `
+                    <div style="padding:9px 11px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
+                      <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;font-weight:700;">
+                        <span>${escapeHtml(mb.monthLabel)}</span>
+                        <span style="color:${mb.pct >= 90 ? 'var(--ds-success)' : 'var(--ds-accent)'};">${mb.pct}%</span>
                       </div>
-                      ${renderBadge({ text: att.present ? 'Present' : 'Absent', variant: att.present ? 'success' : 'danger' })}
+                      <div class="ds-caption" style="margin-top:2px;">Attended ${mb.attendedCount}/${mb.totalClassesInMonth} classes · ${mb.hours}h</div>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
+              ${attendanceEvents.length > 0 ? `
+                <div style="display:flex;flex-direction:column;gap:8px;">
+                  ${attendanceEvents.map(att => `
+                    <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:8px;background:var(--ds-surface-2);border:1px solid ${att.isSpecialClass ? 'rgba(139,92,246,0.35)' : 'transparent'};font-size:13px;">
+                      <div>
+                        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                          <span style="font-weight:600;color:var(--ds-text);">${escapeHtml(att.topic)}</span>
+                          ${att.isSpecialClass ? `<span style="font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:rgba(139,92,246,0.14);color:#7c3aed;">Special</span>` : ''}
+                        </div>
+                        <div style="font-size:11px;color:var(--ds-text-muted);">${att.date ? formatDate(att.date) : ''} • ${escapeHtml(att.branchName)}${att.present ? ` · ${att.hours}h` : ''}</div>
+                      </div>
+                      ${renderBadge({ text: att.status || (att.present ? 'Present' : 'Absent'), variant: att.present ? 'success' : 'danger' })}
                     </div>
                   `).join('')}
                 </div>
@@ -248,6 +337,46 @@ export function renderStudentPortalView(container, store) {
           </div>
 
           <div style="display:flex;flex-direction:column;gap:18px;">
+            <section class="ds-card" style="padding:20px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+                <div>
+                  <h3 style="margin:0;font-size:15px;font-weight:800;color:var(--ds-text);">My Monthly Fees (Joined ${escapeHtml(formatYmLabel(feeSummary.enrolledYM))})</h3>
+                  <p class="ds-caption" style="margin:2px 0 0;">Showing active months since enrollment &amp; frozen months</p>
+                </div>
+                <span class="ds-caption ds-num" style="font-weight:700;">${feeSummary.paidCount} paid${feeSummary.frozenCount > 0 ? ` · ${feeSummary.frozenCount} frozen` : ''}</span>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:8px;margin-bottom:14px;">
+                ${feeSummary.entries.map(cell => `
+                  <div class="${cell.isFrozen ? 'ncu-sp-ice-chip' : ''}" style="padding:9px 10px;border-radius:10px;border:1px solid ${cell.isFrozen ? 'rgba(125,211,252,0.6)' : cell.isPaid ? 'var(--ds-success-border)' : cell.isFree ? 'rgba(139,92,246,0.4)' : 'var(--ds-danger-border)'};background:${cell.isFrozen ? '' : cell.isPaid ? 'var(--ds-success-bg)' : cell.isFree ? 'rgba(139,92,246,0.12)' : 'var(--ds-danger-bg)'};">
+                    <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;color:var(--ds-text);">
+                      <span>${escapeHtml(cell.monthLabel)}</span>
+                      ${cell.isFrozen ? Icon('snowflake', { size: 12 }) : ''}
+                    </div>
+                    <div style="font-size:11.5px;font-weight:800;margin-top:3px;color:${cell.isFrozen ? '#0284c7' : cell.isPaid ? '#059669' : cell.isFree ? '#7c3aed' : '#dc2626'};">
+                      ${cell.isFrozen ? 'Frozen (Ice)' : escapeHtml(cell.status)}
+                    </div>
+                    <div class="ds-caption ds-num" style="margin-top:2px;">
+                      ${cell.isPaid ? formatCurrency(cell.amount, currency) : cell.isFrozen ? 'Rs. 0 (Ice)' : cell.isFree ? 'Waived (Rs. 0)' : formatCurrency(student.monthlyFee || 4500, currency)}
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+
+              ${myOrders.length > 0 ? `
+                <div style="display:flex;flex-direction:column;gap:8px;">
+                  ${myOrders.slice(0, 6).map(ord => `
+                    <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:8px;background:var(--ds-surface-2);font-size:12.5px;">
+                      <div>
+                        <div style="font-weight:700;color:var(--ds-text);">${escapeHtml(ord.invoiceNumber || ord.invoiceNo || ord.id || 'Receipt')}</div>
+                        <div style="font-size:11px;color:var(--ds-text-muted);">${ord.date ? formatDate(ord.date) : ''} • ${escapeHtml(ord.paymentMethod || 'Paid')}</div>
+                      </div>
+                      <div style="font-weight:800;color:var(--ds-text);">${formatCurrency(ord.grandTotal || ord.total || ord.amount || 0, currency)}</div>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
+            </section>
+
             <section class="ds-card" style="padding:20px;">
               <h3 style="margin:0 0 14px;font-size:15px;font-weight:800;color:var(--ds-text);">My Student Profile</h3>
               <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;font-size:13px;">
@@ -265,15 +394,15 @@ export function renderStudentPortalView(container, store) {
                 </div>
                 <div style="padding:10px;border-radius:8px;background:var(--ds-surface-2);">
                   <div class="ds-caption">Coach</div>
-                  <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">${escapeHtml(student.coachName && student.coachName !== 'FM Kavindu Perera' ? student.coachName : 'Unassigned')}</div>
+                  <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">${escapeHtml(resolvedCoachesText || 'Unassigned')}</div>
                 </div>
                 <div style="padding:10px;border-radius:8px;background:var(--ds-surface-2);">
                   <div class="ds-caption">FIDE ID</div>
-                  <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">${escapeHtml(student.fideId || 'Unrated')}</div>
+                  <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">${escapeHtml(student.fideId || 'Pending')}</div>
                 </div>
                 <div style="padding:10px;border-radius:8px;background:var(--ds-surface-2);">
-                  <div class="ds-caption">Belt / Level</div>
-                  <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">${escapeHtml(student.beltLevel || 'Academy Member')}</div>
+                  <div class="ds-caption">Class Hours</div>
+                  <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">${attMetrics.dailyHours}h/day · ${attMetrics.totalHours}h total</div>
                 </div>
                 <div style="padding:10px;border-radius:8px;background:var(--ds-surface-2);grid-column:span 2;">
                   <div class="ds-caption">Portal Email &amp; Guardian Contact</div>
@@ -282,52 +411,7 @@ export function renderStudentPortalView(container, store) {
                     ${student.parentName ? `Guardian: ${escapeHtml(student.parentName)} • ` : ''}${escapeHtml(student.parentPhone || student.phone || 'No phone on file')}
                   </div>
                 </div>
-                ${student.school || student.address ? `
-                  <div style="padding:10px;border-radius:8px;background:var(--ds-surface-2);grid-column:span 2;">
-                    <div class="ds-caption">School &amp; Address</div>
-                    ${student.school ? `<div style="font-weight:600;color:var(--ds-text);margin-top:2px;">${escapeHtml(student.school)}</div>` : ''}
-                    ${student.address ? `<div style="font-size:12px;color:var(--ds-text-muted);margin-top:2px;">${escapeHtml(student.address)}</div>` : ''}
-                  </div>
-                ` : ''}
               </div>
-
-              <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px;">
-                <div style="text-align:center;padding:8px;border-radius:8px;border:1px solid var(--ds-border);">
-                  <div class="ds-caption">Classical</div>
-                  <div style="font-weight:800;font-size:14px;">${Number(student.rating) || 1200}</div>
-                </div>
-                <div style="text-align:center;padding:8px;border-radius:8px;border:1px solid var(--ds-border);">
-                  <div class="ds-caption">Rapid</div>
-                  <div style="font-weight:800;font-size:14px;">${Number(student.rapidRating) > 0 ? Number(student.rapidRating) : '—'}</div>
-                </div>
-                <div style="text-align:center;padding:8px;border-radius:8px;border:1px solid var(--ds-border);">
-                  <div class="ds-caption">Blitz</div>
-                  <div style="font-weight:800;font-size:14px;">${Number(student.blitzRating) > 0 ? Number(student.blitzRating) : '—'}</div>
-                </div>
-                <div style="text-align:center;padding:8px;border-radius:8px;border:1px solid var(--ds-border);">
-                  <div class="ds-caption">Puzzle</div>
-                  <div style="font-weight:800;font-size:14px;">${Number(student.puzzleRating) > 0 && !(student.puzzleRating === 1400 && !student.hasCustomRatings && !student.fideId) ? Number(student.puzzleRating) : '—'}</div>
-                </div>
-              </div>
-            </section>
-
-            <section class="ds-card" style="padding:20px;">
-              <h3 style="margin:0 0 12px;font-size:15px;font-weight:800;color:var(--ds-text);">My Fee Payments &amp; Receipts</h3>
-              ${myOrders.length > 0 ? `
-                <div style="display:flex;flex-direction:column;gap:8px;">
-                  ${myOrders.slice(0, 8).map(ord => `
-                    <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:8px;background:var(--ds-surface-2);font-size:13px;">
-                      <div>
-                        <div style="font-weight:700;color:var(--ds-text);">${escapeHtml(ord.invoiceNo || ord.id || 'Receipt')}</div>
-                        <div style="font-size:11px;color:var(--ds-text-muted);">${ord.date ? formatDate(ord.date) : ''} • ${escapeHtml(ord.paymentMethod || 'Paid')}</div>
-                      </div>
-                      <div style="font-weight:800;color:var(--ds-text);">${formatCurrency(ord.total || ord.amount || 0, currency)}</div>
-                    </div>
-                  `).join('')}
-                </div>
-              ` : `
-                <div style="font-size:13px;color:var(--ds-text-muted);">Monthly Fee Plan: <strong>${formatCurrency(student.monthlyFee || 0, currency)}</strong> • Current Status: <strong>${escapeHtml(student.feeStatus || 'Active')}</strong>.</div>
-              `}
             </section>
           </div>
         </div>
@@ -355,6 +439,11 @@ export function renderStudentPortalView(container, store) {
       </div>
     </div>
   `;
+
+  container.querySelector('#sp-exit-preview-btn')?.addEventListener('click', () => {
+    store.clearViewAsPreview?.();
+    if (typeof window.__exitViewAsPreview === 'function') window.__exitViewAsPreview();
+  });
 
   const pwdModal = container.querySelector('#sp-pwd-modal');
   container.querySelector('#sp-change-pwd-btn')?.addEventListener('click', () => {

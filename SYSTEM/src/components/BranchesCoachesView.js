@@ -12,6 +12,7 @@ import {
   renderBranchCoachesAttendanceTabHtml
 } from './CoachProfileSection.js';
 import { openInvoiceModal } from './InvoiceModal.js';
+import { getStudentFeeMonthEntries, formatYmLabel } from '../utils/academyMetrics.js';
 
 let activeSubTab = 'branches'; // 'branches' | 'attendance' | 'coaches'
 let activeBranchSection = 'attendance'; // 'attendance' | 'coaches' | 'payroll' | 'history' | 'prosuite'
@@ -98,24 +99,7 @@ const BRANCH_CARD_THEMES = [
 ];
 
 function countUnpaidMonths(stu) {
-  const now = new Date();
-  const curYM = now.getFullYear() * 12 + now.getMonth();
-  const enrollRaw = stu.enrolledDate || stu.createdAt;
-  let startYM = curYM;
-  if (enrollRaw) {
-    const d = new Date(enrollRaw);
-    if (!isNaN(d.getTime())) startYM = d.getFullYear() * 12 + d.getMonth();
-  }
-  const totalElapsed = Math.max(1, Math.min(24, curYM - startYM + 1));
-  const settledMonths = new Set(
-    (Array.isArray(stu.feePayments) ? stu.feePayments : [])
-      .filter(fp => fp && fp.month)
-      .map(fp => fp.month)
-  );
-  if (stu.feeStatus === 'Paid' || stu.feeStatus === 'Free') {
-    settledMonths.add(now.toISOString().slice(0, 7));
-  }
-  return Math.max(0, totalElapsed - settledMonths.size);
+  return getStudentFeeMonthEntries(stu).dueCount;
 }
 
 export function renderBranchesCoachesView(container, tabOptions = {}) {
@@ -156,16 +140,27 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
   const activeSchedule = selectedClassId !== 'ALL'
     ? branchSchedules.find(c => c.id === selectedClassId) || null
     : null;
-  const branchStudents = activeSchedule && Array.isArray(activeSchedule.studentIds) && activeSchedule.studentIds.length > 0
-    ? (() => {
-        const seen = new Set(allBranchStudents.map(s => s.id));
-        const extra = students.filter(s => !seen.has(s.id) && activeSchedule.studentIds.includes(s.id));
-        return [...allBranchStudents, ...extra];
-      })()
+  const isActiveSpecialClass = Boolean(activeSchedule && (activeSchedule.isSpecialClass || activeSchedule.classType === 'special'));
+  const branchStudents = activeSchedule && Array.isArray(activeSchedule.studentIds)
+    ? (isActiveSpecialClass
+        ? (() => {
+            const selSet = new Set(activeSchedule.studentIds.map(String));
+            return students.filter(s => s && selSet.has(String(s.id)));
+          })()
+        : (activeSchedule.studentIds.length > 0
+            ? (() => {
+                const seen = new Set(allBranchStudents.map(s => s.id));
+                const extra = students.filter(s => !seen.has(s.id) && activeSchedule.studentIds.includes(s.id));
+                return [...allBranchStudents, ...extra];
+              })()
+            : allBranchStudents))
     : allBranchStudents;
 
   const existingSession = activeBranch
-    ? sessions.find(s => s.branchId === activeBranch.id && s.date === selectedDate)
+    ? (activeSchedule
+        ? (sessions.find(s => s.scheduleId === activeSchedule.id) ||
+            (!isActiveSpecialClass ? sessions.find(s => s.branchId === activeBranch.id && s.date === selectedDate && !s.isSpecialClass) : null))
+        : sessions.find(s => s.branchId === activeBranch.id && s.date === selectedDate && !s.isSpecialClass))
     : null;
 
   // Build working attendance map for the selected date & branch ('' = unmarked)
@@ -483,10 +478,11 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           const capPct = Math.min(100, Math.round((enrolledCount / Math.max(1, cap)) * 100));
           const leftCount = branchStudents.filter(s => s.status === 'Left').length;
           const freeCount = branchStudents.filter(s => s.feeStatus === 'Free').length;
+          const frozenStuCount = branchStudents.filter(s => s.feeStatus === 'Frozen').length;
           const totalUnpaidMonths = branchStudents.reduce((acc, s) => acc + countUnpaidMonths(s), 0);
           const currentMonth = new Date().toISOString().slice(0, 7);
-          const dueStudents = branchStudents.filter(s => s.feeStatus === 'Due' || (s.lastFeePaidMonth && s.lastFeePaidMonth !== currentMonth && s.feeStatus !== 'Paid'));
-          const paidStuCount = Math.max(0, enrolledCount - dueStudents.length);
+          const dueStudents = branchStudents.filter(s => s.feeStatus === 'Due' || (s.lastFeePaidMonth && s.lastFeePaidMonth !== currentMonth && s.feeStatus !== 'Paid' && s.feeStatus !== 'Free' && s.feeStatus !== 'Frozen'));
+          const paidStuCount = Math.max(0, enrolledCount - dueStudents.length - frozenStuCount);
           const branchCoaches = coaches.filter(c => c.branchId === activeBranch?.id || c.name === activeBranch?.headCoachName);
           const coachPays = Array.isArray(store.coachPayments) ? store.coachPayments : [];
           const coachesPaidCount = branchCoaches.filter(c => coachPays.some(p => p.coachId === c.id && p.month === currentMonth)).length;
@@ -529,7 +525,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                   ${paidStuCount} Paid <span style="font-size:12px;font-weight:600;color:var(--ds-text-muted);">· ${dueStudents.length} Due</span>
                 </div>
                 <div style="font-size:10.5px;color:${totalUnpaidMonths > 0 ? '#ef4444' : '#10b981'};font-weight:600;margin-top:2px;">
-                  ${totalUnpaidMonths} unpaid ${totalUnpaidMonths === 1 ? 'month' : 'months'} · ${freeCount} free waivers
+                  ${totalUnpaidMonths} unpaid ${totalUnpaidMonths === 1 ? 'month' : 'months'} · ${freeCount} free${frozenStuCount > 0 ? ` · ${frozenStuCount} frozen` : ''}
                 </div>
               </div>
 
@@ -608,24 +604,28 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                 </thead>
                 <tbody>
                   ${[...branchSchedules].sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))).map(cls => {
-                    const clsSess = sessions.find(s => s.branchId === activeBranch?.id && s.date === cls.date);
-                    const clsStuCount = Math.max(
-                      allBranchStudents.length,
-                      Array.isArray(cls.studentIds) ? cls.studentIds.length : 0
-                    );
-                    const clsPresent = clsSess ? Object.values(clsSess.records || {}).filter(v => v === 'Present').length : 0;
+                    const isSpecialCls = Boolean(cls.isSpecialClass || cls.classType === 'special');
+                    const clsSess = sessions.find(s => s.scheduleId === cls.id)
+                      || (!isSpecialCls ? sessions.find(s => s.branchId === activeBranch?.id && s.date === cls.date && !s.isSpecialClass) : null);
+                    const clsStuCount = isSpecialCls
+                      ? (Array.isArray(cls.studentIds) ? cls.studentIds.length : 0)
+                      : Math.max(allBranchStudents.length, Array.isArray(cls.studentIds) ? cls.studentIds.length : 0);
+                    const clsPresent = clsSess ? Object.values(clsSess.records || {}).filter(v => v === 'Present' || v === 'Late').length : 0;
                     const clsTotal = clsSess ? Object.keys(clsSess.records || {}).length : clsStuCount;
                     const dayLabel = cls.date ? new Date(cls.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) : '—';
                     return `
                       <tr class="pk-class-schedule-row" data-class-id="${escapeHtml(cls.id)}" data-class-date="${escapeHtml(cls.date || selectedDate)}" style="cursor:pointer;">
                         <td class="ds-num" style="font-weight:700;white-space:nowrap;">${escapeHtml(dayLabel)}</td>
                         <td>
-                          <div style="font-weight:700;color:var(--ds-text);">${escapeHtml(cls.groupName || 'Chess Class')}</div>
+                          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                            <span style="font-weight:700;color:var(--ds-text);">${escapeHtml(cls.groupName || 'Chess Class')}</span>
+                            ${isSpecialCls ? `<span style="font-size:10px;font-weight:800;padding:1px 7px;border-radius:999px;background:rgba(139,92,246,0.14);color:#7c3aed;border:1px solid rgba(139,92,246,0.35);">Special Class</span>` : ''}
+                          </div>
                           ${cls.level ? `<div style="font-size:11px;color:var(--ds-text-muted);">${escapeHtml(cls.level)}</div>` : ''}
                         </td>
                         <td class="ds-num" style="white-space:nowrap;">${escapeHtml(cls.startTime || '—')}${cls.endTime ? ` – ${escapeHtml(cls.endTime)}` : ''}</td>
                         <td>${escapeHtml(cls.coachName || activeBranch?.headCoachName || 'Assigned Coach')}</td>
-                        <td class="ds-num">${clsStuCount} students</td>
+                        <td class="ds-num">${clsStuCount} ${isSpecialCls ? 'selected' : 'students'}</td>
                         <td>
                           ${clsSess
                             ? `<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(16,185,129,0.14);color:#059669;">Saved · ${clsPresent}/${clsTotal} Present</span>`
@@ -668,6 +668,11 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               </div>
             </div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              ${isActiveSpecialClass ? `
+                <button type="button" id="att-edit-special-students-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="border-color:rgba(139,92,246,0.45);color:#7c3aed;font-weight:700;">
+                  ${Icon('users', { size: 13 })}<span>Edit Special Class Students (${branchStudents.length})</span>
+                </button>
+              ` : ''}
               <button type="button" id="att-add-stu-table-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="background:linear-gradient(135deg,#0284c7,#2563eb);border:none;">
                 ${Icon('user-plus', { size: 13 })}<span>+ Add Student</span>
               </button>
@@ -706,9 +711,10 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                 <button type="button" id="att-stu-search-clear" title="Clear search" aria-label="Clear player search" style="display:${branchStudentSearch ? 'inline-flex' : 'none'};position:absolute;right:6px;top:50%;transform:translateY(-50%);border:none;background:transparent;color:var(--ds-text-muted);cursor:pointer;padding:4px;">${Icon('x', { size: 13 })}</button>
               </div>
               <select id="att-stu-fee-filter" class="ds-select" aria-label="Filter players by fee status" style="height:34px;width:auto;min-width:145px;font-size:12px;">
-                <option value="ALL" ${branchFeeFilter === 'ALL' ? 'selected' : ''}>All (Paid / Free / Due)</option>
+                <option value="ALL" ${branchFeeFilter === 'ALL' ? 'selected' : ''}>All (Paid / Free / Frozen / Due)</option>
                 <option value="Free" ${branchFeeFilter === 'Free' ? 'selected' : ''}>Free Studying Only</option>
                 <option value="Paid" ${branchFeeFilter === 'Paid' ? 'selected' : ''}>Paid Only</option>
+                <option value="Frozen" ${branchFeeFilter === 'Frozen' ? 'selected' : ''}>Frozen (Ice) Only</option>
                 <option value="Due" ${branchFeeFilter === 'Due' ? 'selected' : ''}>Due / Unpaid Only</option>
               </select>
               <select id="att-stu-sort" class="ds-select" aria-label="Sort players by money or fee status" style="height:34px;width:auto;min-width:165px;font-size:12px;">
@@ -734,18 +740,18 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                 </thead>
                 <tbody id="att-stu-tbody">
                   ${(() => {
-                    const getEffectiveFeeStatus = (s) => (s.feeStatus === 'Free' ? 'Free' : s.feeStatus === 'Due' ? 'Due' : 'Paid');
-                    const getEffectiveFeeMoney = (s) => (s.feeStatus === 'Free' ? 0 : (Number(s.monthlyFee) || 4500));
+                    const getEffectiveFeeStatus = (s) => (s.feeStatus === 'Free' ? 'Free' : s.feeStatus === 'Frozen' ? 'Frozen' : s.feeStatus === 'Due' ? 'Due' : 'Paid');
+                    const getEffectiveFeeMoney = (s) => ((s.feeStatus === 'Free' || s.feeStatus === 'Frozen') ? 0 : (Number(s.monthlyFee) || 4500));
                     const orderedStudents = [...branchStudents].sort((a, b) => {
                       if (branchStudentSort === 'NAME_ASC') return String(a.name || '').localeCompare(String(b.name || ''));
                       if (branchStudentSort === 'MONEY_DESC') return getEffectiveFeeMoney(b) - getEffectiveFeeMoney(a);
                       if (branchStudentSort === 'MONEY_ASC') return getEffectiveFeeMoney(a) - getEffectiveFeeMoney(b);
                       const rankMap = branchStudentSort === 'FREE_FIRST'
-                        ? { Free: 0, Paid: 1, Due: 2 }
+                        ? { Free: 0, Paid: 1, Frozen: 2, Due: 3 }
                         : branchStudentSort === 'PAID_FIRST'
-                          ? { Paid: 0, Free: 1, Due: 2 }
+                          ? { Paid: 0, Free: 1, Frozen: 2, Due: 3 }
                           : branchStudentSort === 'DUE_FIRST'
-                            ? { Due: 0, Paid: 1, Free: 2 }
+                            ? { Due: 0, Paid: 1, Free: 2, Frozen: 3 }
                             : null;
                       if (rankMap) {
                         const diff = rankMap[getEffectiveFeeStatus(a)] - rankMap[getEffectiveFeeStatus(b)];
@@ -763,11 +769,13 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                     const stuHrs = Number(stu.hoursPerDay ?? stu.dailyHours) || 2;
                     const parentPhone = stu.whatsappPhone || stu.parentPhone || stu.phone || 'No WA';
                     const isFeeFree = stu.feeStatus === 'Free';
+                    const isFeeFrozen = stu.feeStatus === 'Frozen';
                     const isFeeDue = stu.feeStatus === 'Due';
-                    const feeStateStr = isFeeFree ? 'Free' : isFeeDue ? 'Due' : 'Paid';
-                    const unpaidMos = countUnpaidMonths(stu);
+                    const feeStateStr = isFeeFree ? 'Free' : isFeeFrozen ? 'Frozen' : isFeeDue ? 'Due' : 'Paid';
+                    const feeSummaryObj = getStudentFeeMonthEntries(stu);
+                    const unpaidMos = feeSummaryObj.dueCount;
                     const feeAmt = Number(stu.monthlyFee) || 4500;
-                    const effectiveMoney = isFeeFree ? 0 : feeAmt;
+                    const effectiveMoney = (isFeeFree || isFeeFrozen) ? 0 : feeAmt;
                     const lifecycle = stu.status || 'Active';
                     const enrolledDt = (stu.enrolledDate || stu.createdAt || '').slice(0, 10);
                     const initials = (stu.name || 'S').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
@@ -820,33 +828,26 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                         <td>
                           <div class="att-fee-cell-inner" style="display:flex;flex-direction:column;gap:3px;align-items:flex-start;">
                             <div style="display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap;">
-                              <button type="button" class="att-fee-toggle-btn" data-stu="${escapeHtml(stu.id)}" title="${isFeeFree ? 'Marked Free / Fee Waiver — Click to edit' : isFeeDue ? `Monthly fee Rs. ${feeAmt.toLocaleString()} Due — Click to enter payment details & generate invoice` : `Paid${stu.lastFeePaidDate ? ' on ' + new Date(stu.lastFeePaidDate).toLocaleString() : ''} — Click to view details or edit`}" style="padding:3px 9px;border-radius:99px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid ${isFeeFree ? '#8b5cf6' : isFeeDue ? '#ef4444' : '#10b981'};background:${isFeeFree ? 'rgba(139,92,246,0.14)' : isFeeDue ? 'rgba(239,68,68,0.12)' : '#10b981'};color:${isFeeFree ? '#7c3aed' : isFeeDue ? '#dc2626' : '#ffffff'};white-space:nowrap;">
-                                ${isFeeFree ? 'Free' : isFeeDue ? '<span class="att-lbl-full">Due · Pay</span><span class="att-lbl-short">Due</span>' : 'Paid'}
+                              <button type="button" class="att-fee-toggle-btn" data-stu="${escapeHtml(stu.id)}" title="${isFeeFree ? 'Marked Free / Fee Waiver — Click to edit' : isFeeFrozen ? 'Frozen (Ice — Absent month) — Click to unfreeze or edit' : isFeeDue ? `Monthly fee Rs. ${feeAmt.toLocaleString()} Due — Click to enter payment details & generate invoice` : `Paid${stu.lastFeePaidDate ? ' on ' + new Date(stu.lastFeePaidDate).toLocaleString() : ''} — Click to view details or edit`}" style="padding:3px 9px;border-radius:99px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid ${isFeeFree ? '#8b5cf6' : isFeeFrozen ? '#38bdf8' : isFeeDue ? '#ef4444' : '#10b981'};background:${isFeeFree ? 'rgba(139,92,246,0.14)' : isFeeFrozen ? 'linear-gradient(135deg, rgba(14,116,144,0.22), rgba(56,189,248,0.16))' : isFeeDue ? 'rgba(239,68,68,0.12)' : '#10b981'};color:${isFeeFree ? '#7c3aed' : isFeeFrozen ? '#0284c7' : isFeeDue ? '#dc2626' : '#ffffff'};white-space:nowrap;display:inline-flex;align-items:center;gap:4px;">
+                                ${isFeeFree ? 'Free' : isFeeFrozen ? `${Icon('snowflake', { size: 11 })}<span>Frozen</span>` : isFeeDue ? '<span class="att-lbl-full">Due · Pay</span><span class="att-lbl-short">Due</span>' : 'Paid'}
                               </button>
-                              <span class="ds-num" style="font-size:10.5px;font-weight:700;color:${isFeeFree ? '#7c3aed' : isFeeDue ? '#dc2626' : '#059669'};white-space:nowrap;">${isFeeFree ? 'Rs. 0' : `Rs. ${feeAmt.toLocaleString()}`}</span>
+                              <span class="ds-num" style="font-size:10.5px;font-weight:700;color:${isFeeFree ? '#7c3aed' : isFeeFrozen ? '#0284c7' : isFeeDue ? '#dc2626' : '#059669'};white-space:nowrap;">${(isFeeFree || isFeeFrozen) ? 'Rs. 0' : `Rs. ${feeAmt.toLocaleString()}`}</span>
                               <button type="button" class="att-fee-print-btn ds-btn ds-btn-secondary ds-btn-sm" data-stu="${escapeHtml(stu.id)}" title="Print / View Fee Invoice" style="padding:3px 7px;height:24px;font-size:10.5px;">
                                 ${Icon('printer', { size: 11 })}
                                 <span class="att-lbl-full">Invoice</span>
                               </button>
                             </div>
                             ${(() => {
-                              const mNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-                              const nowD = new Date();
-                              const fpMap = new Map((Array.isArray(stu.feePayments) ? stu.feePayments : []).map(fp => [fp.month, fp]));
-                              const chips = [];
-                              for (let i = 5; i >= 0; i--) {
-                                const d = new Date(nowD.getFullYear(), nowD.getMonth() - i, 1);
-                                const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-                                const fp = fpMap.get(ym);
-                                const isCur = i === 0;
-                                const mStatus = fp ? (fp.status === 'Free' ? 'Free' : 'Paid') : (isCur && !isFeeDue ? (isFeeFree ? 'Free' : 'Paid') : 'Due');
-                                const bg = mStatus === 'Paid' ? 'rgba(16,185,129,0.14)' : mStatus === 'Free' ? 'rgba(139,92,246,0.14)' : 'rgba(239,68,68,0.12)';
-                                const fg = mStatus === 'Paid' ? '#059669' : mStatus === 'Free' ? '#7c3aed' : '#dc2626';
-                                chips.push(`<span title="${mNames[d.getMonth()]} ${d.getFullYear()}: ${mStatus}" style="font-size:9px;font-weight:700;padding:1px 4px;border-radius:4px;background:${bg};color:${fg};">${mNames[d.getMonth()]}</span>`);
-                              }
+                              const visibleMonths = feeSummaryObj.entries.slice(-6);
+                              const chips = visibleMonths.map(entry => {
+                                const bg = entry.isPaid ? 'rgba(16,185,129,0.14)' : entry.isFree ? 'rgba(139,92,246,0.14)' : entry.isFrozen ? 'rgba(14,165,233,0.18)' : 'rgba(239,68,68,0.12)';
+                                const fg = entry.isPaid ? '#059669' : entry.isFree ? '#7c3aed' : entry.isFrozen ? '#0284c7' : '#dc2626';
+                                const bdr = entry.isFrozen ? 'border:1px solid rgba(125,211,252,0.65);' : '';
+                                return `<span title="${escapeHtml(`${entry.monthLabel}: ${entry.status}`)}" style="font-size:9px;font-weight:700;padding:1px 5px;border-radius:4px;background:${bg};color:${fg};${bdr}display:inline-flex;align-items:center;gap:2px;">${entry.isFrozen ? Icon('snowflake', { size: 8 }) : ''}${escapeHtml(entry.monthShort)}</span>`;
+                              });
                               return `<div class="att-fee-extra" style="display:flex;gap:2px;flex-wrap:wrap;margin-top:2px;">${chips.join('')}</div>`;
                             })()}
-                            ${unpaidMos > 0 ? `<span class="ds-num att-fee-extra" style="font-size:10px;font-weight:700;color:#dc2626;">${unpaidMos} ${unpaidMos === 1 ? 'month' : 'months'} unpaid</span>` : `<span class="ds-num att-fee-extra" style="font-size:10px;font-weight:700;color:#059669;">All months settled</span>`}
+                            ${unpaidMos > 0 ? `<span class="ds-num att-fee-extra" style="font-size:10px;font-weight:700;color:#dc2626;">${unpaidMos} ${unpaidMos === 1 ? 'month' : 'months'} unpaid</span>` : `<span class="ds-num att-fee-extra" style="font-size:10px;font-weight:700;color:${isFeeFrozen ? '#0284c7' : '#059669'};">${isFeeFrozen ? 'Frozen (Ice · All settled)' : 'All months settled'}</span>`}
                             ${!isFeeDue && !isFeeFree && stu.lastFeePaidDate ? `
                               <span class="ds-num att-fee-extra" style="font-size:10px;color:var(--ds-text-muted);white-space:nowrap;">
                                 ${new Date(stu.lastFeePaidDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })} · ${new Date(stu.lastFeePaidDate).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -1359,6 +1360,23 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                   <label style="font-size:11px;font-weight:700;color:var(--ds-text-muted);">What He Teaches / Specialization</label>
                   <input id="coa-spec" class="input" value="${escapeHtml(editCoach?.specialization || '')}" placeholder="Openings, Endgames, Tactical Calculation, Junior Batches..." style="width:100%;padding:8px 10px;border-radius:8px;" />
                 </div>
+                <div style="padding:10px 12px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);display:flex;flex-direction:column;gap:8px;">
+                  <div style="font-size:11.5px;font-weight:800;color:var(--ds-text);">Coach Portal Login (Gmail &amp; Password Access)</div>
+                  <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+                    <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--ds-text);cursor:pointer;">
+                      <input type="checkbox" id="coa-portal-enabled" ${editCoach?.portalEnabled !== false ? 'checked' : ''} />
+                      <span>Enable Coach Portal Access</span>
+                    </label>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ds-text-muted);cursor:pointer;">
+                      <input type="checkbox" id="coa-portal-google" ${editCoach?.portalAllowGoogle !== false ? 'checked' : ''} />
+                      <span>Allow Google Sign-In (Gmail)</span>
+                    </label>
+                  </div>
+                  <div>
+                    <label style="font-size:11px;font-weight:700;color:var(--ds-text-muted);">Coach Portal Password (optional if Google Sign-In enabled)</label>
+                    <input id="coa-portal-password" type="password" class="input" autocomplete="new-password" placeholder="Leave blank if signing in via Gmail or unchanged" style="width:100%;padding:8px 10px;border-radius:8px;" />
+                  </div>
+                </div>
                 <div style="display:flex;gap:8px;margin-top:6px;padding-top:10px;border-top:1px solid var(--ds-border);justify-content:flex-end;">
                   <button type="button" id="coa-reset-btn" class="ds-btn ds-btn-secondary ds-btn-sm">Clear</button>
                   <button type="button" id="coa-save-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="font-weight:800;">${editCoach ? 'Update Coach' : 'Save Coach'}</button>
@@ -1418,10 +1436,14 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               <input id="br-stu-phone" class="ds-input ds-num" required placeholder="0771234567" />
             </div>
           </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
             <div>
               <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Hours / Day (Default 2h)</label>
               <input id="br-stu-hours" type="number" min="0.5" max="12" step="0.5" value="2" class="ds-input ds-num" />
+            </div>
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Joined / Enrolled Date</label>
+              <input id="br-stu-enrolled" type="date" value="${escapeHtml(new Date().toISOString().slice(0, 10))}" class="ds-input ds-num" />
             </div>
             <div>
               <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Batch / Level</label>
@@ -1435,6 +1457,15 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Monthly Fee (LKR)</label>
               <input id="br-stu-fee" type="number" value="4500" class="ds-input ds-num" />
             </div>
+          </div>
+          <div style="padding:8px 10px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
+            <div class="ds-caption" style="font-weight:700;color:var(--ds-text);margin-bottom:6px;">Optional: Add Previous Fee Months</div>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <input type="month" id="br-stu-prev-picker" class="ds-input" style="flex:1;min-width:140px;" />
+              <button type="button" id="br-stu-prev-add" class="ds-btn ds-btn-secondary ds-btn-sm">+ Add Month</button>
+            </div>
+            <div id="br-stu-prev-list" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;"></div>
+            <input type="hidden" id="br-stu-prev-val" value="[]" />
           </div>
           <div style="padding:10px 12px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);display:flex;flex-direction:column;gap:8px;">
             <div style="font-size:11.5px;font-weight:700;color:var(--ds-text);">Optional Student Portal Login (Email &amp; Password / Google)</div>
@@ -1468,6 +1499,34 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     modal.querySelector('#br-stu-cancel')?.addEventListener('click', closeModal);
     bindSafeBackdropClose(modal, closeModal);
 
+    const prevValInp = modal.querySelector('#br-stu-prev-val');
+    const prevListEl = modal.querySelector('#br-stu-prev-list');
+    const prevPickerEl = modal.querySelector('#br-stu-prev-picker');
+    const renderBrPrevChips = (arr) => {
+      const clean = Array.from(new Set(arr.filter(m => /^\d{4}-\d{2}$/.test(String(m))))).sort();
+      if (prevValInp) prevValInp.value = JSON.stringify(clean);
+      if (prevListEl) {
+        prevListEl.innerHTML = clean.map(ym => `
+          <span class="ds-badge neutral" style="gap:5px;">
+            <span>${escapeHtml(formatYmLabel(ym))}</span>
+            <button type="button" class="br-stu-prev-del" data-ym="${escapeHtml(ym)}" style="border:none;background:none;color:var(--ds-danger);cursor:pointer;padding:0;font-weight:800;">&times;</button>
+          </span>
+        `).join('');
+        prevListEl.querySelectorAll('.br-stu-prev-del').forEach(b => {
+          b.onclick = () => renderBrPrevChips(clean.filter(x => x !== b.dataset.ym));
+        });
+      }
+    };
+    modal.querySelector('#br-stu-prev-add')?.addEventListener('click', () => {
+      const val = prevPickerEl?.value || '';
+      if (!/^\d{4}-\d{2}$/.test(val)) return showToast('Pick a valid previous month.', 'error');
+      try {
+        const cur = JSON.parse(prevValInp?.value || '[]');
+        renderBrPrevChips([...(Array.isArray(cur) ? cur : []), val]);
+        if (prevPickerEl) prevPickerEl.value = '';
+      } catch (_) {}
+    });
+
     modal.querySelector('#br-stu-form')?.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const errEl = modal.querySelector('#br-stu-err');
@@ -1476,6 +1535,12 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       const rawPhone = modal.querySelector('#br-stu-phone')?.value?.trim() || '';
       const cleanPhone = rawPhone.replace(/[^\d+]/g, '');
       const hoursPerDay = Math.max(0.5, Number(modal.querySelector('#br-stu-hours')?.value) || 2);
+      const enrolledDate = modal.querySelector('#br-stu-enrolled')?.value || new Date().toISOString().slice(0, 10);
+      let addedFeeMonths = [];
+      try {
+        const p = JSON.parse(modal.querySelector('#br-stu-prev-val')?.value || '[]');
+        if (Array.isArray(p)) addedFeeMonths = p;
+      } catch (_) {}
       const batch = modal.querySelector('#br-stu-batch')?.value || 'Beginner / Foundation';
       const monthlyFee = Number(modal.querySelector('#br-stu-fee')?.value) || 4500;
       const email = (modal.querySelector('#br-stu-email')?.value?.trim() || '').toLowerCase();
@@ -1494,6 +1559,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         whatsappPhone: cleanPhone,
         attendancePct: 0,
         hoursPerDay,
+        enrolledDate,
+        addedFeeMonths,
         batch,
         monthlyFee,
         branchId: br.id,
@@ -1520,7 +1587,10 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       }
 
       if (activeSubTab === 'attendance' && Array.isArray(store.classSchedules) && typeof store.saveClassSchedule === 'function') {
-        const branchScheds = store.classSchedules.filter(c => c.branchId === br.id || (c.branchName && c.branchName.trim().toLowerCase() === br.name.trim().toLowerCase()));
+        const branchScheds = store.classSchedules.filter(c =>
+          !c.isSpecialClass && c.classType !== 'special' &&
+          (c.branchId === br.id || (c.branchName && c.branchName.trim().toLowerCase() === br.name.trim().toLowerCase()))
+        );
         branchScheds.forEach(cs => {
           const curIds = Array.isArray(cs.studentIds) ? cs.studentIds : [];
           if (!curIds.includes(saved.id)) {
@@ -1640,6 +1710,39 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               <label style="display:block;font-size:12px;font-weight:700;color:var(--ds-text-muted);margin-bottom:4px;">Class / Group Name *</label>
               <input type="text" id="cls-group-name" class="input" placeholder="e.g. Saturday Tactics & Endgame Batch" value="Saturday Chess Batch" required style="width:100%;height:36px;padding:0 10px;border-radius:8px;" />
             </div>
+            <div>
+              <label style="display:block;font-size:12px;font-weight:700;color:var(--ds-text-muted);margin-bottom:6px;">Class Category</label>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--ds-border);border-radius:8px;cursor:pointer;font-size:12px;font-weight:700;">
+                  <input type="radio" name="cls-category" value="regular" checked />
+                  <span>Regular Branch Class</span>
+                </label>
+                <label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid rgba(139,92,246,0.45);background:rgba(139,92,246,0.08);border-radius:8px;cursor:pointer;font-size:12px;font-weight:700;color:#7c3aed;">
+                  <input type="radio" name="cls-category" value="special" />
+                  <span>Special Class (Select Students)</span>
+                </label>
+              </div>
+              <div class="ds-caption" style="margin-top:4px;">Special Classes count attendance ONLY for the students you manually select — other branch students' performance % won't drop.</div>
+            </div>
+            <div id="cls-special-students-box" style="display:none;padding:10px 12px;border-radius:10px;border:1px solid rgba(139,92,246,0.35);background:rgba(139,92,246,0.05);">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+                <span style="font-size:11.5px;font-weight:800;color:#7c3aed;">Select Students for Special Class (<span id="cls-special-sel-count">0</span>)</span>
+                <div style="display:flex;gap:6px;">
+                  <button type="button" id="cls-spec-select-all" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:22px;padding:0 8px;font-size:10.5px;">Select All</button>
+                  <button type="button" id="cls-spec-clear-all" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:22px;padding:0 8px;font-size:10.5px;">Clear</button>
+                </div>
+              </div>
+              <input type="text" id="cls-spec-stu-search" class="ds-input" placeholder="Search student name or phone..." style="height:30px;font-size:12px;margin-bottom:6px;width:100%;" />
+              <div id="cls-spec-stu-list" style="max-height:160px;overflow-y:auto;display:grid;grid-template-columns:1fr;gap:4px;">
+                ${allBranchStudents.length === 0 ? `<div class="ds-caption">No students in this branch yet.</div>` : allBranchStudents.map(st => `
+                  <label class="cls-spec-stu-item" data-name="${escapeHtml(String(st.name || '').toLowerCase())} ${escapeHtml(String(st.phone || st.parentPhone || ''))}" style="display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;border:1px solid var(--ds-border);background:var(--ds-surface);cursor:pointer;font-size:12px;">
+                    <input type="checkbox" class="cls-spec-stu-cb" value="${escapeHtml(st.id)}" />
+                    <span style="font-weight:600;flex:1;color:var(--ds-text);">${escapeHtml(st.name)}</span>
+                    <span class="ds-caption ds-num">${escapeHtml(st.studentNo || '')} · ELO ${Number(st.rating) || 1200}</span>
+                  </label>
+                `).join('')}
+              </div>
+            </div>
             <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
               <div>
                 <label style="display:block;font-size:12px;font-weight:700;color:var(--ds-text-muted);margin-bottom:4px;">Coach</label>
@@ -1725,6 +1828,48 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
 
       const recBox = modal.querySelector('#cls-recurring-box');
       const sinBox = modal.querySelector('#cls-single-box');
+      const specBox = modal.querySelector('#cls-special-students-box');
+      const specCountEl = modal.querySelector('#cls-special-sel-count');
+      const refreshSpecCount = () => {
+        if (specCountEl) specCountEl.textContent = String(modal.querySelectorAll('.cls-spec-stu-cb:checked').length);
+      };
+      modal.querySelectorAll('.cls-spec-stu-cb').forEach(cb => {
+        cb.addEventListener('change', refreshSpecCount);
+      });
+      modal.querySelector('#cls-spec-select-all')?.addEventListener('click', () => {
+        modal.querySelectorAll('.cls-spec-stu-cb').forEach(cb => { cb.checked = true; });
+        refreshSpecCount();
+      });
+      modal.querySelector('#cls-spec-clear-all')?.addEventListener('click', () => {
+        modal.querySelectorAll('.cls-spec-stu-cb').forEach(cb => { cb.checked = false; });
+        refreshSpecCount();
+      });
+      modal.querySelector('#cls-spec-stu-search')?.addEventListener('input', (ev) => {
+        const sq = String(ev.target.value || '').trim().toLowerCase();
+        modal.querySelectorAll('.cls-spec-stu-item').forEach(lbl => {
+          lbl.style.display = (!sq || (lbl.dataset.name || '').includes(sq)) ? 'flex' : 'none';
+        });
+      });
+
+      modal.querySelectorAll('input[name="cls-category"]').forEach(r => {
+        r.addEventListener('change', () => {
+          const isSpec = modal.querySelector('input[name="cls-category"]:checked')?.value === 'special';
+          if (specBox) specBox.style.display = isSpec ? 'block' : 'none';
+          const singleRadio = modal.querySelector('input[name="cls-mode"][value="single"]');
+          const groupInput = modal.querySelector('#cls-group-name');
+          if (isSpec) {
+            if (singleRadio && !singleRadio.checked) {
+              singleRadio.checked = true;
+              if (recBox) recBox.style.display = 'none';
+              if (sinBox) sinBox.style.display = 'block';
+            }
+            if (groupInput && groupInput.value === 'Saturday Chess Batch') {
+              groupInput.value = 'Special Coaching Session';
+            }
+          }
+        });
+      });
+
       modal.querySelectorAll('input[name="cls-mode"]').forEach(r => {
         r.addEventListener('change', () => {
           const isRec = modal.querySelector('input[name="cls-mode"]:checked')?.value === 'recurring';
@@ -1741,6 +1886,12 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         const startTime = modal.querySelector('#cls-start-time')?.value || '09:00';
         const endTime = modal.querySelector('#cls-end-time')?.value || '11:00';
         const mode = modal.querySelector('input[name="cls-mode"]:checked')?.value || 'recurring';
+        const isSpecialClass = modal.querySelector('input[name="cls-category"]:checked')?.value === 'special';
+        const manualStudentIds = Array.from(modal.querySelectorAll('.cls-spec-stu-cb:checked')).map(cb => cb.value);
+
+        if (isSpecialClass && manualStudentIds.length === 0) {
+          return showToast('Please select at least 1 student for this Special Class.', 'error');
+        }
 
         let datesToCreate = [];
         if (mode === 'single') {
@@ -1776,14 +1927,74 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             branchId: activeBranch?.id || '',
             branchName: activeBranch?.name || 'Academy Branch',
             groupName,
+            classType: isSpecialClass ? 'special' : 'regular',
+            isSpecialClass,
             coachId: coachObj.id || '',
             coachName: coachObj.name || activeBranch?.headCoachName || 'Assigned Coach',
-            studentIds: allBranchStudents.map(s => s.id)
+            studentIds: isSpecialClass ? manualStudentIds : allBranchStudents.map(s => s.id)
           });
         });
 
         closeModal();
-        showToast(`Created ${datesToCreate.length} ${datesToCreate.length === 1 ? 'class' : 'classes'} for ${activeBranch?.name || 'branch'}!`, 'success');
+        showToast(`Created ${datesToCreate.length} ${isSpecialClass ? 'Special ' : ''}${datesToCreate.length === 1 ? 'class' : 'classes'} for ${activeBranch?.name || 'branch'}!`, 'success');
+        renderBranchesCoachesView(container);
+      });
+    });
+
+    container.querySelector('#att-edit-special-students-btn')?.addEventListener('click', () => {
+      if (!activeSchedule) return;
+      document.getElementById('NCU-edit-special-stus-modal')?.remove();
+      const selSet = new Set((activeSchedule.studentIds || []).map(String));
+      const modal = document.createElement('div');
+      modal.id = 'NCU-edit-special-stus-modal';
+      modal.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.65);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;';
+      modal.innerHTML = `
+        <div class="ds-card" style="width:min(460px,100%);max-height:85vh;display:flex;flex-direction:column;padding:18px;border-radius:16px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <div>
+              <h3 style="margin:0;font-size:15.5px;font-weight:800;">Special Class Students</h3>
+              <div class="ds-caption">${escapeHtml(activeSchedule.groupName || 'Special Class')} (${escapeHtml(activeSchedule.date || selectedDate)})</div>
+            </div>
+            <button type="button" id="spec-edit-close" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('x', { size: 14 })}</button>
+          </div>
+          <input type="text" id="spec-edit-search" class="ds-input" placeholder="Search student name or phone..." style="height:34px;margin-bottom:8px;" />
+          <div style="overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:5px;margin-bottom:12px;">
+            ${students.map(st => `
+              <label class="spec-edit-row" data-name="${escapeHtml(String(st.name || '').toLowerCase())} ${escapeHtml(String(st.phone || ''))}" style="display:flex;align-items:center;gap:8px;padding:6px 9px;border:1px solid var(--ds-border);border-radius:8px;cursor:pointer;font-size:12.5px;">
+                <input type="checkbox" class="spec-edit-cb" value="${escapeHtml(st.id)}" ${selSet.has(String(st.id)) ? 'checked' : ''} />
+                <span style="font-weight:600;flex:1;">${escapeHtml(st.name)}</span>
+                <span class="ds-caption">${escapeHtml(st.branchName || '')}</span>
+              </label>
+            `).join('')}
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="button" id="spec-edit-cancel" class="ds-btn ds-btn-secondary ds-btn-sm">Cancel</button>
+            <button type="button" id="spec-edit-save" class="ds-btn ds-btn-primary ds-btn-sm">Save Selected Students</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+      const closeSpecModal = () => modal.remove();
+      modal.querySelector('#spec-edit-close').onclick = closeSpecModal;
+      modal.querySelector('#spec-edit-cancel').onclick = closeSpecModal;
+      bindSafeBackdropClose(modal, closeSpecModal);
+      modal.querySelector('#spec-edit-search')?.addEventListener('input', (ev) => {
+        const sq = String(ev.target.value || '').trim().toLowerCase();
+        modal.querySelectorAll('.spec-edit-row').forEach(r => {
+          r.style.display = (!sq || (r.dataset.name || '').includes(sq)) ? 'flex' : 'none';
+        });
+      });
+      modal.querySelector('#spec-edit-save')?.addEventListener('click', () => {
+        const picked = Array.from(modal.querySelectorAll('.spec-edit-cb:checked')).map(cb => cb.value);
+        if (picked.length === 0) return showToast('Select at least 1 student for Special Class.', 'error');
+        store.saveClassSchedule({
+          ...activeSchedule,
+          isSpecialClass: true,
+          classType: 'special',
+          studentIds: picked
+        });
+        closeSpecModal();
+        showToast(`Updated Special Class with ${picked.length} selected students.`, 'success');
         renderBranchesCoachesView(container);
       });
     });
@@ -1993,11 +2204,11 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
 
       if (branchStudentSort !== 'DEFAULT') {
         const rankMap = branchStudentSort === 'FREE_FIRST'
-          ? { Free: 0, Paid: 1, Due: 2 }
+          ? { Free: 0, Paid: 1, Frozen: 2, Due: 3 }
           : branchStudentSort === 'PAID_FIRST'
-            ? { Paid: 0, Free: 1, Due: 2 }
+            ? { Paid: 0, Free: 1, Frozen: 2, Due: 3 }
             : branchStudentSort === 'DUE_FIRST'
-              ? { Due: 0, Paid: 1, Free: 2 }
+              ? { Due: 0, Paid: 1, Free: 2, Frozen: 3 }
               : null;
         rows.sort((a, b) => {
           const aFee = Number(a.dataset.feeAmount) || 0;
@@ -2100,6 +2311,9 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         date: selectedDate,
         branchId: activeBranch.id,
         branchName: activeBranch.name,
+        scheduleId: activeSchedule?.id || '',
+        isSpecialClass: isActiveSpecialClass,
+        eligibleStudentIds: isActiveSpecialClass ? branchStudents.map(s => s.id) : undefined,
         coachName: activeSchedule?.coachName || activeBranch.headCoachName,
         topic: container.querySelector('#att-topic-input')?.value || activeSchedule?.groupName || 'Chess Training Session',
         records: markedRecords,
@@ -2180,7 +2394,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       const pad = n => String(n).padStart(2, '0');
       const localDt = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
       const defaultMonth = stu.lastFeePaidMonth || localDt.slice(0, 7);
-      const isPaid = stu.feeStatus !== 'Due';
+      const isPaid = stu.feeStatus !== 'Due' && stu.feeStatus !== 'Frozen';
+      const isFrozen = stu.feeStatus === 'Frozen';
       const lastPaidText = stu.lastFeePaidDate
         ? new Date(stu.lastFeePaidDate).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
         : 'Not recorded yet';
@@ -2198,12 +2413,12 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             <button type="button" id="mfee-close-btn" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('x', { size: 15 })}</button>
           </div>
           <div style="padding:16px 20px;display:flex;flex-direction:column;gap:12px;">
-            <div style="padding:10px 12px;border-radius:10px;background:${isPaid ? 'var(--ds-success-bg)' : 'var(--ds-danger-bg)'};border:1px solid ${isPaid ? 'var(--ds-success-border)' : 'var(--ds-danger-border)'};display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div style="padding:10px 12px;border-radius:10px;background:${isFrozen ? 'linear-gradient(135deg, rgba(14,116,144,0.22), rgba(56,189,248,0.12))' : isPaid ? 'var(--ds-success-bg)' : 'var(--ds-danger-bg)'};border:1px solid ${isFrozen ? '#7dd3fc' : isPaid ? 'var(--ds-success-border)' : 'var(--ds-danger-border)'};display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
               <div>
-                <div style="font-size:12px;font-weight:800;color:${isPaid ? 'var(--ds-success)' : 'var(--ds-danger)'};">
-                  Status: ${isPaid ? 'PAID' : 'DUE / PENDING'}
+                <div style="font-size:12px;font-weight:800;color:${isFrozen ? '#0284c7' : isPaid ? 'var(--ds-success)' : 'var(--ds-danger)'};display:flex;align-items:center;gap:5px;">
+                  ${isFrozen ? Icon('snowflake', { size: 13 }) : ''}<span>Status: ${isFrozen ? 'FROZEN (ICE — ABSENT MONTH)' : isPaid ? (stu.feeStatus === 'Free' ? 'FREE (WAIVER)' : 'PAID') : 'DUE / PENDING'}</span>
                 </div>
-                <div class="ds-caption">${isPaid ? `Paid on: <b>${escapeHtml(lastPaidText)}</b>` : 'No payment recorded for current period.'}</div>
+                <div class="ds-caption">${isFrozen ? 'Student did not attend this month (excluded from unpaid dues).' : isPaid ? `Paid on: <b>${escapeHtml(lastPaidText)}</b>` : 'No payment recorded for current period.'}</div>
               </div>
               <div style="display:flex;gap:6px;">
                 <button type="button" id="mfee-view-inv-btn" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('printer', { size: 13 })}<span>Invoice</span></button>
@@ -2242,7 +2457,11 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           <div style="padding:14px 20px;border-top:1px solid var(--ds-border);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               ${isPaid ? `<button type="button" id="mfee-mark-due-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="color:var(--ds-danger);border-color:var(--ds-danger-border);">Mark as Due</button>` : ''}
-              <button type="button" id="mfee-mark-free-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="color:#7c3aed;border-color:rgba(139,92,246,0.4);">Mark Free (Waiver)</button>
+              <button type="button" id="mfee-mark-free-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="color:#7c3aed;border-color:rgba(139,92,246,0.4);">Mark Free</button>
+              ${isFrozen
+                ? `<button type="button" id="mfee-unfreeze-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="color:#0284c7;border-color:#7dd3fc;">${Icon('sun', { size: 13 })}<span>Unfreeze (Due)</span></button>`
+                : `<button type="button" id="mfee-freeze-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="color:#0284c7;border-color:#7dd3fc;">${Icon('snowflake', { size: 13 })}<span>Freeze Month (Ice)</span></button>`
+              }
             </div>
             <div style="display:flex;gap:8px;">
               <button type="button" id="mfee-cancel-btn" class="ds-btn ds-btn-secondary ds-btn-sm">Cancel</button>
@@ -2304,6 +2523,23 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         store.setStudentMonthlyFeeStatus(stu.id, 'Free', { month: monthVal, note: noteVal });
         close();
         showToast(`Marked ${stu.name} as Free (Fee Waiver) for ${monthVal}.`, 'success');
+        renderBranchesCoachesView(container);
+      });
+
+      modal.querySelector('#mfee-freeze-btn')?.addEventListener('click', () => {
+        const monthVal = modal.querySelector('#mfee-month')?.value || defaultMonth;
+        const noteVal = modal.querySelector('#mfee-note')?.value?.trim() || `Frozen (Ice) — Student absent for ${monthVal}`;
+        store.setStudentMonthlyFeeStatus(stu.id, 'Frozen', { month: monthVal, note: noteVal });
+        close();
+        showToast(`Froze ${monthVal} (Ice) for ${stu.name}. Excluded from dues.`, 'info');
+        renderBranchesCoachesView(container);
+      });
+
+      modal.querySelector('#mfee-unfreeze-btn')?.addEventListener('click', () => {
+        const monthVal = modal.querySelector('#mfee-month')?.value || defaultMonth;
+        store.setStudentMonthlyFeeStatus(stu.id, 'Due', { month: monthVal, note: `Unfrozen by Admin (${monthVal})` });
+        close();
+        showToast(`Unfroze ${monthVal} for ${stu.name} (marked Due).`, 'info');
         renderBranchesCoachesView(container);
       });
     };
@@ -2496,6 +2732,9 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         date: selectedDate,
         branchId: activeBranch?.id,
         branchName: activeBranch?.name,
+        scheduleId: activeSchedule?.id || '',
+        isSpecialClass: isActiveSpecialClass,
+        eligibleStudentIds: isActiveSpecialClass ? branchStudents.map(s => s.id) : undefined,
         coachName: activeSchedule?.coachName || activeBranch?.headCoachName,
         topic: container.querySelector('#att-topic-input')?.value || '',
         records: attMap,
@@ -2526,6 +2765,9 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         date: selectedDate,
         branchId: activeBranch.id,
         branchName: activeBranch.name,
+        scheduleId: activeSchedule?.id || '',
+        isSpecialClass: isActiveSpecialClass,
+        eligibleStudentIds: isActiveSpecialClass ? branchStudents.map(s => s.id) : undefined,
         coachName: activeSchedule?.coachName || activeBranch.headCoachName,
         topic: container.querySelector('#att-topic-input')?.value || 'Chess Training Session',
         records: cleanRecords,
@@ -2729,11 +2971,16 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       if (clr) clr.style.display = 'none';
     });
 
-    container.querySelector('#coa-save-btn')?.addEventListener('click', () => {
+    container.querySelector('#coa-save-btn')?.addEventListener('click', async () => {
       const name = container.querySelector('#coa-name')?.value?.trim();
       if (!name) return showToast('Please enter Full Name.', 'error');
       const post = container.querySelector('#coa-post')?.value || 'FIDE Coach';
       const towerFloor = Number(container.querySelector('#coa-floor')?.value) || 2;
+      const email = (container.querySelector('#coa-email')?.value?.trim() || '').toLowerCase();
+      const portalEnabled = Boolean(container.querySelector('#coa-portal-enabled')?.checked);
+      const portalAllowGoogle = Boolean(container.querySelector('#coa-portal-google')?.checked);
+      const portalPassword = container.querySelector('#coa-portal-password')?.value?.trim() || '';
+      const prevEmail = editingCoachId ? (coaches.find(c => c.id === editingCoachId)?.email || '') : '';
       const savedCoa = store.saveCoach({
         id: container.querySelector('#coa-id')?.value || undefined,
         name,
@@ -2745,11 +2992,25 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         fideId: container.querySelector('#coa-fide')?.value?.trim() || '',
         fideRating: Number(container.querySelector('#coa-rating')?.value) || 2000,
         phone: container.querySelector('#coa-phone')?.value?.trim() || '',
-        email: container.querySelector('#coa-email')?.value?.trim() || '',
+        email,
+        portalEnabled: portalEnabled && Boolean(email),
+        portalAllowGoogle,
         baseSalary: Number(container.querySelector('#coa-salary')?.value) || 50000,
         commissionPct: Number(container.querySelector('#coa-comm')?.value) || 25,
         specialization: container.querySelector('#coa-spec')?.value?.trim() || ''
       });
+      if ((email || prevEmail) && typeof store.syncCoachPortalAccount === 'function') {
+        try {
+          await store.syncCoachPortalAccount(savedCoa, {
+            previousEmail: prevEmail,
+            portalEnabled: portalEnabled && Boolean(email),
+            password: portalPassword,
+            allowGoogle: portalAllowGoogle
+          });
+        } catch (portalErr) {
+          showToast(`Coach saved, but portal login setup failed: ${portalErr.message}`, 'warning');
+        }
+      }
       showCoachForm = false;
       editingCoachId = null;
       if (selectedCoachProfileId && savedCoa?.id) selectedCoachProfileId = savedCoa.id;
@@ -2780,6 +3041,13 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     });
 
     // Coach Profile View Handlers
+    container.querySelector('#coa-prof-view-as-btn')?.addEventListener('click', () => {
+      const target = coaches.find(x => x.id === selectedCoachProfileId);
+      if (!target) return;
+      store.setViewAsPreview?.({ mode: 'coach', coachId: target.id, name: target.name });
+      showToast(`Previewing Coach Portal as "${target.name}".`, 'info');
+      if (typeof window.__navigateToTab === 'function') window.__navigateToTab('coach_portal');
+    });
     container.querySelector('#coa-prof-back')?.addEventListener('click', () => {
       selectedCoachProfileId = null;
       selectedCoachProfileScheduleId = '';

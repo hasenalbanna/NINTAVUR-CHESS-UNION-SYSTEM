@@ -72,8 +72,8 @@ export const ROLE_PRESETS = {
   },
   coach: {
     label: 'FIDE Coach / Instructor',
-    pages: ['dashboard', 'branches_coaches', 'tournaments', 'customers', 'shop_pos', 'quotations'],
-    actions: ['branches.manage', 'tournaments.manage', 'customers.manage', 'pos.sell']
+    pages: ['coach_portal', 'branches_coaches', 'tournaments', 'customers', 'dashboard'],
+    actions: ['branches.manage', 'tournaments.manage', 'customers.manage']
   },
   cashier: {
     label: 'Cashier / Fee Counter',
@@ -116,6 +116,11 @@ export function isAdminRole(user) {
 export function isStudentRole(user) {
   if (!user) return false;
   return String(user.role || '').toLowerCase().trim() === 'student';
+}
+
+export function isCoachRole(user) {
+  if (!user) return false;
+  return String(user.role || '').toLowerCase().trim() === 'coach';
 }
 
 export function getRolePreset(role) {
@@ -164,6 +169,10 @@ export function getAllowedActions(user) {
 export function getDefaultPageForUser(user) {
   if (!user) return 'dashboard';
   if (isStudentRole(user)) return 'student_portal';
+  if (isCoachRole(user)) {
+    const allowedCoach = getAllowedPages(user);
+    return allowedCoach.includes('coach_portal') ? 'coach_portal' : (allowedCoach[0] || 'coach_portal');
+  }
   const allowed = getAllowedPages(user);
   if (allowed.includes('dashboard')) return 'dashboard';
   return allowed[0] || 'dashboard';

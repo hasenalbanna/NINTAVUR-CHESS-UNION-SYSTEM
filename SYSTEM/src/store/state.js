@@ -21,7 +21,8 @@ import {
   clearLoginFailures,
   broadcastForceLogout
 } from '../utils/securityGuard.js';
-import { canAccessPage, canPerformAction, isAdminRole, isStudentRole, getRolePreset } from '../utils/permissions.js';
+import { canAccessPage, canPerformAction, isAdminRole, isCoachRole, isStudentRole, getRolePreset } from '../utils/permissions.js';
+import { getStudentMonthlyAttendanceData, getStudentEnrolledYM } from '../utils/academyMetrics.js';
 // Unique Tab Session ID & User Activity Tracker for Multi-Tab Presence Deduplication
 const getTabSessionId = () => {
   if (typeof sessionStorage !== 'undefined') {
@@ -1339,6 +1340,7 @@ class Store {
       const mergedCls = mergeById(this.classSchedules, cloudData.classSchedules, tombs, 'cls');
       if (mergedCls.length > 0) this.classSchedules = mergedCls;
     }
+    try { this.recalculateAllStudentAttendancePercentages(); } catch (_) {}
     if (cloudData.currentUser && this.currentUser) {
       const cu = cloudData.currentUser;
       const curEmail = (this.currentUser.email || '').toLowerCase().trim();
@@ -1352,7 +1354,8 @@ class Store {
           allowedPages: Array.isArray(cu.allowedPages) ? cu.allowedPages : this.currentUser.allowedPages,
           allowedActions: Array.isArray(cu.allowedActions) ? cu.allowedActions : this.currentUser.allowedActions,
           explicitPermissions: cu.explicitPermissions === true ? true : undefined,
-          studentId: cu.studentId || undefined
+          studentId: cu.studentId || undefined,
+          coachId: cu.coachId || undefined
         });
         this.saveCurrentUserSession(this.currentUser);
       }
@@ -2562,17 +2565,65 @@ class Store {
   }
 
   isStudent() {
+    if (this.viewAsPreview?.mode === 'student') return true;
     return isStudentRole(this.currentUser);
   }
 
+  isCoach() {
+    if (this.viewAsPreview?.mode === 'coach') return true;
+    return isCoachRole(this.currentUser);
+  }
+
+  setViewAsPreview(preview = null) {
+    if (!preview || !preview.mode) {
+      this.viewAsPreview = null;
+    } else {
+      this.viewAsPreview = {
+        mode: preview.mode === 'coach' ? 'coach' : 'student',
+        studentId: preview.studentId || '',
+        coachId: preview.coachId || '',
+        name: preview.name || ''
+      };
+    }
+    this.notify();
+    return this.viewAsPreview;
+  }
+
+  clearViewAsPreview() {
+    this.viewAsPreview = null;
+    this.notify();
+  }
+
   getMyStudentProfile() {
+    const list = Array.isArray(this.customers) ? this.customers : [];
+    if (this.viewAsPreview?.mode === 'student') {
+      const pSid = String(this.viewAsPreview.studentId || '').trim();
+      return (pSid ? list.find(c => String(c.id || '') === pSid) : null) || list[0] || null;
+    }
     if (!this.currentUser) return null;
     const sid = String(this.currentUser.studentId || '').trim();
     const email = String(this.currentUser.email || '').toLowerCase().trim();
-    const list = Array.isArray(this.customers) ? this.customers : [];
     return (
       (sid ? list.find(c => String(c.id || '') === sid) : null) ||
       (email ? list.find(c => String(c.email || '').toLowerCase().trim() === email) : null) ||
+      null
+    );
+  }
+
+  getMyCoachProfile() {
+    const list = Array.isArray(this.coaches) ? this.coaches : [];
+    if (this.viewAsPreview?.mode === 'coach') {
+      const pCid = String(this.viewAsPreview.coachId || '').trim();
+      return (pCid ? list.find(c => String(c.id || '') === pCid) : null) || list[0] || null;
+    }
+    if (!this.currentUser) return null;
+    const cid = String(this.currentUser.coachId || '').trim();
+    const email = String(this.currentUser.email || '').toLowerCase().trim();
+    const nameLower = String(this.currentUser.name || '').toLowerCase().trim();
+    return (
+      (cid ? list.find(c => String(c.id || '') === cid) : null) ||
+      (email ? list.find(c => String(c.email || '').toLowerCase().trim() === email) : null) ||
+      (nameLower ? list.find(c => String(c.name || '').toLowerCase().trim() === nameLower) : null) ||
       null
     );
   }
@@ -4321,6 +4372,7 @@ class Store {
 
     this.classSchedules.forEach(cls => {
       if (!cls) return;
+      if (cls.isSpecialClass || cls.classType === 'special') return;
       if (targetNorm) {
         const matchId = cls.branchId === targetNorm;
         const matchName = targetBrName && String(cls.branchName || '').trim().toLowerCase() === targetBrName;
@@ -4395,6 +4447,10 @@ class Store {
         : undefined,
       feeStatus: studentData.feeStatus || 'Paid',
       photoUrl: studentData.photoUrl !== undefined ? studentData.photoUrl : undefined,
+      enrolledDate: studentData.enrolledDate ? String(studentData.enrolledDate).slice(0, 10) : undefined,
+      addedFeeMonths: Array.isArray(studentData.addedFeeMonths)
+        ? Array.from(new Set(studentData.addedFeeMonths.filter(m => /^\d{4}-\d{2}$/.test(String(m))))).sort()
+        : undefined,
       feePayments: Array.isArray(studentData.feePayments) ? studentData.feePayments : undefined,
       attendancePct: studentData.attendancePct !== undefined ? Number(studentData.attendancePct) : 0,
       classesAttended: studentData.classesAttended !== undefined ? Number(studentData.classesAttended) : 0,
@@ -4419,6 +4475,10 @@ class Store {
         portalAllowGoogle: normalized.portalAllowGoogle !== undefined ? normalized.portalAllowGoogle : (prev.portalAllowGoogle !== false),
         hoursPerDay: normalized.hoursPerDay !== undefined ? normalized.hoursPerDay : (Number(prev.hoursPerDay ?? prev.dailyHours) > 0 ? Number(prev.hoursPerDay ?? prev.dailyHours) : 2),
         photoUrl: normalized.photoUrl !== undefined ? normalized.photoUrl : (prev.photoUrl || ''),
+        enrolledDate: normalized.enrolledDate || prev.enrolledDate || (prev.createdAt || nowIso).slice(0, 10),
+        addedFeeMonths: normalized.addedFeeMonths !== undefined
+          ? Array.from(new Set([...(Array.isArray(prev.addedFeeMonths) ? prev.addedFeeMonths : []), ...normalized.addedFeeMonths])).sort()
+          : (Array.isArray(prev.addedFeeMonths) ? prev.addedFeeMonths : []),
         feePayments: normalized.feePayments || prev.feePayments || [],
         tournamentsPlayed: normalized.tournamentsPlayed.length ? normalized.tournamentsPlayed : (prev.tournamentsPlayed || []),
         achievements: normalized.achievements.length ? normalized.achievements : (prev.achievements || [])
@@ -4432,6 +4492,8 @@ class Store {
         ordersCount: 0,
         createdAt: nowIso,
         ...normalized,
+        enrolledDate: normalized.enrolledDate || nowIso.slice(0, 10),
+        addedFeeMonths: normalized.addedFeeMonths || [],
         hoursPerDay: normalized.hoursPerDay !== undefined ? normalized.hoursPerDay : 2
       };
       this.customers.unshift(saved);
@@ -4583,8 +4645,30 @@ class Store {
       };
       if (existingMonthIdx >= 0) feePayments[existingMonthIdx] = { ...feePayments[existingMonthIdx], ...entry };
       else feePayments.unshift(entry);
+    } else if (status === 'Frozen' || status === 'Freeze') {
+      const existingMonthIdx = feePayments.findIndex(fp => fp.month === monthKey);
+      const entry = {
+        id: 'mfee-freeze-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        month: monthKey,
+        date: paidIso,
+        amount: 0,
+        method: 'Month Frozen (Absent / Leave)',
+        status: 'Frozen',
+        frozen: true,
+        note: noteText || `Month Frozen — Student did not attend (${monthKey})`
+      };
+      if (existingMonthIdx >= 0) feePayments[existingMonthIdx] = { ...feePayments[existingMonthIdx], ...entry };
+      else feePayments.unshift(entry);
     } else {
       feePayments = feePayments.filter(fp => fp.month !== monthKey);
+    }
+
+    const normalizedStatus = (status === 'Frozen' || status === 'Freeze') ? 'Frozen' : (status === 'Unfreeze' ? 'Due' : status);
+    const enrolledYM = getStudentEnrolledYM(stu);
+    let addedFeeMonths = Array.isArray(stu.addedFeeMonths) ? [...stu.addedFeeMonths] : [];
+    if (monthKey && monthKey < enrolledYM && !addedFeeMonths.includes(monthKey)) {
+      addedFeeMonths.push(monthKey);
+      addedFeeMonths.sort();
     }
 
     const totalFeePaid = feePayments.reduce((sum, fp) => sum + (Number(fp.amount) || 0), 0);
@@ -4592,23 +4676,39 @@ class Store {
     const currentMonthKey = new Date().toISOString().slice(0, 7);
     const curMonthEntry = feePayments.find(fp => fp && fp.month === currentMonthKey);
     const effectiveFeeStatus = curMonthEntry
-      ? (curMonthEntry.status === 'Free' ? 'Free' : 'Paid')
-      : (monthKey === currentMonthKey ? status : (stu.feeStatus || 'Due'));
+      ? (curMonthEntry.status === 'Frozen' || curMonthEntry.frozen ? 'Frozen' : (curMonthEntry.status === 'Free' ? 'Free' : 'Paid'))
+      : (monthKey === currentMonthKey ? normalizedStatus : (stu.feeStatus || 'Due'));
 
     this.customers[idx] = {
       ...stu,
       feeStatus: effectiveFeeStatus,
       feePayments,
+      addedFeeMonths,
       totalFeePaid,
       lastFeePaidDate: latestPaid ? latestPaid.date : '',
       lastFeePaidMonth: latestPaid ? latestPaid.month : '',
       updatedAt: new Date().toISOString()
     };
 
-    this.logAuditAction('STUDENT_MONTHLY_FEE', `Marked ${stu.name} monthly fee (${monthKey}) as ${status} (${amount})`, 'Branch Fees');
-    this.persist(true, `Monthly Fee ${status}: ${stu.name}`, true);
+    this.logAuditAction('STUDENT_MONTHLY_FEE', `Marked ${stu.name} monthly fee (${monthKey}) as ${normalizedStatus} (${amount})`, 'Branch Fees');
+    this.persist(true, `Monthly Fee ${normalizedStatus}: ${stu.name}`, true);
     this.notify();
     return { student: this.customers[idx], order: createdOrder };
+  }
+
+  addStudentPreviousFeeMonth(studentId, monthKey, initialStatus = 'Due', options = {}) {
+    const idx = (this.customers || []).findIndex(c => c.id === studentId);
+    if (idx < 0 || !monthKey || !/^\d{4}-\d{2}$/.test(String(monthKey))) return null;
+    const stu = this.customers[idx];
+    const addedFeeMonths = Array.from(new Set([...(Array.isArray(stu.addedFeeMonths) ? stu.addedFeeMonths : []), monthKey])).sort();
+    this.customers[idx] = { ...stu, addedFeeMonths, updatedAt: new Date().toISOString() };
+    if (initialStatus === 'Paid' || initialStatus === 'Free' || initialStatus === 'Frozen') {
+      return this.setStudentMonthlyFeeStatus(studentId, initialStatus, { ...options, month: monthKey });
+    }
+    this.logAuditAction('STUDENT_PREV_MONTH', `Added fee month ${monthKey} (${initialStatus}) for ${stu.name}`, 'Branch Fees');
+    this.persist(true, `Added Fee Month ${monthKey}: ${stu.name}`, true);
+    this.notify();
+    return { student: this.customers[idx], order: null };
   }
 
   updateStudentLifecycle(studentId, action = 'active', dateStr = '') {
@@ -4926,9 +5026,22 @@ class Store {
     const branchObj = (this.branches || []).find(b => b.id === branchId);
     const branchName = branchObj ? branchObj.name : (sessionInput.branchName || 'Main Branch');
 
-    const existingIdx = this.attendanceSessions.findIndex(s => s.date === dateStr && s.branchId === branchId);
+    const scheduleId = sessionInput.scheduleId || '';
+    const isSpecialClass = Boolean(sessionInput.isSpecialClass || sessionInput.classType === 'special');
+    const existingIdx = this.attendanceSessions.findIndex(s => {
+      if (scheduleId) return s.scheduleId === scheduleId;
+      return s.date === dateStr && s.branchId === branchId && !s.isSpecialClass && !s.scheduleId;
+    });
     const prevSession = existingIdx >= 0 ? this.attendanceSessions[existingIdx] : null;
-    const records = { ...(prevSession?.records || {}) };
+    const records = isSpecialClass
+      ? {}
+      : { ...(prevSession?.records || {}) };
+    if (isSpecialClass && prevSession?.records) {
+      const eligSet = new Set((sessionInput.eligibleStudentIds || Object.keys(sessionInput.records || {})).map(String));
+      Object.entries(prevSession.records).forEach(([k, v]) => {
+        if (eligSet.has(String(k))) records[k] = v;
+      });
+    }
     Object.entries(sessionInput.records || {}).forEach(([sid, val]) => {
       if (val === 'Present' || val === 'Absent' || val === 'Late' || val === 'Excused') {
         records[sid] = val;
@@ -4938,6 +5051,9 @@ class Store {
       ...(prevSession?.studentHours || {}),
       ...(sessionInput.studentHours || {})
     };
+    const eligibleStudentIds = isSpecialClass
+      ? Array.from(new Set([...(Array.isArray(sessionInput.eligibleStudentIds) ? sessionInput.eligibleStudentIds : []), ...Object.keys(records)]))
+      : undefined;
 
     let presentCount = 0, absentCount = 0, lateCount = 0;
     Object.values(records).forEach(status => {
@@ -4947,10 +5063,14 @@ class Store {
     });
 
     const sessionObj = {
-      id: prevSession ? prevSession.id : `att-${dateStr}-${branchId}`,
+      id: prevSession ? prevSession.id : (scheduleId ? `att-${scheduleId}` : `att-${dateStr}-${branchId}`),
       date: dateStr,
       branchId,
       branchName,
+      scheduleId: scheduleId || undefined,
+      isSpecialClass,
+      classType: isSpecialClass ? 'special' : 'regular',
+      ...(eligibleStudentIds ? { eligibleStudentIds } : {}),
       coachName: sessionInput.coachName || (branchObj?.headCoachName || 'Academy Coach'),
       topic: sessionInput.topic || prevSession?.topic || 'Classical Chess Strategy & Tactical Combinations',
       records,
@@ -5045,13 +5165,16 @@ class Store {
     const id = scheduleData.id || `cls-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const clsBrName = String(branch.name || scheduleData.branchName || '').trim().toLowerCase();
     const clsBrId = branch.id || scheduleData.branchId || '';
-    const branchStuIds = (this.customers || [])
-      .filter(s => s && s.id && ((clsBrId && s.branchId === clsBrId) || (clsBrName && String(s.branchName || '').trim().toLowerCase() === clsBrName)))
-      .map(s => s.id);
-    const mergedStuIds = Array.from(new Set([
-      ...branchStuIds,
-      ...(Array.isArray(scheduleData.studentIds) ? scheduleData.studentIds : [])
-    ]));
+    const isSpecialClass = Boolean(scheduleData.isSpecialClass || scheduleData.classType === 'special');
+    const selectedIds = Array.isArray(scheduleData.studentIds) ? scheduleData.studentIds : [];
+    const branchStuIds = isSpecialClass
+      ? []
+      : (this.customers || [])
+          .filter(s => s && s.id && ((clsBrId && s.branchId === clsBrId) || (clsBrName && String(s.branchName || '').trim().toLowerCase() === clsBrName)))
+          .map(s => s.id);
+    const mergedStuIds = isSpecialClass
+      ? Array.from(new Set(selectedIds))
+      : Array.from(new Set([...branchStuIds, ...selectedIds]));
     const obj = {
       id,
       date: scheduleData.date || nowIso.slice(0, 10),
@@ -5060,6 +5183,8 @@ class Store {
       branchId: clsBrId,
       branchName: branch.name || scheduleData.branchName || 'Academy Branch',
       groupName: scheduleData.groupName || 'Class Group',
+      classType: isSpecialClass ? 'special' : 'regular',
+      isSpecialClass,
       coachId: coach.id || scheduleData.coachId || '',
       coachName: coach.name || scheduleData.coachName || 'Assigned Coach',
       studentIds: mergedStuIds,
@@ -5083,30 +5208,20 @@ class Store {
 
   recalculateAllStudentAttendancePercentages() {
     const sessions = Array.isArray(this.attendanceSessions) ? this.attendanceSessions : [];
+    const schedules = Array.isArray(this.classSchedules) ? this.classSchedules : [];
     (this.customers || []).forEach(stu => {
       if (!stu || !stu.id) return;
-      let attended = 0;
-      let total = 0;
-      const history = [];
-      sessions.forEach(sess => {
-        const st = sess?.records?.[stu.id];
-        if (st) {
-          total++;
-          if (st === 'Present' || st === 'Late' || st === 'Excused') attended++;
-          history.push({ date: sess.date, status: st, topic: sess.topic || '', branchName: sess.branchName || '' });
-        }
-      });
-      if (total > 0) {
-        stu.classesAttended = attended;
-        stu.totalClassesHeld = total;
-        stu.attendancePct = Math.min(100, Math.max(0, Math.round((attended / total) * 100)));
-        stu.attendanceHistory = history;
-      } else {
-        stu.classesAttended = 0;
-        stu.totalClassesHeld = 0;
-        stu.attendancePct = 0;
-        stu.attendanceHistory = [];
-      }
+      const metrics = getStudentMonthlyAttendanceData(stu, sessions, schedules);
+      stu.classesAttended = metrics.present;
+      stu.totalClassesHeld = metrics.total;
+      stu.attendancePct = metrics.pct;
+      stu.attendanceHistory = metrics.events.map(ev => ({
+        date: ev.date,
+        status: ev.status,
+        topic: ev.topic || '',
+        branchName: ev.branchName || '',
+        isSpecialClass: ev.isSpecialClass
+      }));
     });
   }
 
@@ -6379,6 +6494,7 @@ class Store {
       allowedActions: Array.isArray(googleUser.allowedActions) ? googleUser.allowedActions : undefined,
       explicitPermissions: googleUser.explicitPermissions === true ? true : undefined,
       studentId: googleUser.studentId || undefined,
+      coachId: googleUser.coachId || undefined,
       authProvider: googleUser.authProvider || 'google',
       avatar: googleUser.avatar || (googleUser.name || googleUser.displayName || email).substring(0, 2).toUpperCase()
     });
@@ -6568,6 +6684,7 @@ class Store {
       allow_google: allowGoogle,
       explicitPermissions: Boolean(userData.explicitPermissions),
       studentId: userData.studentId || undefined,
+      coachId: userData.coachId || undefined,
       allowedPages: Array.isArray(userData.allowedPages)
         ? ((userData.allowedPages.length > 0 || userData.explicitPermissions || role === 'custom') ? userData.allowedPages : preset.pages)
         : preset.pages,
@@ -6594,6 +6711,7 @@ class Store {
         allowedActions: newUser.allowedActions,
         explicitPermissions: newUser.explicitPermissions,
         studentId: newUser.studentId,
+        coachId: newUser.coachId,
         avatar: newUser.avatar
       });
     }
@@ -6662,6 +6780,7 @@ class Store {
         allowedActions: merged.allowedActions,
         explicitPermissions: merged.explicitPermissions === true ? true : undefined,
         studentId: merged.studentId || undefined,
+        coachId: merged.coachId || undefined,
         avatar: merged.avatar
       });
     }
@@ -6677,7 +6796,8 @@ class Store {
         allowedPages: merged.allowedPages,
         allowedActions: merged.allowedActions,
         explicitPermissions: merged.explicitPermissions,
-        studentId: merged.studentId
+        studentId: merged.studentId,
+        coachId: merged.coachId
       });
       this.saveCurrentUserSession(this.currentUser);
     }
@@ -6771,6 +6891,93 @@ class Store {
     return { status: 'created', email: cleanEmail, userId: created.id };
   }
 
+  async syncCoachPortalAccount(coach, options = {}) {
+    if (!coach) return { status: 'none' };
+    const cleanEmail = String(coach.email || '').toLowerCase().trim();
+    const prevEmail = String(options.previousEmail || '').toLowerCase().trim();
+    const portalEnabled = options.portalEnabled !== undefined
+      ? Boolean(options.portalEnabled)
+      : (coach.portalEnabled !== false);
+    const allowGoogle = options.allowGoogle !== undefined
+      ? Boolean(options.allowGoogle)
+      : (coach.portalAllowGoogle !== false);
+    const password = String(options.password || '').trim();
+
+    const usersList = Array.isArray(this.users) ? this.users : [];
+    const existingOtherRole = cleanEmail
+      ? usersList.find(u => (u.email || '').toLowerCase().trim() === cleanEmail && String(u.role || '').toLowerCase().trim() !== 'coach' && !isAdminRole(u))
+      : null;
+    if (existingOtherRole) {
+      throw new Error(`Email "${cleanEmail}" is already used by "${existingOtherRole.name}" (${existingOtherRole.role}). Use a separate email for coach login.`);
+    }
+
+    const existingLinked = usersList.find(u => {
+      if (String(u.role || '').toLowerCase().trim() !== 'coach') return false;
+      const uEmail = (u.email || '').toLowerCase().trim();
+      return (
+        (coach.id && u.coachId === coach.id) ||
+        (cleanEmail && uEmail === cleanEmail) ||
+        (prevEmail && uEmail === prevEmail)
+      );
+    });
+
+    if (!cleanEmail || !portalEnabled) {
+      if (existingLinked) {
+        await this.updateCompanyUser(existingLinked.id, {
+          name: coach.name || existingLinked.name,
+          role: 'coach',
+          coachId: coach.id,
+          active: false,
+          allowedPages: ['coach_portal'],
+          allowedActions: [],
+          explicitPermissions: true
+        });
+        return { status: 'disabled', userId: existingLinked.id };
+      }
+      return { status: 'none' };
+    }
+
+    const coachPreset = getRolePreset('coach');
+    if (existingLinked) {
+      const preservedPages = Array.from(new Set([
+        'coach_portal',
+        ...(Array.isArray(existingLinked.allowedPages) && existingLinked.allowedPages.length > 0 ? existingLinked.allowedPages : coachPreset.pages)
+      ]));
+      await this.updateCompanyUser(existingLinked.id, {
+        email: cleanEmail,
+        name: coach.name || existingLinked.name,
+        role: 'coach',
+        coachId: coach.id,
+        active: true,
+        allow_google: allowGoogle,
+        allowedPages: preservedPages,
+        allowedActions: Array.isArray(existingLinked.allowedActions) ? existingLinked.allowedActions : coachPreset.actions,
+        explicitPermissions: true,
+        ...(password ? { password } : {})
+      });
+      return { status: 'updated', email: cleanEmail, userId: existingLinked.id };
+    }
+
+    if (!password && !allowGoogle) {
+      throw new Error('Enable Google Sign-In or set a portal password (min 8 chars, mixed case + digit) for this coach.');
+    }
+
+    const created = await this.addCompanyUser({
+      id: `coa-user-${coach.id || Date.now()}`,
+      name: coach.name || 'Coach',
+      email: cleanEmail,
+      password,
+      role: 'coach',
+      active: true,
+      allow_google: allowGoogle,
+      coachId: coach.id,
+      allowedPages: coachPreset.pages,
+      allowedActions: coachPreset.actions,
+      explicitPermissions: true
+    });
+    return { status: 'created', email: cleanEmail, userId: created.id };
+  }
+
   async deleteCompanyUser(id) {
     const found = (this.users || []).find(u => u.id === id);
     if (!found) return;
@@ -6829,6 +7036,7 @@ class Store {
           allow_google: Number(u.allow_google) !== 0 && u.allow_google !== false,
           explicitPermissions: explicitPermissions || undefined,
           studentId: u.studentId || perms.studentId || undefined,
+          coachId: u.coachId || perms.coachId || undefined,
           allowedPages: Array.isArray(rawPages) && (rawPages.length > 0 || explicitPermissions || role === 'custom') ? rawPages : preset.pages,
           allowedActions: Array.isArray(rawActions) ? rawActions : preset.actions,
           avatar: (u.avatar && u.avatar !== 'PK') ? u.avatar : (u.name || 'NC').substring(0, 2).toUpperCase(),
@@ -6850,7 +7058,8 @@ class Store {
               allowedPages: matchedCur.allowedPages,
               allowedActions: matchedCur.allowedActions,
               explicitPermissions: matchedCur.explicitPermissions,
-              studentId: matchedCur.studentId
+              studentId: matchedCur.studentId,
+              coachId: matchedCur.coachId
             });
             this.saveCurrentUserSession(this.currentUser);
           }

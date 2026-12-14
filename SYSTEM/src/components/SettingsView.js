@@ -2124,7 +2124,8 @@ export function renderSettings(container, store) {
                       const actions = getAllowedActions(u);
                       const pageMap = Object.fromEntries([
                         ...ALL_SYSTEM_PAGES.map(p => [p.id, p.label]),
-                        ['student_portal', 'Student Portal']
+                        ['student_portal', 'Student Portal'],
+                        ['coach_portal', 'Coach Portal']
                       ]);
                       const isUnrestrictedAdmin = isAdminRole(u) && u.explicitPermissions !== true;
                       const pageLabels = (isUnrestrictedAdmin || (isAdminRole(u) && pages.length >= ALL_SYSTEM_PAGES.length))
@@ -3582,7 +3583,9 @@ export function renderSettings(container, store) {
         const checkedPages = Array.from(container.querySelectorAll('.chk-new-user-page:checked')).map(cb => cb.value);
         const allowedPages = role === 'student'
           ? Array.from(new Set(['student_portal', ...checkedPages]))
-          : checkedPages;
+          : role === 'coach'
+            ? Array.from(new Set(['coach_portal', ...checkedPages]))
+            : checkedPages;
         const allowedActions = role === 'student'
           ? []
           : Array.from(container.querySelectorAll('.chk-new-user-action:checked')).map(cb => cb.value);
@@ -3814,7 +3817,9 @@ export function renderSettings(container, store) {
           const checkedEditPages = Array.from(modal.querySelectorAll('.chk-edit-user-page:checked')).map(cb => cb.value);
           const nextPages = nextRole === 'student'
             ? Array.from(new Set(['student_portal', ...checkedEditPages]))
-            : checkedEditPages;
+            : nextRole === 'coach'
+              ? Array.from(new Set(['coach_portal', ...checkedEditPages]))
+              : checkedEditPages;
           const nextActions = nextRole === 'student'
             ? []
             : Array.from(modal.querySelectorAll('.chk-edit-user-action:checked')).map(cb => cb.value);

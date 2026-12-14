@@ -90,7 +90,7 @@ export function mountClassScheduleCalendar(hostEl, store, onNavigate) {
                       ${items.length > 0 ? `<span class="ds-num" style="font-size:9px;font-weight:700;padding:0 4px;border-radius:99px;background:var(--ds-accent);color:var(--ds-btn-primary-text, #fff);">${items.length}</span>` : ''}
                     </div>
                     ${items.slice(0, 2).map(it => `
-                      <div style="font-size:9px;line-height:1.2;padding:1px 3px;border-radius:3px;background:var(--ds-surface-2);border-left:2px solid var(--ds-accent);color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%;box-sizing:border-box;" title="${escapeHtml(it.startTime)} ${escapeHtml(it.groupName)} (${escapeHtml(it.branchName)})">
+                      <div style="font-size:9px;line-height:1.2;padding:1px 3px;border-radius:3px;background:${(it.isSpecialClass || it.classType === 'special') ? 'rgba(139,92,246,0.14)' : 'var(--ds-surface-2)'};border-left:2px solid ${(it.isSpecialClass || it.classType === 'special') ? '#7c3aed' : 'var(--ds-accent)'};color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%;box-sizing:border-box;" title="${escapeHtml(it.startTime)} ${escapeHtml(it.groupName)} (${escapeHtml(it.branchName)})">
                         <b>${escapeHtml(it.startTime)}</b> ${escapeHtml(it.groupName)}
                       </div>
                     `).join('')}
@@ -123,7 +123,10 @@ export function mountClassScheduleCalendar(hostEl, store, onNavigate) {
                     <div class="ds-card" style="padding:12px;">
                       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:6px;">
                         <div>
-                          <div style="font-weight:600;font-size:13.5px;color:var(--ds-text);">${escapeHtml(cls.groupName)}</div>
+                          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                            <div style="font-weight:600;font-size:13.5px;color:var(--ds-text);">${escapeHtml(cls.groupName)}</div>
+                            ${(cls.isSpecialClass || cls.classType === 'special') ? renderBadge({ text: 'Special Class', variant: 'info' }) : ''}
+                          </div>
                           <div class="ds-caption">${escapeHtml(cls.branchName)}</div>
                         </div>
                         ${renderBadge({ text: `${cls.startTime} - ${cls.endTime}`, variant: 'primary', icon: 'clock' })}
@@ -184,7 +187,20 @@ export function mountClassScheduleCalendar(hostEl, store, onNavigate) {
           <div style="padding:18px 20px;overflow-y:auto;display:flex;flex-direction:column;gap:12px;">
             <div>
               <label class="ds-caption" style="display:block;margin-bottom:4px;">Class / Group Name *</label>
-              <input id="cal-f-group" class="ds-input" value="${escapeHtml(existing?.groupName || '')}" placeholder="e.g. Morning U10 Foundation or Evening FIDE Squad" />
+              <input id="cal-f-group" class="ds-input" value="${escapeHtml(existing?.groupName || '')}" placeholder="e.g. Morning U10 Foundation or Special Coaching Session" />
+            </div>
+            <div>
+              <label class="ds-caption" style="display:block;margin-bottom:4px;">Class Category</label>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <label style="display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid var(--ds-border);border-radius:8px;cursor:pointer;font-size:12px;font-weight:600;">
+                  <input type="radio" name="cal-f-type" value="regular" ${!(existing?.isSpecialClass || existing?.classType === 'special') ? 'checked' : ''} />
+                  <span>Regular Branch Class</span>
+                </label>
+                <label style="display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid rgba(139,92,246,0.45);background:rgba(139,92,246,0.08);border-radius:8px;cursor:pointer;font-size:12px;font-weight:600;color:#7c3aed;">
+                  <input type="radio" name="cal-f-type" value="special" ${(existing?.isSpecialClass || existing?.classType === 'special') ? 'checked' : ''} />
+                  <span>Special Class (Manual Select)</span>
+                </label>
+              </div>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
               <div>
@@ -234,10 +250,23 @@ export function mountClassScheduleCalendar(hostEl, store, onNavigate) {
 
       backdrop.querySelector('#cal-f-branch').onchange = (e) => {
         const bId = e.target.value;
+        const isSpec = backdrop.querySelector('input[name="cal-f-type"]:checked')?.value === 'special';
         selectedStudentSet.clear();
-        students.filter(s => s.branchId === bId).forEach(s => selectedStudentSet.add(s.id));
+        if (!isSpec) {
+          students.filter(s => s.branchId === bId).forEach(s => selectedStudentSet.add(s.id));
+        }
         renderModalBody(bId);
       };
+      backdrop.querySelectorAll('input[name="cal-f-type"]').forEach(r => {
+        r.onchange = () => {
+          const isSpec = backdrop.querySelector('input[name="cal-f-type"]:checked')?.value === 'special';
+          const bId = backdrop.querySelector('#cal-f-branch').value;
+          if (isSpec && !existing) {
+            selectedStudentSet.clear();
+            renderModalBody(bId);
+          }
+        };
+      });
       backdrop.querySelector('#cal-select-all-stu').onclick = () => {
         const bId = backdrop.querySelector('#cal-f-branch').value;
         students.filter(s => s.branchId === bId).forEach(s => selectedStudentSet.add(s.id));
@@ -254,10 +283,17 @@ export function mountClassScheduleCalendar(hostEl, store, onNavigate) {
           showToast('Please enter a Class / Group Name.', 'error');
           return;
         }
+        const isSpecialClass = backdrop.querySelector('input[name="cal-f-type"]:checked')?.value === 'special';
+        if (isSpecialClass && selectedStudentSet.size === 0) {
+          showToast('Select at least 1 student for a Special Class.', 'error');
+          return;
+        }
         const dateVal = backdrop.querySelector('#cal-f-date').value || selectedDate;
         store.saveClassSchedule({
           id: existing?.id,
           groupName,
+          classType: isSpecialClass ? 'special' : 'regular',
+          isSpecialClass,
           branchId: backdrop.querySelector('#cal-f-branch').value,
           coachId: backdrop.querySelector('#cal-f-coach').value,
           date: dateVal,
@@ -267,7 +303,7 @@ export function mountClassScheduleCalendar(hostEl, store, onNavigate) {
         });
         selectedDate = dateVal;
         closeModal();
-        showToast(`Class "${groupName}" scheduled for ${dateVal}.`, 'success');
+        showToast(`${isSpecialClass ? 'Special Class' : 'Class'} "${groupName}" scheduled for ${dateVal}.`, 'success');
         renderCalendar();
       };
     };

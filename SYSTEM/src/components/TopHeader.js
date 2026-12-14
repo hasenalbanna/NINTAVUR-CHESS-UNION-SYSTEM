@@ -68,12 +68,15 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
   };
   const activeBadge = systemBadges[currentSysKey] || systemBadges.solutions;
 
-  const isStudent = Boolean(store?.isStudent?.() || store?.currentUser?.role === 'student');
+  const previewMode = store?.viewAsPreview?.mode || '';
+  const isStudent = previewMode === 'student' || (!previewMode && Boolean(store?.isStudent?.() || store?.currentUser?.role === 'student'));
+  const isCoachPortal = previewMode === 'coach' || (!previewMode && Boolean(store?.isCoach?.() || store?.currentUser?.role === 'coach'));
+  const isRealAdminOrStaff = Boolean(store?.currentUser && String(store.currentUser.role || '').toLowerCase() !== 'student');
   const isViewer = store?.currentUser?.role === 'viewer';
-  const canPos = !isStudent && !isViewer && (!store?.hasPermission || (store.hasPermission('shop_pos') && (!store?.can || store.can('pos.sell'))));
-  const canRecycle = !isStudent && !isViewer && (store?.can ? store.can('recycle.manage') : store?.currentUser?.role === 'admin');
-  const canAlerts = !isStudent && (!store?.hasPermission || store.hasPermission('customers'));
-  const canUndoRedo = !isStudent && !isViewer;
+  const canPos = !isStudent && !previewMode && !isViewer && (!store?.hasPermission || (store.hasPermission('shop_pos') && (!store?.can || store.can('pos.sell'))));
+  const canRecycle = !isStudent && !previewMode && !isViewer && (store?.can ? store.can('recycle.manage') : store?.currentUser?.role === 'admin');
+  const canAlerts = !isStudent && !previewMode && (!store?.hasPermission || store.hasPermission('customers'));
+  const canUndoRedo = !isStudent && !previewMode && !isViewer;
 
   container.innerHTML = `
     <header class="erp-top-header" style="height: 56px; padding: 0 1.25rem;">
@@ -121,9 +124,60 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
         ` : ''}
         ${isStudent ? `
           <span style="padding:3px 9px;border-radius:99px;background:rgba(37,99,235,0.16);border:1px solid rgba(37,99,235,0.4);color:#2563eb;font-size:10.5px;font-weight:800;letter-spacing:0.04em;white-space:nowrap;">STUDENT PORTAL</span>
+        ` : isCoachPortal ? `
+          <span style="padding:3px 9px;border-radius:99px;background:rgba(217,119,6,0.16);border:1px solid rgba(217,119,6,0.4);color:#d97706;font-size:10.5px;font-weight:800;letter-spacing:0.04em;white-space:nowrap;">COACH PORTAL</span>
         ` : isViewer ? `
           <span style="padding:3px 9px;border-radius:99px;background:rgba(245,158,11,0.16);border:1px solid rgba(245,158,11,0.4);color:#d97706;font-size:10.5px;font-weight:800;letter-spacing:0.04em;white-space:nowrap;">VIEW ONLY</span>
         ` : ''}
+
+        ${isRealAdminOrStaff ? (() => {
+          const stuList = Array.isArray(store?.customers) ? store.customers : [];
+          const coaList = Array.isArray(store?.coaches) ? store.coaches : [];
+          return `
+            <div id="header-view-as-wrap" style="position:relative;">
+              ${previewMode ? `
+                <button id="header-exit-view-as-btn" type="button" class="ds-btn ds-btn-sm" style="background:rgba(245,158,11,0.18);border-color:rgba(245,158,11,0.55);color:#f59e0b;font-weight:800;white-space:nowrap;" title="Return to Admin View">
+                  ${Icon('eye', { size: 13 })}
+                  <span>Exit ${previewMode === 'coach' ? 'Coach' : 'Student'} View</span>
+                </button>
+              ` : `
+                <button id="header-view-as-btn" type="button" class="ds-btn ds-btn-secondary ds-btn-sm" title="Preview UI as Student or Coach" aria-label="View Portal as Student or Coach" aria-expanded="false" style="white-space:nowrap;">
+                  ${Icon('eye', { size: 14 })}
+                  <span class="pk-exit-menu-label">View As</span>
+                </button>
+              `}
+              <div id="header-view-as-popover" style="display:none;position:fixed;top:58px;right:16px;width:310px;max-width:calc(100vw - 24px);background:var(--ds-surface,#ffffff);border:1px solid var(--ds-border-strong,#cbd5e1);border-radius:14px;box-shadow:0 18px 44px rgba(0,0,0,0.28);z-index:1060;padding:12px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:8px;border-bottom:1px solid var(--ds-border);margin-bottom:8px;">
+                  <div>
+                    <div style="font-size:13px;font-weight:800;color:var(--ds-text);">Portal UI Switcher</div>
+                    <div style="font-size:11px;color:var(--ds-text-muted);">Preview how Students &amp; Coaches see the app</div>
+                  </div>
+                  <button type="button" id="header-view-as-close" class="ds-btn ds-btn-secondary ds-btn-sm" style="padding:3px 7px;min-height:24px;">${Icon('x', { size: 13 })}</button>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:8px;">
+                  <div>
+                    <label style="display:block;font-size:11px;font-weight:700;color:var(--ds-text-muted);margin-bottom:4px;">View as Student</label>
+                    <div style="display:flex;gap:6px;">
+                      <select id="hdr-preview-student-sel" class="ds-select" style="height:32px;font-size:12px;flex:1;">
+                        ${stuList.length === 0 ? '<option value="">No students yet</option>' : stuList.map(s => `<option value="${escapeHeaderHtml(s.id)}">${escapeHeaderHtml(s.name)} (${escapeHeaderHtml(s.studentNo || 'STU')})</option>`).join('')}
+                      </select>
+                      <button type="button" id="hdr-preview-student-go" class="ds-btn ds-btn-primary ds-btn-sm" ${stuList.length === 0 ? 'disabled' : ''}>Open</button>
+                    </div>
+                  </div>
+                  <div>
+                    <label style="display:block;font-size:11px;font-weight:700;color:var(--ds-text-muted);margin-bottom:4px;">View as Coach</label>
+                    <div style="display:flex;gap:6px;">
+                      <select id="hdr-preview-coach-sel" class="ds-select" style="height:32px;font-size:12px;flex:1;">
+                        ${coaList.length === 0 ? '<option value="">No coaches yet</option>' : coaList.map(c => `<option value="${escapeHeaderHtml(c.id)}">${escapeHeaderHtml(c.name)} (${escapeHeaderHtml(c.post || 'Coach')})</option>`).join('')}
+                      </select>
+                      <button type="button" id="hdr-preview-coach-go" class="ds-btn ds-btn-primary ds-btn-sm" ${coaList.length === 0 ? 'disabled' : ''}>Open</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        })() : ''}
         
         <!-- Merged Single Status Indicator (Online, Auto-Saved & Active Users) -->
         ${(() => {
@@ -545,6 +599,54 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
     binBtn.onclick = () => {
       openRecycleBinModal(store, onRefreshView);
     };
+  }
+
+  // View As (Student / Coach) Preview Switcher
+  const viewAsBtn = container.querySelector('#header-view-as-btn');
+  const viewAsPop = container.querySelector('#header-view-as-popover');
+  const exitViewAsBtn = container.querySelector('#header-exit-view-as-btn');
+  if (exitViewAsBtn && store) {
+    exitViewAsBtn.onclick = () => {
+      store.clearViewAsPreview?.();
+      if (typeof window.__exitViewAsPreview === 'function') window.__exitViewAsPreview();
+    };
+  }
+  if (viewAsBtn && viewAsPop) {
+    viewAsBtn.onclick = (e) => {
+      e.stopPropagation();
+      const open = viewAsPop.style.display === 'block';
+      viewAsPop.style.display = open ? 'none' : 'block';
+      viewAsBtn.setAttribute('aria-expanded', open ? 'false' : 'true');
+    };
+    viewAsPop.querySelector('#header-view-as-close')?.addEventListener('click', () => {
+      viewAsPop.style.display = 'none';
+      viewAsBtn.setAttribute('aria-expanded', 'false');
+    });
+    viewAsPop.querySelector('#hdr-preview-student-go')?.addEventListener('click', () => {
+      const sel = viewAsPop.querySelector('#hdr-preview-student-sel');
+      const sid = sel?.value;
+      const stuObj = (store.customers || []).find(s => s.id === sid);
+      if (!stuObj) return;
+      viewAsPop.style.display = 'none';
+      store.setViewAsPreview?.({ mode: 'student', studentId: stuObj.id, name: stuObj.name });
+      if (typeof window.__navigateToTab === 'function') window.__navigateToTab('student_portal');
+    });
+    viewAsPop.querySelector('#hdr-preview-coach-go')?.addEventListener('click', () => {
+      const sel = viewAsPop.querySelector('#hdr-preview-coach-sel');
+      const cid = sel?.value;
+      const coaObj = (store.coaches || []).find(c => c.id === cid);
+      if (!coaObj) return;
+      viewAsPop.style.display = 'none';
+      store.setViewAsPreview?.({ mode: 'coach', coachId: coaObj.id, name: coaObj.name });
+      if (typeof window.__navigateToTab === 'function') window.__navigateToTab('coach_portal');
+    });
+    document.addEventListener('click', (ev) => {
+      if (!container.isConnected) return;
+      if (!viewAsPop.contains(ev.target) && ev.target !== viewAsBtn && !viewAsBtn.contains(ev.target)) {
+        viewAsPop.style.display = 'none';
+        viewAsBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
   }
 
   // Student Alerts Notification Bell Handler

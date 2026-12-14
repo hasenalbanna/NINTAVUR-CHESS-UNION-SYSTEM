@@ -153,6 +153,7 @@ function sanitizeUser(row) {
     allowedActions: Array.isArray(perms.allowedActions) ? perms.allowedActions : undefined,
     explicitPermissions: perms.explicitPermissions === true ? true : undefined,
     studentId: perms.studentId || undefined,
+    coachId: perms.coachId || undefined,
     avatar: row.avatar,
     created_at: row.created_at,
     updated_at: row.updated_at
@@ -446,7 +447,8 @@ export default {
           allowedPages: Array.isArray(body.allowedPages) ? body.allowedPages : undefined,
           allowedActions: Array.isArray(body.allowedActions) ? body.allowedActions : undefined,
           explicitPermissions: body.explicitPermissions === true ? true : undefined,
-          studentId: body.studentId ? String(body.studentId) : undefined
+          studentId: body.studentId ? String(body.studentId) : undefined,
+          coachId: body.coachId ? String(body.coachId) : undefined
         });
 
         if (existing) {
@@ -524,25 +526,50 @@ export default {
                 myBranchNames.has(String(cs.branchName || '').toLowerCase().trim());
             }),
             attendanceSessions: (collections.attendanceSessions || []).map(sess => {
-              const recs = Array.isArray(sess.records)
-                ? sess.records.filter(r => myIds.has(String(r.studentId || r.id || '')))
-                : [];
+              const isSpecial = Boolean(sess.isSpecialClass || sess.classType === 'special');
+              let myRec = null;
+              let scopedRecords = [];
+              if (sess.records && typeof sess.records === 'object' && !Array.isArray(sess.records)) {
+                const matchedObj = {};
+                myIds.forEach(id => {
+                  if (sess.records[id] !== undefined) {
+                    matchedObj[id] = sess.records[id];
+                    myRec = sess.records[id];
+                  }
+                });
+                scopedRecords = matchedObj;
+              } else if (Array.isArray(sess.records)) {
+                scopedRecords = sess.records.filter(r => myIds.has(String(r.studentId || r.id || '')));
+                if (scopedRecords.length > 0) myRec = scopedRecords[0];
+              }
               const presentIds = Array.isArray(sess.presentIds)
                 ? sess.presentIds.filter(id => myIds.has(String(id)))
                 : undefined;
-              if (recs.length === 0 && !myBranchIds.has(String(sess.branchId || ''))) return null;
-              return { ...sess, records: recs, ...(presentIds ? { presentIds } : {}) };
+              const eligible = Array.isArray(sess.eligibleStudentIds) && sess.eligibleStudentIds.some(id => myIds.has(String(id)));
+              const inMyBranch = !isSpecial && (myBranchIds.has(String(sess.branchId || '')) || myBranchNames.has(String(sess.branchName || '').toLowerCase().trim()));
+              if (myRec === null && !presentIds?.length && !eligible && !inMyBranch) return null;
+              if (isSpecial && myRec === null && !presentIds?.length && !eligible) return null;
+              const scopedHours = {};
+              if (sess.studentHours && typeof sess.studentHours === 'object') {
+                myIds.forEach(id => {
+                  if (sess.studentHours[id] !== undefined) scopedHours[id] = sess.studentHours[id];
+                });
+              }
+              return { ...sess, records: scopedRecords, studentHours: scopedHours, ...(presentIds ? { presentIds } : {}) };
             }).filter(Boolean),
             branches: collections.branches || [],
             coaches: (collections.coaches || []).map(ch => ({
               id: ch.id,
               name: ch.name,
-              title: ch.title,
-              roleTitle: ch.roleTitle,
+              post: ch.post,
+              title: ch.title || ch.fideTitle,
+              fideTitle: ch.fideTitle,
+              roleTitle: ch.roleTitle || ch.post,
               branchId: ch.branchId,
               branchName: ch.branchName,
               fideRating: ch.fideRating,
-              photo: ch.photo
+              photo: ch.photoUrl || ch.photo,
+              photoUrl: ch.photoUrl || ch.photo
             })),
             tournaments: collections.tournaments || []
           };
