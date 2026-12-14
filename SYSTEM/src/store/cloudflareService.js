@@ -184,6 +184,10 @@ export async function cloudflareSubmitNameRequest(payload) {
   });
 }
 
+export async function cloudflareFetchFeedback() {
+  return await cfFetch('/api/portal/feedback', { method: 'GET' });
+}
+
 export async function cloudflareSubmitFeedback(payload) {
   return await cfFetch('/api/portal/feedback', {
     method: 'POST',

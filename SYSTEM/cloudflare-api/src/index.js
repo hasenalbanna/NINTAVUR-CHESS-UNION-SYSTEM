@@ -1199,6 +1199,47 @@ export default {
       }
 
       // 6C. Student / Coach / Admin Feedback, Improvements, Suggestions & 2-Way Chat
+      if (path === '/api/portal/feedback' && request.method === 'GET') {
+        const [{ results: fbRows }, { results: reqRows }] = await Promise.all([
+          env.DB.prepare("SELECT data FROM records WHERE collection = 'feedbackMessages' AND deleted = 0").all(),
+          env.DB.prepare("SELECT data FROM records WHERE collection = 'profileChangeRequests' AND deleted = 0").all()
+        ]);
+        const parseRows = (rows) => (rows || []).map(r => { try { return JSON.parse(r.data); } catch (_) { return null; } }).filter(Boolean);
+        let threads = parseRows(fbRows);
+        let profileChangeRequests = parseRows(reqRows);
+
+        const roleLowerGet = String(authUser.role || '').toLowerCase();
+        if (roleLowerGet === 'student' || roleLowerGet === 'coach') {
+          const isCoachRoleGet = roleLowerGet === 'coach';
+          const colCheck = isCoachRoleGet ? 'coaches' : 'customers';
+          const cleanEmCheck = String(authUser.email || '').toLowerCase().trim();
+          const linkedIdCheck = String(isCoachRoleGet ? authUser.coachId || '' : authUser.studentId || '').trim();
+          const { results: recChk } = await env.DB.prepare('SELECT id, data FROM records WHERE collection = ? AND deleted = 0').bind(colCheck).all();
+          const myIds = new Set();
+          (recChk || []).forEach(r => {
+            try {
+              const d = JSON.parse(r.data);
+              const rid = String(d?.id || r.id || '');
+              if ((linkedIdCheck && rid === linkedIdCheck) || (cleanEmCheck && String(d?.email || '').toLowerCase().trim() === cleanEmCheck)) {
+                if (rid) myIds.add(rid);
+              }
+            } catch (_) {}
+          });
+          if (myIds.size === 0) {
+            return json({ ok: true, profileLinked: false, threads: [], profileChangeRequests: [], ts: new Date().toISOString() }, 200, secHeaders);
+          }
+          threads = threads.filter(fb =>
+            fb && (myIds.has(String(fb.authorId || '')) || (cleanEmCheck && String(fb.authorEmail || '').toLowerCase().trim() === cleanEmCheck))
+          );
+          profileChangeRequests = profileChangeRequests.filter(r =>
+            r && (myIds.has(String(r.targetId || '')) || (cleanEmCheck && String(r.requesterEmail || '').toLowerCase().trim() === cleanEmCheck))
+          );
+        }
+
+        threads.sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+        return json({ ok: true, threads, profileChangeRequests, ts: new Date().toISOString() }, 200, secHeaders);
+      }
+
       if (path === '/api/portal/feedback' && request.method === 'POST') {
         if (authUser.role === 'viewer') {
           return json({ error: 'Read-Only Mode: viewer accounts cannot send feedback.' }, 403, secHeaders);

@@ -560,6 +560,25 @@ async function initApp() {
 
     scheduleActiveViewRender();
   });
+
+  // Live 2-way Chat & Request Sync Poller (every 8s while tab is visible + on window focus)
+  if (typeof window !== 'undefined' && !window.__ncuFeedbackPollerBound) {
+    window.__ncuFeedbackPollerBound = true;
+    const pollFeedback = () => {
+      if (!store.currentUser || store.viewAsPreview) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const ls = store.getPortalLinkState?.() || 'none';
+      if (ls === 'verifying' || ls === 'unlinked') return;
+      store.syncFeedbackFromCloud?.().catch(() => {});
+    };
+    setInterval(pollFeedback, 8000);
+    window.addEventListener('focus', pollFeedback);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) pollFeedback();
+      });
+    }
+  }
 }
 
 function computeViewDataSig() {

@@ -9,7 +9,7 @@ import { dbEngine } from './databaseEngine.js';
 import { safeLocalStorageSet, evictQuotaBuffer } from '../utils/storageGuard.js';
 import { formatReceiptNumber } from '../utils/helpers.js';
 import { initFirebase, syncToFirestore, fetchFromFirestore, subscribeToFirestore, subscribeFastCollections, publishLive, subscribeLive, syncPresenceToFirestore, subscribePresence, getFirebaseStatus, logoutFirebaseAuth } from './firebaseService.js';
-import { clearCloudflareToken, cloudflareChangePassword, cloudflareDeleteUser, cloudflareListUsers, cloudflareUpsertUser, cloudflareSaveOwnProfile, cloudflareSubmitNameRequest, cloudflareSubmitFeedback, cloudflareReplyFeedback, cloudflareTrackActivity, getCloudflareConfig, isCloudflareConfigured } from './cloudflareService.js';
+import { clearCloudflareToken, cloudflareChangePassword, cloudflareDeleteUser, cloudflareListUsers, cloudflareUpsertUser, cloudflareSaveOwnProfile, cloudflareSubmitNameRequest, cloudflareFetchFeedback, cloudflareSubmitFeedback, cloudflareReplyFeedback, cloudflareTrackActivity, getCloudflareConfig, isCloudflareConfigured } from './cloudflareService.js';
 import {
   signSessionUser,
   verifySessionUser,
@@ -5317,6 +5317,51 @@ class Store {
     this.persist(true, `${approved ? 'Approved' : 'Rejected'} Name Change: ${req.requestedName}`, true);
     this.notify();
     return updated;
+  }
+
+  async syncFeedbackFromCloud({ force = false } = {}) {
+    if (!this.currentUser || this.viewAsPreview || !isCloudflareConfigured()) return false;
+    const { token } = getCloudflareConfig();
+    if (!token) return false;
+    if (this.getPortalLinkState() === 'unlinked') return false;
+    const nowMs = Date.now();
+    if (!force && this._lastFeedbackSyncAt && (nowMs - this._lastFeedbackSyncAt < 2500)) return false;
+    if (this._feedbackSyncInFlight) return this._feedbackSyncInFlight;
+    this._lastFeedbackSyncAt = nowMs;
+
+    this._feedbackSyncInFlight = (async () => {
+      try {
+        const res = await cloudflareFetchFeedback();
+        if (!res?.ok) return false;
+        if (res.profileLinked === false) {
+          this.profileLinked = false;
+          this.notify();
+          return false;
+        }
+        const tombs = this.settings?.deletedIds || {};
+        const prevFbSig = JSON.stringify((this.feedbackMessages || []).map(f => `${f?.id}:${f?.status}:${f?.unreadByAdmin}:${f?.unreadByUser}:${(f?.replies || []).length}:${f?.updatedAt || ''}`));
+        const prevReqSig = JSON.stringify((this.profileChangeRequests || []).map(r => `${r?.id}:${r?.status}:${r?.updatedAt || ''}`));
+
+        let changed = false;
+        if (Array.isArray(res.threads)) {
+          this.feedbackMessages = mergeById(this.feedbackMessages || [], res.threads, tombs, 'fb');
+          const nextFbSig = JSON.stringify((this.feedbackMessages || []).map(f => `${f?.id}:${f?.status}:${f?.unreadByAdmin}:${f?.unreadByUser}:${(f?.replies || []).length}:${f?.updatedAt || ''}`));
+          if (nextFbSig !== prevFbSig) changed = true;
+        }
+        if (Array.isArray(res.profileChangeRequests)) {
+          this.profileChangeRequests = mergeById(this.profileChangeRequests || [], res.profileChangeRequests, tombs, 'ncreq');
+          const nextReqSig = JSON.stringify((this.profileChangeRequests || []).map(r => `${r?.id}:${r?.status}:${r?.updatedAt || ''}`));
+          if (nextReqSig !== prevReqSig) changed = true;
+        }
+        if (changed) this.notify();
+        return changed;
+      } catch (_) {
+        return false;
+      } finally {
+        this._feedbackSyncInFlight = null;
+      }
+    })();
+    return this._feedbackSyncInFlight;
   }
 
   async submitFeedbackMessage({ category = 'Feedback', subject = '', message = '' } = {}) {

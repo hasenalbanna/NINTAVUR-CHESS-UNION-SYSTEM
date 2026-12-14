@@ -234,14 +234,19 @@ export function renderFeedbackChatView(container, store) {
               : 'Review every message with sender identity, role, branch, timestamp, and send live replies back.'}
           </p>
         </div>
-        ${!isMemberMode ? `
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          ${!isMemberMode ? `
             <span class="ds-badge neutral">Total: ${totalCount}</span>
             <span class="ds-badge ${newCount > 0 ? 'warning' : 'success'}">Pending / New: ${newCount}</span>
             <span class="ds-badge primary">Students: ${stuCount}</span>
             <span class="ds-badge neutral">Coaches: ${coaCount}</span>
-          </div>
-        ` : ''}
+          ` : ''}
+          ${!preview ? `
+            <button type="button" id="fb-sync-btn" class="ds-btn ds-btn-secondary ds-btn-sm" title="Sync latest chats &amp; messages from cloud">
+              ${Icon('refresh', { size: 13 })}<span>Refresh</span>
+            </button>
+          ` : ''}
+        </div>
       </section>
 
       <div class="ncu-fb-grid">
@@ -359,6 +364,21 @@ export function renderFeedbackChatView(container, store) {
   container.querySelector('#fb-exit-preview-btn')?.addEventListener('click', () => {
     store.clearViewAsPreview?.();
     if (typeof window.__exitViewAsPreview === 'function') window.__exitViewAsPreview();
+  });
+
+  if (!preview && typeof store.syncFeedbackFromCloud === 'function') {
+    store.syncFeedbackFromCloud().catch(() => {});
+  }
+
+  container.querySelector('#fb-sync-btn')?.addEventListener('click', async (ev) => {
+    const btn = ev.currentTarget;
+    btn.disabled = true;
+    try {
+      await store.syncFeedbackFromCloud?.({ force: true });
+      renderFeedbackChatView(container, store);
+    } finally {
+      if (document.body.contains(btn)) btn.disabled = false;
+    }
   });
 
   container.querySelectorAll('[data-fb-cat]').forEach(btn => {
