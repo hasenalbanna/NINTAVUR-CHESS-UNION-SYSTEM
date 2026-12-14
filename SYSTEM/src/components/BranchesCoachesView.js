@@ -1552,15 +1552,9 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                     <input id="coa-email" class="input" value="${escapeHtml(editCoach?.email || '')}" placeholder="coach@nintavurchess.lk" style="width:100%;padding:8px 10px;border-radius:8px;" />
                   </div>
                 </div>
-                <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;">
-                  <div>
-                    <label style="font-size:11px;font-weight:700;color:var(--ds-text-muted);">Base Salary (LKR)</label>
-                    <input id="coa-salary" type="number" value="${editCoach?.baseSalary || 50000}" class="input" style="width:100%;padding:8px 10px;border-radius:8px;" />
-                  </div>
-                  <div>
-                    <label style="font-size:11px;font-weight:700;color:var(--ds-text-muted);">Fee Commission %</label>
-                    <input id="coa-comm" type="number" value="${editCoach?.commissionPct ?? 25}" class="input" style="width:100%;padding:8px 10px;border-radius:8px;" />
-                  </div>
+                <div>
+                  <label style="font-size:11px;font-weight:700;color:var(--ds-text-muted);">Base Salary (LKR)</label>
+                  <input id="coa-salary" type="number" min="0" value="${editCoach?.baseSalary ?? 1000}" class="input" style="width:100%;padding:8px 10px;border-radius:8px;" />
                 </div>
                 <div>
                   <label style="font-size:11px;font-weight:700;color:var(--ds-text-muted);">What He Teaches / Specialization</label>
@@ -2843,7 +2837,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                 </div>
                 <div>
                   <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Amount (Rs.) *</label>
-                  <input id="cpay-amount" type="number" min="0" step="500" class="ds-input ds-num" value="${Number(cObj.baseSalary) || 25000}" />
+                  <input id="cpay-amount" type="number" min="0" step="100" class="ds-input ds-num" value="${Number(cObj.baseSalary) || 1000}" />
                 </div>
               </div>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
@@ -3330,8 +3324,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         email,
         portalEnabled: portalEnabled && Boolean(email),
         portalAllowGoogle,
-        baseSalary: Number(container.querySelector('#coa-salary')?.value) || 50000,
-        commissionPct: Number(container.querySelector('#coa-comm')?.value) || 25,
+        baseSalary: (() => { const v = Number(container.querySelector('#coa-salary')?.value); return Number.isFinite(v) && v >= 0 ? v : 1000; })(),
+        commissionPct: 0,
         specialization: container.querySelector('#coa-spec')?.value?.trim() || ''
       });
       if ((email || prevEmail) && typeof store.syncCoachPortalAccount === 'function') {

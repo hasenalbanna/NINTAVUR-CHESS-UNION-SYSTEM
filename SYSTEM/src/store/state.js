@@ -5021,8 +5021,8 @@ class Store {
         branchId: branchObj ? branchObj.id : (coachData.branchId !== undefined ? coachData.branchId : this.coaches[idx].branchId),
         branchName: branchObj ? branchObj.name : (coachData.branchName || this.coaches[idx].branchName || 'Nintavur Chess Union HQ'),
         fideRating: Number(coachData.fideRating) || 2000,
-        commissionPct: Number(coachData.commissionPct ?? this.coaches[idx].commissionPct ?? 25),
-        baseSalary: Number(coachData.baseSalary ?? this.coaches[idx].baseSalary ?? 50000),
+        commissionPct: 0,
+        baseSalary: Number(coachData.baseSalary ?? this.coaches[idx].baseSalary ?? 1000),
         updatedAt: nowIso
       };
       this.coaches[idx] = saved;
@@ -5046,8 +5046,8 @@ class Store {
         specialization: coachData.specialization || 'Chess Coaching & Union Administration',
         photoUrl: coachData.photoUrl || '',
         assignedBatches: Array.isArray(coachData.assignedBatches) ? coachData.assignedBatches : ['Beginner / Foundation', 'Intermediate / FIDE Rated'],
-        commissionPct: Number(coachData.commissionPct ?? 25),
-        baseSalary: Number(coachData.baseSalary ?? 50000),
+        commissionPct: 0,
+        baseSalary: Number(coachData.baseSalary ?? 1000),
         experienceYears: Number(coachData.experienceYears) || 5,
         status: coachData.status || 'Active',
         createdAt: nowIso,
@@ -5087,28 +5087,31 @@ class Store {
     }
 
     let updated = null;
+    let targetIdx = -1;
     if (type === 'coach') {
       if (!Array.isArray(this.coaches)) this.coaches = [];
-      const idx = this.coaches.findIndex(c => c && String(c.id) === String(targetId));
-      if (idx < 0) throw new Error('Coach profile not found.');
-      updated = { ...this.coaches[idx], ...cleanUpdates, updatedAt: nowIso };
-      this.coaches[idx] = updated;
+      targetIdx = this.coaches.findIndex(c => c && String(c.id) === String(targetId));
+      if (targetIdx < 0) throw new Error('Coach profile not found.');
+      updated = { ...this.coaches[targetIdx], ...cleanUpdates, updatedAt: nowIso };
+      this.coaches[targetIdx] = updated;
     } else {
       if (!Array.isArray(this.customers)) this.customers = [];
-      const idx = this.customers.findIndex(s => s && String(s.id) === String(targetId));
-      if (idx < 0) throw new Error('Student profile not found.');
-      updated = { ...this.customers[idx], ...cleanUpdates, updatedAt: nowIso };
-      this.customers[idx] = updated;
+      targetIdx = this.customers.findIndex(s => s && String(s.id) === String(targetId));
+      if (targetIdx < 0) throw new Error('Student profile not found.');
+      updated = { ...this.customers[targetIdx], ...cleanUpdates, updatedAt: nowIso };
+      this.customers[targetIdx] = updated;
     }
 
-    // Update cached local snapshot + cloud
-    if (this.viewAsPreview || (!this.isStudent() && !this.isViewer())) {
+    // Update cached local snapshot + cloud (portal accounts use /api/portal/profile, never /api/sync/batch)
+    const isPortalMember = (this.isStudent?.() || this.isCoach?.()) && !this.viewAsPreview;
+    if (this.viewAsPreview || (!isPortalMember && !this.isViewer?.())) {
       this.persist(true, `Self-Update ${type === 'coach' ? 'Coach' : 'Student'} Profile: ${updated.name}`, true);
     } else if (isCloudflareConfigured()) {
       const res = await cloudflareSaveOwnProfile({ targetType: type, targetId: updated.id, updates: cleanUpdates });
       if (res?.record) {
         updated = { ...updated, ...res.record };
-        this.customers[idx] = updated;
+        if (type === 'coach') this.coaches[targetIdx] = updated;
+        else this.customers[targetIdx] = updated;
       }
       if (cleanUpdates.photoUrl !== undefined && this.currentUser) {
         this.currentUser = signSessionUser({ ...this.currentUser, photoURL: updated.photoUrl || updated.photo || '' });
@@ -5157,12 +5160,13 @@ class Store {
       updatedAt: nowIso
     };
 
-    if (!this.viewAsPreview && isCloudflareConfigured() && this.isStudent()) {
+    const isPortalMember = (this.isStudent?.() || this.isCoach?.()) && !this.viewAsPreview;
+    if (isPortalMember && isCloudflareConfigured()) {
       const res = await cloudflareSubmitNameRequest(reqEntry);
       this.profileChangeRequests.unshift(res?.request || reqEntry);
     } else {
       this.profileChangeRequests.unshift(reqEntry);
-      if (this.viewAsPreview || (!this.isStudent() && !this.isViewer())) {
+      if (this.viewAsPreview || (!isPortalMember && !this.isViewer())) {
         this.persist(true, `Name Change Request: ${reqEntry.currentName} -> ${reqEntry.requestedName}`, true);
       } else if (isCloudflareConfigured()) {
         await cloudflareSubmitNameRequest(reqEntry).catch(() => {});
@@ -5285,12 +5289,12 @@ class Store {
         this.notify();
         return saved;
       } catch (err) {
-        if (this.isStudent?.()) throw err;
+        if (this.isStudent?.() || this.isCoach?.()) throw err;
       }
     }
 
     this.feedbackMessages.unshift(payload);
-    if (!this.isStudent?.() && !this.isViewer?.()) {
+    if (!this.isStudent?.() && !this.isCoach?.() && !this.isViewer?.()) {
       this.persist(true, `New ${payload.category} from ${payload.authorName}`, true);
     }
     this.notify();
@@ -5315,7 +5319,7 @@ class Store {
           return res.thread;
         }
       } catch (err) {
-        if (this.isStudent?.()) throw err;
+        if (this.isStudent?.() || this.isCoach?.()) throw err;
       }
     }
 
@@ -5343,7 +5347,7 @@ class Store {
       updatedAt: nowIso
     };
     this.feedbackMessages[idx] = nextThread;
-    if (!this.isStudent?.() && !this.isViewer?.()) {
+    if (!this.isStudent?.() && !this.isCoach?.() && !this.isViewer?.()) {
       this.persist(true, cleanText ? `Reply on ${cur.category || 'Feedback'}` : `Feedback status -> ${nextStatus}`, true);
     }
     this.notify();
@@ -7285,10 +7289,7 @@ class Store {
 
     const coachPreset = getRolePreset('coach');
     if (existingLinked) {
-      const preservedPages = Array.from(new Set([
-        'coach_portal',
-        ...(Array.isArray(existingLinked.allowedPages) && existingLinked.allowedPages.length > 0 ? existingLinked.allowedPages : coachPreset.pages)
-      ]));
+      const strictCoachPages = ['coach_portal', 'ncu_shopping', 'feedback_chat'];
       await this.updateCompanyUser(existingLinked.id, {
         email: cleanEmail,
         name: coach.name || existingLinked.name,
@@ -7296,8 +7297,8 @@ class Store {
         coachId: coach.id,
         active: true,
         allow_google: allowGoogle,
-        allowedPages: preservedPages,
-        allowedActions: Array.isArray(existingLinked.allowedActions) ? existingLinked.allowedActions : coachPreset.actions,
+        allowedPages: strictCoachPages,
+        allowedActions: [],
         explicitPermissions: true,
         ...(password ? { password } : {})
       });

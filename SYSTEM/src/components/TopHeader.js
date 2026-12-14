@@ -119,12 +119,13 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
   const previewMode = store?.viewAsPreview?.mode || '';
   const isStudent = previewMode === 'student' || (!previewMode && Boolean(store?.isStudent?.() || store?.currentUser?.role === 'student'));
   const isCoachPortal = previewMode === 'coach' || (!previewMode && Boolean(store?.isCoach?.() || store?.currentUser?.role === 'coach'));
-  const isRealAdminOrStaff = Boolean(store?.currentUser && String(store.currentUser.role || '').toLowerCase() !== 'student');
+  const isPortalRestricted = isStudent || isCoachPortal;
+  const isRealAdminOrStaff = Boolean(store?.currentUser && !['student', 'coach', 'viewer'].includes(String(store.currentUser.role || '').toLowerCase().trim()));
   const isViewer = store?.currentUser?.role === 'viewer';
-  const canPos = !isStudent && !previewMode && !isViewer && (!store?.hasPermission || (store.hasPermission('shop_pos') && (!store?.can || store.can('pos.sell'))));
-  const canRecycle = !isStudent && !previewMode && !isViewer && (store?.can ? store.can('recycle.manage') : store?.currentUser?.role === 'admin');
+  const canPos = !isPortalRestricted && !previewMode && !isViewer && (!store?.hasPermission || (store.hasPermission('shop_pos') && (!store?.can || store.can('pos.sell'))));
+  const canRecycle = !isPortalRestricted && !previewMode && !isViewer && (store?.can ? store.can('recycle.manage') : store?.currentUser?.role === 'admin');
   const canAlerts = isStudent || isCoachPortal || !store?.hasPermission || store.hasPermission('customers');
-  const canUndoRedo = !isStudent && !previewMode && !isViewer;
+  const canUndoRedo = !isPortalRestricted && !previewMode && !isViewer;
 
   container.innerHTML = `
     <header class="erp-top-header" style="height: 56px; padding: 0 1.25rem;">
@@ -137,7 +138,7 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
           </svg>
         </button>
 
-        ${!isStudent ? `
+        ${!isPortalRestricted ? `
           <div class="header-search-bar" style="height: 38px; padding: 0 0.75rem 0 1rem; border-radius: 8px; display: flex; align-items: center; gap: 8px;">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="11" cy="11" r="8"></circle>
@@ -149,12 +150,12 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
             </button>
           </div>
         ` : `
-          <div style="font-size:13px;font-weight:700;color:var(--ds-text);padding-left:4px;">Student Portal</div>
+          <div style="font-size:13px;font-weight:700;color:var(--ds-text);padding-left:4px;">${isCoachPortal ? 'Coach Portal' : 'Student Portal'}</div>
         `}
       </div>
 
       <div class="header-right-group" style="display: flex; align-items: center; gap: 0.65rem;">
-        ${!isStudent ? (() => {
+        ${!isPortalRestricted ? (() => {
           const curTab = (typeof window !== 'undefined' && (window.__ncuActiveTab || String(window.location.hash || '').replace(/^#\/?/, '').split('?')[0])) || 'dashboard';
           const onMainMenu = !curTab || curTab === 'dashboard';
           return `
@@ -941,6 +942,7 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
     keyboardListenerAttached = true;
     window.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        if (store?.isStudent?.() || store?.isCoach?.() || store?.viewAsPreview) return;
         e.preventDefault();
         openCommandPalette(store, (tab, opts) => {
           if (typeof window !== 'undefined' && window.__navigateToTab) {

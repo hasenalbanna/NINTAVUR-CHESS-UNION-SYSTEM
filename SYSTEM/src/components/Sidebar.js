@@ -282,8 +282,7 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
             shopNavItem,
             feedbackNavItem
           ]
-        },
-        ...(previewMode ? [] : permittedGroups.map(g => ({ ...g, items: g.items.filter(i => i.id !== 'ncu_shopping' && i.id !== 'feedback_chat') })).filter(g => g.items.length > 0))
+        }
       ]
     : isCoa
       ? [
@@ -300,8 +299,7 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
               shopNavItem,
               feedbackNavItem
             ]
-          },
-          ...(previewMode ? [] : permittedGroups.map(g => ({ ...g, items: g.items.filter(i => i.id !== 'coach_portal' && i.id !== 'ncu_shopping' && i.id !== 'feedback_chat') })).filter(g => g.items.length > 0))
+          }
         ]
       : permittedGroups;
 
@@ -509,7 +507,9 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
       }
 
       if (tab) {
-        const previewTabs = ['student_portal', 'coach_portal', 'ncu_shopping', 'feedback_chat', 'branches_coaches', 'customers'];
+        const previewTabs = curStore?.viewAsPreview?.mode === 'coach'
+          ? ['coach_portal', 'ncu_shopping', 'feedback_chat']
+          : ['student_portal', 'ncu_shopping', 'feedback_chat'];
         const allowViaPreview = Boolean(curStore?.viewAsPreview && previewTabs.includes(tab));
         if (!allowViaPreview && curStore && curStore.hasPermission && !curStore.hasPermission(tab)) {
           showAccessDeniedToast(`Your role cannot access ${tab.toUpperCase()}.`);

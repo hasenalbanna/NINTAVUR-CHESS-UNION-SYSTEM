@@ -75,8 +75,8 @@ export const ROLE_PRESETS = {
   },
   coach: {
     label: 'FIDE Coach / Instructor',
-    pages: ['coach_portal', 'ncu_shopping', 'feedback_chat', 'branches_coaches', 'tournaments', 'customers', 'dashboard'],
-    actions: ['branches.manage', 'tournaments.manage', 'customers.manage']
+    pages: ['coach_portal', 'ncu_shopping', 'feedback_chat'],
+    actions: []
   },
   cashier: {
     label: 'Cashier / Fee Counter',
@@ -144,16 +144,10 @@ export function getAllowedPages(user) {
     return [...ALL_PAGE_IDS];
   }
   if (isStudentRole(user)) {
-    const extra = Array.isArray(user.allowedPages)
-      ? user.allowedPages.filter(p => p && p !== 'student_portal' && p !== 'ncu_shopping' && p !== 'feedback_chat')
-      : [];
-    return ['student_portal', 'ncu_shopping', 'feedback_chat', ...extra];
+    return ['student_portal', 'ncu_shopping', 'feedback_chat'];
   }
   if (isCoachRole(user)) {
-    const base = Array.isArray(user.allowedPages) && (user.allowedPages.length > 0 || user.explicitPermissions)
-      ? user.allowedPages
-      : ROLE_PRESETS.coach.pages;
-    return [...new Set(['coach_portal', 'ncu_shopping', 'feedback_chat', ...base])];
+    return ['coach_portal', 'ncu_shopping', 'feedback_chat'];
   }
   const r = String(user.role || '').toLowerCase().trim();
   if (Array.isArray(user.allowedPages) && (user.allowedPages.length > 0 || user.explicitPermissions || r === 'custom')) {
@@ -206,6 +200,6 @@ export function canPerformAction(user, actionId) {
   if (!user) return false; // Fail-closed when unauthenticated
   if (!actionId) return false;
   if (isAdminRole(user) && !(user.explicitPermissions === true && Array.isArray(user.allowedActions))) return true;
-  if (isStudentRole(user) || String(user.role || '').toLowerCase().trim() === 'viewer') return false;
+  if (isStudentRole(user) || isCoachRole(user) || String(user.role || '').toLowerCase().trim() === 'viewer') return false;
   return getAllowedActions(user).includes(actionId);
 }

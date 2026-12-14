@@ -36,13 +36,9 @@ export function renderLoginView(container, store, onLoginSuccess, onBackToHub) {
         body.dark-theme .erp-login-overlay .pk-login-left {
           position: relative;
           overflow: hidden;
-          background-color: #03081e !important;
-          background-image:
-            linear-gradient(155deg, rgba(2, 8, 28, 0.56) 0%, rgba(5, 16, 52, 0.68) 55%, rgba(8, 22, 68, 0.74) 100%),
-            url('/assets/ncu-electric-wave-bg.jpg') !important;
-          background-size: cover !important;
-          background-position: center !important;
-          border-right: 1px solid rgba(56, 189, 248, 0.28);
+          background-color: #070709 !important;
+          background-image: linear-gradient(155deg, #000000 0%, #09090d 55%, #121218 100%) !important;
+          border-right: 1px solid rgba(255, 255, 255, 0.14);
           padding: 40px 44px;
           display: flex;
           flex-direction: column;

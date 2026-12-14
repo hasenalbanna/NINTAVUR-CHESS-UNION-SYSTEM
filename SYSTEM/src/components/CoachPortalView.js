@@ -246,7 +246,7 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
 
   const floorNum = coach ? (Number(coach.towerFloor) >= 1 && Number(coach.towerFloor) <= 5 ? Number(coach.towerFloor) : 2) : 2;
   const yearVal = coach?.createdAt ? String(coach.createdAt).slice(0, 4) : String(new Date().getFullYear());
-  const canTakeAttendance = !preview && (!store.hasPermission || store.hasPermission('branches_coaches'));
+  const canTakeAttendance = false;
   const supportPhone = String(store.settings?.companyPhone || store.settings?.phone || '').replace(/\D/g, '');
   const myNameRequests = coach
     ? (Array.isArray(store.profileChangeRequests) ? store.profileChangeRequests : [])

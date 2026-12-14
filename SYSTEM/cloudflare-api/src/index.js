@@ -915,6 +915,82 @@ export default {
           return json({ ok: true, user: authUser, collections: scopedCollections, settings: scopedSettings, ts: new Date().toISOString() }, 200, secHeaders);
         }
 
+        if (authUser.role === 'coach') {
+          const cleanEmail = String(authUser.email || '').toLowerCase().trim();
+          const linkedCoachId = String(authUser.coachId || '').trim();
+          const myCoaches = (collections.coaches || []).filter(c =>
+            (linkedCoachId && String(c.id || '') === linkedCoachId) ||
+            (cleanEmail && String(c.email || '').toLowerCase().trim() === cleanEmail)
+          );
+          const myCoachIds = new Set(myCoaches.map(c => String(c.id || '')));
+          const myBranchIds = new Set(myCoaches.map(c => String(c.branchId || '')).filter(Boolean));
+          const myBranchNames = new Set(myCoaches.map(c => String(c.branchName || '').toLowerCase().trim()).filter(Boolean));
+
+          const scopedCollections = {
+            coaches: (collections.coaches || []).map(ch => {
+              const isMe = myCoachIds.has(String(ch.id || '')) || (cleanEmail && String(ch.email || '').toLowerCase().trim() === cleanEmail);
+              if (isMe) return ch;
+              return {
+                id: ch.id,
+                name: ch.name,
+                post: ch.post,
+                towerFloor: ch.towerFloor,
+                branchId: ch.branchId,
+                branchName: ch.branchName,
+                fideTitle: ch.fideTitle,
+                fideRating: ch.fideRating,
+                createdAt: ch.createdAt
+              };
+            }),
+            customers: (collections.customers || []).map(s => ({
+              id: s.id,
+              studentNo: s.studentNo,
+              name: s.name,
+              branchId: s.branchId,
+              branchName: s.branchName,
+              coachId: s.coachId,
+              batch: s.batch,
+              rating: s.rating,
+              status: s.status,
+              enrolledDate: s.enrolledDate,
+              dailyHours: s.dailyHours,
+              createdAt: s.createdAt
+            })),
+            branches: collections.branches || [],
+            classSchedules: collections.classSchedules || [],
+            attendanceSessions: collections.attendanceSessions || [],
+            coachAttendanceLogs: collections.coachAttendanceLogs || [],
+            coachPayments: (collections.coachPayments || []).filter(p =>
+              p && (myCoachIds.has(String(p.coachId || '')) || (myCoaches[0]?.name && p.coachName && p.coachName.toLowerCase().trim() === myCoaches[0].name.toLowerCase().trim()))
+            ),
+            profileChangeRequests: (collections.profileChangeRequests || []).filter(r =>
+              r && (myCoachIds.has(String(r.targetId || '')) || (cleanEmail && String(r.requesterEmail || '').toLowerCase().trim() === cleanEmail))
+            ),
+            feedbackMessages: (collections.feedbackMessages || []).filter(fb =>
+              fb && (myCoachIds.has(String(fb.authorId || '')) || (cleanEmail && String(fb.authorEmail || '').toLowerCase().trim() === cleanEmail))
+            ),
+            products: (collections.products || []).map(p => ({
+              id: p.id,
+              name: p.name,
+              sku: p.sku,
+              category: p.category,
+              subcategory: p.subcategory,
+              brand: p.brand,
+              sellingPrice: Number(p.sellingPrice ?? p.price ?? 0),
+              stock: Number(p.stock) || 0,
+              warranty: p.warranty || '',
+              imageUrl: p.imageUrl || p.image || '',
+              description: p.description || '',
+              deleted: Boolean(p.deleted),
+              archived: Boolean(p.archived),
+              updatedAt: p.updatedAt || ''
+            })),
+            categories: collections.categories || []
+          };
+          const scopedSettings = settings.settings ? { settings: settings.settings } : {};
+          return json({ ok: true, user: authUser, collections: scopedCollections, settings: scopedSettings, ts: new Date().toISOString() }, 200, secHeaders);
+        }
+
         return json({ ok: true, user: authUser, collections, settings, ts: new Date().toISOString() }, 200, secHeaders);
       }
 
@@ -1164,9 +1240,9 @@ export default {
       }
 
       if (path === '/api/sync/batch' && request.method === 'POST') {
-        if (authUser.role === 'viewer' || authUser.role === 'student') {
+        if (authUser.role === 'viewer' || authUser.role === 'student' || authUser.role === 'coach') {
           await logSecurityEvent(env, { eventType: 'readonly_write_blocked', ip, country, path, email: authUser.email, detail: authUser.role });
-          return json({ error: authUser.role === 'student' ? 'Student accounts are read-only.' : 'Read-Only Mode: viewer accounts cannot write.' }, 403, secHeaders);
+          return json({ error: authUser.role === 'viewer' ? 'Read-Only Mode: viewer accounts cannot write.' : 'Portal accounts can only update their own profile, name request, and feedback chat.' }, 403, secHeaders);
         }
         const rl = await checkIpRateLimit(env, `ip_sync:${ip}`, 60, 600000);
         if (!rl.allowed) {

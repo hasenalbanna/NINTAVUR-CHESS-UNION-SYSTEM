@@ -406,9 +406,8 @@ function getCoachScheduledOptions(coach, branch, classSchedules = [], coachLogs 
 
 export function renderCoachLuxuryCardHtml(c, branches, students, coachLogs = []) {
   const cStudents = students.filter(s => s.coachId === c.id);
-  const feeSum = cStudents.reduce((a, s) => a + (Number(s.monthlyFee) || 0), 0);
-  const estPay = (Number(c.baseSalary) || 0) + Math.round(feeSum * ((Number(c.commissionPct) || 0) / 100));
-  const payLabel = estPay >= 1000 ? `${Math.round(estPay / 1000)}k` : `${estPay}`;
+  const estPay = Number(c.baseSalary ?? 1000);
+  const payLabel = estPay >= 1000 ? `${Math.round((estPay / 1000) * 10) / 10}k` : `${estPay}`;
   const assignedBranch = branches.find(b => b.id === c.branchId);
   const branchLabel = assignedBranch?.name || c.branchName || 'Nintavur Chess Union HQ';
   const postLabel = c.post || 'FIDE Coach';
@@ -470,8 +469,7 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
   const floorNum = Number(coach.towerFloor) >= 1 && Number(coach.towerFloor) <= 5 ? Number(coach.towerFloor) : 2;
   const postLabel = coach.post || 'FIDE Coach';
   const cStudents = students.filter(s => s.coachId === coach.id);
-  const feeSum = cStudents.reduce((a, s) => a + (Number(s.monthlyFee) || 0), 0);
-  const estPay = (Number(coach.baseSalary) || 0) + Math.round(feeSum * ((Number(coach.commissionPct) || 0) / 100));
+  const estPay = Number(coach.baseSalary ?? 1000);
   const yearVal = String(coach.createdAt || new Date().toISOString()).slice(0, 4) || String(new Date().getFullYear());
 
   const schedOptions = getCoachScheduledOptions(coach, assignedBranch || null, classSchedules, coachLogs);
@@ -535,7 +533,7 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
             <div style="min-width:0;word-break:break-word;"><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">Teaches / Specialization</div><div style="font-weight:700;color:#fcd34d;margin-top:2px;">${escapeHtml(coach.specialization || 'Chess Coaching')}</div></div>
             <div style="min-width:0;word-break:break-word;"><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">FIDE Title &amp; ID</div><div style="font-weight:700;color:#ffffff;margin-top:2px;">${escapeHtml(coach.fideTitle || 'FI')}${coach.fideId ? ` · #${escapeHtml(coach.fideId)}` : ''}</div></div>
             <div style="min-width:0;word-break:break-word;"><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">Contact &amp; Email</div><div style="font-weight:700;color:#ffffff;margin-top:2px;">${escapeHtml(coach.phone || '—')}${coach.email ? `<div style="font-size:11px;color:#93c5fd;">${escapeHtml(coach.email)}</div>` : ''}</div></div>
-            <div style="min-width:0;word-break:break-word;"><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">Compensation</div><div style="font-weight:700;color:#6ee7b7;margin-top:2px;">Rs. ${estPay.toLocaleString()} (${Number(coach.commissionPct) || 0}% comm.)</div></div>
+            <div style="min-width:0;word-break:break-word;"><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">Base Salary</div><div style="font-weight:700;color:#6ee7b7;margin-top:2px;">Rs. ${estPay.toLocaleString()}</div></div>
             <div style="min-width:0;word-break:break-word;"><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">Sessions Attended</div><div style="font-weight:700;color:#7dd3fc;margin-top:2px;">${presentLogs.length} Present · ${myLogs.length} Total Logs</div></div>
           </div>
         </div>

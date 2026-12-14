@@ -95,7 +95,7 @@ function scheduleBackgroundPreload(curStore) {
     const queue = isStu
       ? ['student_portal', 'ncu_shopping', 'feedback_chat']
       : isCoa
-        ? ['coach_portal', 'ncu_shopping', 'feedback_chat', 'branches_coaches', 'customers', 'tournaments']
+        ? ['coach_portal', 'ncu_shopping', 'feedback_chat']
         : ['dashboard', 'customers', 'branches_coaches', 'feedback_chat', 'activity_monitor', 'shop_pos', 'purchase_history', 'tournaments', 'payments', 'quotations', 'inventory', 'settings', 'analytics', 'reports'];
     let i = 0;
     const step = () => {
@@ -346,7 +346,12 @@ async function initApp() {
   // Handle browser back/forward buttons or hash navigation
   const canNavigateHash = (targetTab) => {
     if (!store.currentUser) return false;
-    if (store.viewAsPreview && ['student_portal', 'coach_portal', 'ncu_shopping', 'feedback_chat', 'branches_coaches', 'customers'].includes(targetTab)) return true;
+    if (store.viewAsPreview?.mode === 'student') {
+      return ['student_portal', 'ncu_shopping', 'feedback_chat'].includes(targetTab);
+    }
+    if (store.viewAsPreview?.mode === 'coach') {
+      return ['coach_portal', 'ncu_shopping', 'feedback_chat'].includes(targetTab);
+    }
     return !store.hasPermission || store.hasPermission(targetTab);
   };
   window.addEventListener('hashchange', () => {
@@ -571,17 +576,13 @@ function renderMobileBottomNav() {
 
   const tabs = isStu
     ? [
-        { id: 'student_portal', label: 'Home', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>' },
+        { id: 'student_portal', label: 'Profile', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>' },
         shopTab,
-        chatTab,
-        { id: '__alerts', label: 'Classes', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>' },
-        { id: '__menu', label: 'Profile', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>' }
+        chatTab
       ]
     : isCoa
       ? [
-          { id: 'coach_portal', label: 'Portal', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>' },
-          { id: 'branches_coaches', label: 'Branches', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>' },
-          { id: 'customers', label: 'Students', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>' },
+          { id: 'coach_portal', label: 'Profile', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>' },
           shopTab,
           chatTab
         ]
@@ -991,7 +992,8 @@ function renderShell(forceFullRebuild = false) {
   if (typeof window !== 'undefined' && !window.__pkcaViewerGuardInstalled) {
     window.__pkcaViewerGuardInstalled = true;
     const blockIfReadOnly = (e) => {
-      const isReadOnlyRole = (store.isViewer && store.isViewer()) || (store.isStudent && store.isStudent());
+      const isPortalSelfUser = (store.isStudent && store.isStudent()) || (store.isCoach && store.isCoach());
+      const isReadOnlyRole = (store.isViewer && store.isViewer()) || isPortalSelfUser;
       if (!isReadOnlyRole) return;
       const t = e.target;
       if (!t || !t.closest) return;
@@ -1001,8 +1003,8 @@ function renderShell(forceFullRebuild = false) {
         e.stopPropagation();
         return;
       }
-      // Always allow student self-service profile editing, photo upload, name requests, NCU Shopping, and Feedback & Chat
-      if (store.isStudent && store.isStudent() && (t.closest('#ncu-self-edit-modal') || t.closest('#ncu-name-req-modal') || t.closest('#ncu-shop-detail-modal') || t.closest('.ncu-shop-root') || t.closest('.ncu-fb-root'))) {
+      // Always allow student & coach self-service profile editing, photo upload, name requests, NCU Shopping, and Feedback & Chat
+      if (isPortalSelfUser && (t.closest('#ncu-self-edit-modal') || t.closest('#ncu-name-req-modal') || t.closest('#ncu-shop-detail-modal') || t.closest('.ncu-shop-root') || t.closest('.ncu-fb-root'))) {
         return;
       }
       const btn = t.closest('button, label');
@@ -1010,8 +1012,8 @@ function renderShell(forceFullRebuild = false) {
       const id = btn.id || '';
       const cls = btn.className || '';
       const txt = (btn.textContent || '').trim().toLowerCase();
-      const isSelfServiceBtn = ['sp-edit-profile-btn', 'sp-hero-photo-btn', 'sp-direct-photo-btn', 'sp-direct-photo-input', 'sp-card-edit-btn', 'sp-tab-edit-btn', 'sp-req-name-btn', 'sp-card-namereq-btn', 'sp-change-pwd-btn'].includes(id);
-      if (isSelfServiceBtn && store.isStudent && store.isStudent()) return;
+      const isSelfServiceBtn = ['sp-edit-profile-btn', 'sp-hero-photo-btn', 'sp-direct-photo-btn', 'sp-direct-photo-input', 'sp-card-edit-btn', 'sp-tab-edit-btn', 'sp-req-name-btn', 'sp-card-namereq-btn', 'sp-change-pwd-btn', 'cp-edit-profile-btn', 'cp-hero-photo-btn', 'cp-card-edit-btn', 'cp-req-name-btn', 'cp-card-namereq-btn', 'cp-change-pwd-btn'].includes(id);
+      if (isSelfServiceBtn && isPortalSelfUser) return;
       const isWriteAction =
         /save|delete|remove|pay|mark|create|add|edit|reset|restore|clear|sync|push|import/i.test(id) ||
         /del-btn|fee-toggle|lifecycle-btn|pay-coach|save-btn|submit/i.test(cls) ||
@@ -1026,7 +1028,10 @@ function renderShell(forceFullRebuild = false) {
   }
 
   // Ensure user has permission for active tab
-  const isPreviewPortalTab = Boolean(store.viewAsPreview && ['student_portal', 'coach_portal', 'ncu_shopping', 'feedback_chat', 'branches_coaches', 'customers'].includes(activeTab));
+  const isPreviewPortalTab = Boolean(
+    (store.viewAsPreview?.mode === 'student' && ['student_portal', 'ncu_shopping', 'feedback_chat'].includes(activeTab)) ||
+    (store.viewAsPreview?.mode === 'coach' && ['coach_portal', 'ncu_shopping', 'feedback_chat'].includes(activeTab))
+  );
   if (!isPreviewPortalTab && store.hasPermission && !store.hasPermission(activeTab)) {
     activeTab = getDefaultPageForUser(store.currentUser);
     syncHashAndStorage(activeTab, false);
