@@ -12,7 +12,7 @@ import {
   renderBranchCoachesAttendanceTabHtml
 } from './CoachProfileSection.js';
 import { openInvoiceModal } from './InvoiceModal.js';
-import { getStudentFeeMonthEntries, formatYmLabel } from '../utils/academyMetrics.js';
+import { getStudentFeeMonthEntries, getStudentMonthlyAttendanceData, formatYmLabel } from '../utils/academyMetrics.js';
 
 let activeSubTab = 'branches'; // 'branches' | 'attendance' | 'coaches'
 let activeBranchSection = 'attendance'; // 'attendance' | 'coaches' | 'payroll' | 'history' | 'prosuite'
@@ -171,11 +171,11 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
 
   const presentCount = Object.values(attMap).filter(v => v === 'Present' || v === 'Late').length;
   const absentCount = Object.values(attMap).filter(v => v === 'Absent').length;
+  const studentAttMetricsMap = new Map(
+    branchStudents.map(s => [s.id, getStudentMonthlyAttendanceData(s, sessions, classSchedules, new Date(), branches)])
+  );
   const avgAttPct = branchStudents.length
-    ? Math.round(branchStudents.reduce((a, s) => {
-        const hasReal = Number(s.totalClassesHeld) > 0 || sessions.some(se => se?.records?.[s.id] !== undefined);
-        return a + (hasReal ? (Number(s.attendancePct) || 0) : 0);
-      }, 0) / branchStudents.length)
+    ? Math.round(branchStudents.reduce((a, s) => a + (studentAttMetricsMap.get(s.id)?.pct ?? 0), 0) / branchStudents.length)
     : 0;
 
   // Split branch students into Left Side & Right Side for the Long Rectangular Face-to-Face Chess Table
@@ -192,7 +192,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     : [];
 
   container.innerHTML = `
-    <div class="ds-page" style="display:flex;flex-direction:column;gap:18px;">
+    <div class="ds-page" style="display:flex;flex-direction:column;gap:10px;">
       <style>
         .bc-top-tabs .bc-lbl-short { display: none; }
         @media (max-width: 768px) {
@@ -240,7 +240,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           .pk-branch-sections {
             display: flex;
             flex-direction: column;
-            gap: 12px;
+            gap: 10px;
           }
           .pk-branch-kpi-compact .ds-stat-card {
             padding: 10px 12px !important;
@@ -460,6 +460,9 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               <option value="ALL" ${selectedClassId === 'ALL' ? 'selected' : ''}>All Groups (${allBranchStudents.length})</option>
               ${branchSchedules.map(c => `<option value="${escapeHtml(c.id)}" ${selectedClassId === c.id ? 'selected' : ''}>${escapeHtml(c.groupName)} (${escapeHtml(c.startTime || '')})</option>`).join('')}
             </select>
+            <button type="button" id="att-branch-settings-btn" class="ds-btn ${activeBranchSection === 'settings' ? 'ds-btn-primary' : 'ds-btn-secondary'} ds-btn-sm" style="height:30px;padding:0 10px;white-space:nowrap;" title="Open Branch Settings & Monthly Target Hours">
+              ${Icon('settings', { size: 13 })}<span>Branch Settings</span>
+            </button>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <input type="text" id="att-topic-input" class="input" value="${escapeHtml(existingSession?.topic || activeSchedule?.groupName || 'Tactical Combinations, Endgames & Practice Games')}" placeholder="Today's lesson topic..." style="flex:1;min-width:160px;height:30px;padding:0 10px;border-radius:7px;font-size:12px;" />
@@ -477,11 +480,17 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           const cap = activeBranch?.capacity || 40;
           const capPct = Math.min(100, Math.round((enrolledCount / Math.max(1, cap)) * 100));
           const leftCount = branchStudents.filter(s => s.status === 'Left').length;
-          const freeCount = branchStudents.filter(s => s.feeStatus === 'Free').length;
-          const frozenStuCount = branchStudents.filter(s => s.feeStatus === 'Frozen').length;
-          const totalUnpaidMonths = branchStudents.reduce((acc, s) => acc + countUnpaidMonths(s), 0);
           const currentMonth = new Date().toISOString().slice(0, 7);
-          const dueStudents = branchStudents.filter(s => s.feeStatus === 'Due' || (s.lastFeePaidMonth && s.lastFeePaidMonth !== currentMonth && s.feeStatus !== 'Paid' && s.feeStatus !== 'Free' && s.feeStatus !== 'Frozen'));
+          const studentRealFeeMap = new Map(branchStudents.map(s => [s.id, getStudentFeeMonthEntries(s)]));
+          const getCurMoStatus = (s) => {
+            const sum = studentRealFeeMap.get(s.id);
+            const curCell = sum?.entries?.find(e => e.ym === currentMonth);
+            return curCell ? curCell.status : (s.feeStatus || 'Due');
+          };
+          const freeCount = branchStudents.filter(s => getCurMoStatus(s) === 'Free').length;
+          const frozenStuCount = branchStudents.filter(s => getCurMoStatus(s) === 'Frozen').length;
+          const totalUnpaidMonths = branchStudents.reduce((acc, s) => acc + (studentRealFeeMap.get(s.id)?.dueCount || 0), 0);
+          const dueStudents = branchStudents.filter(s => getCurMoStatus(s) === 'Due');
           const paidStuCount = Math.max(0, enrolledCount - dueStudents.length - frozenStuCount);
           const branchCoaches = coaches.filter(c => c.branchId === activeBranch?.id || c.name === activeBranch?.headCoachName);
           const coachPays = Array.isArray(store.coachPayments) ? store.coachPayments : [];
@@ -509,7 +518,13 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                   <span class="ds-stat-val ds-num" style="color:#10b981;margin:0;" id="att-present-kpi">${presentCount} Present</span>
                   <span class="ds-num" style="font-size:12px;font-weight:700;color:#ef4444;" id="att-absent-kpi">${absentCount} Absent</span>
                 </div>
-                <div style="font-size:10.5px;color:var(--ds-text-muted);margin-top:2px;">Date: ${escapeHtml(selectedDate)}</div>
+                <div style="font-size:10.5px;color:var(--ds-text-muted);margin-top:2px;">${(() => {
+                  const curMo = new Date().toISOString().slice(0, 7);
+                  const moTargetHrs = Number(activeBranch?.monthlyHoursTargets?.[curMo]) || Number(activeBranch?.defaultMonthlyTargetHours) || 0;
+                  return moTargetHrs > 0
+                    ? `Date: ${escapeHtml(selectedDate)} · Target: <b>${moTargetHrs}h/mo</b>`
+                    : `Date: ${escapeHtml(selectedDate)}`;
+                })()}</div>
               </div>
 
               <div class="ds-stat-card">
@@ -557,6 +572,9 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           </button>
           <button type="button" role="tab" aria-selected="${activeBranchSection === 'prosuite'}" class="pk-branch-subtab-btn ${activeBranchSection === 'prosuite' ? 'is-active' : ''}" data-section="prosuite">
             ${Icon('sparkles', { size: 13 })}<span>Pro Suite</span>
+          </button>
+          <button type="button" role="tab" aria-selected="${activeBranchSection === 'settings'}" class="pk-branch-subtab-btn ${activeBranchSection === 'settings' ? 'is-active' : ''}" data-section="settings">
+            ${Icon('settings', { size: 13 })}<span>Branch Settings</span>
           </button>
         </div>
 
@@ -765,14 +783,19 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                     const isPresent = st === 'Present' || st === 'Late';
                     const isAbsent = st === 'Absent';
                     const stColor = isPresent ? '#10b981' : isAbsent ? '#ef4444' : '#94a3b8';
-                    const realAttVal = (Number(stu.totalClassesHeld) > 0 || sessions.some(se => se?.records?.[stu.id] !== undefined)) ? (Number(stu.attendancePct) || 0) : 0;
+                    const liveAtt = studentAttMetricsMap.get(stu.id) || { pct: 0, monthHours: 0, monthTargetHours: 0 };
+                    const realAttVal = liveAtt.pct;
                     const stuHrs = Number(stu.hoursPerDay ?? stu.dailyHours) || 2;
+                    const hrsSummaryShort = liveAtt.monthTargetHours > 0
+                      ? `${liveAtt.monthHours}/${liveAtt.monthTargetHours}h`
+                      : `${stuHrs}h/d`;
                     const parentPhone = stu.whatsappPhone || stu.parentPhone || stu.phone || 'No WA';
-                    const isFeeFree = stu.feeStatus === 'Free';
-                    const isFeeFrozen = stu.feeStatus === 'Frozen';
-                    const isFeeDue = stu.feeStatus === 'Due';
-                    const feeStateStr = isFeeFree ? 'Free' : isFeeFrozen ? 'Frozen' : isFeeDue ? 'Due' : 'Paid';
                     const feeSummaryObj = getStudentFeeMonthEntries(stu);
+                    const curCellObj = feeSummaryObj.entries.find(e => e.ym === new Date().toISOString().slice(0, 7));
+                    const feeStateStr = curCellObj ? curCellObj.status : (stu.feeStatus === 'Free' ? 'Free' : stu.feeStatus === 'Frozen' ? 'Frozen' : stu.feeStatus === 'Paid' ? 'Paid' : 'Due');
+                    const isFeeFree = feeStateStr === 'Free';
+                    const isFeeFrozen = feeStateStr === 'Frozen';
+                    const isFeeDue = feeStateStr === 'Due';
                     const unpaidMos = feeSummaryObj.dueCount;
                     const feeAmt = Number(stu.monthlyFee) || 4500;
                     const effectiveMoney = (isFeeFree || isFeeFrozen) ? 0 : feeAmt;
@@ -798,10 +821,10 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                                 <span class="att-open-profile att-open-profile-name" data-student-id="${escapeHtml(stu.id)}" style="font-weight:700;color:var(--ds-text);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(stu.name)}">${escapeHtml(stu.name)}</span>
                                 <span class="att-stu-lifecycle-pill" style="font-size:9.5px;font-weight:700;padding:1px 5px;border-radius:99px;background:${lifecycle === 'Left' ? 'rgba(239,68,68,0.12)' : lifecycle === 'Rejoined' ? 'rgba(59,130,246,0.12)' : 'rgba(16,185,129,0.12)'};color:${lifecycle === 'Left' ? '#dc2626' : lifecycle === 'Rejoined' ? '#2563eb' : '#059669'};">${escapeHtml(lifecycle)}</span>
                               </div>
-                              <div class="ds-num att-stu-meta-full" style="font-size:10px;color:var(--ds-text-muted);white-space:nowrap;">${escapeHtml(stu.studentNo || 'NCU')} · ELO ${Number(stu.rating) || 1200} · ${realAttVal}% · ${stuHrs}h/day · ${escapeHtml(parentPhone)}</div>
+                              <div class="ds-num att-stu-meta-full" style="font-size:10px;color:var(--ds-text-muted);white-space:nowrap;">${escapeHtml(stu.studentNo || 'NCU')} · ELO ${Number(stu.rating) || 1200} · ${realAttVal}% (${hrsSummaryShort}) · ${escapeHtml(parentPhone)}</div>
                               <div class="ds-num att-stu-meta-short">
                                 <div>${escapeHtml(stu.studentNo || 'NCU')}</div>
-                                <div>ELO ${Number(stu.rating) || 1200} · ${realAttVal}% · ${stuHrs}h/d</div>
+                                <div>ELO ${Number(stu.rating) || 1200} · ${realAttVal}% · ${hrsSummaryShort}</div>
                                 <div>${escapeHtml(parentPhone)}</div>
                                 ${lifecycle === 'Left' && stu.leftDate ? `<div style="color:#dc2626;">Left: ${escapeHtml(stu.leftDate)}</div>` : lifecycle === 'Rejoined' && stu.rejoinedDate ? `<div style="color:#2563eb;">Rejoined: ${escapeHtml(stu.rejoinedDate)}</div>` : (enrolledDt ? `<div>Enr: ${escapeHtml(enrolledDt)}</div>` : '')}
                               </div>
@@ -1014,6 +1037,149 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         </div>
         ` : ''}
 
+        ${activeBranchSection === 'settings' && activeBranch ? (() => {
+          const nowD = new Date();
+          const ymForOffset = (off) => {
+            const d = new Date(nowD.getFullYear(), nowD.getMonth() + off, 1);
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+          };
+          const savedTargets = (activeBranch.monthlyHoursTargets && typeof activeBranch.monthlyHoursTargets === 'object')
+            ? activeBranch.monthlyHoursTargets
+            : {};
+          const seedMonths = [ymForOffset(-1), ymForOffset(0), ymForOffset(1), ymForOffset(2)];
+          const allTargetMonths = Array.from(new Set([...seedMonths, ...Object.keys(savedTargets)]))
+            .filter(m => /^\d{4}-\d{2}$/.test(m))
+            .sort();
+          const curMoYm = ymForOffset(0);
+          const calcMode = activeBranch.attendanceCalcMode || 'hours';
+          const defMoTarget = Number(activeBranch.defaultMonthlyTargetHours) || 0;
+          const activeCurTarget = Number(savedTargets[curMoYm]) > 0 ? Number(savedTargets[curMoYm]) : defMoTarget;
+          return `
+          <div style="display:flex;flex-direction:column;gap:14px;">
+            <!-- Card 1: Monthly Target Hours & Attendance Calculation Engine -->
+            <div class="ds-card" style="padding:18px 20px;border:1.5px solid var(--ds-accent-border);">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <div class="ds-icon-chip primary" style="width:38px;height:38px;border-radius:10px;">${Icon('clock', { size: 18 })}</div>
+                  <div>
+                    <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);">Monthly Total Hours &amp; Attendance Calculation</h3>
+                    <p class="ds-caption" style="margin:2px 0 0;">Set expected total hours for each month. Every student's attendance % for that month calculates automatically against these target hours.</p>
+                  </div>
+                </div>
+                <span class="ds-badge primary ds-num">${escapeHtml(formatYmLabel(curMoYm))}: ${activeCurTarget > 0 ? `${activeCurTarget} hrs Target` : 'By Classes Held'}</span>
+              </div>
+
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:14px;">
+                <div>
+                  <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Attendance % Formula</label>
+                  <select id="br-set-calc-mode" class="ds-select">
+                    <option value="hours" ${calcMode !== 'classes' ? 'selected' : ''}>Monthly Target Hours (Attended Hrs ÷ Month Hours)</option>
+                    <option value="classes" ${calcMode === 'classes' ? 'selected' : ''}>Total Classes Held (Present ÷ Classes)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Default Monthly Target Hours (Optional Fallback)</label>
+                  <input id="br-set-default-mo-hrs" type="number" min="0" max="200" step="0.5" class="ds-input ds-num" value="${defMoTarget}" placeholder="e.g. 16 (0 = classes held)" />
+                </div>
+                <div>
+                  <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Default Class Hours / Day</label>
+                  <input id="br-set-daily-hrs" type="number" min="0.5" max="12" step="0.5" class="ds-input ds-num" value="${Number(activeBranch.defaultHoursPerDay) || 2}" />
+                </div>
+              </div>
+
+              <div style="padding:12px;border-radius:12px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+                  <div>
+                    <div style="font-size:13px;font-weight:800;color:var(--ds-text);">Per-Month Target Hours (${escapeHtml(activeBranch.name)})</div>
+                    <div class="ds-caption">Example: If Dec 2026 = 16 hrs, a student with 8 hrs attended gets 50% attendance.</div>
+                  </div>
+                  <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                    <input type="month" id="br-set-add-month-ym" class="ds-input" style="height:32px;width:150px;" />
+                    <input type="number" id="br-set-add-month-hrs" min="1" max="200" step="0.5" value="16" placeholder="Hrs" class="ds-input ds-num" style="height:32px;width:78px;" />
+                    <button type="button" id="br-set-add-month-btn" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('plus', { size: 13 })}<span>Add Month</span></button>
+                  </div>
+                </div>
+                <div id="br-set-months-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:10px;">
+                  ${allTargetMonths.map(ym => {
+                    const hrsVal = Number(savedTargets[ym]) || '';
+                    const isCur = ym === curMoYm;
+                    return `
+                      <div class="br-set-month-card" data-ym="${escapeHtml(ym)}" style="padding:10px 12px;border-radius:10px;background:var(--ds-surface);border:1px solid ${isCur ? 'var(--ds-accent)' : 'var(--ds-border)'};display:flex;flex-direction:column;gap:6px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;font-weight:800;color:var(--ds-text);">
+                          <span>${escapeHtml(formatYmLabel(ym))}</span>
+                          ${isCur ? `<span style="font-size:10px;padding:1px 6px;border-radius:999px;background:var(--ds-accent-soft);color:var(--ds-accent);">Current</span>` : ''}
+                        </div>
+                        <div style="display:flex;align-items:center;gap:6px;">
+                          <input type="number" min="0" max="200" step="0.5" class="ds-input ds-num br-set-month-hrs-inp" data-ym="${escapeHtml(ym)}" value="${hrsVal}" placeholder="${defMoTarget > 0 ? defMoTarget + ' (default)' : 'e.g. 16'}" style="height:32px;flex:1;min-width:0;" />
+                          <span class="ds-caption" style="font-weight:700;">hrs</span>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            </div>
+
+            <!-- Card 2: Branch Profile, Schedule, Capacity & Contact Settings -->
+            <div class="ds-card" style="padding:18px 20px;">
+              <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
+                <div class="ds-icon-chip info" style="width:36px;height:36px;border-radius:10px;">${Icon('settings', { size: 17 })}</div>
+                <div>
+                  <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);">Branch General Settings &amp; Features</h3>
+                  <p class="ds-caption" style="margin:2px 0 0;">Configure details, schedule, 3D chess table pairs &amp; default monthly fee for ${escapeHtml(activeBranch.name)}.</p>
+                </div>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">
+                <div>
+                  <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Branch Name *</label>
+                  <input id="br-set-name" class="ds-input" value="${escapeHtml(activeBranch.name || '')}" />
+                </div>
+                <div>
+                  <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">City / Area</label>
+                  <input id="br-set-city" class="ds-input" value="${escapeHtml(activeBranch.city || '')}" />
+                </div>
+                <div>
+                  <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Phone / WhatsApp</label>
+                  <input id="br-set-phone" class="ds-input ds-num" value="${escapeHtml(activeBranch.phone || '')}" />
+                </div>
+                <div>
+                  <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Head Coach</label>
+                  <select id="br-set-head-coach" class="ds-select">
+                    <option value="">Auto / All Branch Coaches</option>
+                    ${coaches.map(c => `<option value="${escapeHtml(c.id)}" ${activeBranch.headCoachId === c.id ? 'selected' : ''}>${escapeHtml((c.fideTitle ? c.fideTitle.split(' ')[0] + ' ' : '') + c.name)}</option>`).join('')}
+                  </select>
+                </div>
+                <div style="grid-column:span 2;">
+                  <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Class Timings &amp; Days Schedule</label>
+                  <input id="br-set-schedule" class="ds-input" value="${escapeHtml(activeBranch.schedule || 'Sat & Sun (8:30 AM – 12:30 PM)')}" />
+                </div>
+                <div>
+                  <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Address</label>
+                  <input id="br-set-address" class="ds-input" value="${escapeHtml(activeBranch.address || '')}" />
+                </div>
+                <div>
+                  <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Student Capacity (Seats)</label>
+                  <input id="br-set-cap" type="number" min="4" max="200" class="ds-input ds-num" value="${Number(activeBranch.capacity) || 32}" />
+                </div>
+                <div>
+                  <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">3D Chess Table Pairs</label>
+                  <input id="br-set-pairs" type="number" min="2" max="20" class="ds-input ds-num" value="${Number(activeBranch.tablePairs) || 6}" />
+                </div>
+                <div>
+                  <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Monthly Revenue Target (LKR)</label>
+                  <input id="br-set-target" type="number" min="0" step="1000" class="ds-input ds-num" value="${Number(activeBranch.monthlyTarget) || 150000}" />
+                </div>
+              </div>
+              <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px;padding-top:12px;border-top:1px solid var(--ds-border);">
+                <button type="button" id="br-set-save-btn" class="ds-btn ds-btn-primary">
+                  ${Icon('check', { size: 15 })}<span>Save Branch Settings &amp; Recalculate Attendance</span>
+                </button>
+              </div>
+            </div>
+          </div>
+          `;
+        })() : ''}
+
         ${activeBranchSection === 'history' ? `
         <!-- Date-Wise Participation History Table -->
         <div class="card" style="padding:18px 20px;border-radius:14px;">
@@ -1164,6 +1330,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                       <div class="NCU-br-actions" onclick="event.stopPropagation()">
                         <span class="NCU-br-att ds-num">${avgAtt}%</span>
                         <button type="button" class="NCU-br-icon-btn br-add-stu-btn" data-id="${escapeHtml(b.id)}" title="Add student to this branch" aria-label="Add student to branch" style="background:rgba(16,185,129,0.34);border-color:rgba(110,231,183,0.55);">${Icon('user-plus', { size: 12 })}</button>
+                        <button type="button" class="NCU-br-icon-btn br-settings-btn" data-id="${escapeHtml(b.id)}" title="Branch settings &amp; monthly hours" aria-label="Branch settings">${Icon('settings', { size: 12 })}</button>
                         <button type="button" class="NCU-br-icon-btn br-edit-btn" data-id="${escapeHtml(b.id)}" title="Edit branch" aria-label="Edit branch">${Icon('edit', { size: 12 })}</button>
                         <button type="button" class="NCU-br-icon-btn NCU-br-icon-del br-del-btn" data-id="${escapeHtml(b.id)}" title="Delete branch" aria-label="Delete branch">${Icon('trash', { size: 12 })}</button>
                       </div>
@@ -2548,6 +2715,53 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       activeSubTab = 'branches';
       renderBranchesCoachesView(container);
     });
+    container.querySelector('#att-branch-settings-btn')?.addEventListener('click', () => {
+      activeBranchSection = 'settings';
+      renderBranchesCoachesView(container);
+    });
+    container.querySelector('#br-set-add-month-btn')?.addEventListener('click', () => {
+      const ym = container.querySelector('#br-set-add-month-ym')?.value || '';
+      const hrs = Number(container.querySelector('#br-set-add-month-hrs')?.value) || 0;
+      if (!/^\d{4}-\d{2}$/.test(ym) || hrs <= 0) {
+        return showToast('Enter a valid month and hours (> 0).', 'error');
+      }
+      if (!activeBranch) return;
+      const nextTargets = {
+        ...(activeBranch.monthlyHoursTargets && typeof activeBranch.monthlyHoursTargets === 'object' ? activeBranch.monthlyHoursTargets : {}),
+        [ym]: hrs
+      };
+      store.saveBranch({ ...activeBranch, monthlyHoursTargets: nextTargets });
+      showToast(`Added ${formatYmLabel(ym)} target (${hrs} hrs) for ${activeBranch.name}. Attendance updated!`, 'success');
+      renderBranchesCoachesView(container);
+    });
+    container.querySelector('#br-set-save-btn')?.addEventListener('click', () => {
+      if (!activeBranch) return;
+      const name = container.querySelector('#br-set-name')?.value?.trim() || activeBranch.name;
+      const monthlyHoursTargets = {};
+      container.querySelectorAll('.br-set-month-hrs-inp').forEach(inp => {
+        const ym = inp.dataset.ym;
+        const val = Number(inp.value);
+        if (ym && /^\d{4}-\d{2}$/.test(ym) && val > 0) monthlyHoursTargets[ym] = val;
+      });
+      store.saveBranch({
+        ...activeBranch,
+        name,
+        city: container.querySelector('#br-set-city')?.value?.trim() || '',
+        phone: container.querySelector('#br-set-phone')?.value?.trim() || '',
+        headCoachId: container.querySelector('#br-set-head-coach')?.value || '',
+        schedule: container.querySelector('#br-set-schedule')?.value?.trim() || activeBranch.schedule,
+        address: container.querySelector('#br-set-address')?.value?.trim() || '',
+        capacity: Number(container.querySelector('#br-set-cap')?.value) || 32,
+        tablePairs: Number(container.querySelector('#br-set-pairs')?.value) || 6,
+        monthlyTarget: Number(container.querySelector('#br-set-target')?.value) || 150000,
+        attendanceCalcMode: container.querySelector('#br-set-calc-mode')?.value || 'hours',
+        defaultMonthlyTargetHours: Number(container.querySelector('#br-set-default-mo-hrs')?.value) || 0,
+        defaultHoursPerDay: Math.max(0.5, Number(container.querySelector('#br-set-daily-hrs')?.value) || 2),
+        monthlyHoursTargets
+      });
+      showToast(`Saved "${name}" settings & recalculated all students' attendance %!`, 'success');
+      renderBranchesCoachesView(container);
+    });
 
     container.querySelectorAll('.att-lifecycle-btn').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -2862,6 +3076,16 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         selectedClassId = 'ALL';
         attendanceStep = 'classes';
         activeSubTab = 'attendance';
+        renderBranchesCoachesView(container);
+      });
+    });
+
+    container.querySelectorAll('.br-settings-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        selectedBranchId = btn.dataset.id;
+        activeSubTab = 'attendance';
+        activeBranchSection = 'settings';
         renderBranchesCoachesView(container);
       });
     });

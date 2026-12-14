@@ -74,7 +74,7 @@ export function renderStudentPortalView(container, store) {
       )
     : [];
 
-  const attMetrics = getStudentMonthlyAttendanceData(student, allAttSessions, allSchedules);
+  const attMetrics = getStudentMonthlyAttendanceData(student, allAttSessions, allSchedules, new Date(), branches);
   const attendanceEvents = attMetrics.events.slice(0, 14);
   const monthlyBreakdown = [...(attMetrics.monthlyBreakdown || [])].reverse();
   const realTotalAtt = attMetrics.total;
@@ -310,7 +310,7 @@ export function renderStudentPortalView(container, store) {
                         <span>${escapeHtml(mb.monthLabel)}</span>
                         <span style="color:${mb.pct >= 90 ? 'var(--ds-success)' : 'var(--ds-accent)'};">${mb.pct}%</span>
                       </div>
-                      <div class="ds-caption" style="margin-top:2px;">Attended ${mb.attendedCount}/${mb.totalClassesInMonth} classes · ${mb.hours}h</div>
+                      <div class="ds-caption" style="margin-top:2px;">${mb.attendedCount}/${mb.totalClassesInMonth} classes · ${mb.hours}h${mb.targetHours > 0 ? ` / ${mb.targetHours}h` : ''}</div>
                     </div>
                   `).join('')}
                 </div>

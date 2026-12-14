@@ -163,12 +163,16 @@ textarea:focus-visible {
 .ds-page {
   max-width: 1440px;
   margin: 0 auto;
-  padding: 20px 24px 36px;
+  padding: 6px 10px 24px;
+}
+
+.erp-viewport > .ds-page {
+  padding: 0 2px 20px;
 }
 
 @media (max-width: 768px) {
   .ds-page {
-    padding: 14px 14px 28px;
+    padding: 6px 6px 20px;
   }
 }
 
@@ -177,8 +181,12 @@ textarea:focus-visible {
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 16px;
-  margin-bottom: 20px;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.ds-page[style*="gap"] > .ds-page-header {
+  margin-bottom: 0;
 }
 
 .ds-page-title {

@@ -296,7 +296,7 @@ export function renderCoachPortalView(container, store, switchTab = null) {
             ` : `
               <div id="cp-stu-list" style="display:flex;flex-direction:column;gap:8px;max-height:540px;overflow-y:auto;">
                 ${myStudents.map(st => {
-                  const att = getStudentMonthlyAttendanceData(st, allAttSessions, allSchedules);
+                  const att = getStudentMonthlyAttendanceData(st, allAttSessions, allSchedules, new Date(), branches);
                   const initials = getCoachInitials(st.name);
                   return `
                     <div class="cp-stu-row" data-search="${escapeHtml(String(st.name || '').toLowerCase())} ${escapeHtml(String(st.studentNo || '').toLowerCase())}" style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">

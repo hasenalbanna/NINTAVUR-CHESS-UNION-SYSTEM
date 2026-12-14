@@ -70,7 +70,7 @@ export function getStudentTrackedMonthKeys(student, refDate = new Date()) {
     if (ym && /^\d{4}-\d{2}$/.test(String(ym))) ymSet.add(String(ym));
   });
   (Array.isArray(student?.feePayments) ? student.feePayments : []).forEach(fp => {
-    if (fp?.month && /^\d{4}-\d{2}$/.test(String(fp.month))) ymSet.add(String(fp.month));
+    if (fp?.month && /^\d{4}-\d{2}$/.test(String(fp.month)) && !String(fp.id || '').startsWith('mfee-seed-')) ymSet.add(String(fp.month));
   });
 
   if (ymSet.size === 0) ymSet.add(curYM);
@@ -81,7 +81,8 @@ export function getStudentFeeMonthEntries(student, refDate = new Date()) {
   const curYM = toYmString(refDate.getFullYear(), refDate.getMonth());
   const enrolledYM = getStudentEnrolledYM(student, refDate);
   const baseMonthlyFee = Number(student?.monthlyFee) || 4500;
-  const feePayments = Array.isArray(student?.feePayments) ? student.feePayments : [];
+  const feePayments = (Array.isArray(student?.feePayments) ? student.feePayments : [])
+    .filter(fp => fp && !String(fp.id || '').startsWith('mfee-seed-'));
   const fpMap = new Map();
   feePayments.forEach(fp => {
     if (fp && fp.month && !fpMap.has(fp.month)) fpMap.set(fp.month, fp);
@@ -201,9 +202,10 @@ function matchesStudentBranch(entity, student) {
 /**
  * Computes monthly class attendance using ALL regular classes that happened in that month
  * in the student's branch PLUS only the Special Classes that this student was manually
- * selected to join. Students NOT selected for a Special Class are unaffected.
+ * selected to join. If the student's branch defines a Monthly Target Hours (per-month or default),
+ * each month's attendance percentage is calculated as Attended Hours / Target Hours.
  */
-export function getStudentMonthlyAttendanceData(student, attendanceSessions = [], classSchedules = [], refDate = new Date()) {
+export function getStudentMonthlyAttendanceData(student, attendanceSessions = [], classSchedules = [], refDate = new Date(), branches = []) {
   if (!student || !student.id) {
     return {
       events: [],
@@ -215,15 +217,27 @@ export function getStudentMonthlyAttendanceData(student, attendanceSessions = []
       pct: 0,
       dailyHours: 2,
       monthHours: 0,
+      monthTargetHours: 0,
       monthTotalClasses: 0,
       monthAttendedCount: 0,
+      calcByHours: false,
       totalHours: 0
     };
   }
 
+  const branchObj = (Array.isArray(branches) ? branches : []).find(b =>
+    (student.branchId && b.id === student.branchId) ||
+    (student.branchName && b.name && b.name.trim().toLowerCase() === String(student.branchName).trim().toLowerCase())
+  ) || null;
+  const branchCalcMode = branchObj?.attendanceCalcMode || 'hours';
+  const defaultTargetHrs = Number(branchObj?.defaultMonthlyTargetHours) > 0 ? Number(branchObj.defaultMonthlyTargetHours) : 0;
+  const monthTargetsMap = (branchObj?.monthlyHoursTargets && typeof branchObj.monthlyHoursTargets === 'object')
+    ? branchObj.monthlyHoursTargets
+    : {};
+
   const dailyHours = Number(student.hoursPerDay ?? student.dailyHours) > 0
     ? Number(student.hoursPerDay ?? student.dailyHours)
-    : 2;
+    : (Number(branchObj?.defaultHoursPerDay) > 0 ? Number(branchObj.defaultHoursPerDay) : 2);
   const todayIso = toYmString(refDate.getFullYear(), refDate.getMonth()) + '-' + String(refDate.getDate()).padStart(2, '0');
   const curMonthPrefix = todayIso.slice(0, 7);
 
@@ -322,7 +336,6 @@ export function getStudentMonthlyAttendanceData(student, attendanceSessions = []
   const present = events.filter(e => e.present).length;
   const absent = Math.max(0, total - present);
   const notMarked = events.filter(e => e.unmarked).length;
-  const pct = total > 0 ? Math.round((present / total) * 100) : 0;
 
   const byMonth = new Map();
   events.forEach(ev => {
@@ -354,16 +367,49 @@ export function getStudentMonthlyAttendanceData(student, attendanceSessions = []
 
   const monthlyBreakdown = Array.from(byMonth.values())
     .sort((a, b) => a.ym.localeCompare(b.ym))
-    .map(m => ({
-      ...m,
-      pct: m.totalClassesInMonth > 0 ? Math.round((m.attendedCount / m.totalClassesInMonth) * 100) : 0
-    }));
+    .map(m => {
+      const explicitTarget = Number(monthTargetsMap[m.ym]);
+      const targetHours = branchCalcMode !== 'classes'
+        ? (explicitTarget > 0 ? explicitTarget : defaultTargetHrs)
+        : 0;
+      const monthCalcByHours = targetHours > 0;
+      const monthPct = monthCalcByHours
+        ? Math.min(100, Math.round((m.hours / targetHours) * 100))
+        : (m.totalClassesInMonth > 0 ? Math.round((m.attendedCount / m.totalClassesInMonth) * 100) : 0);
+      return {
+        ...m,
+        targetHours,
+        calcByHours: monthCalcByHours,
+        pct: monthPct
+      };
+    });
 
-  const curMonthEntry = byMonth.get(curMonthPrefix);
+  const curMonthExplicit = Number(monthTargetsMap[curMonthPrefix]);
+  const monthTargetHours = branchCalcMode !== 'classes'
+    ? (curMonthExplicit > 0 ? curMonthExplicit : defaultTargetHrs)
+    : 0;
+  const curMonthEntry = monthlyBreakdown.find(m => m.ym === curMonthPrefix) || null;
   const monthHours = curMonthEntry ? curMonthEntry.hours : 0;
   const monthTotalClasses = curMonthEntry ? curMonthEntry.totalClassesInMonth : 0;
   const monthAttendedCount = curMonthEntry ? curMonthEntry.attendedCount : 0;
   const totalHours = Math.round(events.filter(e => e.present).reduce((s, e) => s + (Number(e.hours) || dailyHours), 0) * 10) / 10;
+
+  // Overall pct: if monthly target hours are active on tracked months, calculate from Attended Hours / Target Hours
+  const hoursBasedMonths = monthlyBreakdown.filter(m => m.calcByHours && m.targetHours > 0);
+  const calcByHours = hoursBasedMonths.length > 0 || (monthTargetHours > 0 && events.length === 0);
+  let pct = 0;
+  if (monthTargetHours > 0 && curMonthEntry) {
+    // Current/latest month or cumulative target-hours sum
+    const sumAttHours = hoursBasedMonths.reduce((s, m) => s + m.hours, 0);
+    const sumTargetHours = hoursBasedMonths.reduce((s, m) => s + m.targetHours, 0);
+    pct = sumTargetHours > 0 ? Math.min(100, Math.round((sumAttHours / sumTargetHours) * 100)) : 0;
+  } else if (hoursBasedMonths.length > 0) {
+    const sumAttHours = hoursBasedMonths.reduce((s, m) => s + m.hours, 0);
+    const sumTargetHours = hoursBasedMonths.reduce((s, m) => s + m.targetHours, 0);
+    pct = sumTargetHours > 0 ? Math.min(100, Math.round((sumAttHours / sumTargetHours) * 100)) : 0;
+  } else {
+    pct = total > 0 ? Math.round((present / total) * 100) : 0;
+  }
 
   return {
     events,
@@ -376,9 +422,11 @@ export function getStudentMonthlyAttendanceData(student, attendanceSessions = []
     pct,
     dailyHours,
     monthHours,
+    monthTargetHours,
     monthTotalClasses,
     monthAttendedCount,
     monthPresentCount: monthAttendedCount,
+    calcByHours,
     totalHours
   };
 }

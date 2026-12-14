@@ -1340,6 +1340,7 @@ class Store {
       const mergedCls = mergeById(this.classSchedules, cloudData.classSchedules, tombs, 'cls');
       if (mergedCls.length > 0) this.classSchedules = mergedCls;
     }
+    try { this.ensureStudentMonthlyFeeHistory(); } catch (_) {}
     try { this.recalculateAllStudentAttendancePercentages(); } catch (_) {}
     if (cloudData.currentUser && this.currentUser) {
       const cu = cloudData.currentUser;
@@ -1986,6 +1987,8 @@ class Store {
           }
         } catch (_) {}
         console.info(`[Store : ${this.activeSystem}]  Restored user modifications from browser storage.`);
+        try { this.ensureStudentMonthlyFeeHistory(); } catch (_) {}
+        try { this.recalculateAllStudentAttendancePercentages(); } catch (_) {}
         // Restore from instant persistent orders cache if any non-deleted order was created offline
         try {
           let activeTombs = this.settings?.deletedIds || {};
@@ -4445,7 +4448,7 @@ class Store {
       hoursPerDay: (studentData.hoursPerDay !== undefined || studentData.dailyHours !== undefined)
         ? (Math.max(0.5, Number(studentData.hoursPerDay ?? studentData.dailyHours) || 2))
         : undefined,
-      feeStatus: studentData.feeStatus || 'Paid',
+      feeStatus: studentData.feeStatus || 'Due',
       photoUrl: studentData.photoUrl !== undefined ? studentData.photoUrl : undefined,
       enrolledDate: studentData.enrolledDate ? String(studentData.enrolledDate).slice(0, 10) : undefined,
       addedFeeMonths: Array.isArray(studentData.addedFeeMonths)
@@ -4475,6 +4478,7 @@ class Store {
         portalAllowGoogle: normalized.portalAllowGoogle !== undefined ? normalized.portalAllowGoogle : (prev.portalAllowGoogle !== false),
         hoursPerDay: normalized.hoursPerDay !== undefined ? normalized.hoursPerDay : (Number(prev.hoursPerDay ?? prev.dailyHours) > 0 ? Number(prev.hoursPerDay ?? prev.dailyHours) : 2),
         photoUrl: normalized.photoUrl !== undefined ? normalized.photoUrl : (prev.photoUrl || ''),
+        feeStatus: studentData.feeStatus !== undefined ? normalized.feeStatus : (prev.feeStatus || 'Due'),
         enrolledDate: normalized.enrolledDate || prev.enrolledDate || (prev.createdAt || nowIso).slice(0, 10),
         addedFeeMonths: normalized.addedFeeMonths !== undefined
           ? Array.from(new Set([...(Array.isArray(prev.addedFeeMonths) ? prev.addedFeeMonths : []), ...normalized.addedFeeMonths])).sort()
@@ -4509,43 +4513,44 @@ class Store {
   ensureStudentMonthlyFeeHistory() {
     try {
       if (!Array.isArray(this.customers) || this.customers.length === 0) return;
-      const needsHydration = this.customers.some(
-        stu => stu && (!Array.isArray(stu.feePayments) || stu.feePayments.length === 0)
-      );
-      if (!needsHydration) return;
-      const nowDt = new Date();
-      const curYear = nowDt.getFullYear();
-      const curMo = nowDt.getMonth();
-      this.customers = this.customers.map((stu, sIdx) => {
-        if (!stu || (Array.isArray(stu.feePayments) && stu.feePayments.length > 0)) return stu;
-        const enrollRaw = stu.enrolledDate || stu.createdAt || `${curYear}-01-10`;
-        const ed = new Date(enrollRaw);
-        const startMo = (!isNaN(ed.getTime()) && ed.getFullYear() === curYear) ? ed.getMonth() : 0;
-        const amt = Number(stu.monthlyFee) || 4500;
-        const isDueStu = stu.feeStatus === 'Due';
-        const fps = [];
-        for (let m = startMo; m <= curMo; m++) {
-          const ym = `${curYear}-${String(m + 1).padStart(2, '0')}`;
-          if (isDueStu && m >= curMo - 1) continue;
-          const isFreeWaiver = (sIdx === 2 && m === Math.max(startMo, curMo - 2));
-          fps.push({
-            id: `mfee-seed-${stu.id}-${ym}`,
-            month: ym,
-            date: `${ym}-05T09:30:00.000Z`,
-            amount: isFreeWaiver ? 0 : amt,
-            method: isFreeWaiver ? 'Fee Waiver (Free)' : (m % 2 === 0 ? 'Bank Transfer' : 'Cash'),
-            status: isFreeWaiver ? 'Free' : 'Paid',
-            note: isFreeWaiver ? `Scholarship / Free Waiver (${ym})` : `${stu.branchName || 'Academy'} Monthly Fee (${ym})`
-          });
+      const curYM = new Date().toISOString().slice(0, 7);
+      const ordersList = Array.isArray(this.orders) ? this.orders : [];
+      this.customers = this.customers.map((stu) => {
+        if (!stu) return stu;
+        const rawFps = Array.isArray(stu.feePayments) ? stu.feePayments : [];
+        // Remove synthetic auto-seeded entries ("mfee-seed-...") so unpaid students accurately show Due
+        const realFps = rawFps.filter(fp => fp && !String(fp.id || '').startsWith('mfee-seed-'));
+        const curFp = realFps.find(fp => fp.month === curYM);
+        const hasRealCurOrder = ordersList.some(o =>
+          o &&
+          String(o.customerId || '') === String(stu.id) &&
+          String(o.paymentStatus || '').toLowerCase() === 'paid' &&
+          Number(o.balancePayment || 0) <= 0 &&
+          (String(o.date || o.createdAt || '').slice(0, 7) === curYM ||
+           (Array.isArray(o.items) && o.items.some(it => String(it.productId || '').includes(curYM))))
+        );
+        const realPaidSum = realFps.reduce((s, f) => s + (Number(f.amount) || 0), 0);
+        const latestReal = realFps[0] || null;
+
+        let nextFeeStatus = 'Due';
+        if (curFp) {
+          const stLower = String(curFp.status || '').toLowerCase().trim();
+          nextFeeStatus = (stLower === 'frozen' || stLower === 'freeze' || curFp.frozen) ? 'Frozen' : (stLower === 'free' ? 'Free' : 'Paid');
+        } else if (hasRealCurOrder) {
+          nextFeeStatus = 'Paid';
         }
-        const totalFeePaid = fps.reduce((s, f) => s + (Number(f.amount) || 0), 0);
-        const latest = fps[fps.length - 1] || null;
+
+        const hadSeed = realFps.length !== rawFps.length;
+        if (!hadSeed && stu.feeStatus === nextFeeStatus && Number(stu.totalFeePaid || 0) === realPaidSum) {
+          return stu;
+        }
         return {
           ...stu,
-          feePayments: fps.reverse(),
-          totalFeePaid,
-          lastFeePaidDate: latest ? latest.date : (stu.lastFeePaidDate || ''),
-          lastFeePaidMonth: latest ? latest.month : (stu.lastFeePaidMonth || '')
+          feeStatus: nextFeeStatus,
+          feePayments: realFps,
+          totalFeePaid: realPaidSum,
+          lastFeePaidDate: latestReal ? (latestReal.date || '') : '',
+          lastFeePaidMonth: latestReal ? (latestReal.month || '') : ''
         };
       });
     } catch (_) {}
@@ -4876,6 +4881,14 @@ class Store {
 
     if (idx >= 0) {
       this.recordSnapshot('Update Branch');
+      const cleanMonthlyTargets = {};
+      const rawTargets = branchData.monthlyHoursTargets && typeof branchData.monthlyHoursTargets === 'object'
+        ? branchData.monthlyHoursTargets
+        : (this.branches[idx].monthlyHoursTargets || {});
+      Object.entries(rawTargets).forEach(([k, v]) => {
+        const hrs = Number(v);
+        if (/^\d{4}-\d{2}$/.test(String(k)) && hrs > 0) cleanMonthlyTargets[k] = hrs;
+      });
       saved = {
         ...this.branches[idx],
         ...branchData,
@@ -4883,6 +4896,10 @@ class Store {
         capacity: Number(branchData.capacity) || 32,
         tablePairs: Number(branchData.tablePairs) || 6,
         monthlyTarget: Number(branchData.monthlyTarget) || 150000,
+        defaultMonthlyTargetHours: Number(branchData.defaultMonthlyTargetHours ?? this.branches[idx].defaultMonthlyTargetHours ?? 0) || 0,
+        defaultHoursPerDay: Number(branchData.defaultHoursPerDay ?? this.branches[idx].defaultHoursPerDay ?? 2) || 2,
+        attendanceCalcMode: branchData.attendanceCalcMode || this.branches[idx].attendanceCalcMode || 'hours',
+        monthlyHoursTargets: cleanMonthlyTargets,
         updatedAt: nowIso
       };
       this.branches[idx] = saved;
@@ -4906,6 +4923,10 @@ class Store {
         tablePairs: Number(branchData.tablePairs) || 6,
         schedule: branchData.schedule || 'Sat & Sun (8:30 AM – 12:30 PM)',
         monthlyTarget: Number(branchData.monthlyTarget) || 150000,
+        defaultMonthlyTargetHours: Number(branchData.defaultMonthlyTargetHours) || 0,
+        defaultHoursPerDay: Number(branchData.defaultHoursPerDay) || 2,
+        attendanceCalcMode: branchData.attendanceCalcMode || 'hours',
+        monthlyHoursTargets: (branchData.monthlyHoursTargets && typeof branchData.monthlyHoursTargets === 'object') ? branchData.monthlyHoursTargets : {},
         themeColor: branchData.themeColor || palette[this.branches.length % palette.length],
         status: branchData.status || 'Active',
         createdAt: nowIso,
@@ -4915,6 +4936,7 @@ class Store {
     }
 
     this.syncAllBranchCoachesToStudents(saved.id);
+    this.recalculateAllStudentAttendancePercentages();
     this.logAuditAction('SAVE_BRANCH', `Saved Academy Branch '${saved.name}' (${saved.code})`, 'Branches & Coaches');
     this.persist(true, `Save Branch ${saved.name}`, true);
     this.notify();
@@ -5209,9 +5231,10 @@ class Store {
   recalculateAllStudentAttendancePercentages() {
     const sessions = Array.isArray(this.attendanceSessions) ? this.attendanceSessions : [];
     const schedules = Array.isArray(this.classSchedules) ? this.classSchedules : [];
+    const branches = Array.isArray(this.branches) ? this.branches : [];
     (this.customers || []).forEach(stu => {
       if (!stu || !stu.id) return;
-      const metrics = getStudentMonthlyAttendanceData(stu, sessions, schedules);
+      const metrics = getStudentMonthlyAttendanceData(stu, sessions, schedules, new Date(), branches);
       stu.classesAttended = metrics.present;
       stu.totalClassesHeld = metrics.total;
       stu.attendancePct = metrics.pct;

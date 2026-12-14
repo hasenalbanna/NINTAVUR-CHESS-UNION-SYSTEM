@@ -1662,6 +1662,8 @@ export function AttendanceChart({ stuSessions = [], monthlyBreakdown = null, dai
       present: m.attendedCount,
       total: m.totalClassesInMonth,
       hours: m.hours,
+      targetHours: m.targetHours || 0,
+      calcByHours: Boolean(m.calcByHours),
       pct: m.pct
     }));
   } else {
@@ -1725,7 +1727,7 @@ export function AttendanceChart({ stuSessions = [], monthlyBreakdown = null, dai
           const y = padT + plotH - bh;
           const fill = b.pct >= 90 ? 'var(--sp-primary)' : '#f59e0b';
           return `
-            <g class="sp-chart-hover-bar" tabindex="0" data-tip="${escapeHtml(`${b.label}: ${b.pct}% (${b.present}/${b.total} classes · ${b.hours}h)`)}" data-target="sp-att-tooltip" aria-label="${escapeHtml(`${b.label}: ${b.pct}% attendance, ${b.hours} hours`)}">
+            <g class="sp-chart-hover-bar" tabindex="0" data-tip="${escapeHtml(b.targetHours > 0 ? `${b.label}: ${b.pct}% (${b.hours}h / ${b.targetHours}h target · ${b.present}/${b.total} classes)` : `${b.label}: ${b.pct}% (${b.present}/${b.total} classes · ${b.hours}h)`)}" data-target="sp-att-tooltip" aria-label="${escapeHtml(`${b.label}: ${b.pct}% attendance, ${b.hours} hours`)}">
               <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="6" fill="${fill}" />
               <text x="${(x + barW / 2).toFixed(1)}" y="${H - 14}" text-anchor="middle" font-size="11" fill="var(--sp-text-subtle)">${escapeHtml(b.label)}</text>
               <text x="${(x + barW / 2).toFixed(1)}" y="${H - 2}" text-anchor="middle" font-size="10" font-weight="600" fill="var(--sp-primary)">${b.hours}h</text>

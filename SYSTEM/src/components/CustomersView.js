@@ -179,12 +179,12 @@ function getStudentRealSessions(student, attendanceSessions = []) {
   return rows.sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
 
-function getStudentRealAttMetrics(student, attendanceSessions = [], monthPrefix = '', classSchedules = []) {
-  const res = getStudentMonthlyAttendanceData(student, attendanceSessions, classSchedules, new Date());
+function getStudentRealAttMetrics(student, attendanceSessions = [], monthPrefix = '', classSchedules = [], branches = []) {
+  const res = getStudentMonthlyAttendanceData(student, attendanceSessions, classSchedules, new Date(), branches);
   if (monthPrefix) {
     const mEntry = (res.monthlyBreakdown || []).find(m => m.ym === monthPrefix);
     if (mEntry) {
-      return { ...res, monthHours: mEntry.hours, monthPresentCount: mEntry.attendedCount, monthTotalClasses: mEntry.totalClassesInMonth };
+      return { ...res, monthHours: mEntry.hours, monthTargetHours: mEntry.targetHours || res.monthTargetHours, monthPresentCount: mEntry.attendedCount, monthTotalClasses: mEntry.totalClassesInMonth };
     }
   }
   return res;
@@ -359,9 +359,10 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     const realCoachName = resolveRealStudentCoach(activeStudent, branches, coaches);
     const stuOrders = orders.filter(o => o.customerId === activeStudent.id || (o.customer?.phone && o.customer.phone === activeStudent.phone));
     const orderIdSet = new Set(stuOrders.map(o => o.id));
-    const feePayments = Array.isArray(activeStudent.feePayments) ? activeStudent.feePayments : [];
+    const feePayments = (Array.isArray(activeStudent.feePayments) ? activeStudent.feePayments : [])
+      .filter(fp => fp && !String(fp.id || '').startsWith('mfee-seed-'));
     const unlinkedMonthlyPaidSum = feePayments
-      .filter(fp => fp && fp.status !== 'Free' && !(fp.orderId && orderIdSet.has(fp.orderId)))
+      .filter(fp => fp && fp.status !== 'Free' && fp.status !== 'Frozen' && !fp.frozen && !(fp.orderId && orderIdSet.has(fp.orderId)))
       .reduce((sum, fp) => sum + (Number(fp.amount) || 0), 0);
     const ordersPaidSum = stuOrders.reduce((sum, o) => sum + (Number(o.advancePayment || o.grandTotal) || 0), 0);
     const totalPaid = ordersPaidSum + unlinkedMonthlyPaidSum;
@@ -371,7 +372,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     const tournamentsPlayed = Array.isArray(activeStudent.tournamentsPlayed) ? activeStudent.tournamentsPlayed : [];
     const achievements = Array.isArray(activeStudent.achievements) ? activeStudent.achievements : [];
     const allAttSessionsLocal = allAttSessions;
-    const stuAtt = getStudentRealAttMetrics(activeStudent, allAttSessionsLocal, currentMonthYm, allClassSchedules);
+    const stuAtt = getStudentRealAttMetrics(activeStudent, allAttSessionsLocal, currentMonthYm, allClassSchedules, branches);
     const stuSessions = stuAtt.sessions;
     const stuMonthlyBreakdown = stuAtt.monthlyBreakdown || [];
     const realTotalClasses = stuAtt.total;
@@ -379,6 +380,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     const realAbsentClasses = stuAtt.absent;
     const dailyHours = stuAtt.dailyHours;
     const monthHours = stuAtt.monthHours;
+    const monthTargetHours = stuAtt.monthTargetHours || 0;
     const monthPresentCount = stuAtt.monthPresentCount;
     const effectiveAttPct = stuAtt.pct;
     const attVis = getAttendanceVisual(effectiveAttPct);
@@ -1010,7 +1012,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                 <h3 class="sp-section-title">${Icon('clock', { size: 17 })}<span>Daily Class Hours &amp; Monthly Total</span></h3>
                 <p class="sp-caption">Default class duration is 2 hours per day. Edit below to update monthly total hours.</p>
               </div>
-              <span class="sp-hours-pill">${monthHours} hrs (${currentMonthYm}) · ${monthPresentCount} ${monthPresentCount === 1 ? 'day' : 'days'}</span>
+              <span class="sp-hours-pill">${monthHours}h${monthTargetHours > 0 ? ` / ${monthTargetHours}h target` : ''} (${currentMonthYm}) · ${monthPresentCount} ${monthPresentCount === 1 ? 'day' : 'days'}</span>
             </div>
             <div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;">
               <div class="sp-field" style="width:180px;">
@@ -1041,7 +1043,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                       ${StatusChip({ status: mb.pct >= 90 ? 'Paid' : mb.pct >= 60 ? 'Free' : 'Due', label: `${mb.pct}%` })}
                     </div>
                     <div class="sp-caption">
-                      Attended <strong>${mb.attendedCount}</strong> of <strong>${mb.totalClassesInMonth}</strong> ${mb.totalClassesInMonth === 1 ? 'class happened' : 'classes happened'} · <strong>${mb.hours}h</strong>
+                      Attended <strong>${mb.attendedCount}</strong> of <strong>${mb.totalClassesInMonth}</strong> ${mb.totalClassesInMonth === 1 ? 'class' : 'classes'} · <strong>${mb.hours}h</strong>${mb.targetHours > 0 ? ` / <strong>${mb.targetHours}h target</strong>` : ''}
                     </div>
                     ${mb.specialCount > 0 ? `<div class="sp-caption" style="color:var(--sp-free);">Includes ${mb.specialCount} Special ${mb.specialCount === 1 ? 'Class' : 'Classes'}</div>` : ''}
                   </div>
@@ -1375,7 +1377,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
   const pageItems = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   const avgRating = students.length ? Math.round(students.reduce((a, s) => a + (Number(s.rating) || 1200), 0) / students.length) : 1200;
-  const attMetricsMap = new Map(students.map(s => [s.id, getStudentRealAttMetrics(s, allAttSessions, currentMonthYm, allClassSchedules)]));
+  const attMetricsMap = new Map(students.map(s => [s.id, getStudentRealAttMetrics(s, allAttSessions, currentMonthYm, allClassSchedules, branches)]));
   const avgAttendance = students.length
     ? Math.round(students.reduce((a, s) => a + (attMetricsMap.get(s.id)?.pct ?? 0), 0) / students.length)
     : 0;
