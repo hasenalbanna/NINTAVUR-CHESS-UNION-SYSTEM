@@ -4,6 +4,31 @@
 // ==========================================================================
 import { escapeHtml, showToast } from './helpers.js';
 import { Icon, bindSafeBackdropClose } from './uiSystem.js';
+import { openChangePasswordModal } from '../components/ChangePasswordModal.js';
+
+export const PORTAL_HERO_GRADIENTS = [
+  { id: 'midnight', label: 'Midnight Navy', c1: '#090e1a', c2: '#101e36', css: 'linear-gradient(135deg, #090e1a 0%, #101e36 55%, #0c172b 100%)' },
+  { id: 'emerald', label: 'Emerald Knight', c1: '#07131f', c2: '#065f46', css: 'linear-gradient(135deg, #07131f 0%, #065f46 55%, #064e3b 100%)' },
+  { id: 'obsidian', label: 'Obsidian Noir', c1: '#09090b', c2: '#27272a', css: 'linear-gradient(135deg, #09090b 0%, #18181b 55%, #27272a 100%)' },
+  { id: 'sapphire', label: 'Royal Sapphire', c1: '#0f172a', c2: '#1d4ed8', css: 'linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #1d4ed8 100%)' },
+  { id: 'violet', label: 'Grandmaster Violet', c1: '#1e1038', c2: '#6d28d9', css: 'linear-gradient(135deg, #1e1038 0%, #4c1d95 55%, #6d28d9 100%)' },
+  { id: 'crimson', label: 'Crimson Rook', c1: '#230910', c2: '#9f1239', css: 'linear-gradient(135deg, #230910 0%, #881337 55%, #9f1239 100%)' },
+  { id: 'amber', label: 'Gold Championship', c1: '#1c1208', c2: '#92400e', css: 'linear-gradient(135deg, #1c1208 0%, #78350f 55%, #92400e 100%)' },
+  { id: 'ocean', label: 'Deep Teal', c1: '#06202a', c2: '#0e7490', css: 'linear-gradient(135deg, #06202a 0%, #164e63 55%, #0e7490 100%)' }
+];
+
+export function getPortalHeroGradient(type = 'student', record = null) {
+  const defaultCss = type === 'coach' ? PORTAL_HERO_GRADIENTS[0].css : PORTAL_HERO_GRADIENTS[1].css;
+  const fromRec = String(record?.heroGradient || '').trim();
+  if (fromRec) return fromRec;
+  try {
+    if (record?.id) {
+      const saved = localStorage.getItem(`ncu__portal_grad_${type}_${record.id}`);
+      if (saved) return saved;
+    }
+  } catch (_) {}
+  return defaultCss;
+}
 
 /**
  * Compresses an uploaded image file to a square-friendly WebP/JPEG data URL
@@ -194,77 +219,51 @@ export function openNameChangeRequestModal({ type = 'student', record, store, on
 }
 
 /**
- * Opens unified self-service Edit Profile modal (Photo upload + allowed profile fields + Name Request link).
+ * Opens unified Portal Settings modal (Profile Photo, Contact Info, Hero Card Gradient, Name Change Request & Password).
  */
 export function openPortalEditProfileModal({ type = 'student', record, store, onSaved }) {
   if (!record) return;
   document.getElementById('ncu-self-edit-modal')?.remove();
 
-  const schema = PROFILE_FIELD_SCHEMAS[type === 'coach' ? 'coach' : 'student'];
+  const isCoach = type === 'coach';
   let draftPhotoUrl = String(record.photoUrl || record.photo || '');
+  let draftGradient = getPortalHeroGradient(type, record);
   const pendingReq = (store?.profileChangeRequests || []).find(
     r => r && String(r.targetId) === String(record.id) && r.targetType === type && r.status === 'Pending'
   );
+  const user = store?.currentUser || {};
+  const waFieldKey = isCoach ? 'whatsapp' : 'whatsappPhone';
 
   const backdrop = document.createElement('div');
   backdrop.id = 'ncu-self-edit-modal';
   backdrop.className = 'NCU-modal-backdrop';
-  backdrop.style.cssText = 'position:fixed;inset:0;z-index:2500;background:rgba(15,23,42,0.72);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;';
-
-  const renderFieldHtml = (f) => {
-    const rawVal = record[f.key] ?? '';
-    const spanStyle = f.span === 2 ? 'grid-column:span 2;' : '';
-    if (f.type === 'textarea') {
-      return `
-        <div style="${spanStyle}">
-          <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">${escapeHtml(f.label)}</label>
-          <textarea class="ds-input ncu-pe-field" data-key="${escapeHtml(f.key)}" rows="3" placeholder="${escapeHtml(f.placeholder || '')}" style="min-height:76px;padding-top:8px;">${escapeHtml(String(rawVal))}</textarea>
-        </div>
-      `;
-    }
-    if (f.type === 'select') {
-      return `
-        <div style="${spanStyle}">
-          <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">${escapeHtml(f.label)}</label>
-          <select class="ds-select ncu-pe-field" data-key="${escapeHtml(f.key)}">
-            ${(f.options || []).map(opt => `<option value="${escapeHtml(opt)}" ${String(rawVal) === opt ? 'selected' : ''}>${escapeHtml(opt)}</option>`).join('')}
-          </select>
-        </div>
-      `;
-    }
-    return `
-      <div style="${spanStyle}">
-        <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">${escapeHtml(f.label)}</label>
-        <input type="${escapeHtml(f.type || 'text')}" class="ds-input ncu-pe-field" data-key="${escapeHtml(f.key)}" value="${escapeHtml(String(rawVal))}" placeholder="${escapeHtml(f.placeholder || '')}" />
-      </div>
-    `;
-  };
+  backdrop.style.cssText = 'position:fixed;inset:0;z-index:2500;background:rgba(15,23,42,0.72);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:14px;';
 
   backdrop.innerHTML = `
-    <div class="ds-card" role="dialog" aria-modal="true" aria-label="Change Profile Picture" style="width:100%;max-width:480px;padding:22px;max-height:92vh;overflow-y:auto;">
+    <div class="ds-card" role="dialog" aria-modal="true" aria-label="Profile Settings" style="width:100%;max-width:540px;padding:22px;max-height:92vh;overflow-y:auto;border-radius:18px;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--ds-border);margin-bottom:16px;">
         <div>
-          <h3 style="margin:0;font-size:18px;font-weight:800;color:var(--ds-text);">Change ${type === 'coach' ? 'Coach' : 'Student'} Profile Photo</h3>
-          <p class="ds-caption" style="margin:2px 0 0;">All profile &amp; branch details are Admin-managed (View Only). You can upload or change your profile picture here.</p>
+          <h3 style="margin:0;font-size:18px;font-weight:800;color:var(--ds-text);">${isCoach ? 'Coach' : 'Student'} Profile Settings</h3>
+          <p class="ds-caption" style="margin:2px 0 0;">Update your profile photo, contact number, card gradient color, or request a name change.</p>
         </div>
         <button type="button" id="ncu-pe-close" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('x', { size: 14 })}</button>
       </div>
 
-      <form id="ncu-pe-form" style="display:flex;flex-direction:column;gap:16px;">
-        <!-- Profile Picture Upload (Only Self-Editable Field) -->
-        <div style="display:flex;align-items:center;gap:16px;padding:14px;border-radius:14px;background:var(--ds-surface-2);border:1px solid var(--ds-border);flex-wrap:wrap;">
-          <div id="ncu-pe-avatar-box" style="width:82px;height:82px;border-radius:16px;overflow:hidden;border:2px solid var(--ds-accent);background:linear-gradient(135deg,#0f172a,#1e3a8a);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+      <form id="ncu-pe-form" style="display:flex;flex-direction:column;gap:15px;">
+        <!-- 1. Profile Picture -->
+        <div style="display:flex;align-items:center;gap:14px;padding:13px;border-radius:14px;background:var(--ds-surface-2);border:1px solid var(--ds-border);flex-wrap:wrap;">
+          <div id="ncu-pe-avatar-box" style="width:76px;height:76px;border-radius:16px;overflow:hidden;border:2px solid var(--ds-accent);background:${escapeHtml(draftGradient)};display:flex;align-items:center;justify-content:center;flex-shrink:0;">
             ${draftPhotoUrl
               ? `<img src="${escapeHtml(draftPhotoUrl)}" alt="Profile preview" style="width:100%;height:100%;object-fit:cover;" />`
-              : `<span style="font-size:24px;font-weight:900;color:#fff;">${escapeHtml(getInitials(record.name))}</span>`
+              : `<span style="font-size:22px;font-weight:900;color:#fff;">${escapeHtml(getInitials(record.name))}</span>`
             }
           </div>
           <div style="flex:1;min-width:180px;">
-            <div style="font-size:13.5px;font-weight:800;color:var(--ds-text);">Profile Picture</div>
-            <div class="ds-caption" style="margin:2px 0 8px;">JPG, PNG, or WebP. Automatically optimized for fast loading.</div>
+            <div style="font-size:13.5px;font-weight:800;color:var(--ds-text);">Profile Photo</div>
+            <div class="ds-caption" style="margin:2px 0 8px;">JPG, PNG, or WebP. Automatically optimized.</div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <label for="ncu-pe-photo-input" class="ds-btn ds-btn-primary ds-btn-sm" style="cursor:pointer;">
-                ${Icon('camera', { size: 13 })}<span>Upload Photo</span>
+                ${Icon('camera', { size: 13 })}<span>${draftPhotoUrl ? 'Change Photo' : 'Upload Photo'}</span>
               </label>
               <input id="ncu-pe-photo-input" type="file" accept="image/*" style="display:none;" />
               <button type="button" id="ncu-pe-photo-remove" class="ds-btn ds-btn-secondary ds-btn-sm" ${!draftPhotoUrl ? 'style="display:none;"' : ''}>Remove</button>
@@ -272,22 +271,82 @@ export function openPortalEditProfileModal({ type = 'student', record, store, on
           </div>
         </div>
 
-        <!-- Locked Details Notice + Request Name Change to Admin -->
-        <div style="padding:12px 14px;border-radius:12px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-            <div style="flex:1;min-width:190px;">
-              <label class="ds-caption" style="display:flex;align-items:center;gap:5px;font-weight:700;margin-bottom:4px;">
-                ${Icon('lock', { size: 12 })}<span>Full Name &amp; Branch Details (Admin-Managed · View Only)</span>
-              </label>
-              <input type="text" class="ds-input" value="${escapeHtml(record.name || '')}" disabled style="opacity:0.8;cursor:not-allowed;font-weight:700;" />
+        <!-- 2. Contact Information -->
+        <div style="padding:13px;border-radius:14px;background:var(--ds-surface-2);border:1px solid var(--ds-border);display:flex;flex-direction:column;gap:10px;">
+          <div style="font-size:13px;font-weight:800;color:var(--ds-text);display:flex;align-items:center;gap:6px;">
+            ${Icon('phone', { size: 14 })}<span>Personal Contact Details</span>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;">
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Contact Phone</label>
+              <input type="text" class="ds-input ncu-pe-field" data-key="phone" value="${escapeHtml(String(record.phone || ''))}" placeholder="e.g., 0771234567" />
             </div>
-            <button type="button" id="ncu-pe-open-namereq" class="ds-btn ds-btn-secondary ds-btn-sm" style="margin-top:16px;">
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">WhatsApp Number</label>
+              <input type="text" class="ds-input ncu-pe-field" data-key="${waFieldKey}" value="${escapeHtml(String(record[waFieldKey] || record.phone || ''))}" placeholder="e.g., +94771234567" />
+            </div>
+          </div>
+          <div>
+            <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Short Bio / Note</label>
+            <textarea class="ds-input ncu-pe-field" data-key="bio" rows="2" placeholder="Optional chess goals or short note..." style="min-height:58px;padding-top:7px;">${escapeHtml(String(record.bio || ''))}</textarea>
+          </div>
+        </div>
+
+        <!-- 3. Hero Card Gradient Color -->
+        <div style="padding:13px;border-radius:14px;background:var(--ds-surface-2);border:1px solid var(--ds-border);display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div style="font-size:13px;font-weight:800;color:var(--ds-text);display:flex;align-items:center;gap:6px;">
+              ${Icon('sparkles', { size: 14 })}<span>Profile Card Gradient Colour</span>
+            </div>
+            <button type="button" id="ncu-pe-grad-reset" class="ds-btn ds-btn-ghost ds-btn-sm" style="font-size:11px;padding:2px 8px;min-height:24px;">Reset Default</button>
+          </div>
+          <div id="ncu-pe-grad-preview" style="height:40px;border-radius:11px;background:${escapeHtml(draftGradient)};border:1px solid rgba(255,255,255,0.22);display:flex;align-items:center;justify-content:space-between;padding:0 12px;color:#fff;font-size:12px;font-weight:800;">
+            <span>${escapeHtml(record.name || 'Profile Card Preview')}</span>
+            <span style="font-size:10px;opacity:0.85;">Live Preview</span>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;">
+            ${PORTAL_HERO_GRADIENTS.map(g => `
+              <button type="button" class="ncu-pe-grad-swatch" data-grad="${escapeHtml(g.css)}" data-c1="${g.c1}" data-c2="${g.c2}" title="${escapeHtml(g.label)}"
+                style="height:32px;border-radius:9px;background:${escapeHtml(g.css)};border:${draftGradient === g.css ? '2.5px solid #22c55e' : '1px solid rgba(255,255,255,0.25)'};cursor:pointer;display:flex;align-items:flex-end;justify-content:flex-start;padding:4px 6px;color:#fff;font-size:9px;font-weight:700;text-shadow:0 1px 2px rgba(0,0,0,0.6);">
+                <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(g.label.split(' ')[0])}</span>
+              </button>
+            `).join('')}
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11.5px;color:var(--ds-text-muted);">
+            <span style="font-weight:700;">Custom Gradient:</span>
+            <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+              <span>Start</span>
+              <input type="color" id="ncu-pe-c1" value="#090e1a" style="width:28px;height:24px;border:none;background:none;cursor:pointer;" />
+            </label>
+            <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+              <span>End</span>
+              <input type="color" id="ncu-pe-c2" value="#1d4ed8" style="width:28px;height:24px;border:none;background:none;cursor:pointer;" />
+            </label>
+          </div>
+        </div>
+
+        <!-- 4. Request Name Change & Locked Details -->
+        <div style="padding:12px 13px;border-radius:14px;background:var(--ds-surface-2);border:1px solid var(--ds-border);display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div style="flex:1;min-width:180px;">
+              <label class="ds-caption" style="display:flex;align-items:center;gap:5px;font-weight:700;margin-bottom:3px;">
+                ${Icon('lock', { size: 12 })}<span>Full Name &amp; Branch (Admin-Managed)</span>
+              </label>
+              <div style="font-weight:700;font-size:13px;color:var(--ds-text);">${escapeHtml(record.name || '')} · ${escapeHtml(record.branchName || 'Academy')}</div>
+            </div>
+            <button type="button" id="ncu-pe-open-namereq" class="ds-btn ds-btn-secondary ds-btn-sm">
               ${Icon('send', { size: 13 })}<span>Request Name Change</span>
             </button>
           </div>
           ${pendingReq ? `
-            <div style="margin-top:8px;font-size:12px;font-weight:700;color:#d97706;">
+            <div style="font-size:11.5px;font-weight:700;color:#d97706;">
               Pending Admin Review: Requested rename to "${escapeHtml(pendingReq.requestedName)}"
+            </div>
+          ` : ''}
+          ${!store?.viewAsPreview && user.authProvider === 'company' ? `
+            <div style="padding-top:6px;border-top:1px dashed var(--ds-border);display:flex;justify-content:space-between;align-items:center;">
+              <span class="ds-caption">Account Security</span>
+              <button type="button" id="ncu-pe-open-pwd" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('lock', { size: 12 })}<span>Change Password</span></button>
             </div>
           ` : ''}
         </div>
@@ -297,7 +356,7 @@ export function openPortalEditProfileModal({ type = 'student', record, store, on
         <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:10px;border-top:1px solid var(--ds-border);">
           <button type="button" id="ncu-pe-cancel" class="ds-btn ds-btn-secondary">Cancel</button>
           <button type="submit" id="ncu-pe-save" class="ds-btn ds-btn-primary">
-            ${Icon('check', { size: 14 })}<span>Save Photo</span>
+            ${Icon('check', { size: 14 })}<span>Save Settings</span>
           </button>
         </div>
       </form>
@@ -321,12 +380,46 @@ export function openPortalEditProfileModal({ type = 'student', record, store, on
     const box = backdrop.querySelector('#ncu-pe-avatar-box');
     const rmBtn = backdrop.querySelector('#ncu-pe-photo-remove');
     if (box) {
+      box.style.background = draftGradient;
       box.innerHTML = draftPhotoUrl
         ? `<img src="${escapeHtml(draftPhotoUrl)}" alt="Profile preview" style="width:100%;height:100%;object-fit:cover;" />`
-        : `<span style="font-size:24px;font-weight:900;color:#fff;">${escapeHtml(getInitials(record.name))}</span>`;
+        : `<span style="font-size:22px;font-weight:900;color:#fff;">${escapeHtml(getInitials(record.name))}</span>`;
     }
     if (rmBtn) rmBtn.style.display = draftPhotoUrl ? 'inline-flex' : 'none';
   };
+
+  const applyGradientPreview = (css) => {
+    draftGradient = css;
+    const prev = backdrop.querySelector('#ncu-pe-grad-preview');
+    if (prev) prev.style.background = css;
+    const box = backdrop.querySelector('#ncu-pe-avatar-box');
+    if (box) box.style.background = css;
+    backdrop.querySelectorAll('.ncu-pe-grad-swatch').forEach(btn => {
+      btn.style.border = btn.dataset.grad === css ? '2.5px solid #22c55e' : '1px solid rgba(255,255,255,0.25)';
+    });
+  };
+
+  backdrop.querySelectorAll('.ncu-pe-grad-swatch').forEach(btn => {
+    btn.addEventListener('click', () => {
+      applyGradientPreview(btn.dataset.grad || PORTAL_HERO_GRADIENTS[0].css);
+      const c1 = backdrop.querySelector('#ncu-pe-c1');
+      const c2 = backdrop.querySelector('#ncu-pe-c2');
+      if (c1 && btn.dataset.c1) c1.value = btn.dataset.c1;
+      if (c2 && btn.dataset.c2) c2.value = btn.dataset.c2;
+    });
+  });
+
+  const syncCustomGrad = () => {
+    const c1 = backdrop.querySelector('#ncu-pe-c1')?.value || '#090e1a';
+    const c2 = backdrop.querySelector('#ncu-pe-c2')?.value || '#1d4ed8';
+    applyGradientPreview(`linear-gradient(135deg, ${c1} 0%, ${c2} 100%)`);
+  };
+  backdrop.querySelector('#ncu-pe-c1')?.addEventListener('input', syncCustomGrad);
+  backdrop.querySelector('#ncu-pe-c2')?.addEventListener('input', syncCustomGrad);
+  backdrop.querySelector('#ncu-pe-grad-reset')?.addEventListener('click', () => {
+    const defCss = isCoach ? PORTAL_HERO_GRADIENTS[0].css : PORTAL_HERO_GRADIENTS[1].css;
+    applyGradientPreview(defCss);
+  });
 
   backdrop.querySelector('#ncu-pe-photo-input')?.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
@@ -334,7 +427,7 @@ export function openPortalEditProfileModal({ type = 'student', record, store, on
     try {
       draftPhotoUrl = await compressProfilePhotoFile(file);
       refreshAvatarPreview();
-      showToast('Photo ready — click Save Profile Changes to apply.', 'info');
+      showToast('Photo ready — click Save Settings to apply.', 'info');
     } catch (err) {
       showToast(err.message || 'Could not process image.', 'error');
     }
@@ -349,6 +442,10 @@ export function openPortalEditProfileModal({ type = 'student', record, store, on
     closeModal();
     openNameChangeRequestModal({ type, record, store, onSubmitted: onSaved });
   });
+  backdrop.querySelector('#ncu-pe-open-pwd')?.addEventListener('click', () => {
+    closeModal();
+    openChangePasswordModal(store);
+  });
 
   backdrop.querySelector('#ncu-pe-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -356,22 +453,29 @@ export function openPortalEditProfileModal({ type = 'student', record, store, on
     const errEl = backdrop.querySelector('#ncu-pe-err');
     if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
 
-    const updates = { photoUrl: draftPhotoUrl, photo: draftPhotoUrl };
+    const updates = {
+      photoUrl: draftPhotoUrl,
+      photo: draftPhotoUrl,
+      heroGradient: draftGradient
+    };
     backdrop.querySelectorAll('.ncu-pe-field').forEach(el => {
       const k = el.dataset.key;
-      if (k) updates[k] = el.value;
+      if (k) updates[k] = String(el.value || '').trim();
     });
 
     try {
       if (saveBtn) saveBtn.disabled = true;
+      try {
+        localStorage.setItem(`ncu__portal_grad_${type}_${record.id}`, draftGradient);
+      } catch (_) {}
       await store.updateOwnPortalProfile(type, record.id, updates);
       closeModal();
-      showToast('Your profile has been updated!', 'success');
+      showToast('Profile settings saved!', 'success');
       if (typeof onSaved === 'function') onSaved();
     } catch (err) {
       if (saveBtn) saveBtn.disabled = false;
       if (errEl) {
-        errEl.textContent = err.message || 'Could not save profile changes.';
+        errEl.textContent = err.message || 'Could not save settings.';
         errEl.style.display = 'block';
       }
     }

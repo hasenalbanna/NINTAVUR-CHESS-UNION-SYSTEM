@@ -1345,57 +1345,89 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
     margin-bottom: 8px !important;
   }
 
-  /* Topbar mobile spacing so right-most avatar never clips at 390px */
+  /* Topbar mobile spacing — compact icon-only controls with crisp breathing room, zero overlap, zero squished avatar */
   #top-header-container,
   .erp-header,
   .erp-top-header {
-    padding-left: 8px !important;
-    padding-right: 8px !important;
-    gap: 4px !important;
+    height: 50px !important;
+    min-height: 50px !important;
+    padding-left: 10px !important;
+    padding-right: 10px !important;
+    gap: 8px !important;
+    justify-content: space-between !important;
   }
+  #top-header-container .header-left-group,
   #top-header-container .header-right-group {
-    gap: 3px !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    flex-wrap: nowrap !important;
+    flex-shrink: 0 !important;
   }
-  #header-new-sale-btn {
-    padding: 0 !important;
-    width: 26px !important;
-    min-width: 26px !important;
-    min-height: 26px !important;
-    height: 26px !important;
-    font-size: 10.5px !important;
+  .erp-top-header.is-portal-restricted #sidebar-hamburger-btn {
+    display: none !important;
   }
-  #header-exit-menu-btn {
-    padding: 0 7px !important;
-    min-height: 26px !important;
-    height: 26px !important;
-    font-size: 10.5px !important;
-    gap: 4px !important;
+  .erp-top-header.is-portal-restricted .pk-hdr-mobile-emblem {
+    display: inline-flex !important;
   }
+  .pk-hdr-portal-title,
+  .pk-hdr-role-pill,
+  .pk-exit-menu-label,
+  #header-new-sale-btn span {
+    display: none !important;
+  }
+  #sidebar-hamburger-btn,
+  #header-new-sale-btn,
+  #header-exit-menu-btn,
+  #header-view-as-btn,
+  #header-exit-view-as-btn,
   #header-status-indicator-btn,
   #header-alerts-btn,
-  #header-theme-toggle-btn {
-    width: 26px !important;
-    height: 26px !important;
-    min-width: 26px !important;
+  #header-theme-toggle-btn,
+  #header-user-avatar-btn {
+    width: 30px !important;
+    height: 30px !important;
+    min-width: 30px !important;
+    max-width: 30px !important;
+    min-height: 30px !important;
     padding: 0 !important;
+    border-radius: 9px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-shrink: 0 !important;
   }
-  #header-recycle-bin-btn {
-    height: 26px !important;
-    min-height: 26px !important;
-    padding: 0 5px !important;
+  #header-user-avatar-btn {
+    border-radius: 999px !important;
   }
-  #header-undo-btn,
-  #header-redo-btn {
-    width: 22px !important;
-    min-width: 22px !important;
-    height: 24px !important;
-  }
-  #header-user-avatar-btn,
-  #header-user-menu-btn,
-  #top-header-container .header-user-avatar {
+  #header-user-avatar-btn .user-avatar-circle,
+  #header-user-avatar-btn img {
     width: 28px !important;
     height: 28px !important;
     min-width: 28px !important;
+    min-height: 28px !important;
+    border-radius: 999px !important;
+    font-size: 10.5px !important;
+    flex-shrink: 0 !important;
+  }
+  #header-alerts-badge {
+    top: -4px !important;
+    right: -4px !important;
+    min-width: 15px !important;
+    height: 15px !important;
+    font-size: 9px !important;
+    padding: 0 3px !important;
+  }
+  #header-recycle-bin-btn {
+    height: 28px !important;
+    min-height: 28px !important;
+    padding: 0 6px !important;
+  }
+  #header-undo-btn,
+  #header-redo-btn {
+    width: 24px !important;
+    min-width: 24px !important;
+    height: 26px !important;
   }
 
   #stu-drawer-backdrop > [role="dialog"] {
@@ -3458,16 +3490,13 @@ html[data-theme="dark"] #header-exit-menu-btn.pk-exit-menu-btn.is-on-main {
 
 @media (max-width: 640px) {
   .erp-top-header {
-    padding-left: 6px !important;
-    padding-right: 6px !important;
-    gap: 4px !important;
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+    gap: 6px !important;
   }
   #top-header-container .header-right-group {
-    gap: 3px !important;
+    gap: 6px !important;
     min-width: 0;
-  }
-  #header-exit-menu-btn .pk-exit-menu-label {
-    font-size: 10.5px;
   }
   #header-new-sale-btn span {
     display: none;

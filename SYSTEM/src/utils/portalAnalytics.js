@@ -559,7 +559,8 @@ export function renderAttendanceHeatmapCardHtml({
   summaryPill = '0 attended',
   dayMap = new Map(),
   startDate = '',
-  maxWeeks = 26
+  startLabel = 'Joined',
+  maxWeeks = 52
 }) {
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const today = new Date();
@@ -657,7 +658,7 @@ export function renderAttendanceHeatmapCardHtml({
             </div>
             <div>
               <div style="font-size:13.5px;font-weight:800;color:var(--ds-text);">Daily Class Activity</div>
-              <div class="ds-caption ds-num">${escapeHtml(formatPureDate(gridStartIso))} &ndash; ${escapeHtml(formatPureDate(todayIso))} · Joined ${escapeHtml(formatPureDate(effectiveStartIso))}</div>
+              <div class="ds-caption ds-num">${escapeHtml(formatPureDate(gridStartIso))} &ndash; ${escapeHtml(formatPureDate(todayIso))} · ${escapeHtml(startLabel)} ${escapeHtml(formatPureDate(effectiveStartIso))}</div>
             </div>
           </div>
           <span style="padding:4px 10px;border-radius:999px;background:rgba(16,185,129,0.14);border:1px solid rgba(16,185,129,0.35);color:#059669;font-size:11.5px;font-weight:800;" class="ds-num">${escapeHtml(summaryPill)}</span>

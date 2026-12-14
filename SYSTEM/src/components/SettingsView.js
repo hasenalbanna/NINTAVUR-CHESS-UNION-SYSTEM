@@ -3816,11 +3816,11 @@ export function renderSettings(container, store) {
           const nextStudentId = nextRole === 'student' ? (modal.querySelector('#edit-user-student-id')?.value || userObj.studentId || undefined) : undefined;
           const checkedEditPages = Array.from(modal.querySelectorAll('.chk-edit-user-page:checked')).map(cb => cb.value);
           const nextPages = nextRole === 'student'
-            ? Array.from(new Set(['student_portal', ...checkedEditPages]))
+            ? ['student_portal', 'ncu_shopping', 'feedback_chat']
             : nextRole === 'coach'
-              ? Array.from(new Set(['coach_portal', ...checkedEditPages]))
+              ? ['coach_portal', 'ncu_shopping', 'feedback_chat']
               : checkedEditPages;
-          const nextActions = nextRole === 'student'
+          const nextActions = (nextRole === 'student' || nextRole === 'coach')
             ? []
             : Array.from(modal.querySelectorAll('.chk-edit-user-action:checked')).map(cb => cb.value);
 

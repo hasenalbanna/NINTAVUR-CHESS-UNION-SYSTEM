@@ -257,19 +257,22 @@ export function renderNcuShoppingView(container, store) {
         box-shadow: 0 22px 44px -14px rgba(2, 6, 23, 0.22);
       }
       .ncu-shop-stage {
-        height: 195px;
+        height: 210px;
         border-radius: 18px;
         background: #f8fafc;
         display: flex;
         align-items: center;
         justify-content: center;
-        padding: 16px;
+        padding: 8px;
         overflow: hidden;
       }
       .ncu-shop-stage img {
+        width: 100%;
+        height: 100%;
         max-width: 100%;
         max-height: 100%;
         object-fit: contain;
+        image-rendering: -webkit-optimize-contrast;
         transition: transform 0.25s ease;
       }
       .ncu-shop-card:hover .ncu-shop-stage img {

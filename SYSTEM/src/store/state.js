@@ -2608,6 +2608,9 @@ class Store {
     if (!preview || !preview.mode) {
       this.viewAsPreview = null;
     } else {
+      const realRole = String(this.currentUser?.role || '').toLowerCase().trim();
+      const canPreview = ['admin', 'super_admin', 'master_owner', 'primary_owner', 'root', 'manager'].includes(realRole);
+      if (!canPreview) return null;
       this.viewAsPreview = {
         mode: preview.mode === 'coach' ? 'coach' : 'student',
         studentId: preview.studentId || '',
@@ -2659,7 +2662,7 @@ class Store {
   }
 
   persist(recordUndo = false, actionName = '', immediate = false) {
-    if (this.isViewer() || this.isStudent()) {
+    if (this.isViewer() || this.isStudent() || this.isCoach()) {
       return;
     }
     if (recordUndo) {
@@ -3009,6 +3012,7 @@ class Store {
   }
 
   deleteCustomer(id, reason = 'Deleted Customer') {
+    if (this.isViewer() || this.isStudent() || this.isCoach()) return false;
     this.recordSnapshot(`Delete customer`);
     const customer = this.customers.find(c => c.id === id);
     if (!customer) return false;
@@ -4432,6 +4436,7 @@ class Store {
   }
 
   saveStudent(studentData) {
+    if (this.isViewer() || this.isStudent() || this.isCoach()) return null;
     if (!Array.isArray(this.customers)) this.customers = [];
     const nowIso = new Date().toISOString();
     const branchObj = (this.branches || []).find(b => b.id === studentData.branchId || b.name === studentData.branchName);
@@ -4593,6 +4598,7 @@ class Store {
   }
 
   setStudentMonthlyFeeStatus(studentId, status = 'Paid', options = {}) {
+    if (this.isViewer() || this.isStudent() || this.isCoach()) return null;
     const idx = (this.customers || []).findIndex(c => c.id === studentId);
     if (idx < 0) return null;
     const stu = this.customers[idx];
@@ -4738,6 +4744,7 @@ class Store {
   }
 
   addStudentPreviousFeeMonth(studentId, monthKey, initialStatus = 'Due', options = {}) {
+    if (this.isViewer() || this.isStudent() || this.isCoach()) return null;
     const idx = (this.customers || []).findIndex(c => c.id === studentId);
     if (idx < 0 || !monthKey || !/^\d{4}-\d{2}$/.test(String(monthKey))) return null;
     const stu = this.customers[idx];
@@ -4753,6 +4760,7 @@ class Store {
   }
 
   updateStudentLifecycle(studentId, action = 'active', dateStr = '') {
+    if (this.isViewer() || this.isStudent() || this.isCoach()) return null;
     const idx = (this.customers || []).findIndex(c => c.id === studentId);
     if (idx < 0) return null;
     const stu = this.customers[idx];
@@ -4858,6 +4866,7 @@ class Store {
   }
 
   updateStudentLifecycle(studentId, action = 'active', dateStr = '') {
+    if (this.isViewer() || this.isStudent() || this.isCoach()) return null;
     const idx = (this.customers || []).findIndex(c => c.id === studentId);
     if (idx < 0) return null;
     const stu = this.customers[idx];

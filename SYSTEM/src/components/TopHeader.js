@@ -128,7 +128,7 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
   const canUndoRedo = !isPortalRestricted && !previewMode && !isViewer;
 
   container.innerHTML = `
-    <header class="erp-top-header" style="height: 56px; padding: 0 1.25rem;">
+    <header class="erp-top-header ${isPortalRestricted ? 'is-portal-restricted' : ''}" style="height: 56px; padding: 0 1.25rem;">
       <div class="header-left-group" style="display: flex; align-items: center; gap: 0.75rem;">
         <button id="sidebar-hamburger-btn" class="header-toggle-btn" title="Toggle Navigation Sidebar" aria-label="Toggle navigation sidebar" style="width: 36px; height: 36px; padding: 0;">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -150,7 +150,10 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
             </button>
           </div>
         ` : `
-          <div style="font-size:13px;font-weight:700;color:var(--ds-text);padding-left:4px;">${isCoachPortal ? 'Coach Portal' : 'Student Portal'}</div>
+          <div class="pk-hdr-mobile-emblem" title="${isCoachPortal ? 'Coach Portal' : 'Student Portal'}" style="display:none;width:30px;height:30px;border-radius:9px;background:var(--ds-surface-2);border:1px solid var(--ds-border);align-items:center;justify-content:center;color:var(--ds-text);">
+            ${Icon('chess-knight', { size: 15 })}
+          </div>
+          <div class="pk-hdr-portal-title" style="font-size:13px;font-weight:700;color:var(--ds-text);padding-left:4px;">${isCoachPortal ? 'Coach Portal' : 'Student Portal'}</div>
         `}
       </div>
 
@@ -172,11 +175,11 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
           </button>
         ` : ''}
         ${isStudent ? `
-          <span style="padding:3px 9px;border-radius:99px;background:rgba(37,99,235,0.16);border:1px solid rgba(37,99,235,0.4);color:#2563eb;font-size:10.5px;font-weight:800;letter-spacing:0.04em;white-space:nowrap;">STUDENT PORTAL</span>
+          <span class="pk-hdr-role-pill" style="padding:3px 9px;border-radius:99px;background:rgba(37,99,235,0.16);border:1px solid rgba(37,99,235,0.4);color:#2563eb;font-size:10.5px;font-weight:800;letter-spacing:0.04em;white-space:nowrap;">STUDENT PORTAL</span>
         ` : isCoachPortal ? `
-          <span style="padding:3px 9px;border-radius:99px;background:rgba(217,119,6,0.16);border:1px solid rgba(217,119,6,0.4);color:#d97706;font-size:10.5px;font-weight:800;letter-spacing:0.04em;white-space:nowrap;">COACH PORTAL</span>
+          <span class="pk-hdr-role-pill" style="padding:3px 9px;border-radius:99px;background:rgba(217,119,6,0.16);border:1px solid rgba(217,119,6,0.4);color:#d97706;font-size:10.5px;font-weight:800;letter-spacing:0.04em;white-space:nowrap;">COACH PORTAL</span>
         ` : isViewer ? `
-          <span style="padding:3px 9px;border-radius:99px;background:rgba(245,158,11,0.16);border:1px solid rgba(245,158,11,0.4);color:#d97706;font-size:10.5px;font-weight:800;letter-spacing:0.04em;white-space:nowrap;">VIEW ONLY</span>
+          <span class="pk-hdr-role-pill" style="padding:3px 9px;border-radius:99px;background:rgba(245,158,11,0.16);border:1px solid rgba(245,158,11,0.4);color:#d97706;font-size:10.5px;font-weight:800;letter-spacing:0.04em;white-space:nowrap;">VIEW ONLY</span>
         ` : ''}
 
         ${isRealAdminOrStaff ? (() => {
@@ -185,9 +188,9 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
           return `
             <div id="header-view-as-wrap" style="position:relative;">
               ${previewMode ? `
-                <button id="header-exit-view-as-btn" type="button" class="ds-btn ds-btn-sm" style="background:rgba(245,158,11,0.18);border-color:rgba(245,158,11,0.55);color:#f59e0b;font-weight:800;white-space:nowrap;" title="Return to Admin View">
-                  ${Icon('eye', { size: 13 })}
-                  <span>Exit ${previewMode === 'coach' ? 'Coach' : 'Student'} View</span>
+                <button id="header-exit-view-as-btn" type="button" class="ds-btn ds-btn-sm" style="background:rgba(245,158,11,0.18);border-color:rgba(245,158,11,0.55);color:#f59e0b;font-weight:800;white-space:nowrap;" title="Return to Admin View" aria-label="Return to Admin View">
+                  ${Icon('eye', { size: 14 })}
+                  <span class="pk-exit-menu-label">Exit ${previewMode === 'coach' ? 'Coach' : 'Student'} View</span>
                 </button>
               ` : `
                 <button id="header-view-as-btn" type="button" class="ds-btn ds-btn-secondary ds-btn-sm" title="Preview UI as Student or Coach" aria-label="View Portal as Student or Coach" aria-expanded="false" style="white-space:nowrap;">
@@ -571,14 +574,14 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
           return `
             <div id="header-user-menu-wrap" style="position: relative;">
               <button id="header-user-avatar-btn" 
-                style="background: transparent; border: none; padding: 2px; cursor: pointer; display: flex; align-items: center; border-radius: 50%; transition: transform 0.15s ease;" 
+                style="background: transparent; border: none; padding: 0; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; flex-shrink: 0; transition: transform 0.15s ease;" 
                 title="User Menu: ${currentUser.name} (${roleTitle})"
                 aria-label="User profile menu"
                 aria-expanded="false">
                 ${currentUser.photoURL ? `
-                  <img src="${currentUser.photoURL}" alt="${currentUser.name}" style="width: 32px; height: 32px; border-radius: 50%; object-fit: cover; border: 2px solid ${roleBg};" />
+                  <img src="${currentUser.photoURL}" alt="${currentUser.name}" style="width: 30px; height: 30px; min-width: 30px; border-radius: 50%; object-fit: cover; border: 2px solid ${roleBg}; display: block;" />
                 ` : `
-                  <div class="user-avatar-circle" style="width: 32px; height: 32px; font-size: 0.75rem; background: ${roleBg}; color: #ffffff; font-weight: 800; border: 1.5px solid #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,0.15);">${currentUser.avatar || 'AD'}</div>
+                  <div class="user-avatar-circle" style="width: 30px; height: 30px; min-width: 30px; font-size: 0.72rem; background: ${roleBg}; color: #ffffff; font-weight: 800; border: 1.5px solid #ffffff; border-radius: 50%; box-shadow: 0 1px 3px rgba(0,0,0,0.15);">${currentUser.avatar || 'AD'}</div>
                 `}
               </button>
 

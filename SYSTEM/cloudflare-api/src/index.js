@@ -946,6 +946,9 @@ export default {
               id: s.id,
               studentNo: s.studentNo,
               name: s.name,
+              ageCategory: s.ageCategory,
+              fideId: s.fideId,
+              photoUrl: s.photoUrl || s.photo || '',
               branchId: s.branchId,
               branchName: s.branchName,
               coachId: s.coachId,
@@ -953,6 +956,7 @@ export default {
               rating: s.rating,
               status: s.status,
               enrolledDate: s.enrolledDate,
+              hoursPerDay: s.hoursPerDay,
               dailyHours: s.dailyHours,
               createdAt: s.createdAt
             })),
@@ -1056,10 +1060,12 @@ export default {
         const updates = (body.updates && typeof body.updates === 'object') ? body.updates : {};
         const isRestrictedMember = authUser.role === 'student' || authUser.role === 'coach';
         const allowedKeys = isRestrictedMember
-          ? ['photoUrl', 'photo']
+          ? (targetType === 'coach'
+              ? ['photoUrl', 'photo', 'phone', 'whatsapp', 'bio', 'heroGradient']
+              : ['photoUrl', 'photo', 'phone', 'whatsappPhone', 'bio', 'heroGradient'])
           : (targetType === 'coach'
-              ? ['photoUrl', 'photo', 'phone', 'whatsapp', 'specialization', 'fideId', 'fideTitle', 'fideRating', 'experienceYears', 'qualifications', 'availability', 'address', 'bio']
-              : ['photoUrl', 'photo', 'phone', 'parentName', 'parentPhone', 'whatsappPhone', 'school', 'address', 'dob', 'age', 'gender', 'fideId', 'bio', 'notes']);
+              ? ['photoUrl', 'photo', 'phone', 'whatsapp', 'specialization', 'fideId', 'fideTitle', 'fideRating', 'experienceYears', 'qualifications', 'availability', 'address', 'bio', 'heroGradient']
+              : ['photoUrl', 'photo', 'phone', 'parentName', 'parentPhone', 'whatsappPhone', 'school', 'address', 'dob', 'age', 'gender', 'fideId', 'bio', 'notes', 'heroGradient']);
 
         const cleanUpdates = {};
         for (const k of allowedKeys) {
@@ -1074,6 +1080,11 @@ export default {
             }
             cleanUpdates.photoUrl = val;
             cleanUpdates.photo = val;
+          } else if (k === 'heroGradient') {
+            const gVal = String(updates[k] || '').trim().slice(0, 180);
+            if (!gVal || /^linear-gradient\(\s*\d{1,3}deg\s*,\s*#[0-9a-fA-F]{3,8}(\s+\d{1,3}%?)?\s*,\s*#[0-9a-fA-F]{3,8}(\s+\d{1,3}%?)?(\s*,\s*#[0-9a-fA-F]{3,8}(\s+\d{1,3}%?)?)?\s*\)$/.test(gVal)) {
+              cleanUpdates.heroGradient = gVal;
+            }
           } else if (k === 'fideRating' || k === 'experienceYears' || k === 'age') {
             const n = Number(updates[k]);
             if (Number.isFinite(n) && n >= 0) cleanUpdates[k] = n;

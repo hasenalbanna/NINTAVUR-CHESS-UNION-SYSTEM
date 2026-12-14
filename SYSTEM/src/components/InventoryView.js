@@ -867,52 +867,71 @@ export function renderInventory(container, store, options = {}) {
           }
         } catch (err) {}
 
-        statusTxt.textContent = `Optimizing & Uploading ${file.name}...`;
+        statusTxt.textContent = `Processing HD Image (${file.name})...`;
         statusTxt.style.color = '#f59e0b';
 
-        // 2. Build high-quality, lightweight base64 thumbnail safely without memory spikes
+        // 2. Preserve original image quality for files <= 650 KB (under D1 1MB cell limit); resize larger photos cleanly at HD 1920px
         const thumbnailPromise = (async () => {
           try {
-            // Path A: Modern native hardware-accelerated decode (Chrome, Safari, Edge, Firefox)
-            if (typeof createImageBitmap === 'function') {
-              try {
-                const bmp = await createImageBitmap(file);
-                const maxDim = 1080; // Full-HD 1080px for crisp Retina Shopping cards & modals
-                let w = bmp.width, h = bmp.height;
-                if (w > maxDim || h > maxDim) {
-                  if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
-                  else { w = Math.round(w * maxDim / h); h = maxDim; }
-                }
-                const canvas = document.createElement('canvas');
-                canvas.width = w; canvas.height = h;
-                const ctx = canvas.getContext('2d');
-                ctx.imageSmoothingEnabled = true;
-                ctx.imageSmoothingQuality = 'high';
-                ctx.fillStyle = '#ffffff';
-                ctx.fillRect(0, 0, w, h);
-                ctx.drawImage(bmp, 0, 0, w, h);
-                bmp.close(); // Immediate memory free of hardware bitmap!
-
-                let q = 0.90;
-                let dataUrl = canvas.toDataURL('image/webp', q);
-                if (!dataUrl.startsWith('data:image/webp')) {
-                  dataUrl = canvas.toDataURL('image/jpeg', q);
-                }
-                while (dataUrl.length > 350000 && q > 0.6) {
-                  q -= 0.08;
-                  dataUrl = canvas.toDataURL('image/jpeg', q);
-                }
-                base64FallbackUrl = dataUrl;
-                currentImageUrl = dataUrl;
-                if (previewImg) { previewImg.src = dataUrl; previewImg.style.display = 'block'; }
-                if (urlInp) { urlInp.placeholder = `Done Uploaded: ${file.name}`; }
-                return dataUrl;
-              } catch (bmpErr) {
-                // Fallback to URL.createObjectURL path below
+            if (file.size <= 650 * 1024) {
+              const origUrl = await new Promise((resolve) => {
+                const fr = new FileReader();
+                fr.onload = () => resolve(typeof fr.result === 'string' ? fr.result : null);
+                fr.onerror = () => resolve(null);
+                fr.readAsDataURL(file);
+              });
+              if (origUrl && origUrl.length <= 920000) {
+                base64FallbackUrl = origUrl;
+                currentImageUrl = origUrl;
+                if (previewImg) { previewImg.src = origUrl; previewImg.style.display = 'block'; }
+                if (urlInp) { urlInp.placeholder = `HD Ready: ${file.name}`; }
+                return origUrl;
               }
             }
 
-            // Path B: Blob URL decoding (zero 15MB base64 string in RAM)
+            const renderHighResCanvas = (srcW, srcH, drawFn) => {
+              const maxDim = 1920;
+              let w = srcW || 1200, h = srcH || 1200;
+              if (w > maxDim || h > maxDim) {
+                if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+                else { w = Math.round(w * maxDim / h); h = maxDim; }
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = w; canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              ctx.imageSmoothingEnabled = true;
+              ctx.imageSmoothingQuality = 'high';
+              ctx.clearRect(0, 0, w, h);
+              drawFn(ctx, w, h);
+
+              let q = 0.94;
+              let dataUrl = canvas.toDataURL('image/webp', q);
+              if (!dataUrl.startsWith('data:image/webp')) {
+                dataUrl = canvas.toDataURL('image/jpeg', q);
+              }
+              while (dataUrl.length > 880000 && q > 0.78) {
+                q -= 0.04;
+                dataUrl = canvas.toDataURL('image/webp', q);
+                if (!dataUrl.startsWith('data:image/webp')) {
+                  dataUrl = canvas.toDataURL('image/jpeg', q);
+                }
+              }
+              return dataUrl;
+            };
+
+            if (typeof createImageBitmap === 'function') {
+              try {
+                const bmp = await createImageBitmap(file);
+                const dataUrl = renderHighResCanvas(bmp.width, bmp.height, (ctx, w, h) => ctx.drawImage(bmp, 0, 0, w, h));
+                bmp.close();
+                base64FallbackUrl = dataUrl;
+                currentImageUrl = dataUrl;
+                if (previewImg) { previewImg.src = dataUrl; previewImg.style.display = 'block'; }
+                if (urlInp) { urlInp.placeholder = `HD Ready: ${file.name}`; }
+                return dataUrl;
+              } catch (bmpErr) {}
+            }
+
             return await new Promise((resolve) => {
               const blobUrl = URL.createObjectURL(file);
               const img = new Image();
@@ -921,35 +940,12 @@ export function renderInventory(container, store, options = {}) {
                 resolve(null);
               };
               img.onload = () => {
-                const maxDim = 1080;
-                let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
-                if (w > maxDim || h > maxDim) {
-                  if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
-                  else { w = Math.round(w * maxDim / h); h = maxDim; }
-                }
-                const canvas = document.createElement('canvas');
-                canvas.width = w; canvas.height = h;
-                const ctx = canvas.getContext('2d');
-                ctx.imageSmoothingEnabled = true;
-                ctx.imageSmoothingQuality = 'high';
-                ctx.fillStyle = '#ffffff';
-                ctx.fillRect(0, 0, w, h);
-                ctx.drawImage(img, 0, 0, w, h);
-                try { URL.revokeObjectURL(blobUrl); } catch (_) {} // Immediate cleanup of blob reference
-
-                let q = 0.90;
-                let dataUrl = canvas.toDataURL('image/webp', q);
-                if (!dataUrl.startsWith('data:image/webp')) {
-                  dataUrl = canvas.toDataURL('image/jpeg', q);
-                }
-                while (dataUrl.length > 350000 && q > 0.6) {
-                  q -= 0.08;
-                  dataUrl = canvas.toDataURL('image/jpeg', q);
-                }
+                const dataUrl = renderHighResCanvas(img.naturalWidth || img.width, img.naturalHeight || img.height, (ctx, w, h) => ctx.drawImage(img, 0, 0, w, h));
+                try { URL.revokeObjectURL(blobUrl); } catch (_) {}
                 base64FallbackUrl = dataUrl;
                 currentImageUrl = dataUrl;
                 if (previewImg) { previewImg.src = dataUrl; previewImg.style.display = 'block'; }
-                if (urlInp) { urlInp.placeholder = `Done Uploaded: ${file.name}`; }
+                if (urlInp) { urlInp.placeholder = `HD Ready: ${file.name}`; }
                 resolve(dataUrl);
               };
               img.src = blobUrl;

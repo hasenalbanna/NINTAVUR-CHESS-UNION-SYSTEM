@@ -11,7 +11,7 @@ import {
   getStudentMonthlyAttendanceData,
   formatYmLabel
 } from '../utils/academyMetrics.js';
-import { openPortalEditProfileModal, openNameChangeRequestModal, compressProfilePhotoFile } from '../utils/profileSelfService.js';
+import { openPortalEditProfileModal, openNameChangeRequestModal, getPortalHeroGradient } from '../utils/profileSelfService.js';
 import {
   PORTAL_ANALYTICS_STYLES,
   formatPureDate,
@@ -133,12 +133,14 @@ export function renderStudentPortalView(container, store, opts = {}) {
     : [];
   const latestPendingReq = myNameRequests.find(r => r.status === 'Pending') || null;
 
+  const studentHeroBg = student ? getPortalHeroGradient('student', student) : 'linear-gradient(135deg, #07131f 0%, #0b2434 55%, #071722 100%)';
+
   container.innerHTML = `
     <style>
       ${PORTAL_ANALYTICS_STYLES}
       .ncu-sp-root { padding: 14px 18px 48px; max-width: 1320px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
       .ncu-sp-hero {
-        background: linear-gradient(135deg, #07131f 0%, #0b2434 55%, #071722 100%);
+        background: ${escapeHtml(studentHeroBg)};
         border: 1.5px solid rgba(52, 211, 153, 0.35);
       }
       .ncu-sp-ice-chip {
@@ -180,17 +182,8 @@ export function renderStudentPortalView(container, store, opts = {}) {
             </a>
           ` : ''}
           ${student ? `
-            <label for="sp-direct-photo-input" id="sp-direct-photo-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="cursor:pointer;">
-              ${Icon('camera', { size: 14 })}<span>${(student.photoUrl || student.photo) ? 'Change Profile Photo' : 'Add Profile Photo'}</span>
-            </label>
-            <input id="sp-direct-photo-input" type="file" accept="image/*" style="display:none;" />
-            <button type="button" id="sp-req-name-btn" class="ds-btn ds-btn-secondary ds-btn-sm">
-              ${Icon('send', { size: 14 })}<span>Request Name Change</span>
-            </button>
-          ` : ''}
-          ${!preview && user.authProvider === 'company' ? `
-            <button id="sp-change-pwd-btn" class="ds-btn ds-btn-secondary ds-btn-sm">
-              ${Icon('lock', { size: 14 })}<span>Change Password</span>
+            <button type="button" id="sp-edit-profile-btn" class="ds-btn ds-btn-primary ds-btn-sm">
+              ${Icon('settings', { size: 14 })}<span>Settings</span>
             </button>
           ` : ''}
         </div>
@@ -227,12 +220,31 @@ export function renderStudentPortalView(container, store, opts = {}) {
               <span style="position:absolute;bottom:-4px;right:-4px;width:24px;height:24px;border-radius:999px;background:#10b981;border:2px solid #07131f;display:flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 2px 6px rgba(0,0,0,0.4);" title="Add or change photo">${Icon('camera', { size: 12, color: '#fff' })}</span>
             </button>
             <div class="ncu-hero-meta">
-              <div style="font-size:11px;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;color:#6ee7b7;">Welcome Back · Academy Player</div>
-              <h2 class="ncu-hero-name">${escapeHtml(student.name)}</h2>
-              <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;font-size:12px;color:#cbd5e1;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span style="font-size:11px;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;color:#6ee7b7;">Welcome Back · Academy Player</span>
+                <span style="padding:2px 8px;border-radius:999px;background:rgba(255,255,255,0.12);color:#cbd5e1;font-size:10px;font-weight:700;">View Only</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:2px;">
+                <h2 class="ncu-hero-name">${escapeHtml(student.name)}</h2>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:11.5px;color:#cbd5e1;">
                 <span style="padding:2px 9px;border-radius:999px;background:rgba(255,255,255,0.1);font-weight:700;">${escapeHtml(student.studentNo || 'NCU-STU')}</span>
-                <span style="padding:2px 9px;border-radius:999px;background:rgba(16,185,129,0.18);color:#6ee7b7;font-weight:700;">ELO ${Number(student.rating) || 1200}</span>
+                <span style="padding:2px 9px;border-radius:999px;background:rgba(16,185,129,0.18);color:#6ee7b7;font-weight:700;">FIDE ${escapeHtml(student.fideId || 'Pending')} · ELO ${Number(student.rating) || 1200}</span>
                 <span style="padding:2px 9px;border-radius:999px;background:rgba(56,189,248,0.16);color:#7dd3fc;font-weight:700;">${attMetrics.dailyHours}h/day · ${attMetrics.monthHours}h this mo</span>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:6px;margin-top:10px;font-size:11.5px;color:#e2e8f0;">
+                <div style="padding:6px 9px;border-radius:8px;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.1);min-width:0;">
+                  <div style="font-size:9px;text-transform:uppercase;color:#94a3b8;font-weight:700;">School &amp; Batch</div>
+                  <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(student.school || 'Academy')} · ${escapeHtml(student.batch || 'Regular')}</div>
+                </div>
+                <div style="padding:6px 9px;border-radius:8px;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.1);min-width:0;">
+                  <div style="font-size:9px;text-transform:uppercase;color:#94a3b8;font-weight:700;">Email &amp; Phone / WA</div>
+                  <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(student.email || user.email || '')}">${escapeHtml(student.whatsappPhone || student.phone || 'No phone')} · ${escapeHtml(student.email || user.email || 'Not linked')}</div>
+                </div>
+                <div style="padding:6px 9px;border-radius:8px;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.1);min-width:0;">
+                  <div style="font-size:9px;text-transform:uppercase;color:#94a3b8;font-weight:700;">Guardian &amp; Schedule</div>
+                  <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(student.parentName || 'Parent')}${studentBranch?.schedule ? ` · ${escapeHtml(studentBranch.schedule)}` : ''}</div>
+                </div>
               </div>
             </div>
           </div>
@@ -272,15 +284,15 @@ export function renderStudentPortalView(container, store, opts = {}) {
           </div>
         ` : ''}
 
-        <!-- Progressive Slots (0ms Hero Frame -> 30ms Bento/KPIs -> 140ms Recent/Tabs -> 320ms Heavy Peer Baseline & Heatmap) -->
-        <div id="sp-slot-bento">${immediate ? '' : renderProgressiveSkeletonSlot('bento')}</div>
+        <!-- Progressive Slots (0ms Hero Frame -> Upcoming -> Analytics -> KPIs -> Heatmap -> Tabs) -->
+        <div id="sp-slot-bento"></div>
+        <div id="sp-slot-tiles">${immediate ? '' : renderProgressiveSkeletonSlot('tiles')}</div>
+        <div id="sp-slot-tabs">${immediate ? '' : renderProgressiveSkeletonSlot('table')}</div>
         <div id="sp-slot-analytics" class="ncu-analytics-row">
           <div id="sp-slot-chart">${immediate ? '' : renderProgressiveSkeletonSlot('heatmap')}</div>
           <div id="sp-slot-recent">${immediate ? '' : renderProgressiveSkeletonSlot('heatmap')}</div>
         </div>
-        <div id="sp-slot-tiles">${immediate ? '' : renderProgressiveSkeletonSlot('tiles')}</div>
         <div id="sp-slot-heatmap">${immediate ? '' : renderProgressiveSkeletonSlot('heatmap')}</div>
-        <div id="sp-slot-tabs">${immediate ? '' : renderProgressiveSkeletonSlot('table')}</div>
       `}
     </div>
 
@@ -331,24 +343,7 @@ export function renderStudentPortalView(container, store, opts = {}) {
   };
 
   container.querySelector('#sp-edit-profile-btn')?.addEventListener('click', openStuEdit);
-  container.querySelector('#sp-hero-photo-btn')?.addEventListener('click', () => {
-    const fileInput = container.querySelector('#sp-direct-photo-input');
-    if (fileInput) fileInput.click();
-    else openStuEdit();
-  });
-  container.querySelector('#sp-direct-photo-input')?.addEventListener('change', async (e) => {
-    const file = e.target.files?.[0];
-    if (!file || !student) return;
-    try {
-      showToast('Uploading student photo...', 'info');
-      const dataUrl = await compressProfilePhotoFile(file);
-      await store.updateOwnPortalProfile('student', student.id, { photoUrl: dataUrl, photo: dataUrl });
-      showToast('Profile photo updated!', 'success');
-      renderStudentPortalView(container, store, { immediate: true });
-    } catch (err) {
-      showToast(err?.message || 'Could not upload photo.', 'error');
-    }
-  });
+  container.querySelector('#sp-hero-photo-btn')?.addEventListener('click', openStuEdit);
   container.querySelector('#sp-req-name-btn')?.addEventListener('click', openStuNameReq);
 
   const pwdModal = container.querySelector('#sp-pwd-modal');
@@ -391,130 +386,31 @@ export function renderStudentPortalView(container, store, opts = {}) {
   const hydrateBentoAndTiles = () => {
     const bentoSlot = container.querySelector('#sp-slot-bento');
     if (bentoSlot) {
-      bentoSlot.innerHTML = `
-        <div class="ncu-3bento ${immediate ? '' : 'ncu-stream-in'}">
-          <!-- Card 1: Personal Information -->
-          <section class="ds-card ncu-bento-card">
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
-              <div style="display:flex;align-items:center;gap:8px;">
-                <span class="ds-icon-chip primary" style="width:28px;height:28px;border-radius:8px;">${Icon('user', { size: 14 })}</span>
-                <h3 style="margin:0;font-size:14px;font-weight:800;color:var(--ds-text);">Personal Information</h3>
-              </div>
-              <span class="ds-badge neutral" style="font-size:10px;">View Only</span>
+      bentoSlot.innerHTML = upcomingSchedules.length > 0 ? `
+        <section class="ds-card ${immediate ? '' : 'ncu-stream-in'}" style="padding:14px 16px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="ds-icon-chip" style="width:26px;height:26px;border-radius:8px;background:rgba(59,130,246,0.14);color:#2563eb;">${Icon('calendar', { size: 13 })}</span>
+              <h3 style="margin:0;font-size:13.5px;font-weight:800;color:var(--ds-text);">Class Timetable (${upcomingSchedules.length} upcoming)</h3>
             </div>
-            <div style="display:flex;flex-direction:column;gap:7px;font-size:12px;">
-              <div class="ncu-bento-2col">
-                <div style="padding:7px 9px;border-radius:8px;background:var(--ds-surface-2);display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <span class="ds-caption">${escapeHtml(student.branchName || 'Your Branch')}</span>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;">
+            ${upcomingSchedules.slice(0, 3).map(cs => {
+              const isSpec = Boolean(cs.isSpecialClass || cs.classType === 'special');
+              return `
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:var(--ds-surface-2);border:1px solid ${isSpec ? 'rgba(139,92,246,0.4)' : 'var(--ds-border)'};">
                   <div style="min-width:0;">
-                    <div class="ds-caption" style="font-size:9.5px;text-transform:uppercase;">Name</div>
-                    <div style="font-weight:800;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(student.name)}</div>
+                    <div style="font-weight:700;font-size:12px;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(cs.groupName || student.batch || 'Chess Training')}</div>
+                    <div class="ds-caption ds-num" style="font-size:10.5px;">${cs.date ? escapeHtml(formatPureDate(cs.date)) : 'Recurring'} · ${escapeHtml(cs.startTime || 'TBA')}${cs.endTime ? `–${escapeHtml(cs.endTime)}` : ''}</div>
                   </div>
-                  <button type="button" id="sp-card-namereq-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="font-size:10px;padding:2px 6px;min-height:22px;flex-shrink:0;">Rename</button>
+                  <span class="ds-badge ${isSpec ? 'warning' : cs.date === todayIso ? 'success' : 'neutral'}" style="font-size:10px;">${isSpec ? 'Special' : cs.date === todayIso ? 'Today' : 'Scheduled'}</span>
                 </div>
-                <div style="padding:7px 9px;border-radius:8px;background:var(--ds-surface-2);min-width:0;">
-                  <div class="ds-caption" style="font-size:9.5px;text-transform:uppercase;">Email</div>
-                  <div style="font-weight:600;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(student.email || user.email || '')}">${escapeHtml(student.email || user.email || 'Not linked')}</div>
-                </div>
-                <div style="padding:7px 9px;border-radius:8px;background:var(--ds-surface-2);">
-                  <div class="ds-caption" style="font-size:9.5px;text-transform:uppercase;">School</div>
-                  <div style="font-weight:600;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(student.school || 'Not specified')}</div>
-                </div>
-                <div style="padding:7px 9px;border-radius:8px;background:var(--ds-surface-2);">
-                  <div class="ds-caption" style="font-size:9.5px;text-transform:uppercase;">FIDE ID / ELO</div>
-                  <div style="font-weight:600;color:var(--ds-text);" class="ds-num">${escapeHtml(student.fideId || 'Pending')} · ${Number(student.rating) || 1200}</div>
-                </div>
-                <div style="padding:7px 9px;border-radius:8px;background:var(--ds-surface-2);">
-                  <div class="ds-caption" style="font-size:9.5px;text-transform:uppercase;">Phone / WA</div>
-                  <div style="font-weight:600;color:var(--ds-text);">${escapeHtml(student.whatsappPhone || student.phone || 'Not set')}</div>
-                </div>
-                <div style="padding:7px 9px;border-radius:8px;background:var(--ds-surface-2);">
-                  <div class="ds-caption" style="font-size:9.5px;text-transform:uppercase;">Age / Gender</div>
-                  <div style="font-weight:600;color:var(--ds-text);">${Number(student.age) || '-'} yrs · ${escapeHtml(student.gender || 'Player')}</div>
-                </div>
-              </div>
-              <div style="padding:7px 9px;border-radius:8px;background:var(--ds-surface-2);">
-                <div class="ds-caption" style="font-size:9.5px;text-transform:uppercase;">Guardian Contact</div>
-                <div style="font-weight:600;color:var(--ds-text);">${student.parentName ? `${escapeHtml(student.parentName)} · ` : ''}${escapeHtml(student.parentPhone || student.phone || 'Not on file')}</div>
-              </div>
-            </div>
-          </section>
-
-          <!-- Card 2: Enrollment & Class Hours Progress -->
-          <section class="ds-card ncu-bento-card" style="display:flex;flex-direction:column;justify-content:space-between;">
-            <div>
-              <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
-                <span class="ds-icon-chip success" style="width:28px;height:28px;border-radius:8px;">${Icon('calendar-check', { size: 14 })}</span>
-                <h3 style="margin:0;font-size:14px;font-weight:800;color:var(--ds-text);">Training &amp; Attendance Period</h3>
-              </div>
-              <div class="ncu-bento-2col">
-                <div style="padding:8px 10px;border-radius:9px;background:var(--ds-surface-2);">
-                  <div class="ds-caption" style="font-size:9.5px;">ENROLLED MONTH</div>
-                  <div style="font-weight:700;font-size:12px;color:var(--ds-text);margin-top:2px;">${escapeHtml(formatYmLabel(feeSummary.enrolledYM))}</div>
-                </div>
-                <div style="padding:8px 10px;border-radius:9px;background:var(--ds-surface-2);">
-                  <div class="ds-caption" style="font-size:9.5px;">BRANCH TARGET</div>
-                  <div style="font-weight:700;font-size:12px;color:var(--ds-text);margin-top:2px;" class="ds-num">${attMetrics.monthTargetHours > 0 ? `${attMetrics.monthTargetHours}h / month` : 'By Class Count'}</div>
-                </div>
-                <div style="padding:8px 10px;border-radius:9px;background:var(--ds-surface-2);">
-                  <div class="ds-caption" style="font-size:9.5px;">BATCH GROUP</div>
-                  <div style="font-weight:700;font-size:12px;color:var(--ds-text);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(student.batch || 'Regular')}</div>
-                </div>
-                <div style="padding:8px 10px;border-radius:9px;background:var(--ds-surface-2);">
-                  <div class="ds-caption" style="font-size:9.5px;">DAILY RATE</div>
-                  <div style="font-weight:800;font-size:12px;color:#10b981;margin-top:2px;" class="ds-num">${attMetrics.dailyHours} hrs / day</div>
-                </div>
-              </div>
-            </div>
-
-            <div class="ncu-mini-4strip">
-              <div><div class="ds-num" style="font-size:15px;font-weight:900;color:#059669;">${realTotalAtt}</div><div style="font-size:9px;font-weight:800;color:var(--ds-text-muted);">HELD</div></div>
-              <div><div class="ds-num" style="font-size:15px;font-weight:900;color:#2563eb;">${realPresentAtt}</div><div style="font-size:9px;font-weight:800;color:var(--ds-text-muted);">PRESENT</div></div>
-              <div><div class="ds-num" style="font-size:15px;font-weight:900;color:#7c3aed;">${attMetrics.monthHours}h</div><div style="font-size:9px;font-weight:800;color:var(--ds-text-muted);">THIS MO</div></div>
-              <div><div class="ds-num" style="font-size:15px;font-weight:900;color:#059669;">${realAttPct}%</div><div style="font-size:9px;font-weight:800;color:var(--ds-text-muted);">RATE</div></div>
-            </div>
-          </section>
-
-          <!-- Card 3: Class Assignments & Upcoming Sessions -->
-          <section class="ds-card ncu-bento-card" style="display:flex;flex-direction:column;justify-content:space-between;">
-            <div>
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">
-                <div style="display:flex;align-items:center;gap:8px;">
-                  <span class="ds-icon-chip" style="width:28px;height:28px;border-radius:8px;background:rgba(59,130,246,0.14);color:#2563eb;">${Icon('calendar', { size: 14 })}</span>
-                  <h3 style="margin:0;font-size:14px;font-weight:800;color:var(--ds-text);">Class Timetable</h3>
-                </div>
-                <span class="ds-badge primary" style="font-size:10px;">${upcomingSchedules.length} upcoming</span>
-              </div>
-              ${upcomingSchedules.length === 0 ? `
-                <div style="padding:16px 12px;border-radius:10px;background:var(--ds-surface-2);color:var(--ds-text-muted);font-size:12px;text-align:center;">
-                  No upcoming dated sessions posted yet for <strong>${escapeHtml(student.branchName || 'your branch')}</strong>.
-                </div>
-              ` : `
-                <div style="display:flex;flex-direction:column;gap:8px;">
-                  ${upcomingSchedules.slice(0, 3).map(cs => {
-                    const isSpec = Boolean(cs.isSpecialClass || cs.classType === 'special');
-                    return `
-                      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 11px;border-radius:10px;background:var(--ds-surface-2);border:1px solid ${isSpec ? 'rgba(139,92,246,0.4)' : 'var(--ds-border)'};">
-                        <div style="min-width:0;">
-                          <div style="font-weight:700;font-size:12.5px;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(cs.groupName || student.batch || 'Chess Training')}</div>
-                          <div class="ds-caption ds-num" style="font-size:11px;">${cs.date ? escapeHtml(formatPureDate(cs.date)) : 'Recurring'} · ${escapeHtml(cs.startTime || 'TBA')}${cs.endTime ? `–${escapeHtml(cs.endTime)}` : ''} · ${escapeHtml(cs.branchName || student.branchName || 'Main')}</div>
-                        </div>
-                        <span class="ds-badge ${isSpec ? 'warning' : cs.date === todayIso ? 'success' : 'neutral'}" style="font-size:10px;">${isSpec ? 'Special' : cs.date === todayIso ? 'Today' : 'Scheduled'}</span>
-                      </div>
-                    `;
-                  }).join('')}
-                </div>
-              `}
-            </div>
-            ${studentBranch?.schedule ? `
-              <div style="margin-top:10px;padding:8px 10px;border-radius:8px;background:var(--ds-surface-2);font-size:11.5px;color:var(--ds-text-muted);">
-                <strong>Weekly Timings:</strong> ${escapeHtml(studentBranch.schedule)}
-              </div>
-            ` : ''}
-          </section>
-        </div>
-      `;
-      bentoSlot.querySelector('#sp-card-edit-btn')?.addEventListener('click', openStuEdit);
-      bentoSlot.querySelector('#sp-card-namereq-btn')?.addEventListener('click', openStuNameReq);
+              `;
+            }).join('')}
+          </div>
+        </section>
+      ` : '';
     }
 
     const tilesSlot = container.querySelector('#sp-slot-tiles');

@@ -307,20 +307,47 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     activeProfileTab = tabOptions.profileTab || 'overview';
   }
 
-  const students = Array.isArray(store.customers) ? store.customers : [];
+  const allStudentsRaw = Array.isArray(store.customers) ? store.customers : [];
   const branches = Array.isArray(store.branches) ? store.branches : [];
   const coaches = Array.isArray(store.coaches) ? store.coaches : [];
   const orders = Array.isArray(store.orders) ? store.orders : [];
   const allAttSessions = Array.isArray(store.attendanceSessions) ? store.attendanceSessions : [];
   const allClassSchedules = Array.isArray(store.classSchedules) ? store.classSchedules : [];
   const currentMonthYm = new Date().toISOString().slice(0, 7);
+
+  const isCoachView = Boolean(store.isCoach?.() || store.currentUser?.role === 'coach');
+  const isViewerMode = Boolean(store.isViewer?.() || store.currentUser?.role === 'viewer');
+  const isStudentReadOnlyMode = isCoachView || isViewerMode;
+  const realUserRole = String(store.currentUser?.role || '').toLowerCase().trim();
   const isSuperAdminUser = Boolean(
+    !isStudentReadOnlyMode &&
     store.currentUser &&
-    (store.currentUser.role === 'super_admin' || store.isSuperAdmin?.(store.currentUser.email))
+    (realUserRole === 'super_admin' || store.isSuperAdmin?.(store.currentUser.email))
   );
+  const canPreviewAsStudent = Boolean(
+    !isStudentReadOnlyMode &&
+    !store.isStudent?.() &&
+    !store.viewAsPreview &&
+    ['admin', 'super_admin', 'master_owner', 'primary_owner', 'root', 'manager'].includes(realUserRole)
+  );
+  const canManageStudents = !isStudentReadOnlyMode && (!store.can || store.can('customers.manage'));
+  const canBillStudents = !isStudentReadOnlyMode && (!store.can || store.can('pos.sell'));
+  const canChatParents = !isStudentReadOnlyMode && (!store.can || store.can('customers.manage'));
+
+  const myCoachObj = isCoachView ? store.getMyCoachProfile?.() : null;
+  const myCoachBranch = myCoachObj
+    ? branches.find(b => b.id === myCoachObj.branchId || (myCoachObj.branchName && b.name && b.name.toLowerCase().trim() === String(myCoachObj.branchName).toLowerCase().trim()))
+    : null;
+  const students = isCoachView && myCoachObj
+    ? allStudentsRaw.filter(s =>
+        (myCoachBranch && (s.branchId === myCoachBranch.id || s.branchName === myCoachBranch.name)) ||
+        (myCoachObj.branchId && s.branchId === myCoachObj.branchId) ||
+        s.coachId === myCoachObj.id
+      )
+    : allStudentsRaw;
 
   const openDeleteStudentConfirm = (stu) => {
-    if (!stu || !isSuperAdminUser) {
+    if (!stu || !isSuperAdminUser || isStudentReadOnlyMode) {
       return showToast('Only Super Admins can delete student records.', 'error');
     }
     document.getElementById('sp-delete-stu-backdrop')?.remove();
@@ -355,6 +382,9 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
   // ==========================================================================
   const activeStudent = activeStudentId ? students.find(s => s.id === activeStudentId) : null;
   if (activeStudent) {
+    if (isStudentReadOnlyMode && ['fees', 'contacts', 'notes'].includes(activeProfileTab)) {
+      activeProfileTab = 'overview';
+    }
     ensureStudentProfileStyles();
     const belt = getBeltBadgeFromRating(activeStudent.rating || 1200);
     const realCoachName = resolveRealStudentCoach(activeStudent, branches, coaches);
@@ -401,6 +431,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     const hasPaidProtection = totalPaid > 0 || paidMoCount > 0 || (activeStudent.feeStatus === 'Paid');
 
     const triggerFideSync = async () => {
+      if (!canManageStudents) return;
       const fid = String(activeStudent.fideId || '').replace(/\D/g, '');
       if (!fid) return showToast('Add an official FIDE ID to this student profile first (click Edit).', 'warning');
       if (!isCloudflareConfigured()) {
@@ -485,6 +516,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     };
 
     const openMonthFeePopover = (cell) => {
+      if (!canManageStudents && !canBillStudents) return;
       document.getElementById('sp-fee-popover-backdrop')?.remove();
       const isProtectedPaid = cell.status === 'Paid';
       const defaultDate = cell.fp?.date ? String(cell.fp.date).slice(0, 10) : new Date().toISOString().slice(0, 10);
@@ -567,6 +599,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     };
 
     const openAddPreviousMonthModal = () => {
+      if (!canManageStudents && !canBillStudents) return;
       document.getElementById('sp-prev-month-backdrop')?.remove();
       const [ey, em] = (feeSummary.enrolledYM || currentMonthYm).split('-').map(Number);
       const prevDt = new Date(ey, (em || 1) - 2, 1);
@@ -654,11 +687,12 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
             </div>
           </div>
           <div class="sp-actions">
-            <button type="button" id="stu-prof-view-as-btn" class="sp-btn" title="Preview how this student sees the portal when signing in">${Icon('eye', { size: 15 })}<span>View as Student</span></button>
-            <button type="button" id="stu-prof-wa-report" class="sp-btn">${Icon('message-circle', { size: 15 })}<span>Message Parent</span></button>
-            <button type="button" id="stu-prof-edit" class="sp-btn">${Icon(hasPaidProtection ? 'lock' : 'edit', { size: 15 })}<span>Edit Student</span></button>
+            ${canPreviewAsStudent ? `<button type="button" id="stu-prof-view-as-btn" class="sp-btn" title="Preview how this student sees the portal when signing in">${Icon('eye', { size: 15 })}<span>View as Student</span></button>` : ''}
+            ${canChatParents ? `<button type="button" id="stu-prof-wa-report" class="sp-btn">${Icon('message-circle', { size: 15 })}<span>Message Parent</span></button>` : ''}
+            ${canManageStudents ? `<button type="button" id="stu-prof-edit" class="sp-btn">${Icon(hasPaidProtection ? 'lock' : 'edit', { size: 15 })}<span>Edit Student</span></button>` : ''}
             ${isSuperAdminUser ? `<button type="button" id="stu-prof-delete" class="sp-btn" style="color:var(--sp-due);border-color:var(--sp-due-border);">${Icon('trash', { size: 15 })}<span>Delete</span></button>` : ''}
-            <button type="button" id="stu-prof-bill" class="sp-btn sp-btn-primary">${Icon('wallet', { size: 15 })}<span>Record Payment</span></button>
+            ${canBillStudents ? `<button type="button" id="stu-prof-bill" class="sp-btn sp-btn-primary">${Icon('wallet', { size: 15 })}<span>Record Payment</span></button>` : ''}
+            ${isStudentReadOnlyMode ? `<span class="sp-hero-pill is-blue">Read-Only Attendance</span>` : ''}
           </div>
         </header>
 
@@ -708,13 +742,23 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                 trendType: tournamentsPlayed.length > 0 ? 'up' : 'neutral',
                 icon: 'trophy'
               })}
-              ${StatCard({
-                label: 'Fees Paid',
-                value: formatCompactRs(totalPaid),
-                trend: totalBalance > 0 ? `${formatCompactRs(totalBalance)} due` : (paidMoCount > 0 ? `${paidMoCount} mo settled` : 'Settled'),
-                trendType: totalBalance > 0 ? 'warn' : 'up',
-                icon: 'wallet'
-              })}
+                ${!isCoachView ? `
+                  ${StatCard({
+                    label: 'Fees Paid',
+                    value: formatCompactRs(totalPaid),
+                    trend: totalBalance > 0 ? `${formatCompactRs(totalBalance)} due` : (paidMoCount > 0 ? `${paidMoCount} mo settled` : 'Settled'),
+                    trendType: totalBalance > 0 ? 'warn' : 'up',
+                    icon: 'wallet'
+                  })}
+                ` : `
+                  ${StatCard({
+                    label: 'Monthly Hours',
+                    value: `${monthHours}h`,
+                    trend: `${dailyHours}h/day · ${monthPresentCount} ${monthPresentCount === 1 ? 'class' : 'classes'}`,
+                    trendType: 'up',
+                    icon: 'clock'
+                  })}
+                `}
             </div>
           </div>
         </section>
@@ -724,11 +768,13 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
           <div class="sp-tabs-scroll" role="tablist">
             ${[
               { id: 'overview', label: 'Overview', icon: 'layout-dashboard', count: 0 },
-              { id: 'fees', label: 'Fees & Payments', icon: 'wallet', count: feeLedgerCount },
+              ...(!isStudentReadOnlyMode ? [{ id: 'fees', label: 'Fees & Payments', icon: 'wallet', count: feeLedgerCount }] : []),
               { id: 'attendance', label: 'Attendance', icon: 'calendar-check', count: realTotalClasses },
               { id: 'tournaments', label: 'Tournaments', icon: 'trophy', count: tournamentsPlayed.length },
-              { id: 'contacts', label: 'Parents & Contacts', icon: 'phone', count: 0 },
-              { id: 'notes', label: 'Notes', icon: 'file-text', count: 0 }
+              ...(!isStudentReadOnlyMode ? [
+                { id: 'contacts', label: 'Parents & Contacts', icon: 'phone', count: 0 },
+                { id: 'notes', label: 'Notes', icon: 'file-text', count: 0 }
+              ] : [])
             ].map(t => `
               <button
                 type="button"
@@ -743,7 +789,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
               </button>
             `).join('')}
           </div>
-          <button type="button" id="stu-prof-sms-report" class="sp-btn sp-btn-sm">${Icon('message-square', { size: 14 })}<span>Send SMS Report</span></button>
+          ${canChatParents ? `<button type="button" id="stu-prof-sms-report" class="sp-btn sp-btn-sm">${Icon('message-square', { size: 14 })}<span>Send SMS Report</span></button>` : ''}
         </nav>
 
         ${activeProfileTab === 'overview' ? `
@@ -783,8 +829,9 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                 </div>
               </section>
 
-              <!-- Card 2: Monthly Fee Status (Circle + Segmented Bar) -->
-              <section class="sp-card" aria-label="Monthly fee settlement breakdown">
+              ${!isCoachView ? `
+                <!-- Card 2: Monthly Fee Status (Circle + Segmented Bar) -->
+                <section class="sp-card" aria-label="Monthly fee settlement breakdown">
                 <div class="sp-card-header">
                   <div class="sp-card-title-group">
                     <h3 class="sp-section-title">${Icon('wallet', { size: 17 })}<span>Fee Status (${curYr})</span></h3>
@@ -818,6 +865,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                   ` : ''}
                 </div>
               </section>
+              ` : ''}
 
               <!-- Card 3: ELO Breakdown (Horizontal Bars + Score Rate Tooltip) -->
               <section class="sp-card" aria-label="ELO rating breakdown">
@@ -846,7 +894,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
             </div>
 
             <!-- Row 2: Monthly Fee Tracker (Joined Onward + Freeze Ice + Add Previous Month) -->
-            ${FeeTracker({
+            ${!isStudentReadOnlyMode ? FeeTracker({
               monthCells,
               enrolledLabel,
               curYr,
@@ -856,7 +904,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
               frozenCount: frozenMoCount,
               dueCount: dueMoCount,
               totalPaidAmount: annualPaidTotal
-            })}
+            }) : ''}
 
             <!-- Row 3: FIDE Rating Progression & Monthly Attendance Charts -->
             <section class="sp-card sp-col-6" aria-label="FIDE rating progression">
@@ -888,10 +936,12 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                   <h3 class="sp-section-title">${Icon('award', { size: 17 })}<span>Achievements, Medals &amp; Titles${achievements.length > 0 ? ` (${achievements.length})` : ''}</span></h3>
                   <p class="sp-caption">Synced from tournaments and coach awards</p>
                 </div>
-                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                  <input id="stu-new-ach-input" class="sp-input" placeholder="Award new achievement..." style="width:220px;min-height:34px;padding:4px 10px;" />
-                  <button type="button" id="stu-add-ach-btn" class="sp-btn sp-btn-sm sp-btn-primary">${Icon('plus', { size: 14 })}<span>Add</span></button>
-                </div>
+                ${canManageStudents ? `
+                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                    <input id="stu-new-ach-input" class="sp-input" placeholder="Award new achievement..." style="width:220px;min-height:34px;padding:4px 10px;" />
+                    <button type="button" id="stu-add-ach-btn" class="sp-btn sp-btn-sm sp-btn-primary">${Icon('plus', { size: 14 })}<span>Add</span></button>
+                  </div>
+                ` : ''}
               </div>
               ${achievements.length === 0 ? EmptyState({
                 icon: 'award',
@@ -1011,20 +1061,26 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
             <div class="sp-card-header">
               <div class="sp-card-title-group">
                 <h3 class="sp-section-title">${Icon('clock', { size: 17 })}<span>Daily Class Hours &amp; Monthly Total</span></h3>
-                <p class="sp-caption">Default class duration is 2 hours per day. Edit below to update monthly total hours.</p>
+                <p class="sp-caption">${canManageStudents ? 'Default class duration is 2 hours per day. Edit below to update monthly total hours.' : `Logged duration: ${dailyHours} hours per day (Admin managed).`}</p>
               </div>
               <span class="sp-hours-pill">${monthHours}h${monthTargetHours > 0 ? ` / ${monthTargetHours}h target` : ''} (${currentMonthYm}) · ${monthPresentCount} ${monthPresentCount === 1 ? 'day' : 'days'}</span>
             </div>
-            <div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;">
-              <div class="sp-field" style="width:180px;">
-                <label for="stu-att-daily-hours">Hours Per Day</label>
-                <input id="stu-att-daily-hours" type="number" min="0.5" max="12" step="0.5" class="sp-input" value="${dailyHours}" />
+            ${canManageStudents ? `
+              <div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;">
+                <div class="sp-field" style="width:180px;">
+                  <label for="stu-att-daily-hours">Hours Per Day</label>
+                  <input id="stu-att-daily-hours" type="number" min="0.5" max="12" step="0.5" class="sp-input" value="${dailyHours}" />
+                </div>
+                <button type="button" id="stu-save-hours-btn" class="sp-btn sp-btn-primary">${Icon('check', { size: 15 })}<span>Save Daily Hours</span></button>
+                <div class="sp-caption" style="padding-bottom:10px;">
+                  Total Hours This Month: <strong>${monthHours} hrs</strong> · All-Time Logged: <strong>${stuAtt.totalHours} hrs</strong>
+                </div>
               </div>
-              <button type="button" id="stu-save-hours-btn" class="sp-btn sp-btn-primary">${Icon('check', { size: 15 })}<span>Save Daily Hours</span></button>
-              <div class="sp-caption" style="padding-bottom:10px;">
-                Total Hours This Month: <strong>${monthHours} hrs</strong> · All-Time Logged: <strong>${stuAtt.totalHours} hrs</strong>
+            ` : `
+              <div class="sp-caption">
+                Hours Per Day: <strong>${dailyHours} hrs/day</strong> · Total Hours This Month: <strong>${monthHours} hrs</strong> · All-Time Logged: <strong>${stuAtt.totalHours} hrs</strong>
               </div>
-            </div>
+            `}
           </div>
 
           <div class="sp-card">
@@ -1077,16 +1133,17 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                 <h3 class="sp-section-title">${Icon('trophy', { size: 17 })}<span>Tournaments Played${tournamentsPlayed.length > 0 ? ` (${tournamentsPlayed.length})` : ''}</span></h3>
                 <p class="sp-caption">Cumulative score: ${activeStudent.tournamentPoints ?? 0} points · Academy &amp; FIDE-rated events</p>
               </div>
-              <button type="button" id="stu-sync-fide-btn" class="sp-btn sp-btn-sm" title="Fetch official FIDE rating and rated tournaments">
-                ${Icon('refresh', { size: 14 })}<span>Sync from FIDE</span>
-              </button>
+              ${canManageStudents ? `
+                <button type="button" id="stu-sync-fide-btn" class="sp-btn sp-btn-sm" title="Fetch official FIDE rating and rated tournaments">
+                  ${Icon('refresh', { size: 14 })}<span>Sync from FIDE</span>
+                </button>
+              ` : ''}
             </div>
             ${tournamentsPlayed.length === 0 ? EmptyState({
               icon: 'trophy',
               title: 'No tournaments played yet',
-              description: 'Enroll this student in Tournaments & Pairings to track results automatically.',
-              ctaId: 'stu-empty-trn-cta',
-              ctaLabel: 'Add tournament'
+              description: canManageStudents ? 'Enroll this student in Tournaments & Pairings to track results automatically.' : 'Tournament results recorded by administration appear here.',
+              ...(canManageStudents ? { ctaId: 'stu-empty-trn-cta', ctaLabel: 'Add tournament' } : {})
             }) : `
               <div class="ds-table-wrap">
                 <table class="ds-table">
@@ -1161,6 +1218,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
       });
     });
     container.querySelector('#stu-prof-edit')?.addEventListener('click', () => {
+      if (!canManageStudents) return;
       const openDrawer = () => {
         editingStudentId = activeStudent.id;
         showStudentDrawer = true;
@@ -1178,6 +1236,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
       }
     });
     container.querySelector('#stu-prof-view-as-btn')?.addEventListener('click', () => {
+      if (!canPreviewAsStudent) return;
       store.setViewAsPreview?.({ mode: 'student', studentId: activeStudent.id, name: activeStudent.name });
       showToast(`Previewing Student Portal as "${activeStudent.name}".`, 'info');
       if (typeof window.__navigateToTab === 'function') window.__navigateToTab('student_portal');
@@ -1187,6 +1246,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
       openDeleteStudentConfirm(activeStudent);
     });
     container.querySelector('#stu-save-hours-btn')?.addEventListener('click', () => {
+      if (!canManageStudents) return;
       const nextHrs = Math.max(0.5, Number(container.querySelector('#stu-att-daily-hours')?.value) || 2);
       const applyHours = () => {
         store.saveStudent({ ...activeStudent, hoursPerDay: nextHrs });
@@ -1205,6 +1265,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     });
 
     const openPosBill = () => {
+      if (!canBillStudents) return;
       const draft = store.getPosDraft();
       draft.cxName = activeStudent.name;
       draft.cxPhone = activeStudent.whatsappPhone || activeStudent.parentPhone || activeStudent.phone || '';
@@ -1247,7 +1308,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     });
 
     container.querySelector('#stu-prof-fee-toggle')?.addEventListener('click', () => {
-      if (typeof store.setStudentMonthlyFeeStatus !== 'function') return;
+      if ((!canManageStudents && !canBillStudents) || typeof store.setStudentMonthlyFeeStatus !== 'function') return;
       const nextStatus = activeStudent.feeStatus === 'Due' ? 'Paid' : 'Due';
       const applyToggle = () => {
         const res = store.setStudentMonthlyFeeStatus(activeStudent.id, nextStatus);
@@ -1282,12 +1343,15 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
       });
     });
     container.querySelector('#stu-prof-wa-report')?.addEventListener('click', () => {
+      if (!canChatParents) return;
       sendWhatsAppToStudent(activeStudent, buildStudentProgressReportMessage(activeStudent, store));
     });
     container.querySelector('#stu-prof-sms-report')?.addEventListener('click', () => {
+      if (!canChatParents) return;
       sendSmsToStudent(activeStudent, buildStudentProgressReportMessage(activeStudent, store));
     });
     container.querySelector('#stu-add-ach-btn')?.addEventListener('click', () => {
+      if (!canManageStudents) return;
       const val = container.querySelector('#stu-new-ach-input')?.value?.trim();
       if (!val) return showToast('Enter an achievement title.', 'error');
       const next = [...(activeStudent.achievements || []), val];
@@ -1298,6 +1362,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     container.querySelector('#stu-sync-fide-btn')?.addEventListener('click', triggerFideSync);
     container.querySelector('#stu-chart-sync-fide')?.addEventListener('click', triggerFideSync);
     container.querySelector('#stu-save-notes-btn')?.addEventListener('click', () => {
+      if (!canManageStudents) return;
       const notes = container.querySelector('#stu-notes-area')?.value || '';
       store.saveStudent({ ...activeStudent, notes });
       showToast('Student notes saved.', 'success');
@@ -1385,7 +1450,8 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
   const ratedCount = students.filter(s => s.fideId).length;
   const feesDueCount = students.filter(s => hasFeesDue(s, orders)).length;
 
-  const editingStudent = editingStudentId ? students.find(s => s.id === editingStudentId) : null;
+  if (isStudentReadOnlyMode) showStudentDrawer = false;
+  const editingStudent = (!isStudentReadOnlyMode && editingStudentId) ? students.find(s => s.id === editingStudentId) : null;
   const linkedPortalUser = editingStudent
     ? (store.users || []).find(u =>
         String(u.role || '').toLowerCase() === 'student' &&
@@ -1403,10 +1469,12 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
   container.innerHTML = `
     <div class="ds-page">
       ${renderPageHeader({
-        title: 'Students',
-        description: 'Manage academy enrollments, FIDE ratings, attendance, and parent contacts.',
-        breadcrumbs: ['People', 'Students'],
-        actionsHtml: `
+        title: isCoachView ? 'Students & Attendance' : 'Students',
+        description: isCoachView ? 'Read-only student roster, ratings, and real branch attendance.' : 'Manage academy enrollments, FIDE ratings, attendance, and parent contacts.',
+        breadcrumbs: isCoachView ? ['Coach Portal', 'Students & Attendance'] : ['People', 'Students'],
+        actionsHtml: isStudentReadOnlyMode ? `
+          <span class="ds-badge primary" style="font-size:11px;font-weight:700;">Read-Only Attendance</span>
+        ` : `
           <button id="stu-help-btn" type="button" class="ds-btn ds-btn-ghost ds-btn-icon" title="Tracks Student No, Official FIDE ID, Parent/WhatsApp contacts, Attendance %, and Tournament Achievements." aria-label="Help about students directory">
             ${Icon('help-circle', { size: 17 })}
           </button>
@@ -1445,7 +1513,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
           icon: 'calendar-check',
           accent: 'success'
         })}
-        ${renderStatCard({
+        ${!isCoachView ? renderStatCard({
           id: 'stu-kpi-fees-due',
           label: 'Fees due',
           value: pluralize(feesDueCount, 'student'),
@@ -1454,7 +1522,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
           icon: 'wallet',
           accent: feesDueCount > 0 ? 'warning' : 'neutral',
           clickable: true
-        })}
+        }) : ''}
       </div>
 
       <!-- Filter Bar -->
@@ -1480,21 +1548,25 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
 
         <select id="stu-filter-status" class="ds-select" style="height:40px;width:auto;min-width:140px;" aria-label="Filter by status">
           <option value="ALL" ${filterStatus === 'ALL' ? 'selected' : ''}>All status</option>
-          <option value="paid" ${filterStatus === 'paid' ? 'selected' : ''}>Paid Only</option>
-          <option value="free" ${filterStatus === 'free' ? 'selected' : ''}>Free Studying</option>
-          <option value="frozen" ${filterStatus === 'frozen' ? 'selected' : ''}>Frozen (Ice)</option>
-          <option value="fees_due" ${filterStatus === 'fees_due' ? 'selected' : ''}>Fees due</option>
+          ${!isCoachView ? `
+            <option value="paid" ${filterStatus === 'paid' ? 'selected' : ''}>Paid Only</option>
+            <option value="free" ${filterStatus === 'free' ? 'selected' : ''}>Free Studying</option>
+            <option value="frozen" ${filterStatus === 'frozen' ? 'selected' : ''}>Frozen (Ice)</option>
+            <option value="fees_due" ${filterStatus === 'fees_due' ? 'selected' : ''}>Fees due</option>
+          ` : ''}
           <option value="active" ${filterStatus === 'active' ? 'selected' : ''}>Active</option>
           <option value="inactive" ${filterStatus === 'inactive' ? 'selected' : ''}>Inactive</option>
         </select>
 
-        <select id="stu-sort" class="ds-select" style="height:40px;width:auto;min-width:165px;" aria-label="Sort players by fee or money">
+        <select id="stu-sort" class="ds-select" style="height:40px;width:auto;min-width:165px;" aria-label="Sort players">
           <option value="DEFAULT" ${sortBy === 'DEFAULT' ? 'selected' : ''}>Sort: Default</option>
-          <option value="MONEY_DESC" ${sortBy === 'MONEY_DESC' ? 'selected' : ''}>Money: High → Low</option>
-          <option value="MONEY_ASC" ${sortBy === 'MONEY_ASC' ? 'selected' : ''}>Money: Low → High</option>
-          <option value="FREE_FIRST" ${sortBy === 'FREE_FIRST' ? 'selected' : ''}>Free Studying First</option>
-          <option value="PAID_FIRST" ${sortBy === 'PAID_FIRST' ? 'selected' : ''}>Paid Students First</option>
-          <option value="DUE_FIRST" ${sortBy === 'DUE_FIRST' ? 'selected' : ''}>Fees Due First</option>
+          ${!isCoachView ? `
+            <option value="MONEY_DESC" ${sortBy === 'MONEY_DESC' ? 'selected' : ''}>Money: High → Low</option>
+            <option value="MONEY_ASC" ${sortBy === 'MONEY_ASC' ? 'selected' : ''}>Money: Low → High</option>
+            <option value="FREE_FIRST" ${sortBy === 'FREE_FIRST' ? 'selected' : ''}>Free Studying First</option>
+            <option value="PAID_FIRST" ${sortBy === 'PAID_FIRST' ? 'selected' : ''}>Paid Students First</option>
+            <option value="DUE_FIRST" ${sortBy === 'DUE_FIRST' ? 'selected' : ''}>Fees Due First</option>
+          ` : ''}
           <option value="NAME_ASC" ${sortBy === 'NAME_ASC' ? 'selected' : ''}>Name (A → Z)</option>
         </select>
 
@@ -1503,7 +1575,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
         ` : ''}
 
         <div style="margin-left:auto;display:flex;align-items:center;gap:10px;">
-          <span class="ds-caption ds-num" style="font-weight:600;">${pluralize(filtered.length, 'student')} · ${formatCompactRs(filteredTotalMoney)}</span>
+          <span class="ds-caption ds-num" style="font-weight:600;">${pluralize(filtered.length, 'student')}${!isCoachView ? ` · ${formatCompactRs(filteredTotalMoney)}` : ''}</span>
           <div class="ds-tabs" style="padding:3px;">
             <button type="button" class="ds-tab ${viewMode === 'table' ? 'is-active' : ''}" id="stu-view-table" title="Table view" aria-label="Table view" style="height:28px;padding:0 8px;">${Icon('list', { size: 15 })}</button>
             <button type="button" class="ds-tab ${viewMode === 'cards' ? 'is-active' : ''}" id="stu-view-cards" title="Card view" aria-label="Card view" style="height:28px;padding:0 8px;">${Icon('grid', { size: 15 })}</button>
@@ -1551,14 +1623,19 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
                   <div class="ds-caption">Branch: <b style="color:var(--ds-text);">${escapeHtml(s.branchName || '-')}</b></div>
                   <div class="ds-caption">Attendance: <b style="color:${att.color};">${stuM.total > 0 ? `${att.val}% (${stuM.monthHours}h mo)` : `0% (${stuM.dailyHours}h/d)`}</b></div>
-                  <div class="ds-caption">Fee Status: <b style="color:${s.feeStatus === 'Free' ? '#7c3aed' : s.feeStatus === 'Frozen' ? '#0284c7' : hasFeesDue(s, orders) ? '#dc2626' : '#059669'};">${s.feeStatus === 'Free' ? 'Free Studying' : s.feeStatus === 'Frozen' ? 'Frozen (Ice)' : hasFeesDue(s, orders) ? 'Due' : 'Paid'}</b></div>
-                  <div class="ds-caption">Monthly Fee: <b class="ds-num">${(s.feeStatus === 'Free' || s.feeStatus === 'Frozen') ? 'Rs. 0' : formatCompactRs(Number(s.monthlyFee) || 4500)}</b></div>
+                  ${!isCoachView ? `
+                    <div class="ds-caption">Fee Status: <b style="color:${s.feeStatus === 'Free' ? '#7c3aed' : s.feeStatus === 'Frozen' ? '#0284c7' : hasFeesDue(s, orders) ? '#dc2626' : '#059669'};">${s.feeStatus === 'Free' ? 'Free Studying' : s.feeStatus === 'Frozen' ? 'Frozen (Ice)' : hasFeesDue(s, orders) ? 'Due' : 'Paid'}</b></div>
+                    <div class="ds-caption">Monthly Fee: <b class="ds-num">${(s.feeStatus === 'Free' || s.feeStatus === 'Frozen') ? 'Rs. 0' : formatCompactRs(Number(s.monthlyFee) || 4500)}</b></div>
+                  ` : `
+                    <div class="ds-caption">Present / Total: <b class="ds-num">${stuM.present}/${stuM.total}</b></div>
+                    <div class="ds-caption">Daily Hours: <b class="ds-num">${stuM.dailyHours}h/day</b></div>
+                  `}
                 </div>
                 <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--ds-border);">
                   <span class="ds-caption">${s.tournamentsPlayed?.length || 0} events · ${s.tournamentPoints ?? 0} pts</span>
                   <div style="display:flex;gap:4px;" onclick="event.stopPropagation()">
-                    <button class="ds-btn ds-btn-secondary ds-btn-sm stu-open-btn" data-id="${escapeHtml(s.id)}">View profile</button>
-                    <button class="ds-btn ds-btn-ghost ds-btn-icon stu-wa-btn" data-id="${escapeHtml(s.id)}" title="Send WhatsApp Report" aria-label="Send WhatsApp Report">${Icon('message-circle', { size: 15 })}</button>
+                    <button class="ds-btn ds-btn-secondary ds-btn-sm stu-open-btn" data-id="${escapeHtml(s.id)}">${isCoachView ? 'View Attendance' : 'View profile'}</button>
+                    ${canChatParents ? `<button class="ds-btn ds-btn-ghost ds-btn-icon stu-wa-btn" data-id="${escapeHtml(s.id)}" title="Send WhatsApp Report" aria-label="Send WhatsApp Report">${Icon('message-circle', { size: 15 })}</button>` : ''}
                   </div>
                 </div>
               </div>
@@ -1570,13 +1647,13 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
           <table class="ds-table">
             <thead>
               <tr>
-                <th style="width:40px;"><input type="checkbox" id="stu-select-all" aria-label="Select all students on page" ${pageItems.length && pageItems.every(s => selectedIds.has(s.id)) ? 'checked' : ''} /></th>
+                ${!isStudentReadOnlyMode ? `<th style="width:40px;"><input type="checkbox" id="stu-select-all" aria-label="Select all students on page" ${pageItems.length && pageItems.every(s => selectedIds.has(s.id)) ? 'checked' : ''} /></th>` : ''}
                 <th>Student</th>
                 <th>FIDE &amp; ELO</th>
                 <th>Branch &amp; Coach</th>
-                <th>Parent &amp; WhatsApp</th>
+                ${!isStudentReadOnlyMode ? '<th>Parent &amp; WhatsApp</th>' : ''}
                 <th>Attendance</th>
-                <th>Tournaments</th>
+                <th>${isCoachView ? 'Tournaments' : 'Tournaments &amp; Fee'}</th>
                 <th class="is-num">Actions</th>
               </tr>
             </thead>
@@ -1589,9 +1666,11 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                 const stuCoachLabel = resolveRealStudentCoach(s, branches, coaches);
                 return `
                   <tr class="stu-table-row" data-id="${escapeHtml(s.id)}" style="height:56px;cursor:pointer;">
-                    <td onclick="event.stopPropagation()">
-                      <input type="checkbox" class="stu-row-check" data-id="${escapeHtml(s.id)}" aria-label="Select ${escapeHtml(s.name)}" ${selectedIds.has(s.id) ? 'checked' : ''} />
-                    </td>
+                    ${!isStudentReadOnlyMode ? `
+                      <td onclick="event.stopPropagation()">
+                        <input type="checkbox" class="stu-row-check" data-id="${escapeHtml(s.id)}" aria-label="Select ${escapeHtml(s.name)}" ${selectedIds.has(s.id) ? 'checked' : ''} />
+                      </td>
+                    ` : ''}
                     <td>
                       <div style="display:flex;align-items:center;gap:10px;min-width:0;">
                         ${s.photoUrl
@@ -1617,13 +1696,15 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                         ${Icon('user', { size: 11 })}<span>${escapeHtml(stuCoachLabel)}</span>
                       </div>
                     </td>
-                    <td>
-                      <div style="font-weight:500;">${escapeHtml(s.parentName || '-')}</div>
-                      <div style="display:flex;align-items:center;gap:6px;" onclick="event.stopPropagation()">
-                        <span class="ds-caption ds-num">${escapeHtml(phone || 'No phone')}</span>
-                        ${phone ? `<button type="button" class="ds-btn ds-btn-ghost ds-btn-icon stu-wa-btn" data-id="${escapeHtml(s.id)}" style="width:24px;height:24px;color:var(--ds-success);" title="Open WhatsApp chat" aria-label="Message parent on WhatsApp">${Icon('message-circle', { size: 13 })}</button>` : ''}
-                      </div>
-                    </td>
+                    ${!isStudentReadOnlyMode ? `
+                      <td>
+                        <div style="font-weight:500;">${escapeHtml(s.parentName || '-')}</div>
+                        <div style="display:flex;align-items:center;gap:6px;" onclick="event.stopPropagation()">
+                          <span class="ds-caption ds-num">${escapeHtml(phone || 'No phone')}</span>
+                          ${phone ? `<button type="button" class="ds-btn ds-btn-ghost ds-btn-icon stu-wa-btn" data-id="${escapeHtml(s.id)}" style="width:24px;height:24px;color:var(--ds-success);" title="Open WhatsApp chat" aria-label="Message parent on WhatsApp">${Icon('message-circle', { size: 13 })}</button>` : ''}
+                        </div>
+                      </td>
+                    ` : ''}
                     <td>
                       <div style="display:inline-flex;align-items:center;gap:8px;padding:4px 9px;border-radius:999px;background:${att.bg};border:1px solid ${att.border};">
                         <div style="width:38px;height:5px;border-radius:999px;background:rgba(148,163,184,0.28);overflow:hidden;">
@@ -1634,21 +1715,23 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                       <div class="ds-caption ds-num" style="margin-top:2px;">${stuM.monthHours}h mo · ${stuM.dailyHours}h/day</div>
                     </td>
                     <td>
-                      <div style="display:flex;align-items:center;gap:5px;font-weight:600;">
-                        ${StatusChip({
-                          status: s.feeStatus === 'Free' ? 'Free' : s.feeStatus === 'Frozen' ? 'Frozen' : hasFeesDue(s, orders) ? 'Due' : 'Paid',
-                          label: s.feeStatus === 'Free' ? 'Free' : s.feeStatus === 'Frozen' ? 'Frozen' : hasFeesDue(s, orders) ? 'Due' : 'Paid'
-                        })}
-                        <span class="ds-num" style="font-size:12px;">${(s.feeStatus === 'Free' || s.feeStatus === 'Frozen') ? 'Rs. 0' : formatCompactRs(Number(s.monthlyFee) || 4500)}</span>
-                      </div>
-                      <div class="ds-caption ds-num" style="margin-top:2px;">${pluralize(evCount, 'event')} · ${s.tournamentPoints ?? 0} pts</div>
+                      ${!isCoachView ? `
+                        <div style="display:flex;align-items:center;gap:5px;font-weight:600;">
+                          ${StatusChip({
+                            status: s.feeStatus === 'Free' ? 'Free' : s.feeStatus === 'Frozen' ? 'Frozen' : hasFeesDue(s, orders) ? 'Due' : 'Paid',
+                            label: s.feeStatus === 'Free' ? 'Free' : s.feeStatus === 'Frozen' ? 'Frozen' : hasFeesDue(s, orders) ? 'Due' : 'Paid'
+                          })}
+                          <span class="ds-num" style="font-size:12px;">${(s.feeStatus === 'Free' || s.feeStatus === 'Frozen') ? 'Rs. 0' : formatCompactRs(Number(s.monthlyFee) || 4500)}</span>
+                        </div>
+                      ` : ''}
+                      <div class="ds-caption ds-num" style="${!isCoachView ? 'margin-top:2px;' : 'font-weight:600;'}">${pluralize(evCount, 'event')} · ${s.tournamentPoints ?? 0} pts</div>
                     </td>
                     <td class="is-num" onclick="event.stopPropagation()" style="position:relative;">
                       <div style="display:inline-flex;align-items:center;gap:4px;">
-                        <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm stu-open-btn" data-id="${escapeHtml(s.id)}">View profile</button>
-                        <button type="button" class="ds-btn ds-btn-ghost ds-btn-icon stu-wa-btn" data-id="${escapeHtml(s.id)}" title="Send WhatsApp Report" aria-label="Send WhatsApp Report">${Icon('message-circle', { size: 15 })}</button>
-                        <button type="button" class="ds-btn ds-btn-ghost ds-btn-icon stu-sms-btn" data-id="${escapeHtml(s.id)}" title="Send SMS Report" aria-label="Send SMS Report">${Icon('message-square', { size: 15 })}</button>
-                        <button type="button" class="ds-btn ds-btn-ghost ds-btn-icon stu-menu-btn" data-id="${escapeHtml(s.id)}" title="More actions" aria-label="More student actions">${Icon('more-horizontal', { size: 15 })}</button>
+                        <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm stu-open-btn" data-id="${escapeHtml(s.id)}">${isCoachView ? 'View Attendance' : 'View profile'}</button>
+                        ${canChatParents ? `<button type="button" class="ds-btn ds-btn-ghost ds-btn-icon stu-wa-btn" data-id="${escapeHtml(s.id)}" title="Send WhatsApp Report" aria-label="Send WhatsApp Report">${Icon('message-circle', { size: 15 })}</button>` : ''}
+                        ${canChatParents ? `<button type="button" class="ds-btn ds-btn-ghost ds-btn-icon stu-sms-btn" data-id="${escapeHtml(s.id)}" title="Send SMS Report" aria-label="Send SMS Report">${Icon('message-square', { size: 15 })}</button>` : ''}
+                        ${!isStudentReadOnlyMode ? `<button type="button" class="ds-btn ds-btn-ghost ds-btn-icon stu-menu-btn" data-id="${escapeHtml(s.id)}" title="More actions" aria-label="More student actions">${Icon('more-horizontal', { size: 15 })}</button>` : ''}
                       </div>
                     </td>
                   </tr>
@@ -1916,6 +1999,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
 
   // Event Bindings
   const openDrawer = (stuId = null) => {
+    if (!canManageStudents) return;
     editingStudentId = stuId;
     showStudentDrawer = true;
     openRowMenuId = null;
@@ -2346,6 +2430,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
   });
   container.querySelectorAll('.stu-bill-btn').forEach(btn => {
     btn.addEventListener('click', () => {
+      if (!canBillStudents) return;
       const stu = students.find(s => s.id === btn.dataset.id);
       if (!stu) return;
       const draft = store.getPosDraft();
@@ -2359,6 +2444,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
   });
   container.querySelectorAll('.stu-archive-btn').forEach(btn => {
     btn.addEventListener('click', () => {
+      if (!canManageStudents) return;
       const stu = students.find(s => s.id === btn.dataset.id);
       if (stu) {
         store.saveStudent({ ...stu, status: 'Inactive', archived: true });
@@ -2378,6 +2464,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
   container.querySelectorAll('.stu-menu-btn').forEach(btn => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (isStudentReadOnlyMode) return;
       const stuId = btn.dataset.id;
       const wasOpen = openRowMenuId === stuId && Boolean(document.getElementById('stu-floating-row-menu'));
       closeFloatingRowMenu();
@@ -2465,12 +2552,14 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
   });
   container.querySelectorAll('.stu-wa-btn').forEach(btn => {
     btn.addEventListener('click', () => {
+      if (!canChatParents) return;
       const stu = students.find(s => s.id === btn.dataset.id);
       if (stu) sendWhatsAppToStudent(stu, buildStudentProgressReportMessage(stu, store));
     });
   });
   container.querySelectorAll('.stu-sms-btn').forEach(btn => {
     btn.addEventListener('click', () => {
+      if (!canChatParents) return;
       const stu = students.find(s => s.id === btn.dataset.id);
       if (stu) sendSmsToStudent(stu, buildStudentProgressReportMessage(stu, store));
     });

@@ -197,7 +197,7 @@ export function renderFeedbackChatView(container, store) {
         border: 1px solid var(--ds-border); background: var(--ds-surface-2); color: var(--ds-text-muted); transition: all 0.15s ease;
       }
       .ncu-fb-cat-pill.is-active {
-        background: var(--ds-accent, #2563eb); color: #ffffff; border-color: var(--ds-accent, #2563eb);
+        background: #2563eb; color: #ffffff; border-color: #2563eb;
       }
       .ncu-fb-item {
         padding: 11px 12px; border-radius: 11px; border: 1px solid var(--ds-border); background: var(--ds-surface-2);
