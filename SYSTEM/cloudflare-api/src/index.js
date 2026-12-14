@@ -157,6 +157,7 @@ function sanitizeUser(row) {
     explicitPermissions: perms.explicitPermissions === true ? true : undefined,
     studentId: perms.studentId || undefined,
     coachId: perms.coachId || undefined,
+    allowedBranchIds: Array.isArray(perms.allowedBranchIds) ? perms.allowedBranchIds.map(String).filter(Boolean) : undefined,
     avatar: row.avatar,
     created_at: row.created_at,
     updated_at: row.updated_at
@@ -537,7 +538,8 @@ export default {
           allowedActions: Array.isArray(body.allowedActions) ? body.allowedActions : undefined,
           explicitPermissions: body.explicitPermissions === true ? true : undefined,
           studentId: body.studentId ? String(body.studentId) : undefined,
-          coachId: body.coachId ? String(body.coachId) : undefined
+          coachId: body.coachId ? String(body.coachId) : undefined,
+          allowedBranchIds: Array.isArray(body.allowedBranchIds) ? body.allowedBranchIds.map(String).filter(Boolean) : undefined
         });
 
         if (existing) {
@@ -1054,6 +1056,76 @@ export default {
           return json({ ok: true, profileLinked: true, user: authUser, collections: scopedCollections, settings: scopedSettings, ts: new Date().toISOString() }, 200, secHeaders);
         }
 
+        const allowedBranchIds = Array.isArray(authUser.allowedBranchIds) ? authUser.allowedBranchIds.map(String).filter(Boolean) : [];
+        if (authUser.role === 'branch_admin' || (authUser.role !== 'admin' && allowedBranchIds.length > 0)) {
+          const allowedSet = new Set(allowedBranchIds);
+          const myBranches = (collections.branches || []).filter(b => b && allowedSet.has(String(b.id || '')));
+          const myBranchNames = new Set(myBranches.map(b => String(b.name || '').toLowerCase().trim()).filter(Boolean));
+          const explicitBranchCoachIds = new Set();
+          myBranches.forEach(b => {
+            if (b.headCoachId) explicitBranchCoachIds.add(String(b.headCoachId));
+            if (Array.isArray(b.coachIds)) b.coachIds.forEach(id => explicitBranchCoachIds.add(String(id)));
+          });
+
+          const myCoaches = (collections.coaches || []).filter(c => {
+            if (!c) return false;
+            const cIds = Array.isArray(c.branchIds) ? c.branchIds.map(String) : [];
+            return allowedSet.has(String(c.branchId || '')) ||
+              cIds.some(id => allowedSet.has(id)) ||
+              explicitBranchCoachIds.has(String(c.id || '')) ||
+              myBranchNames.has(String(c.branchName || '').toLowerCase().trim());
+          });
+          const myCoachIds = new Set(myCoaches.map(c => String(c.id || '')));
+
+          const myStudents = (collections.customers || []).filter(s =>
+            s && (allowedSet.has(String(s.branchId || '')) || myBranchNames.has(String(s.branchName || '').toLowerCase().trim()))
+          );
+          const myStudentIds = new Set(myStudents.map(s => String(s.id || '')));
+
+          const scopedCollections = {
+            branches: myBranches,
+            coaches: myCoaches,
+            customers: myStudents,
+            classSchedules: (collections.classSchedules || []).filter(cs =>
+              cs && (allowedSet.has(String(cs.branchId || '')) || myBranchNames.has(String(cs.branchName || '').toLowerCase().trim()))
+            ),
+            attendanceSessions: (collections.attendanceSessions || []).filter(sess =>
+              sess && (allowedSet.has(String(sess.branchId || '')) || myBranchNames.has(String(sess.branchName || '').toLowerCase().trim()))
+            ),
+            coachAttendanceLogs: (collections.coachAttendanceLogs || []).filter(log =>
+              log && (allowedSet.has(String(log.branchId || '')) || myCoachIds.has(String(log.coachId || '')))
+            ),
+            coachPayments: (collections.coachPayments || []).filter(p =>
+              p && (allowedSet.has(String(p.branchId || '')) || myCoachIds.has(String(p.coachId || '')))
+            ),
+            orders: (collections.orders || []).filter(o =>
+              o && (myStudentIds.has(String(o.customerId || '')) || myStudentIds.has(String(o.studentId || '')) || allowedSet.has(String(o.branchId || '')))
+            ),
+            payments: (collections.payments || []).filter(p =>
+              p && (myStudentIds.has(String(p.customerId || '')) || myStudentIds.has(String(p.studentId || '')) || allowedSet.has(String(p.branchId || '')))
+            ),
+            quotations: (collections.quotations || []).filter(q =>
+              q && (myStudentIds.has(String(q.customerId || '')) || allowedSet.has(String(q.branchId || '')))
+            ),
+            tournaments: collections.tournaments || [],
+            products: collections.products || [],
+            categories: collections.categories || [],
+            feedbackMessages: (collections.feedbackMessages || []).filter(fb =>
+              fb && (
+                allowedSet.has(String(fb.branchId || '')) ||
+                myBranchNames.has(String(fb.branchName || '').toLowerCase().trim()) ||
+                myStudentIds.has(String(fb.authorId || '')) ||
+                myCoachIds.has(String(fb.authorId || ''))
+              )
+            ),
+            profileChangeRequests: (collections.profileChangeRequests || []).filter(r =>
+              r && (myStudentIds.has(String(r.targetId || '')) || myCoachIds.has(String(r.targetId || '')))
+            )
+          };
+          const scopedSettings = settings.settings ? { settings: settings.settings } : {};
+          return json({ ok: true, profileLinked: true, user: authUser, collections: scopedCollections, settings: scopedSettings, ts: new Date().toISOString() }, 200, secHeaders);
+        }
+
         return json({ ok: true, profileLinked: true, user: authUser, collections, settings, ts: new Date().toISOString() }, 200, secHeaders);
       }
 
@@ -1246,6 +1318,22 @@ export default {
           profileChangeRequests = profileChangeRequests.filter(r =>
             r && (myIds.has(String(r.targetId || '')) || (cleanEmCheck && String(r.requesterEmail || '').toLowerCase().trim() === cleanEmCheck))
           );
+        } else if (roleLowerGet === 'branch_admin' || (roleLowerGet !== 'admin' && Array.isArray(authUser.allowedBranchIds) && authUser.allowedBranchIds.length > 0)) {
+          const allowedSet = new Set((authUser.allowedBranchIds || []).map(String).filter(Boolean));
+          const { results: brRows } = await env.DB.prepare("SELECT id, data FROM records WHERE collection = 'branches' AND deleted = 0").all();
+          const myBranchNames = new Set();
+          (brRows || []).forEach(r => {
+            try {
+              const d = JSON.parse(r.data);
+              if (allowedSet.has(String(d?.id || r.id || '')) && d?.name) myBranchNames.add(String(d.name).toLowerCase().trim());
+            } catch (_) {}
+          });
+          threads = threads.filter(fb =>
+            fb && (allowedSet.has(String(fb.branchId || '')) || myBranchNames.has(String(fb.branchName || '').toLowerCase().trim()))
+          );
+          profileChangeRequests = profileChangeRequests.filter(r =>
+            r && (allowedSet.has(String(r.branchId || '')) || myBranchNames.has(String(r.branchName || '').toLowerCase().trim()))
+          );
         }
 
         threads.sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
@@ -1389,11 +1477,26 @@ export default {
         }
 
         const now = new Date().toISOString();
+        const isBranchScopedWriter = authUser.role === 'branch_admin' || (authUser.role !== 'admin' && Array.isArray(authUser.allowedBranchIds) && authUser.allowedBranchIds.length > 0);
+        const writerBranchSet = new Set((authUser.allowedBranchIds || []).map(String).filter(Boolean));
+        const branchAdminAllowedCols = new Set([
+          'customers', 'attendanceSessions', 'coachAttendanceLogs', 'classSchedules',
+          'orders', 'payments', 'quotations', 'tournaments', 'feedbackMessages',
+          'profileChangeRequests', 'coachPayments', 'auditLogs', 'branches', 'coaches'
+        ]);
         const stmts = [];
         for (const item of upserts) {
           if (!item?.collection || !item?.id) continue;
           const col = String(item.collection);
           if (!ALLOWED_COLLECTIONS.has(col)) continue;
+          if (isBranchScopedWriter) {
+            if (!branchAdminAllowedCols.has(col)) continue;
+            if (col === 'branches' && !writerBranchSet.has(String(item.id))) continue;
+            if (col === 'customers' && item.data?.branchId && !writerBranchSet.has(String(item.data.branchId))) continue;
+            if (col === 'attendanceSessions' && item.data?.branchId && !writerBranchSet.has(String(item.data.branchId))) continue;
+            if (col === 'classSchedules' && item.data?.branchId && !writerBranchSet.has(String(item.data.branchId))) continue;
+            if (col === 'coachAttendanceLogs' && item.data?.branchId && !writerBranchSet.has(String(item.data.branchId))) continue;
+          }
           if (col === 'auditLogs') {
             stmts.push(
               env.DB.prepare('INSERT OR IGNORE INTO records (collection, id, data, updated_at, deleted) VALUES (?, ?, ?, ?, 0)')
@@ -1410,6 +1513,9 @@ export default {
         for (const del of deletes) {
           if (!del?.collection || !del?.id) continue;
           const col = String(del.collection);
+          if (isBranchScopedWriter && (col === 'branches' || col === 'coaches' || col === 'customers' || col === 'products' || col === 'suppliers')) {
+            continue;
+          }
           if (col === 'auditLogs') {
             await logSecurityEvent(env, { eventType: 'audit_tamper_blocked', ip, country, path, email: authUser.email, detail: String(del.id) });
             continue;
@@ -1421,6 +1527,7 @@ export default {
           );
         }
         for (const [k, v] of Object.entries(settings || {})) {
+          if (isBranchScopedWriter) continue;
           const key = String(k);
           if (!ALLOWED_KV_KEYS.has(key)) continue;
           if ((key === 'superAdmins' || key === 'primaryAdmins') && authUser.role !== 'admin') {

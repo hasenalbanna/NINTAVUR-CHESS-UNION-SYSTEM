@@ -1936,8 +1936,13 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                       <option value="FI (FIDE Instructor)">FI (FIDE Instructor)</option>
                       <option value="FM (FIDE Master)">FM (FIDE Master)</option>
                       <option value="WFM (Woman FIDE Master)">WFM (Woman FIDE Master)</option>
+                      <option value="CM (Candidate Master)">CM (Candidate Master)</option>
                       <option value="IM (International Master)">IM (International Master)</option>
                       <option value="GM (Grandmaster)">GM (Grandmaster)</option>
+                      <option value="AGM (Arena Grandmaster)">AGM (Arena Grandmaster)</option>
+                      <option value="AIM (Arena International Master)">AIM (Arena International Master)</option>
+                      <option value="AFM (Arena FIDE Master)">AFM (Arena FIDE Master)</option>
+                      <option value="ACM (Arena Candidate Master)">ACM (Arena Candidate Master)</option>
                       <option value="NI (National Instructor)">NI (National Instructor)</option>
                     </select>
                   </div>

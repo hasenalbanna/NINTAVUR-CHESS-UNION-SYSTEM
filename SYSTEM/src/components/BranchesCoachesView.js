@@ -33,6 +33,26 @@ let branchStudentSearch = '';
 let branchFeeFilter = 'ALL'; // 'ALL' | 'Paid' | 'Free' | 'Due'
 let branchStudentSort = 'DEFAULT'; // 'DEFAULT' | 'NAME_ASC' | 'MONEY_DESC' | 'MONEY_ASC' | 'FREE_FIRST' | 'PAID_FIRST' | 'DUE_FIRST'
 
+function getCoachesForBranch(coachesList, branch) {
+  if (!branch) return [];
+  const bId = String(branch.id || '');
+  const bName = String(branch.name || '').toLowerCase().trim();
+  const explicitIds = Array.isArray(branch.coachIds) ? branch.coachIds.map(String) : [];
+  return (Array.isArray(coachesList) ? coachesList : []).filter(c => {
+    if (!c) return false;
+    const cid = String(c.id || '');
+    const cBranchIds = Array.isArray(c.branchIds) ? c.branchIds.map(String) : [];
+    return (
+      (bId && String(c.branchId || '') === bId) ||
+      (bId && cBranchIds.includes(bId)) ||
+      (cid && explicitIds.includes(cid)) ||
+      (branch.headCoachId && cid === String(branch.headCoachId)) ||
+      (branch.headCoachName && c.name && String(c.name).toLowerCase().trim() === String(branch.headCoachName).toLowerCase().trim()) ||
+      (bName && c.branchName && String(c.branchName).toLowerCase().trim() === bName)
+    );
+  });
+}
+
 function renderChessBackdropSvg(theme, uidKey) {
   const uid = `bg-${uidKey}`;
   return `
@@ -493,7 +513,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           const totalUnpaidMonths = branchStudents.reduce((acc, s) => acc + (studentRealFeeMap.get(s.id)?.dueCount || 0), 0);
           const dueStudents = branchStudents.filter(s => getCurMoStatus(s) === 'Due');
           const paidStuCount = Math.max(0, enrolledCount - dueStudents.length - frozenStuCount);
-          const branchCoaches = coaches.filter(c => c.branchId === activeBranch?.id || c.name === activeBranch?.headCoachName);
+          const branchCoaches = getCoachesForBranch(coaches, activeBranch);
           const coachPays = Array.isArray(store.coachPayments) ? store.coachPayments : [];
           const coachesPaidCount = branchCoaches.filter(c => coachPays.some(p => p.coachId === c.id && p.month === currentMonth)).length;
           const totalStipend = coachPays
@@ -565,7 +585,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             ${Icon('users', { size: 13 })}<span>Students</span>
           </button>
           <button type="button" role="tab" aria-selected="${activeBranchSection === 'coaches'}" class="pk-branch-subtab-btn ${activeBranchSection === 'coaches' ? 'is-active' : ''}" data-section="coaches">
-            ${Icon('award', { size: 13 })}<span>Coaches (${coaches.length})</span>
+            ${Icon('award', { size: 13 })}<span>Coaches (${getCoachesForBranch(coaches, activeBranch).length})</span>
           </button>
           <button type="button" role="tab" aria-selected="${activeBranchSection === 'payroll'}" class="pk-branch-subtab-btn ${activeBranchSection === 'payroll' ? 'is-active' : ''}" data-section="payroll">
             ${Icon('wallet', { size: 13 })}<span>Payroll</span>
@@ -911,13 +931,13 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         </div>
         `) : ''}
 
-        ${activeBranchSection === 'coaches' ? renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, selectedDate, coachLogs, classSchedules, selectedBranchCoachScheduleMap) : ''}
+        ${activeBranchSection === 'coaches' ? renderBranchCoachesAttendanceTabHtml(getCoachesForBranch(coaches, activeBranch), activeBranch, selectedDate, coachLogs, classSchedules, selectedBranchCoachScheduleMap) : ''}
 
         ${activeBranchSection === 'payroll' ? `
         <!-- SECTION 2 (FULL WIDTH): ADMIN-DEFINED BRANCH COACH PAYROLL & LEDGER -->
         <div class="ds-card" id="branch-coach-payroll-card" style="padding:14px 16px;margin:0;display:flex;flex-direction:column;gap:14px;">
           ${(() => {
-            const branchCoaches = coaches.filter(c => c.branchId === activeBranch?.id || c.name === activeBranch?.headCoachName);
+            const branchCoaches = getCoachesForBranch(coaches, activeBranch);
             const curMonth = new Date().toISOString().slice(0, 7);
             const coachPays = Array.isArray(store.coachPayments) ? store.coachPayments : [];
             const branchPayHistory = coachPays
@@ -1214,6 +1234,72 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                 </button>
               </div>
             </div>
+
+            ${(!store.isBranchAdmin?.() && store.can?.('users.manage')) ? (() => {
+              const branchCoachesForAdmin = getCoachesForBranch(coaches, activeBranch);
+              const assignedBranchAdmins = (store.users || []).filter(u =>
+                u && u.active !== false && (
+                  String(u.role || '').toLowerCase() === 'branch_admin' ||
+                  (Array.isArray(u.allowedBranchIds) && u.allowedBranchIds.length > 0)
+                ) && Array.isArray(u.allowedBranchIds) && u.allowedBranchIds.map(String).includes(String(activeBranch.id))
+              );
+              return `
+                <!-- Card 3: Branch Admin Access (Gmail Full Control for THIS Branch Only) -->
+                <div class="ds-card" style="padding:18px 20px;border:1.5px solid rgba(37,99,235,0.28);">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+                    <div style="display:flex;align-items:center;gap:10px;">
+                      <div class="ds-icon-chip primary" style="width:36px;height:36px;border-radius:10px;">${Icon('shield', { size: 17 })}</div>
+                      <div>
+                        <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);">Branch Admin Access (Gmail) — ${escapeHtml(activeBranch.name)}</h3>
+                        <p class="ds-caption" style="margin:2px 0 0;">Grant a coach or administrator full student, attendance, class &amp; fee management strictly for <strong>${escapeHtml(activeBranch.name)}</strong> only.</p>
+                      </div>
+                    </div>
+                    <span class="ds-badge primary">${assignedBranchAdmins.length} Branch ${assignedBranchAdmins.length === 1 ? 'Admin' : 'Admins'}</span>
+                  </div>
+
+                  ${assignedBranchAdmins.length > 0 ? `
+                    <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:14px;">
+                      ${assignedBranchAdmins.map(u => `
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 12px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
+                          <div style="min-width:0;">
+                            <div style="font-size:13px;font-weight:800;color:var(--ds-text);">${escapeHtml(u.name || 'Branch Admin')} <span class="ds-badge success" style="font-size:10px;margin-left:4px;">Branch Admin</span></div>
+                            <div class="ds-caption">${escapeHtml(u.email)} · Google Sign-In ${u.allow_google !== false ? 'Enabled' : 'Disabled'} · Scoped to ${escapeHtml(activeBranch.name)}</div>
+                          </div>
+                          <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm br-admin-revoke-btn" data-user-id="${escapeHtml(u.id)}" style="color:var(--ds-danger);border-color:var(--ds-danger-border);">
+                            Remove Access
+                          </button>
+                        </div>
+                      `).join('')}
+                    </div>
+                  ` : ''}
+
+                  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;padding:12px;border-radius:12px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
+                    <div>
+                      <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Pick Coach in This Branch (optional)</label>
+                      <select id="br-admin-coach-pick" class="ds-select">
+                        <option value="">-- Enter Gmail manually or pick coach --</option>
+                        ${(branchCoachesForAdmin.length > 0 ? branchCoachesForAdmin : coaches).map(c => `
+                          <option value="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name || '')}" data-email="${escapeHtml(c.email || '')}">${escapeHtml(c.name)}${c.email ? ' (' + escapeHtml(c.email) + ')' : ''}</option>
+                        `).join('')}
+                      </select>
+                    </div>
+                    <div>
+                      <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Branch Admin Name *</label>
+                      <input id="br-admin-name" class="ds-input" placeholder="e.g. AR. Abdul Althaf" />
+                    </div>
+                    <div>
+                      <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Gmail Address *</label>
+                      <input id="br-admin-email" type="email" class="ds-input" placeholder="coach@gmail.com" />
+                    </div>
+                    <div style="display:flex;align-items:flex-end;">
+                      <button type="button" id="br-admin-grant-btn" class="ds-btn ds-btn-primary" style="width:100%;">
+                        ${Icon('shield', { size: 14 })}<span>Grant Branch Admin</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              `;
+            })() : ''}
           </div>
           `;
         })() : ''}
@@ -1351,7 +1437,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                     </div>
                     <div id="br-transfer-coaches-list" style="max-height:110px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;padding:4px;border-radius:8px;background:var(--ds-surface);border:1px solid var(--ds-border);">
                       ${coaches.length === 0 ? `<div class="ds-caption" style="padding:6px;text-align:center;">No existing coaches found.</div>` : coaches.map(c => {
-                        const alreadyHere = Boolean(editBranch && (c.branchId === editBranch.id || c.id === editBranch.headCoachId));
+                        const alreadyHere = Boolean(editBranch && getCoachesForBranch([c], editBranch).length > 0);
                         return `
                           <label class="br-transfer-coach-item" data-search="${escapeHtml(`${c.name || ''} ${c.branchName || ''} ${c.post || ''}`.toLowerCase())}" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 7px;border-radius:6px;cursor:pointer;font-size:11.5px;">
                             <span style="display:flex;align-items:center;gap:6px;min-width:0;">
@@ -1467,6 +1553,10 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           'FM (FIDE Master)',
           'WFM (Woman FIDE Master)',
           'CM (Candidate Master)',
+          'AGM (Arena Grandmaster)',
+          'AIM (Arena International Master)',
+          'AFM (Arena FIDE Master)',
+          'ACM (Arena Candidate Master)',
           'FI (FIDE Instructor)',
           'NI (National Instructor)'
         ];
@@ -2847,6 +2937,94 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       renderBranchesCoachesView(container);
     });
 
+    // Branch Settings: Quick-Assign / Revoke Branch Admin (Gmail Scoped to activeBranch)
+    const brAdminCoachPick = container.querySelector('#br-admin-coach-pick');
+    if (brAdminCoachPick) {
+      brAdminCoachPick.onchange = () => {
+        const opt = brAdminCoachPick.options[brAdminCoachPick.selectedIndex];
+        const nm = opt?.getAttribute('data-name') || '';
+        const em = opt?.getAttribute('data-email') || '';
+        const nameInp = container.querySelector('#br-admin-name');
+        const emailInp = container.querySelector('#br-admin-email');
+        if (nm && nameInp) nameInp.value = nm;
+        if (em && emailInp) emailInp.value = em;
+      };
+    }
+
+    container.querySelector('#br-admin-grant-btn')?.addEventListener('click', async (ev) => {
+      if (!activeBranch) return;
+      const name = container.querySelector('#br-admin-name')?.value?.trim() || '';
+      const email = container.querySelector('#br-admin-email')?.value?.trim().toLowerCase() || '';
+      const pickedCoachId = container.querySelector('#br-admin-coach-pick')?.value || undefined;
+      if (!name || !email || !email.includes('@')) {
+        showToast('Enter a valid Name and Gmail address for the Branch Admin.', 'error');
+        return;
+      }
+      const btn = ev.currentTarget;
+      btn.disabled = true;
+      try {
+        const existingUser = (store.users || []).find(u => String(u.email || '').toLowerCase().trim() === email);
+        const branchAdminPages = ['dashboard', 'branches_coaches', 'customers', 'shop_pos', 'payments', 'purchase_history', 'feedback_chat', 'tournaments'];
+        const branchAdminActions = ['pos.sell', 'pos.discount', 'customers.manage', 'branches.manage', 'coaches.manage', 'invoice.edit', 'tournaments.manage'];
+        if (existingUser) {
+          const prevBranchIds = Array.isArray(existingUser.allowedBranchIds) ? existingUser.allowedBranchIds.map(String) : [];
+          const nextBranchIds = Array.from(new Set([...prevBranchIds, String(activeBranch.id)]));
+          await store.updateCompanyUser(existingUser.id, {
+            name: name || existingUser.name,
+            role: 'branch_admin',
+            active: true,
+            allow_google: true,
+            coachId: pickedCoachId || existingUser.coachId,
+            allowedBranchIds: nextBranchIds,
+            allowedPages: branchAdminPages,
+            allowedActions: branchAdminActions,
+            explicitPermissions: true
+          });
+        } else {
+          await store.addCompanyUser({
+            name,
+            email,
+            role: 'branch_admin',
+            active: true,
+            allow_google: true,
+            coachId: pickedCoachId,
+            allowedBranchIds: [String(activeBranch.id)],
+            allowedPages: branchAdminPages,
+            allowedActions: branchAdminActions,
+            explicitPermissions: true
+          });
+        }
+        showToast(`${name} (${email}) now has Branch Admin Gmail access for ${activeBranch.name}!`, 'success');
+        renderBranchesCoachesView(container);
+      } catch (err) {
+        showToast(err?.message || 'Could not assign Branch Admin.', 'error');
+        btn.disabled = false;
+      }
+    });
+
+    container.querySelectorAll('.br-admin-revoke-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!activeBranch) return;
+        const uid = btn.getAttribute('data-user-id');
+        const target = (store.users || []).find(u => String(u.id) === String(uid));
+        if (!target) return;
+        const remainingBranches = (Array.isArray(target.allowedBranchIds) ? target.allowedBranchIds : [])
+          .map(String)
+          .filter(id => id !== String(activeBranch.id));
+        try {
+          if (remainingBranches.length > 0) {
+            await store.updateCompanyUser(target.id, { allowedBranchIds: remainingBranches });
+          } else {
+            await store.updateCompanyUser(target.id, { active: false, allowedBranchIds: [] });
+          }
+          showToast(`Removed ${target.name} from ${activeBranch.name} Branch Admin access.`, 'info');
+          renderBranchesCoachesView(container);
+        } catch (err) {
+          showToast(err?.message || 'Could not revoke Branch Admin access.', 'error');
+        }
+      });
+    });
+
     container.querySelectorAll('.att-lifecycle-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const sid = btn.dataset.stu;
@@ -3223,6 +3401,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       const selectedCoachIds = Array.from(container.querySelectorAll('.br-transfer-coach-chk:checked')).map(cb => cb.value);
       const selectedStudentIds = Array.from(container.querySelectorAll('.br-transfer-stu-chk:checked')).map(cb => cb.value);
       const coachId = container.querySelector('#br-coach')?.value || selectedCoachIds[0] || '';
+      const finalCoachIds = Array.from(new Set([...selectedCoachIds, ...(coachId ? [coachId] : [])].map(String).filter(Boolean)));
       const savedBranch = store.saveBranch({
         id: container.querySelector('#br-id')?.value || undefined,
         name,
@@ -3230,6 +3409,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         phone: container.querySelector('#br-phone')?.value?.trim() || '',
         address: container.querySelector('#br-address')?.value?.trim() || '',
         headCoachId: coachId,
+        coachIds: finalCoachIds,
         tablePairs: Number(container.querySelector('#br-pairs')?.value) || 6,
         capacity: Number(container.querySelector('#br-capacity')?.value) || 32,
         monthlyTarget: Number(container.querySelector('#br-target')?.value) || 150000,
@@ -3239,21 +3419,45 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       let movedCoaches = 0;
       let movedStudents = 0;
       if (savedBranch?.id) {
-        selectedCoachIds.forEach(cid => {
-          const cObj = (store.coaches || []).find(x => String(x.id) === String(cid));
-          if (cObj && String(cObj.branchId || '') !== String(savedBranch.id)) {
-            store.saveCoach({ ...cObj, branchId: savedBranch.id, branchName: savedBranch.name });
+        const bIdStr = String(savedBranch.id);
+        const selectedCoachSet = new Set(finalCoachIds);
+        (store.coaches || []).forEach(cObj => {
+          if (!cObj) return;
+          const cid = String(cObj.id || '');
+          const prevIds = Array.from(new Set([
+            ...(Array.isArray(cObj.branchIds) ? cObj.branchIds.map(String) : []),
+            ...(cObj.branchId ? [String(cObj.branchId)] : [])
+          ].filter(Boolean)));
+          const isSelected = selectedCoachSet.has(cid);
+          const alreadyHas = prevIds.includes(bIdStr);
+          if (isSelected && !alreadyHas) {
+            const nextIds = Array.from(new Set([...prevIds, bIdStr]));
+            store.saveCoach({
+              ...cObj,
+              branchIds: nextIds,
+              branchId: cObj.branchId || savedBranch.id,
+              branchName: cObj.branchName || savedBranch.name
+            });
             movedCoaches++;
+          } else if (!isSelected && alreadyHas && editingBranchId) {
+            const nextIds = prevIds.filter(id => id !== bIdStr);
+            const fallbackBr = nextIds[0] ? (store.branches || []).find(b => String(b.id) === nextIds[0]) : null;
+            store.saveCoach({
+              ...cObj,
+              branchIds: nextIds,
+              branchId: String(cObj.branchId || '') === bIdStr ? (fallbackBr?.id || '') : cObj.branchId,
+              branchName: String(cObj.branchId || '') === bIdStr ? (fallbackBr?.name || '') : cObj.branchName
+            });
           }
         });
         selectedStudentIds.forEach(sid => {
           const sObj = (store.customers || []).find(x => String(x.id) === String(sid));
-          if (sObj && String(sObj.branchId || '') !== String(savedBranch.id)) {
+          if (sObj && String(sObj.branchId || '') !== bIdStr) {
             store.saveStudent({ ...sObj, branchId: savedBranch.id, branchName: savedBranch.name });
             movedStudents++;
           }
         });
-        if (movedCoaches > 0 || movedStudents > 0) {
+        if (movedCoaches > 0 || movedStudents > 0 || finalCoachIds.length > 0) {
           store.syncAllBranchCoachesToStudents?.(savedBranch.id);
           store.syncAllBranchStudentsToSchedules?.(savedBranch.id);
         }

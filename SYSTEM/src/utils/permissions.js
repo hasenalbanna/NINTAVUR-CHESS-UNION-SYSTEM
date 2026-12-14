@@ -74,6 +74,11 @@ export const ROLE_PRESETS = {
     pages: [...ALL_PAGE_IDS],
     actions: [...NON_ADMIN_ACTIONS]
   },
+  branch_admin: {
+    label: 'Branch Admin (Assigned Branch Only)',
+    pages: ['dashboard', 'branches_coaches', 'customers', 'shop_pos', 'payments', 'purchase_history', 'feedback_chat', 'tournaments'],
+    actions: ['pos.sell', 'pos.discount', 'customers.manage', 'branches.manage', 'coaches.manage', 'invoice.edit', 'tournaments.manage']
+  },
   coach: {
     label: 'FIDE Coach / Instructor',
     pages: ['coach_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'],
@@ -125,6 +130,19 @@ export function isStudentRole(user) {
 export function isCoachRole(user) {
   if (!user) return false;
   return String(user.role || '').toLowerCase().trim() === 'coach';
+}
+
+export function isBranchAdminRole(user) {
+  if (!user) return false;
+  return String(user.role || '').toLowerCase().trim() === 'branch_admin';
+}
+
+export function getAllowedBranchIds(user) {
+  if (!user || isAdminRole(user)) return [];
+  if (Array.isArray(user.allowedBranchIds)) {
+    return user.allowedBranchIds.map(id => String(id || '').trim()).filter(Boolean);
+  }
+  return [];
 }
 
 export function getRolePreset(role) {

@@ -21,7 +21,7 @@ import {
   clearLoginFailures,
   broadcastForceLogout
 } from '../utils/securityGuard.js';
-import { canAccessPage, canPerformAction, isAdminRole, isCoachRole, isStudentRole, getRolePreset } from '../utils/permissions.js';
+import { canAccessPage, canPerformAction, isAdminRole, isBranchAdminRole, isCoachRole, isStudentRole, getAllowedBranchIds, getRolePreset } from '../utils/permissions.js';
 import { getStudentMonthlyAttendanceData, getStudentEnrolledYM } from '../utils/academyMetrics.js';
 // Unique Tab Session ID & User Activity Tracker for Multi-Tab Presence Deduplication
 const getTabSessionId = () => {
@@ -929,8 +929,8 @@ class Store {
         }, currentNamespace);
       } catch (_) {}
 
-      // Pre-hydrate from high-capacity IndexedDB for staff/admin only (never leak prior admin cache into student/coach logins)
-      const isRestrictedPortalSession = (this.isStudent() || this.isCoach()) && !this.viewAsPreview && isCloudflareConfigured();
+      // Pre-hydrate from high-capacity IndexedDB for full admins/staff only (never leak prior admin cache into student/coach/branch_admin logins)
+      const isRestrictedPortalSession = (this.isStudent() || this.isCoach() || this.isBranchAdmin()) && !this.viewAsPreview && isCloudflareConfigured();
       if (!isRestrictedPortalSession) {
         try {
           const idbState = await dbEngine.loadLatest();
@@ -1137,6 +1137,13 @@ class Store {
       ord: ids(this.orders),
       quo: ids(this.quotations),
       pay: ids(this.payments),
+      br: ids(this.branches),
+      coa: ids(this.coaches),
+      cls: ids(this.classSchedules),
+      trn: ids(this.tournaments),
+      att: ids(this.attendanceSessions),
+      catt: ids(this.coachAttendanceLogs),
+      cpay: ids(this.coachPayments),
       bin: ids(this.recycleBin),
       upl: ids(this.settings?.invoiceCustomizer?.uploadsLibrary)
     };
@@ -1164,6 +1171,13 @@ class Store {
       ord: new Map(toArray(this.orders).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
       quo: new Map(toArray(this.quotations).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
       pay: new Map(toArray(this.payments).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
+      br: new Map(toArray(this.branches).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
+      coa: new Map(toArray(this.coaches).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
+      cls: new Map(toArray(this.classSchedules).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
+      trn: new Map(toArray(this.tournaments).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
+      att: new Map(toArray(this.attendanceSessions).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
+      catt: new Map(toArray(this.coachAttendanceLogs).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
+      cpay: new Map(toArray(this.coachPayments).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
       upl: new Map(toArray(this.settings?.invoiceCustomizer?.uploadsLibrary).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0]))
     };
     let changed = false;
@@ -1274,7 +1288,7 @@ class Store {
       } catch (_) {}
     }
     if (cloudData.customers !== undefined) {
-      this.customers = (this.isStudent() && !this.viewAsPreview && isCloudflareConfigured())
+      this.customers = ((this.isStudent() || this.isBranchAdmin()) && !this.viewAsPreview && isCloudflareConfigured())
         ? toArray(cloudData.customers)
         : mergeById(this.customers, cloudData.customers, tombs, 'cust');
       this.ensureStudentMonthlyFeeHistory();
@@ -1344,12 +1358,16 @@ class Store {
       this.normalizePaymentReceiptNumbers();
     }
     if (cloudData.branches !== undefined) {
-      const mergedBranches = mergeById(this.branches, cloudData.branches, tombs, 'br');
-      if (mergedBranches.length > 0) this.branches = mergedBranches;
+      const mergedBranches = (this.isBranchAdmin() && !this.viewAsPreview && isCloudflareConfigured())
+        ? toArray(cloudData.branches)
+        : mergeById(this.branches, cloudData.branches, tombs, 'br');
+      if (mergedBranches.length > 0 || this.isBranchAdmin()) this.branches = mergedBranches;
     }
     if (cloudData.coaches !== undefined) {
-      const mergedCoaches = mergeById(this.coaches, cloudData.coaches, tombs, 'coa');
-      if (mergedCoaches.length > 0) this.coaches = mergedCoaches;
+      const mergedCoaches = (this.isBranchAdmin() && !this.viewAsPreview && isCloudflareConfigured())
+        ? toArray(cloudData.coaches)
+        : mergeById(this.coaches, cloudData.coaches, tombs, 'coa');
+      if (mergedCoaches.length > 0 || this.isBranchAdmin()) this.coaches = mergedCoaches;
     }
     if (cloudData.tournaments !== undefined) {
       const mergedTrn = mergeById(this.tournaments, cloudData.tournaments, tombs, 'trn');
@@ -1392,7 +1410,8 @@ class Store {
           allowedActions: Array.isArray(cu.allowedActions) ? cu.allowedActions : this.currentUser.allowedActions,
           explicitPermissions: cu.explicitPermissions === true ? true : undefined,
           studentId: cu.studentId || undefined,
-          coachId: cu.coachId || undefined
+          coachId: cu.coachId || undefined,
+          allowedBranchIds: Array.isArray(cu.allowedBranchIds) ? cu.allowedBranchIds : this.currentUser.allowedBranchIds
         });
         this.saveCurrentUserSession(this.currentUser);
       }
@@ -2630,6 +2649,14 @@ class Store {
   isCoach() {
     if (this.viewAsPreview?.mode === 'coach') return true;
     return isCoachRole(this.currentUser);
+  }
+
+  isBranchAdmin() {
+    return isBranchAdminRole(this.currentUser) || (!isAdminRole(this.currentUser) && getAllowedBranchIds(this.currentUser).length > 0);
+  }
+
+  getAllowedBranchIds() {
+    return getAllowedBranchIds(this.currentUser);
   }
 
   setViewAsPreview(preview = null) {
@@ -5478,10 +5505,30 @@ class Store {
 
   deleteCoach(coachId) {
     if (!Array.isArray(this.coaches)) return false;
-    const co = this.coaches.find(c => c.id === coachId);
+    const co = this.coaches.find(c => String(c.id) === String(coachId));
     if (!co) return false;
     this.recordSnapshot('Delete Coach');
-    this.coaches = this.coaches.filter(c => c.id !== coachId);
+    const nowIso = new Date().toISOString();
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    if (!this.settings.deletedIds) this.settings.deletedIds = {};
+    this.settings.deletedIds[`coa:${tombKey(co.id)}`] = `D|${nowIso}`;
+    this._persistTombstonesSync();
+    this.coaches = this.coaches.filter(c => String(c.id) !== String(coachId));
+    if (Array.isArray(this.branches)) {
+      this.branches = this.branches.map(b => {
+        if (!b) return b;
+        const hasHead = String(b.headCoachId || '') === String(coachId);
+        const hasInList = Array.isArray(b.coachIds) && b.coachIds.some(id => String(id) === String(coachId));
+        if (!hasHead && !hasInList) return b;
+        return {
+          ...b,
+          headCoachId: hasHead ? '' : b.headCoachId,
+          headCoachName: hasHead ? '' : b.headCoachName,
+          coachIds: Array.isArray(b.coachIds) ? b.coachIds.filter(id => String(id) !== String(coachId)) : b.coachIds,
+          updatedAt: nowIso
+        };
+      });
+    }
     this.syncAllBranchCoachesToStudents();
     this.persist(true, `Delete Coach ${co.name}`, true);
     this.notify();
@@ -6967,6 +7014,7 @@ class Store {
       explicitPermissions: googleUser.explicitPermissions === true ? true : undefined,
       studentId: googleUser.studentId || undefined,
       coachId: googleUser.coachId || undefined,
+      allowedBranchIds: Array.isArray(googleUser.allowedBranchIds) ? googleUser.allowedBranchIds : undefined,
       authProvider: googleUser.authProvider || 'google',
       avatar: googleUser.avatar || (googleUser.name || googleUser.displayName || email).substring(0, 2).toUpperCase()
     });
@@ -7167,6 +7215,7 @@ class Store {
       explicitPermissions: Boolean(userData.explicitPermissions),
       studentId: userData.studentId || undefined,
       coachId: userData.coachId || undefined,
+      allowedBranchIds: Array.isArray(userData.allowedBranchIds) ? userData.allowedBranchIds.map(String).filter(Boolean) : undefined,
       allowedPages: Array.isArray(userData.allowedPages)
         ? ((userData.allowedPages.length > 0 || userData.explicitPermissions || role === 'custom') ? userData.allowedPages : preset.pages)
         : preset.pages,
@@ -7194,6 +7243,7 @@ class Store {
         explicitPermissions: newUser.explicitPermissions,
         studentId: newUser.studentId,
         coachId: newUser.coachId,
+        allowedBranchIds: newUser.allowedBranchIds,
         avatar: newUser.avatar
       });
     }
@@ -7263,6 +7313,7 @@ class Store {
         explicitPermissions: merged.explicitPermissions === true ? true : undefined,
         studentId: merged.studentId || undefined,
         coachId: merged.coachId || undefined,
+        allowedBranchIds: Array.isArray(merged.allowedBranchIds) ? merged.allowedBranchIds.map(String).filter(Boolean) : undefined,
         avatar: merged.avatar
       });
     }

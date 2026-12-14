@@ -2064,6 +2064,19 @@ export function renderSettings(container, store) {
                       <div style="font-size:11.5px;color:#1E3A8A;margin-top:4px;">Unlinked student accounts stay locked until linked to a Student record. Picking a student also saves this email onto their profile.</div>
                     </div>
 
+                    <div id="new-user-branches-wrap" style="display:none;background:#ECFDF5;border:1px solid #A7F3D0;border-radius:8px;padding:0.75rem;">
+                      <label class="tts-label" style="color:#065F46;">Assigned Branch Access (Branch Admin Scope)</label>
+                      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;">
+                        ${(store.branches || []).map(br => `
+                          <label style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:8px;background:#ffffff;border:1px solid #6EE7B7;font-size:12px;font-weight:700;color:#064E3B;cursor:pointer;">
+                            <input type="checkbox" class="chk-new-user-branch" value="${escapeHtml(br.id)}" />
+                            <span>${escapeHtml(br.name)}</span>
+                          </label>
+                        `).join('')}
+                      </div>
+                      <div style="font-size:11.5px;color:#065F46;margin-top:5px;">This Branch Admin can add/edit students, mark attendance &amp; payments, and manage classes strictly for the checked branch(es) only.</div>
+                    </div>
+
                     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem;">
                       <div>
                         <label class="tts-label">Staff / Google Email</label>
@@ -3561,7 +3574,10 @@ export function renderSettings(container, store) {
       roleSelect.onchange = (e) => {
         const role = e.target.value;
         const isStu = role === 'student';
+        const isBrAdm = role === 'branch_admin';
         if (studentWrap) studentWrap.style.display = isStu ? 'block' : 'none';
+        const brWrap = container.querySelector('#new-user-branches-wrap');
+        if (brWrap) brWrap.style.display = isBrAdm ? 'block' : 'none';
         const preset = getRolePreset(role);
         if (newChecklistHost) {
           newChecklistHost.innerHTML = renderAccessChecklistsHtml('new-user', preset.pages, preset.actions, isStu);
@@ -3608,6 +3624,13 @@ export function renderSettings(container, store) {
         const allowedActions = role === 'student'
           ? []
           : Array.from(container.querySelectorAll('.chk-new-user-action:checked')).map(cb => cb.value);
+        const allowedBranchIds = role === 'branch_admin'
+          ? Array.from(container.querySelectorAll('.chk-new-user-branch:checked')).map(cb => cb.value)
+          : undefined;
+        if (role === 'branch_admin' && (!allowedBranchIds || allowedBranchIds.length === 0)) {
+          showToast('Select at least one Branch for this Branch Admin account.', 'error');
+          return;
+        }
 
         if (allowedPages.length === 0) {
           showToast('Select at least one allowed page (or create a Viewer/Student account).', 'error');
@@ -3629,6 +3652,7 @@ export function renderSettings(container, store) {
               allowedActions,
               explicitPermissions: true,
               studentId,
+              allowedBranchIds,
               allow_google
             });
             if (role === 'student' && studentId && typeof store.updateCustomer === 'function') {
@@ -3789,6 +3813,22 @@ export function renderSettings(container, store) {
                 </select>
               </div>
 
+              <div id="edit-user-branches-wrap" style="display:${initRole === 'branch_admin' || (Array.isArray(userObj.allowedBranchIds) && userObj.allowedBranchIds.length > 0) ? 'block' : 'none'};background:#ECFDF5;border:1px solid #A7F3D0;border-radius:8px;padding:0.75rem;">
+                <label class="tts-label" style="color:#065F46;">Assigned Branch Access (Branch Admin Scope)</label>
+                <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;">
+                  ${(store.branches || []).map(br => {
+                    const isBrChecked = Array.isArray(userObj.allowedBranchIds) && userObj.allowedBranchIds.map(String).includes(String(br.id));
+                    return `
+                      <label style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:8px;background:#ffffff;border:1px solid #6EE7B7;font-size:12px;font-weight:700;color:#064E3B;cursor:pointer;">
+                        <input type="checkbox" class="chk-edit-user-branch" value="${escapeHtml(br.id)}" ${isBrChecked ? 'checked' : ''} />
+                        <span>${escapeHtml(br.name)}</span>
+                      </label>
+                    `;
+                  }).join('')}
+                </div>
+                <div style="font-size:11.5px;color:#065F46;margin-top:5px;">Restricts this user to ONLY the selected branch(es) for students, attendance, classes &amp; fee billing.</div>
+              </div>
+
               <div id="edit-user-checklists-host">
                 ${renderAccessChecklistsHtml('edit-user', initPages, initActions, isStu)}
               </div>
@@ -3814,6 +3854,8 @@ export function renderSettings(container, store) {
           const nextIsStu = nextRole === 'student';
           const stuBox = modal.querySelector('#edit-user-student-wrap');
           if (stuBox) stuBox.style.display = nextIsStu ? 'block' : 'none';
+          const brBox = modal.querySelector('#edit-user-branches-wrap');
+          if (brBox) brBox.style.display = nextRole === 'branch_admin' ? 'block' : 'none';
           const preset = getRolePreset(nextRole);
           const host = modal.querySelector('#edit-user-checklists-host');
           if (host) {
@@ -3849,6 +3891,13 @@ export function renderSettings(container, store) {
           const nextActions = (nextRole === 'student' || nextRole === 'coach')
             ? []
             : Array.from(modal.querySelectorAll('.chk-edit-user-action:checked')).map(cb => cb.value);
+          const nextBranchIds = nextRole === 'branch_admin'
+            ? Array.from(modal.querySelectorAll('.chk-edit-user-branch:checked')).map(cb => cb.value)
+            : undefined;
+          if (nextRole === 'branch_admin' && (!nextBranchIds || nextBranchIds.length === 0)) {
+            showToast('Select at least 1 Branch for this Branch Admin.', 'error');
+            return;
+          }
 
           if (nextPages.length === 0) {
             showToast('Select at least 1 allowed page for this user.', 'error');
@@ -3864,6 +3913,7 @@ export function renderSettings(container, store) {
               active: nextActive,
               allow_google: nextGoogle,
               studentId: nextStudentId,
+              allowedBranchIds: nextBranchIds,
               allowedPages: nextPages,
               allowedActions: nextActions,
               explicitPermissions: true
