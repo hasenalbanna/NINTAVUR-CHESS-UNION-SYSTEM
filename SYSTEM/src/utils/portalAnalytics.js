@@ -67,6 +67,34 @@ export const PORTAL_ANALYTICS_STYLES = `
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 14px;
   }
+  .ncu-bento-card {
+    padding: 15px 17px;
+  }
+  .ncu-bento-2col {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  .ncu-bento-2col > * {
+    flex: 1 1 calc(50% - 4px);
+    min-width: 120px;
+    box-sizing: border-box;
+  }
+  .ncu-mini-4strip {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    margin-top: 10px;
+    padding: 8px 9px;
+    border-radius: 10px;
+    background: rgba(16, 185, 129, 0.08);
+    border: 1px solid rgba(16, 185, 129, 0.28);
+    text-align: center;
+  }
+  .ncu-mini-4strip > div {
+    flex: 1 1 0;
+    min-width: 0;
+  }
   .ncu-analytics-row {
     display: grid;
     grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
@@ -295,6 +323,10 @@ export const PORTAL_ANALYTICS_STYLES = `
       max-width: 100% !important;
     }
     .ncu-hist-table { min-width: 0 !important; width: 100% !important; }
+    .ncu-bento-card { padding: 12px 13px !important; }
+    .ncu-bento-2col { gap: 6px !important; }
+    .ncu-bento-2col > * { flex: 1 1 calc(50% - 4px) !important; min-width: 0 !important; }
+    .ncu-mini-4strip { padding: 7px 6px !important; gap: 4px !important; }
   }
   @media (max-width: 680px) {
     .ncu-3bento { grid-template-columns: 1fr; gap: 10px; }

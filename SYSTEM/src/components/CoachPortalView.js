@@ -419,43 +419,43 @@ export function renderCoachPortalView(container, store, switchTab = null) {
         <!-- 3-Column Bento Info Row (Coach Info • Teaching Summary • Upcoming Classes) -->
         <div class="ncu-3bento">
           <!-- Card 1: Personal & Coach Information -->
-          <section class="ds-card" style="padding:16px 18px;">
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+          <section class="ds-card ncu-bento-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
               <div style="display:flex;align-items:center;gap:8px;">
                 <span class="ds-icon-chip primary" style="width:28px;height:28px;border-radius:8px;">${Icon('user', { size: 14 })}</span>
                 <h3 style="margin:0;font-size:14px;font-weight:800;color:var(--ds-text);">Coach Information</h3>
               </div>
               <button type="button" id="cp-card-edit-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="font-size:11px;padding:3px 9px;min-height:26px;">Edit</button>
             </div>
-            <div style="display:flex;flex-direction:column;gap:9px;font-size:12.5px;">
-              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
-                <div>
-                  <div class="ds-caption" style="font-size:10px;text-transform:uppercase;">Name (Admin Managed)</div>
-                  <div style="font-weight:800;color:var(--ds-text);">${escapeHtml(coach.name)}</div>
+            <div style="display:flex;flex-direction:column;gap:7px;font-size:12px;">
+              <div class="ncu-bento-2col">
+                <div style="padding:7px 9px;border-radius:8px;background:var(--ds-surface-2);display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                  <div style="min-width:0;">
+                    <div class="ds-caption" style="font-size:9.5px;text-transform:uppercase;">Name</div>
+                    <div style="font-weight:800;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(coach.name)}</div>
+                  </div>
+                  <button type="button" id="cp-card-namereq-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="font-size:10px;padding:2px 6px;min-height:22px;flex-shrink:0;">Rename</button>
                 </div>
-                <button type="button" id="cp-card-namereq-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="font-size:10px;padding:2px 7px;min-height:22px;">Rename Req</button>
-              </div>
-              <div>
-                <div class="ds-caption" style="font-size:10px;text-transform:uppercase;">Email</div>
-                <div style="font-weight:600;color:var(--ds-text);word-break:break-all;">${escapeHtml(coach.email || user.email || 'Not linked')}</div>
-              </div>
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-                <div>
-                  <div class="ds-caption" style="font-size:10px;text-transform:uppercase;">Phone / WA</div>
-                  <div style="font-weight:600;color:var(--ds-text);">${escapeHtml(coach.phone || coach.whatsapp || 'Not set')}</div>
+                <div style="padding:7px 9px;border-radius:8px;background:var(--ds-surface-2);min-width:0;">
+                  <div class="ds-caption" style="font-size:9.5px;text-transform:uppercase;">Email</div>
+                  <div style="font-weight:600;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(coach.email || user.email || '')}">${escapeHtml(coach.email || user.email || 'Not linked')}</div>
                 </div>
-                <div>
-                  <div class="ds-caption" style="font-size:10px;text-transform:uppercase;">FIDE ID / Exp</div>
+                <div style="padding:7px 9px;border-radius:8px;background:var(--ds-surface-2);">
+                  <div class="ds-caption" style="font-size:9.5px;text-transform:uppercase;">Phone / WA</div>
+                  <div style="font-weight:600;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(coach.phone || coach.whatsapp || 'Not set')}</div>
+                </div>
+                <div style="padding:7px 9px;border-radius:8px;background:var(--ds-surface-2);">
+                  <div class="ds-caption" style="font-size:9.5px;text-transform:uppercase;">FIDE ID / Exp</div>
                   <div style="font-weight:600;color:var(--ds-text);">${escapeHtml(coach.fideId || 'N/A')} · ${Number(coach.experienceYears) || 5}y</div>
                 </div>
               </div>
-              <div>
-                <div class="ds-caption" style="font-size:10px;text-transform:uppercase;">Curriculum / Qualifications</div>
+              <div style="padding:7px 9px;border-radius:8px;background:var(--ds-surface-2);">
+                <div class="ds-caption" style="font-size:9.5px;text-transform:uppercase;">Curriculum / Qualifications</div>
                 <div style="font-weight:600;color:var(--ds-text);">${escapeHtml(coach.specialization || 'Chess Coaching')}${coach.qualifications ? ` · ${escapeHtml(coach.qualifications)}` : ''}</div>
               </div>
               ${coach.address ? `
-                <div>
-                  <div class="ds-caption" style="font-size:10px;text-transform:uppercase;">Address</div>
+                <div style="padding:7px 9px;border-radius:8px;background:var(--ds-surface-2);">
+                  <div class="ds-caption" style="font-size:9.5px;text-transform:uppercase;">Address</div>
                   <div style="font-weight:600;color:var(--ds-text);">${escapeHtml(coach.address)}</div>
                 </div>
               ` : ''}
@@ -463,43 +463,43 @@ export function renderCoachPortalView(container, store, switchTab = null) {
           </section>
 
           <!-- Card 2: Coaching Period & Live Class Progress -->
-          <section class="ds-card" style="padding:16px 18px;display:flex;flex-direction:column;justify-content:space-between;">
+          <section class="ds-card ncu-bento-card" style="display:flex;flex-direction:column;justify-content:space-between;">
             <div>
-              <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
                 <span class="ds-icon-chip success" style="width:28px;height:28px;border-radius:8px;">${Icon('calendar-check', { size: 14 })}</span>
                 <h3 style="margin:0;font-size:14px;font-weight:800;color:var(--ds-text);">Branch Coaching Summary</h3>
               </div>
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-                <div style="padding:9px 10px;border-radius:9px;background:var(--ds-surface-2);">
-                  <div class="ds-caption" style="font-size:10px;">BRANCH</div>
-                  <div style="font-weight:700;font-size:12px;color:var(--ds-text);margin-top:2px;">${escapeHtml(branchLabel)}</div>
+              <div class="ncu-bento-2col">
+                <div style="padding:8px 10px;border-radius:9px;background:var(--ds-surface-2);">
+                  <div class="ds-caption" style="font-size:9.5px;">BRANCH</div>
+                  <div style="font-weight:700;font-size:12px;color:var(--ds-text);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(branchLabel)}</div>
                 </div>
-                <div style="padding:9px 10px;border-radius:9px;background:var(--ds-surface-2);">
-                  <div class="ds-caption" style="font-size:10px;">POST / FLOOR</div>
+                <div style="padding:8px 10px;border-radius:9px;background:var(--ds-surface-2);">
+                  <div class="ds-caption" style="font-size:9.5px;">POST / FLOOR</div>
                   <div style="font-weight:700;font-size:12px;color:var(--ds-text);margin-top:2px;">${escapeHtml(coach.post || 'FIDE Coach')} · F${floorNum}</div>
                 </div>
-                <div style="padding:9px 10px;border-radius:9px;background:var(--ds-surface-2);">
-                  <div class="ds-caption" style="font-size:10px;">AVAILABILITY</div>
+                <div style="padding:8px 10px;border-radius:9px;background:var(--ds-surface-2);">
+                  <div class="ds-caption" style="font-size:9.5px;">AVAILABILITY</div>
                   <div style="font-weight:700;font-size:12px;color:var(--ds-text);margin-top:2px;">${escapeHtml(coach.availability || assignedBranch?.schedule || 'Scheduled Days')}</div>
                 </div>
-                <div style="padding:9px 10px;border-radius:9px;background:var(--ds-surface-2);">
-                  <div class="ds-caption" style="font-size:10px;">ATTENDANCE RATE</div>
+                <div style="padding:8px 10px;border-radius:9px;background:var(--ds-surface-2);">
+                  <div class="ds-caption" style="font-size:9.5px;">ATTENDANCE RATE</div>
                   <div style="font-weight:800;font-size:12px;color:#10b981;margin-top:2px;" class="ds-num">${coachAttPct}% (${coachAttendedCount}/${branchTotalClasses})</div>
                 </div>
               </div>
             </div>
 
-            <!-- Compact 4-Metric Strip inside Card -->
-            <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px;padding:9px 10px;border-radius:10px;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.28);text-align:center;">
-              <div><div class="ds-num" style="font-size:16px;font-weight:900;color:#059669;">${branchTotalClasses}</div><div style="font-size:9px;font-weight:800;color:var(--ds-text-muted);">CLASSES</div></div>
-              <div><div class="ds-num" style="font-size:16px;font-weight:900;color:#2563eb;">${coachAttendedCount}</div><div style="font-size:9px;font-weight:800;color:var(--ds-text-muted);">PRESENT</div></div>
-              <div><div class="ds-num" style="font-size:16px;font-weight:900;color:#7c3aed;">${totalTeachingHours}h</div><div style="font-size:9px;font-weight:800;color:var(--ds-text-muted);">HOURS</div></div>
-              <div><div class="ds-num" style="font-size:16px;font-weight:900;color:#059669;">${myStudents.length}</div><div style="font-size:9px;font-weight:800;color:var(--ds-text-muted);">STUDENTS</div></div>
+            <!-- Compact 1-Row 4-Metric Strip inside Card -->
+            <div class="ncu-mini-4strip">
+              <div><div class="ds-num" style="font-size:15px;font-weight:900;color:#059669;">${branchTotalClasses}</div><div style="font-size:9px;font-weight:800;color:var(--ds-text-muted);">CLASSES</div></div>
+              <div><div class="ds-num" style="font-size:15px;font-weight:900;color:#2563eb;">${coachAttendedCount}</div><div style="font-size:9px;font-weight:800;color:var(--ds-text-muted);">PRESENT</div></div>
+              <div><div class="ds-num" style="font-size:15px;font-weight:900;color:#7c3aed;">${totalTeachingHours}h</div><div style="font-size:9px;font-weight:800;color:var(--ds-text-muted);">HOURS</div></div>
+              <div><div class="ds-num" style="font-size:15px;font-weight:900;color:#059669;">${myStudents.length}</div><div style="font-size:9px;font-weight:800;color:var(--ds-text-muted);">STUDENTS</div></div>
             </div>
           </section>
 
           <!-- Card 3: Upcoming & Special Classes -->
-          <section class="ds-card" style="padding:16px 18px;display:flex;flex-direction:column;justify-content:space-between;">
+          <section class="ds-card ncu-bento-card" style="display:flex;flex-direction:column;justify-content:space-between;">
             <div>
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">
                 <div style="display:flex;align-items:center;gap:8px;">
