@@ -5124,7 +5124,7 @@ class Store {
         towerFloor: nextFloor,
         branchId: branchObj ? branchObj.id : (coachData.branchId !== undefined ? coachData.branchId : this.coaches[idx].branchId),
         branchName: branchObj ? branchObj.name : (coachData.branchName || this.coaches[idx].branchName || 'Nintavur Chess Union HQ'),
-        fideRating: Number(coachData.fideRating) || 2000,
+        fideRating: coachData.fideRating !== undefined ? (Number(coachData.fideRating) > 0 ? Number(coachData.fideRating) : 0) : (Number(this.coaches[idx].fideRating) || 0),
         commissionPct: 0,
         baseSalary: Number(coachData.baseSalary ?? this.coaches[idx].baseSalary ?? 1000),
         updatedAt: nowIso
@@ -5141,7 +5141,7 @@ class Store {
         towerFloor: nextFloor,
         fideTitle: coachData.fideTitle || 'FI (FIDE Instructor)',
         fideId: String(coachData.fideId || '').trim(),
-        fideRating: Number(coachData.fideRating) || 2000,
+        fideRating: Number(coachData.fideRating) > 0 ? Number(coachData.fideRating) : 0,
         branchId: branchObj ? branchObj.id : (coachData.branchId || (this.branches?.[0]?.id || '')),
         branchName: branchObj ? branchObj.name : (coachData.branchName || (this.branches?.[0]?.name || 'Nintavur Chess Union HQ')),
         phone: String(coachData.phone || '').trim(),

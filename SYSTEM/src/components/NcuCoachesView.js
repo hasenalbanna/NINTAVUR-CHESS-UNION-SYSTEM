@@ -20,7 +20,7 @@ function renderDirectoryCoachCardHtml(c, branches) {
   const branchLabel = assignedBranch?.name || c.branchName || 'Nintavur Chess Union HQ';
   const postLabel = c.post || c.roleTitle || 'FIDE Coach';
   const floorNum = Number(c.towerFloor) >= 1 && Number(c.towerFloor) <= 5 ? Number(c.towerFloor) : 2;
-  const ratingVal = Number(c.fideRating) || 2000;
+  const ratingVal = Number(c.fideRating) > 0 ? Number(c.fideRating) : 0;
   const yearVal = String(c.createdAt || new Date().toISOString()).slice(0, 4) || String(new Date().getFullYear());
   const photoSrc = c.photoUrl || c.photo || '';
   const specialization = c.specialization || 'Chess Coaching & Strategy';
@@ -37,7 +37,7 @@ function renderDirectoryCoachCardHtml(c, branches) {
           <div class="ncu-coa-lux-meta">
             <span>${escapeHtml(postLabel.toUpperCase())}</span>
             <span>${escapeHtml(yearVal)}</span>
-            <span class="ncu-coa-lux-star">&#9733; ${ratingVal}</span>
+            ${ratingVal > 0 ? `<span class="ncu-coa-lux-star">&#9733; ${ratingVal}</span>` : ''}
           </div>
           <div class="ncu-coa-lux-details-lbl">Details</div>
           <div class="ncu-coa-lux-lines">

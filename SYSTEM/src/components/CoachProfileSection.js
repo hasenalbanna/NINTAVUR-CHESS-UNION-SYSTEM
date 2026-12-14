@@ -478,7 +478,7 @@ export function renderCoachLuxuryCardHtml(c, branches, students, coachLogs = [])
   const branchLabel = assignedBranch?.name || c.branchName || 'Nintavur Chess Union HQ';
   const postLabel = c.post || 'FIDE Coach';
   const floorNum = Number(c.towerFloor) >= 1 && Number(c.towerFloor) <= 5 ? Number(c.towerFloor) : 2;
-  const ratingVal = Number(c.fideRating) || 2000;
+  const ratingVal = Number(c.fideRating) > 0 ? Number(c.fideRating) : 0;
   const yearVal = String(c.createdAt || new Date().toISOString()).slice(0, 4) || String(new Date().getFullYear());
   const myAttCount = coachLogs.filter(x => x && x.coachId === c.id).length;
 
@@ -491,7 +491,7 @@ export function renderCoachLuxuryCardHtml(c, branches, students, coachLogs = [])
           <div class="ncu-coa-lux-meta">
             <span>${escapeHtml(postLabel.toUpperCase())}</span>
             <span>${escapeHtml(yearVal)}</span>
-            <span class="ncu-coa-lux-star">&#9733; ${ratingVal}</span>
+            ${ratingVal > 0 ? `<span class="ncu-coa-lux-star">&#9733; ${ratingVal}</span>` : ''}
           </div>
           <div class="ncu-coa-lux-details-lbl">Details</div>
           <div class="ncu-coa-lux-lines">
@@ -589,7 +589,7 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
             <div class="ncu-coa-lux-meta" style="font-size:13px;margin-top:8px;gap:12px;">
               <span>${escapeHtml(postLabel.toUpperCase())}</span>
               <span>${escapeHtml(yearVal)}</span>
-              <span class="ncu-coa-lux-star">&#9733; ${Number(coach.fideRating) || 2000}</span>
+              ${Number(coach.fideRating) > 0 ? `<span class="ncu-coa-lux-star">&#9733; ${Number(coach.fideRating)}</span>` : ''}
               <span style="padding:2px 8px;border-radius:999px;background:rgba(212,175,99,0.18);border:1px solid rgba(212,175,99,0.45);color:#f5d58b;font-size:11px;">Tower Floor ${floorNum}</span>
             </div>
           </div>
@@ -878,7 +878,7 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
                           </span>
                         ` : ''}
                       </div>
-                      <div class="ds-caption">${escapeHtml(c.post || 'FIDE Coach')} · Tower Floor ${Number(c.towerFloor) || 2} · ★ ${Number(c.fideRating) || 2000}</div>
+                      <div class="ds-caption">${escapeHtml(c.post || 'FIDE Coach')} · Tower Floor ${Number(c.towerFloor) || 2}${Number(c.fideRating) > 0 ? ` · ★ ${Number(c.fideRating)}` : ''}</div>
                     </div>
                   </div>
                   <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">

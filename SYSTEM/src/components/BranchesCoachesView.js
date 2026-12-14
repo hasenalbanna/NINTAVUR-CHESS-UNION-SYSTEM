@@ -1684,8 +1684,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                     <input id="coa-fide" class="input" value="${escapeHtml(editCoach?.fideId || '')}" placeholder="9901234" style="width:100%;padding:8px 10px;border-radius:8px;" />
                   </div>
                   <div>
-                    <label style="font-size:11px;font-weight:700;color:var(--ds-text-muted);">FIDE Rating</label>
-                    <input id="coa-rating" type="number" value="${editCoach?.fideRating || 2050}" class="input" style="width:100%;padding:8px 10px;border-radius:8px;" />
+                    <label style="font-size:11px;font-weight:700;color:var(--ds-text-muted);">FIDE Rating (optional)</label>
+                    <input id="coa-rating" type="number" min="0" value="${editCoach ? (Number(editCoach.fideRating) > 0 ? Number(editCoach.fideRating) : '') : ''}" placeholder="Leave blank if unrated" class="input" style="width:100%;padding:8px 10px;border-radius:8px;" />
                   </div>
                   <div>
                     <label style="font-size:11px;font-weight:700;color:var(--ds-text-muted);">Email</label>
@@ -3629,7 +3629,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         fideTitle: container.querySelector('#coa-title')?.value || 'FI (FIDE Instructor)',
         branchId: container.querySelector('#coa-branch')?.value || '',
         fideId: container.querySelector('#coa-fide')?.value?.trim() || '',
-        fideRating: Number(container.querySelector('#coa-rating')?.value) || 2000,
+        fideRating: (() => { const raw = String(container.querySelector('#coa-rating')?.value ?? '').trim(); const n = Number(raw); return raw && Number.isFinite(n) && n > 0 ? n : 0; })(),
         phone: container.querySelector('#coa-phone')?.value?.trim() || '',
         email,
         portalEnabled: portalEnabled && Boolean(email),
