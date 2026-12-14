@@ -877,7 +877,7 @@ export function renderInventory(container, store, options = {}) {
             if (typeof createImageBitmap === 'function') {
               try {
                 const bmp = await createImageBitmap(file);
-                const maxDim = 760; // High-res 760px for crisp retina Shopping cards & modals
+                const maxDim = 1080; // Full-HD 1080px for crisp Retina Shopping cards & modals
                 let w = bmp.width, h = bmp.height;
                 if (w > maxDim || h > maxDim) {
                   if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
@@ -886,17 +886,19 @@ export function renderInventory(container, store, options = {}) {
                 const canvas = document.createElement('canvas');
                 canvas.width = w; canvas.height = h;
                 const ctx = canvas.getContext('2d');
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
                 ctx.fillStyle = '#ffffff';
                 ctx.fillRect(0, 0, w, h);
                 ctx.drawImage(bmp, 0, 0, w, h);
                 bmp.close(); // Immediate memory free of hardware bitmap!
 
-                let q = 0.88;
+                let q = 0.90;
                 let dataUrl = canvas.toDataURL('image/webp', q);
                 if (!dataUrl.startsWith('data:image/webp')) {
                   dataUrl = canvas.toDataURL('image/jpeg', q);
                 }
-                while (dataUrl.length > 180000 && q > 0.52) {
+                while (dataUrl.length > 350000 && q > 0.6) {
                   q -= 0.08;
                   dataUrl = canvas.toDataURL('image/jpeg', q);
                 }
@@ -919,7 +921,7 @@ export function renderInventory(container, store, options = {}) {
                 resolve(null);
               };
               img.onload = () => {
-                const maxDim = 760;
+                const maxDim = 1080;
                 let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
                 if (w > maxDim || h > maxDim) {
                   if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
@@ -928,17 +930,19 @@ export function renderInventory(container, store, options = {}) {
                 const canvas = document.createElement('canvas');
                 canvas.width = w; canvas.height = h;
                 const ctx = canvas.getContext('2d');
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
                 ctx.fillStyle = '#ffffff';
                 ctx.fillRect(0, 0, w, h);
                 ctx.drawImage(img, 0, 0, w, h);
                 try { URL.revokeObjectURL(blobUrl); } catch (_) {} // Immediate cleanup of blob reference
 
-                let q = 0.88;
+                let q = 0.90;
                 let dataUrl = canvas.toDataURL('image/webp', q);
                 if (!dataUrl.startsWith('data:image/webp')) {
                   dataUrl = canvas.toDataURL('image/jpeg', q);
                 }
-                while (dataUrl.length > 180000 && q > 0.52) {
+                while (dataUrl.length > 350000 && q > 0.6) {
                   q -= 0.08;
                   dataUrl = canvas.toDataURL('image/jpeg', q);
                 }

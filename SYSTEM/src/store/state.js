@@ -1239,6 +1239,7 @@ class Store {
           const customImgs = JSON.parse(rawCustomImgs);
           if (customImgs && typeof customImgs === 'object') {
             this.products.forEach(p => {
+              if (p.imageUrl && p.imageUrl.trim() && p.imageUrl !== '/assets/thumb_cctv_camera.jpg') return;
               const savedImg = customImgs[p.id] || (p.sku ? customImgs[p.sku] : null);
               if (savedImg && savedImg.trim() && savedImg !== '/assets/thumb_cctv_camera.jpg') {
                 p.imageUrl = savedImg;
@@ -2070,6 +2071,7 @@ class Store {
           const customImgs = JSON.parse(rawCustomImgs);
           if (customImgs && typeof customImgs === 'object') {
             this.products.forEach(p => {
+              if (p.imageUrl && p.imageUrl.trim() && p.imageUrl !== '/assets/thumb_cctv_camera.jpg') return;
               const savedImg = customImgs[p.id] || (p.sku ? customImgs[p.sku] : null);
               if (savedImg && savedImg.trim() && savedImg !== '/assets/thumb_cctv_camera.jpg') {
                 p.imageUrl = savedImg;
@@ -3287,13 +3289,16 @@ class Store {
   setCustomProductImage(id, sku, imageUrl) {
     if (!id && !sku) return;
     try {
-      // Guard: do not duplicate oversized base64 payloads into 5MB localStorage (already persisted on product in DB & IndexedDB)
-      if (imageUrl && typeof imageUrl === 'string' && imageUrl.startsWith('data:') && imageUrl.length > 25000) {
-        return;
-      }
       const raw = localStorage.getItem('tts_custom_product_images');
       let map = raw ? JSON.parse(raw) : {};
       if (typeof map !== 'object' || Array.isArray(map)) map = {};
+      // Remove any old low-res localStorage entry whenever a high-res photo (> 25KB) is persisted in D1/IndexedDB
+      if (imageUrl && typeof imageUrl === 'string' && imageUrl.startsWith('data:') && imageUrl.length > 25000) {
+        if (id) delete map[id];
+        if (sku) delete map[sku];
+        safeLocalStorageSet('tts_custom_product_images', map);
+        return;
+      }
       const key = id || sku;
       if (imageUrl && imageUrl.trim() && imageUrl !== '/assets/thumb_cctv_camera.jpg') {
         map[key] = imageUrl;
