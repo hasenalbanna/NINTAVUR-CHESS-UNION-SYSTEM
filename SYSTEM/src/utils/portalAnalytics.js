@@ -98,6 +98,90 @@ export const PORTAL_ANALYTICS_STYLES = `
     color: #ffffff;
     box-shadow: 0 4px 12px rgba(16, 185, 129, 0.32);
   }
+  .ncu-analytics-row > *, .ncu-3bento > * {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .ncu-sp-root > section, .ncu-cp-root > section {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .ncu-cmp-plot {
+    position: relative;
+    padding-left: 28px;
+    padding-top: 10px;
+  }
+  .ncu-cmp-gridlines {
+    position: relative;
+    height: 150px;
+  }
+  .ncu-cmp-cols {
+    position: absolute;
+    left: 32px;
+    right: 4px;
+    top: 10px;
+    height: 150px;
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 10px;
+    align-items: flex-end;
+  }
+  .ncu-cmp-pair {
+    flex: 1 1 0;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 6px;
+    height: 150px;
+    min-width: 0;
+  }
+  .ncu-cmp-bar-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    min-width: 0;
+  }
+  .ncu-cmp-bar {
+    width: 24px;
+    border-radius: 7px 7px 3px 3px;
+    transition: height 0.25s ease;
+  }
+  .ncu-cmp-labels {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 10px;
+    margin-top: 8px;
+    text-align: center;
+  }
+  .ncu-cmp-label-col {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .ncu-hm-row {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 4px;
+  }
+  .ncu-hm-wday {
+    width: 28px;
+    flex-shrink: 0;
+    font-size: 9.5px;
+    font-weight: 600;
+    color: var(--ds-text-muted);
+  }
+  .ncu-table-wrap {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    border: 1px solid var(--ds-border);
+    border-radius: 12px;
+    box-sizing: border-box;
+  }
   .ncu-hist-table {
     width: 100%;
     border-collapse: collapse;
@@ -135,6 +219,13 @@ export const PORTAL_ANALYTICS_STYLES = `
     .ncu-tile-card { min-height: 88px; padding: 12px 13px; }
     .ncu-pill-tabs { width: 100%; border-radius: 14px; justify-content: center; }
     .ncu-pill-tab { padding: 6px 11px; font-size: 11.5px; }
+    .ncu-cmp-cols { gap: 4px; left: 26px; right: 0; }
+    .ncu-cmp-labels { gap: 4px; }
+    .ncu-cmp-pair { gap: 3px; }
+    .ncu-cmp-bar { width: 16px; border-radius: 5px 5px 2px 2px; }
+    .ncu-cmp-plot { padding-left: 24px; }
+    .ncu-hist-table th, .ncu-hist-table td { padding: 8px 6px; font-size: 11px; }
+    .ncu-hide-sm { display: none !important; }
   }
 `;
 
@@ -218,31 +309,33 @@ export function renderComparisonChartCardHtml({
         </div>
       </div>
 
-      <div style="position:relative;padding-left:30px;padding-top:18px;padding-bottom:8px;">
+      <div class="ncu-cmp-plot">
         <!-- Y-axis gridlines -->
-        ${[100, 75, 50, 25, 0].map(tick => `
-          <div style="position:relative;height:36px;border-top:1px dashed ${tick === 0 ? 'var(--ds-border-strong,var(--ds-border))' : 'var(--ds-border)'};${tick === 0 ? 'height:0;' : ''}">
-            <span class="ds-num" style="position:absolute;left:-30px;top:-7px;font-size:10px;color:var(--ds-text-muted);width:24px;text-align:right;">${tick}</span>
-          </div>
-        `).join('')}
+        <div class="ncu-cmp-gridlines">
+          ${[100, 75, 50, 25, 0].map((tick, idx) => `
+            <div style="position:relative;height:${idx === 4 ? '0px' : '37.5px'};border-top:1px dashed ${tick === 0 ? 'var(--ds-border-strong,var(--ds-border))' : 'var(--ds-border)'};">
+              <span class="ds-num" style="position:absolute;left:-26px;top:-7px;font-size:10px;color:var(--ds-text-muted);width:22px;text-align:right;">${tick}</span>
+            </div>
+          `).join('')}
+        </div>
 
-        <!-- Paired vertical bars overlay -->
-        <div style="position:absolute;left:36px;right:8px;top:18px;height:144px;display:grid;grid-template-columns:repeat(${Math.max(1, metrics.length)},minmax(0,1fr));gap:16px;align-items:end;">
+        <!-- Paired vertical bars overlay (Flex layout, immune to mobile grid overrides) -->
+        <div class="ncu-cmp-cols">
           ${metrics.map(m => {
             const avg = Math.max(0, Math.min(100, Math.round(Number(m.avg) || 0)));
             const you = Math.max(0, Math.min(100, Math.round(Number(m.you) || 0)));
             const pal = getBarPalette(you);
-            const avgH = Math.max(4, Math.round((avg / 100) * 144));
-            const youH = Math.max(4, Math.round((you / 100) * 144));
+            const avgH = Math.max(4, Math.round((avg / 100) * 126));
+            const youH = Math.max(4, Math.round((you / 100) * 126));
             return `
-              <div style="display:flex;align-items:flex-end;justify-content:center;gap:6px;height:144px;">
-                <div style="display:flex;flex-direction:column;align-items:center;gap:3px;">
-                  <span class="ds-num" style="font-size:10.5px;font-weight:700;color:#10b981;">${avg}%</span>
-                  <div title="${escapeHtml(baselineName)}: ${avg}%" style="width:26px;max-width:100%;height:${avgH}px;border-radius:7px 7px 3px 3px;background:rgba(16,185,129,0.16);border:1.5px solid #10b981;transition:height 0.25s ease;"></div>
+              <div class="ncu-cmp-pair">
+                <div class="ncu-cmp-bar-wrap">
+                  <span class="ds-num" style="font-size:10px;font-weight:700;color:#10b981;line-height:1;">${avg}%</span>
+                  <div class="ncu-cmp-bar" title="${escapeHtml(baselineName)}: ${avg}%" style="height:${avgH}px;background:rgba(16,185,129,0.16);border:1.5px solid #10b981;"></div>
                 </div>
-                <div style="display:flex;flex-direction:column;align-items:center;gap:3px;">
-                  <span class="ds-num" style="font-size:11px;font-weight:800;color:${pal.text};">${you}%</span>
-                  <div title="${escapeHtml(youName)}: ${you}%" style="width:26px;max-width:100%;height:${youH}px;border-radius:7px 7px 3px 3px;background:${pal.fill};box-shadow:0 4px 10px rgba(37,99,235,0.22);transition:height 0.25s ease;"></div>
+                <div class="ncu-cmp-bar-wrap">
+                  <span class="ds-num" style="font-size:10.5px;font-weight:800;color:${pal.text};line-height:1;">${you}%</span>
+                  <div class="ncu-cmp-bar" title="${escapeHtml(youName)}: ${you}%" style="height:${youH}px;background:${pal.fill};box-shadow:0 4px 10px rgba(37,99,235,0.22);"></div>
                 </div>
               </div>
             `;
@@ -250,11 +343,11 @@ export function renderComparisonChartCardHtml({
         </div>
 
         <!-- Category labels under baseline -->
-        <div style="display:grid;grid-template-columns:repeat(${Math.max(1, metrics.length)},minmax(0,1fr));gap:16px;margin-top:8px;padding-left:6px;text-align:center;">
+        <div class="ncu-cmp-labels">
           ${metrics.map(m => `
-            <div>
-              <div style="font-size:12px;font-weight:700;color:var(--ds-text);">${escapeHtml(m.label)}</div>
-              ${m.hint ? `<div class="ds-caption ds-num" style="font-size:10px;">${escapeHtml(m.hint)}</div>` : ''}
+            <div class="ncu-cmp-label-col">
+              <div style="font-size:11.5px;font-weight:700;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(m.label)}</div>
+              ${m.hint ? `<div class="ds-caption ds-num" style="font-size:9.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(m.hint)}</div>` : ''}
             </div>
           `).join('')}
         </div>
@@ -431,13 +524,13 @@ export function renderAttendanceHeatmapCardHtml({
         <div class="ncu-hm-scroll">
           <div style="display:inline-flex;flex-direction:column;gap:4px;min-width:max-content;">
             <!-- Month header row -->
-            <div style="display:grid;grid-template-columns:28px repeat(${weeks.length},${cellPx}px);gap:4px;align-items:end;margin-bottom:2px;">
-              <span></span>
+            <div class="ncu-hm-row" style="margin-bottom:2px;">
+              <span class="ncu-hm-wday"></span>
               ${weeks.map(col => {
                 const mo = col[0].monthIdx;
                 const showMo = mo !== lastMonthSeen;
                 lastMonthSeen = mo;
-                return `<span style="font-size:9.5px;font-weight:700;color:var(--ds-text-muted);white-space:nowrap;">${showMo ? MONTHS[mo] : ''}</span>`;
+                return `<span style="width:${cellPx}px;flex-shrink:0;font-size:9.5px;font-weight:700;color:var(--ds-text-muted);white-space:nowrap;">${showMo ? MONTHS[mo] : ''}</span>`;
               }).join('')}
             </div>
 
@@ -445,14 +538,14 @@ export function renderAttendanceHeatmapCardHtml({
             ${[0, 1, 2, 3, 4, 5, 6].map(rowIdx => {
               const rowLabel = rowIdx === 0 ? 'Mon' : rowIdx === 2 ? 'Wed' : rowIdx === 4 ? 'Fri' : '';
               return `
-                <div style="display:grid;grid-template-columns:28px repeat(${weeks.length},${cellPx}px);gap:4px;align-items:center;">
-                  <span style="font-size:9.5px;font-weight:600;color:var(--ds-text-muted);">${rowLabel}</span>
+                <div class="ncu-hm-row">
+                  <span class="ncu-hm-wday">${rowLabel}</span>
                   ${weeks.map(col => {
                     const cell = col[rowIdx];
                     const tip = cell.entry
                       ? `${formatPureDate(cell.iso)} • ${cell.entry.tooltip}`
                       : (cell.isFuture || cell.isBeforeStart ? '' : `${formatPureDate(cell.iso)} • No class`);
-                    return `<div class="ncu-hm-cell" data-hm-tip="${escapeHtml(tip)}" title="${escapeHtml(tip)}" style="width:${cellPx}px;height:${cellPx}px;border-radius:4px;cursor:${cell.entry ? 'pointer' : 'default'};transition:transform 0.1s ease;${getCellStyle(cell)}"></div>`;
+                    return `<div class="ncu-hm-cell" data-hm-tip="${escapeHtml(tip)}" title="${escapeHtml(tip)}" style="width:${cellPx}px;height:${cellPx}px;flex-shrink:0;border-radius:4px;cursor:${cell.entry ? 'pointer' : 'default'};transition:transform 0.1s ease;${getCellStyle(cell)}"></div>`;
                   }).join('')}
                 </div>
               `;

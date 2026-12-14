@@ -500,14 +500,14 @@ export function renderStudentPortalView(container, store) {
                 No attendance sessions recorded yet.
               </div>
             ` : `
-              <div style="overflow-x:auto;border:1px solid var(--ds-border);border-radius:12px;">
+              <div class="ncu-table-wrap">
                 <table class="ncu-hist-table">
                   <thead>
                     <tr>
                       <th>Date</th>
                       <th>Class / Topic</th>
-                      <th>Branch</th>
-                      <th>Hours</th>
+                      <th class="ncu-hide-sm">Branch</th>
+                      <th>Hrs</th>
                       <th>Status</th>
                     </tr>
                   </thead>
@@ -517,9 +517,9 @@ export function renderStudentPortalView(container, store) {
                         <td class="ds-num" style="font-weight:700;white-space:nowrap;">${escapeHtml(formatPureDate(att.date))}</td>
                         <td>
                           <div style="font-weight:700;">${escapeHtml(att.topic)}</div>
-                          ${att.isSpecialClass ? `<span style="font-size:10px;font-weight:700;color:#7c3aed;">Special Class</span>` : ''}
+                          <div class="ds-caption">${escapeHtml(att.branchName)}${att.isSpecialClass ? ' · Special' : ''}</div>
                         </td>
-                        <td>${escapeHtml(att.branchName)}</td>
+                        <td class="ncu-hide-sm">${escapeHtml(att.branchName)}</td>
                         <td class="ds-num" style="font-weight:700;">${att.present ? `${att.hours}h` : '—'}</td>
                         <td>${renderBadge({ text: att.status || (att.present ? 'Present' : 'Absent'), variant: att.present ? 'success' : 'danger' })}</td>
                       </tr>

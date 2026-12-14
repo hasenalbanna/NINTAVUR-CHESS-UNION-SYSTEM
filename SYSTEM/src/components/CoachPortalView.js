@@ -623,15 +623,15 @@ export function renderCoachPortalView(container, store, switchTab = null) {
                 No branch classes happened yet for this filter.
               </div>
             ` : `
-              <div style="overflow-x:auto;border:1px solid var(--ds-border);border-radius:12px;">
+              <div class="ncu-table-wrap">
                 <table class="ncu-hist-table">
                   <thead>
                     <tr>
                       <th>Date</th>
                       <th>Class / Topic</th>
-                      <th>From Time</th>
-                      <th>To Time</th>
-                      <th>Duration</th>
+                      <th>From</th>
+                      <th>To</th>
+                      <th class="ncu-hide-sm">Dur.</th>
                       <th>Status</th>
                     </tr>
                   </thead>
@@ -643,11 +643,11 @@ export function renderCoachPortalView(container, store, switchTab = null) {
                           <td class="ds-num" style="font-weight:700;white-space:nowrap;">${escapeHtml(formatPureDate(cls.date))}</td>
                           <td>
                             <div style="font-weight:700;">${escapeHtml(cls.title)}</div>
-                            <div class="ds-caption">${escapeHtml(cls.branchName)}${cls.isSpecialClass ? ' · Special Class' : ''}</div>
+                            <div class="ds-caption">${escapeHtml(cls.branchName)}${cls.isSpecialClass ? ' · Special' : ''}${cls.hours > 0 ? ` · ${cls.hours}h` : ''}</div>
                           </td>
                           <td class="ds-num" style="color:#059669;font-weight:700;">${escapeHtml(cls.timeFrom || '—')}</td>
                           <td class="ds-num" style="color:#d97706;font-weight:700;">${escapeHtml(cls.timeTo || '—')}</td>
-                          <td class="ds-num" style="font-weight:700;">${cls.hours > 0 ? `${cls.hours}h` : '—'}</td>
+                          <td class="ds-num ncu-hide-sm" style="font-weight:700;">${cls.hours > 0 ? `${cls.hours}h` : '—'}</td>
                           <td>${renderBadge({ text: cls.status, variant: badgeVar })}</td>
                         </tr>
                       `;
