@@ -485,6 +485,9 @@ export function renderLoginView(container, store, onLoginSuccess, onBackToHub) {
       renderLoginView(container, store, onLoginSuccess, onBackToHub);
       const cfRes = await cloudflareGoogleLogin(credential);
       const loggedUser = store.loginGoogleUser({ ...(cfRes?.user || {}), authProvider: 'google_d1' });
+      if (store.refreshCloudBootstrap) {
+        await store.refreshCloudBootstrap().catch(() => {});
+      }
       isSubmitting = false;
       if (onLoginSuccess) onLoginSuccess(loggedUser);
     } catch (err) {
@@ -569,6 +572,9 @@ export function renderLoginView(container, store, onLoginSuccess, onBackToHub) {
             const cfRes = await cloudflareLogin(email, password);
             if (cfRes?.user) {
               loggedUser = store.loginGoogleUser({ ...cfRes.user, authProvider: 'cloudflare' });
+              if (store.refreshCloudBootstrap) {
+                await store.refreshCloudBootstrap().catch(() => {});
+              }
             }
           } catch (cfErr) {
             // Fall back to local credentials if offline

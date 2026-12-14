@@ -414,6 +414,8 @@ class Store {
     this.lastSavedAt = null;
     this.isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
     this.isCloudSynced = false;
+    this.profileLinked = null;
+    this._cloudBootstrapPromise = null;
     this._firebaseReady = false; // Guard: prevent Firebase writes until initial data is loaded
     this._ownSentTimestamps = new Set();
     this._lastQuoteReconcileAt = 0;
@@ -927,16 +929,19 @@ class Store {
         }, currentNamespace);
       } catch (_) {}
 
-      // Pre-hydrate from high-capacity IndexedDB (bypasses 5MB localStorage quota limit)
-      try {
-        const idbState = await dbEngine.loadLatest();
-        if (idbState && (Array.isArray(idbState.orders) || Array.isArray(idbState.products))) {
-          console.info(`[Store : ${currentNamespace}]  Pre-hydrated state from local IndexedDB cache (${idbState.orders?.length || 0} orders, ${idbState.products?.length || 0} products).`);
-          this.applyCloudData(idbState);
-          this.notify();
+      // Pre-hydrate from high-capacity IndexedDB for staff/admin only (never leak prior admin cache into student/coach logins)
+      const isRestrictedPortalSession = (this.isStudent() || this.isCoach()) && !this.viewAsPreview && isCloudflareConfigured();
+      if (!isRestrictedPortalSession) {
+        try {
+          const idbState = await dbEngine.loadLatest();
+          if (idbState && (Array.isArray(idbState.orders) || Array.isArray(idbState.products))) {
+            console.info(`[Store : ${currentNamespace}]  Pre-hydrated state from local IndexedDB cache (${idbState.orders?.length || 0} orders, ${idbState.products?.length || 0} products).`);
+            this.applyCloudData(idbState);
+            this.notify();
+          }
+        } catch (idbErr) {
+          console.warn('[Store] IndexedDB pre-hydration note:', idbErr);
         }
-      } catch (idbErr) {
-        console.warn('[Store] IndexedDB pre-hydration note:', idbErr);
       }
 
       let firstSnapshotReceived = false;
@@ -961,6 +966,9 @@ class Store {
 
             this.applyCloudData(cloudData);
             this.ensureA4PortraitAndCustomizerFields();
+            if (Object.keys(cloudData).length > 0 || !isCloudflareConfigured() || !getCloudflareConfig()?.token) {
+              this.isCloudSynced = true;
+            }
 
             // Enable writes AFTER the first real data snapshot arrives
             if (!this._firebaseReady) {
@@ -979,18 +987,13 @@ class Store {
       // Fallback: If no snapshot arrives within 4 seconds, fetch the cloud copy directly.
       // Writes stay disabled until that copy has been merged (prevents overwriting the cloud with stale/default data).
       setTimeout(() => {
-        if (!this._firebaseReady) {
+        if (!this._firebaseReady || !this.isCloudSynced) {
           console.info(`[Store : ${currentNamespace}]  Firebase timeout fallback — fetching latest data directly.`);
-          fetchFromFirestore(currentNamespace).then(cloudData => {
-            if (cloudData) {
-              console.info(`[Store : ${currentNamespace}]  Late fetch succeeded — applying Firebase data.`);
-              this.applyCloudData(cloudData);
-              this.ensureA4PortraitAndCustomizerFields();
-            }
+          this.refreshCloudBootstrap().finally(() => {
             this._firebaseReady = true;
             this.flushDeferredSave();
             this.notify();
-          }).catch(() => {});
+          });
         }
       }, 4000);
 
@@ -1197,6 +1200,27 @@ class Store {
   // another device, or another tab; unsynced local items are never lost.
   applyCloudData(cloudData) {
     if (!cloudData || typeof cloudData !== 'object') return;
+    if (typeof cloudData.profileLinked === 'boolean') {
+      this.profileLinked = cloudData.profileLinked;
+    }
+
+    const isRestrictedScopedUser = (this.isStudent() || this.isCoach()) && !this.viewAsPreview && isCloudflareConfigured();
+    if (isRestrictedScopedUser && cloudData.profileLinked === false) {
+      this.customers = [];
+      this.coaches = [];
+      this.products = [];
+      this.orders = [];
+      this.payments = [];
+      this.branches = [];
+      this.classSchedules = [];
+      this.attendanceSessions = [];
+      this.coachAttendanceLogs = [];
+      this.coachPayments = [];
+      this.tournaments = [];
+      this.profileChangeRequests = [];
+      this.feedbackMessages = [];
+      return;
+    }
 
     const cloudSettings = (cloudData.settings && typeof cloudData.settings === 'object') ? cloudData.settings : null;
     let fastLocalTombs = {};
@@ -1250,7 +1274,9 @@ class Store {
       } catch (_) {}
     }
     if (cloudData.customers !== undefined) {
-      this.customers = mergeById(this.customers, cloudData.customers, tombs, 'cust');
+      this.customers = (this.isStudent() && !this.viewAsPreview && isCloudflareConfigured())
+        ? toArray(cloudData.customers)
+        : mergeById(this.customers, cloudData.customers, tombs, 'cust');
       this.ensureStudentMonthlyFeeHistory();
     }
     if (cloudData.suppliers !== undefined) {
@@ -1874,6 +1900,8 @@ class Store {
       this.notify();
     } catch (e) {
       this.isCloudSynced = false;
+    this.profileLinked = null;
+    this._cloudBootstrapPromise = null;
     }
   }
 
@@ -2627,6 +2655,42 @@ class Store {
     this.notify();
   }
 
+  async refreshCloudBootstrap() {
+    if (this._cloudBootstrapPromise) return this._cloudBootstrapPromise;
+    this._cloudBootstrapPromise = (async () => {
+      try {
+        const cloudData = await fetchFromFirestore();
+        if (cloudData && Object.keys(cloudData).length > 0) {
+          this.applyCloudData(cloudData);
+          this.ensureA4PortraitAndCustomizerFields();
+          this.isCloudSynced = true;
+          this.notify();
+          return true;
+        }
+      } catch (e) {
+        console.warn('[Store] refreshCloudBootstrap error:', e);
+      } finally {
+        this._cloudBootstrapPromise = null;
+      }
+      if (!isCloudflareConfigured() || !getCloudflareConfig()?.token) {
+        this.isCloudSynced = true;
+      }
+      return false;
+    })();
+    return this._cloudBootstrapPromise;
+  }
+
+  getPortalLinkState() {
+    if (!this.currentUser || this.viewAsPreview) return 'none';
+    const isStu = this.isStudent();
+    const isCoa = this.isCoach();
+    if (!isStu && !isCoa) return 'none';
+    const linked = isStu ? this.getMyStudentProfile() : this.getMyCoachProfile();
+    if (linked && this.profileLinked !== false) return 'linked';
+    if (isCloudflareConfigured() && !this.isCloudSynced) return 'verifying';
+    return 'unlinked';
+  }
+
   getMyStudentProfile() {
     const list = Array.isArray(this.customers) ? this.customers : [];
     if (this.viewAsPreview?.mode === 'student') {
@@ -2634,6 +2698,7 @@ class Store {
       return (pSid ? list.find(c => String(c.id || '') === pSid) : null) || list[0] || null;
     }
     if (!this.currentUser) return null;
+    if (this.profileLinked === false) return null;
     const sid = String(this.currentUser.studentId || '').trim();
     const email = String(this.currentUser.email || '').toLowerCase().trim();
     return (
@@ -2650,6 +2715,7 @@ class Store {
       return (pCid ? list.find(c => String(c.id || '') === pCid) : null) || list[0] || null;
     }
     if (!this.currentUser) return null;
+    if (this.profileLinked === false) return null;
     const cid = String(this.currentUser.coachId || '').trim();
     const email = String(this.currentUser.email || '').toLowerCase().trim();
     const nameLower = String(this.currentUser.name || '').toLowerCase().trim();
@@ -2814,6 +2880,8 @@ class Store {
         }).catch(err => {
           console.warn('[Store] Firebase sync notice:', err);
           this.isCloudSynced = false;
+    this.profileLinked = null;
+    this._cloudBootstrapPromise = null;
           if (this._saveSafetyTimeout) clearTimeout(this._saveSafetyTimeout);
           this.isSaving = false;
           this.notify();
@@ -6859,18 +6927,16 @@ class Store {
     });
 
     clearLoginFailures(email);
+    this.isCloudSynced = false;
+    this.profileLinked = null;
+    this.customers = [];
+    this.coaches = [];
+    this.viewAsPreview = null;
     this.currentUser = user;
     this.saveCurrentUserSession(user);
     this.updateUserPresence(user, 'LOGIN');
     // Immediately hydrate live Cloudflare D1 data after authentication
-    fetchFromFirestore().then(cloudData => {
-      if (cloudData && Object.keys(cloudData).length > 0) {
-        this.applyCloudData(cloudData);
-        this.ensureA4PortraitAndCustomizerFields();
-        this.isCloudSynced = true;
-        this.notify();
-      }
-    }).catch(() => {});
+    this.refreshCloudBootstrap().catch(() => {});
     this.logAuditAction('USER_LOGIN', `User '${user.name}' logged in (${user.authProvider})`, 'Security & Auth');
     this.notify();
     return user;
@@ -6947,12 +7013,24 @@ class Store {
     this.orders = [];
     this.products = [];
     this.customers = [];
+    this.coaches = [];
+    this.branches = [];
+    this.classSchedules = [];
+    this.attendanceSessions = [];
+    this.coachAttendanceLogs = [];
+    this.coachPayments = [];
+    this.feedbackMessages = [];
+    this.profileChangeRequests = [];
+    this.tournaments = [];
     this.quotations = [];
     this.purchases = [];
     this.suppliers = [];
     this.payments = [];
     this.auditLogs = [];
     this.recycleBin = [];
+    this.viewAsPreview = null;
+    this.isCloudSynced = false;
+    this.profileLinked = null;
     broadcastForceLogout();
     if (reason) console.info('[SecurityGuard] Logout:', reason);
     this.notify();

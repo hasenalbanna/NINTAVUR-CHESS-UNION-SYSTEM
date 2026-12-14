@@ -37,6 +37,78 @@ import { renderTopHeader, updateTopHeader } from './components/TopHeader.js';
 import { applyCreatorsBrandAndPageStyle, renderCustomCreatedPage } from './utils/creatorsEngine.js';
 import { startIdleMonitor, stopIdleMonitor, listenCrossTabLogout } from './utils/securityGuard.js';
 import { getDefaultPageForUser } from './utils/permissions.js';
+import { escapeHtml } from './utils/helpers.js';
+
+let _lastPortalLinkState = '';
+
+function renderUnlinkedPortalLockView(container, curStore, linkState = 'unlinked') {
+  if (!container) return;
+  const user = curStore?.currentUser || {};
+  const isCoach = Boolean(curStore?.isCoach?.());
+  const roleLabel = isCoach ? 'Coach' : 'Student';
+  const rawSupport = String(curStore?.settings?.whatsappNumber || curStore?.settings?.academyPhone || curStore?.settings?.phone || '').replace(/[^\d+]/g, '');
+  const waNum = rawSupport.startsWith('0') ? `94${rawSupport.slice(1)}` : rawSupport.replace(/^\+/, '');
+  const supportHref = waNum ? `https://wa.me/${encodeURIComponent(waNum)}?text=${encodeURIComponent(`Assalamu Alaikum NCU Admin, please link my ${roleLabel} account (${user.email || user.name || ''}) to my academy profile.`)}` : '';
+
+  const isVerifying = linkState === 'verifying';
+  container.innerHTML = `
+    <div id="ncu-unlinked-gate" style="min-height:100vh;width:100%;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;background:radial-gradient(circle at top right, rgba(16,185,129,0.12), transparent 45%), #070b14;color:#f8fafc;font-family:Inter,system-ui,-apple-system,sans-serif;">
+      <div style="max-width:460px;width:100%;background:rgba(15,23,42,0.92);border:1px solid rgba(148,163,184,0.22);border-radius:18px;padding:28px 24px;box-shadow:0 24px 60px rgba(0,0,0,0.55);text-align:center;">
+        <div style="width:54px;height:54px;margin:0 auto 14px;border-radius:14px;display:flex;align-items:center;justify-content:center;background:${isVerifying ? 'rgba(56,189,248,0.14)' : 'rgba(245,158,11,0.14)'};border:1px solid ${isVerifying ? 'rgba(56,189,248,0.35)' : 'rgba(245,158,11,0.38)'};color:${isVerifying ? '#38bdf8' : '#fbbf24'};">
+          ${isVerifying
+            ? '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>'
+            : '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'
+          }
+        </div>
+        <div style="font-size:10px;font-weight:800;letter-spacing:0.14em;text-transform:uppercase;color:${isVerifying ? '#38bdf8' : '#fbbf24'};margin-bottom:6px;">
+          ${isVerifying ? 'Syncing Academy Records' : 'Account Pending Admin Link'}
+        </div>
+        <h1 style="margin:0 0 10px;font-size:21px;font-weight:800;color:#ffffff;line-height:1.25;">
+          ${isVerifying ? `Checking Your ${roleLabel} Profile...` : `${roleLabel} Profile Not Linked Yet`}
+        </h1>
+        <p style="margin:0 0 14px;font-size:13.5px;line-height:1.55;color:#cbd5e1;">
+          ${isVerifying
+            ? 'Fetching your profile and class schedule securely from Nintavur Chess Union...'
+            : `Signed in as <strong style="color:#ffffff;">${escapeHtml(user.email || user.name || roleLabel)}</strong>. Your email is not linked to a ${roleLabel.toLowerCase()} record yet, so portal access, NCU Shop, and Academy Chat remain locked until an Admin links your profile.`
+          }
+        </p>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:18px;">
+          ${!isVerifying ? `
+            <button type="button" id="ncu-unlinked-retry-btn" style="width:100%;padding:10px 14px;border-radius:10px;border:1px solid rgba(52,211,153,0.45);background:rgba(16,185,129,0.16);color:#6ee7b7;font-weight:700;font-size:13px;cursor:pointer;">
+              Retry Profile Check
+            </button>
+          ` : ''}
+          ${supportHref && !isVerifying ? `
+            <a href="${supportHref}" target="_blank" rel="noopener noreferrer" style="display:block;width:100%;padding:10px 14px;border-radius:10px;background:#16a34a;color:#ffffff;font-weight:700;font-size:13px;text-decoration:none;box-sizing:border-box;">
+              Contact Admin on WhatsApp to Link
+            </a>
+          ` : ''}
+          <button type="button" id="ncu-unlinked-logout-btn" style="width:100%;padding:10px 14px;border-radius:10px;border:1px solid rgba(148,163,184,0.28);background:rgba(255,255,255,0.06);color:#e2e8f0;font-weight:700;font-size:13px;cursor:pointer;">
+            Sign Out &amp; Use Another Account
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  if (isVerifying && typeof curStore?.refreshCloudBootstrap === 'function') {
+    curStore.refreshCloudBootstrap().catch(() => {});
+  }
+  container.querySelector('#ncu-unlinked-retry-btn')?.addEventListener('click', async (ev) => {
+    const btn = ev.currentTarget;
+    btn.disabled = true;
+    btn.textContent = 'Checking...';
+    try {
+      await curStore.refreshCloudBootstrap?.();
+    } finally {
+      renderShell(true);
+    }
+  });
+  container.querySelector('#ncu-unlinked-logout-btn')?.addEventListener('click', () => {
+    curStore.logoutUser?.('Signed out from unlinked portal gate');
+    renderShell(true);
+  });
+}
 
 const _viewCache = new Map();
 let _activeRenderSeq = 0;
@@ -346,6 +418,8 @@ async function initApp() {
   // Handle browser back/forward buttons or hash navigation
   const canNavigateHash = (targetTab) => {
     if (!store.currentUser) return false;
+    const linkState = store.getPortalLinkState?.() || 'none';
+    if (linkState === 'verifying' || linkState === 'unlinked') return false;
     if (store.viewAsPreview?.mode === 'student') {
       return ['student_portal', 'ncu_shopping', 'feedback_chat'].includes(targetTab);
     }
@@ -411,8 +485,17 @@ async function initApp() {
     syncSecurityMonitors();
     if (!store.currentUser) {
       _lastUserPermSig = "";
+      _lastPortalLinkState = "";
       return;
     }
+
+    const nextLinkState = store.getPortalLinkState?.() || 'none';
+    if (_lastPortalLinkState && nextLinkState !== _lastPortalLinkState) {
+      _lastPortalLinkState = nextLinkState;
+      renderShell(true);
+      return;
+    }
+    _lastPortalLinkState = nextLinkState;
 
     const nextPermSig = JSON.stringify({
       id: store.currentUser?.id || '',
@@ -488,6 +571,11 @@ function computeViewDataSig() {
 }
 
 function switchTab(newTab, options = {}, updateUrl = true) {
+  const linkState = store.getPortalLinkState?.() || 'none';
+  if (linkState === 'verifying' || linkState === 'unlinked') {
+    renderShell(true);
+    return;
+  }
   const normTab = normalizeTab(newTab) || newTab;
   if (activeTab === 'dashboard' && normTab !== 'dashboard') {
     unmountDashboard3D();
@@ -979,12 +1067,22 @@ function renderShell(forceFullRebuild = false) {
 
   // Login Gate: require sign-in before entering the workspace
   if (!store.currentUser) {
+    _lastPortalLinkState = '';
     appRoot.innerHTML = '';
     renderLoginView(appRoot, store, () => {
       _preloadStarted = false;
       renderShell(true);
       scheduleBackgroundPreload(store);
     });
+    return;
+  }
+
+  // Strict Profile-Link Gate: unlinked Student / Coach accounts cannot enter workspace, Shop, or Chat
+  const portalLinkState = store.getPortalLinkState?.() || 'none';
+  _lastPortalLinkState = portalLinkState;
+  if (portalLinkState === 'verifying' || portalLinkState === 'unlinked') {
+    unmountDashboard3D();
+    renderUnlinkedPortalLockView(appRoot, store, portalLinkState);
     return;
   }
 

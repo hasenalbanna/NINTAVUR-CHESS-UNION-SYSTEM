@@ -814,6 +814,30 @@ export default {
             (linkedStudentId && String(c.id || '') === linkedStudentId) ||
             (cleanEmail && String(c.email || '').toLowerCase().trim() === cleanEmail)
           );
+          if (myStudents.length === 0) {
+            const safeSupport = settings.settings ? { settings: { whatsappNumber: settings.settings.whatsappNumber || '', academyPhone: settings.settings.academyPhone || '', phone: settings.settings.phone || '' } } : {};
+            return json({
+              ok: true,
+              profileLinked: false,
+              user: authUser,
+              collections: {
+                customers: [],
+                orders: [],
+                payments: [],
+                classSchedules: [],
+                attendanceSessions: [],
+                branches: [],
+                coaches: [],
+                tournaments: [],
+                profileChangeRequests: [],
+                feedbackMessages: [],
+                products: [],
+                categories: []
+              },
+              settings: safeSupport,
+              ts: new Date().toISOString()
+            }, 200, secHeaders);
+          }
           const myIds = new Set(myStudents.map(s => String(s.id || '')));
           const myBranchIds = new Set(myStudents.map(s => String(s.branchId || '')).filter(Boolean));
           const myBranchNames = new Set(myStudents.map(s => String(s.branchName || '').toLowerCase().trim()).filter(Boolean));
@@ -912,7 +936,7 @@ export default {
             scopedCollections.products = collections.products || [];
           }
           const scopedSettings = settings.settings ? { settings: settings.settings } : {};
-          return json({ ok: true, user: authUser, collections: scopedCollections, settings: scopedSettings, ts: new Date().toISOString() }, 200, secHeaders);
+          return json({ ok: true, profileLinked: true, user: authUser, collections: scopedCollections, settings: scopedSettings, ts: new Date().toISOString() }, 200, secHeaders);
         }
 
         if (authUser.role === 'coach') {
@@ -922,6 +946,29 @@ export default {
             (linkedCoachId && String(c.id || '') === linkedCoachId) ||
             (cleanEmail && String(c.email || '').toLowerCase().trim() === cleanEmail)
           );
+          if (myCoaches.length === 0) {
+            const safeSupport = settings.settings ? { settings: { whatsappNumber: settings.settings.whatsappNumber || '', academyPhone: settings.settings.academyPhone || '', phone: settings.settings.phone || '' } } : {};
+            return json({
+              ok: true,
+              profileLinked: false,
+              user: authUser,
+              collections: {
+                coaches: [],
+                customers: [],
+                branches: [],
+                classSchedules: [],
+                attendanceSessions: [],
+                coachAttendanceLogs: [],
+                coachPayments: [],
+                profileChangeRequests: [],
+                feedbackMessages: [],
+                products: [],
+                categories: []
+              },
+              settings: safeSupport,
+              ts: new Date().toISOString()
+            }, 200, secHeaders);
+          }
           const myCoachIds = new Set(myCoaches.map(c => String(c.id || '')));
           const myBranchIds = new Set(myCoaches.map(c => String(c.branchId || '')).filter(Boolean));
           const myBranchNames = new Set(myCoaches.map(c => String(c.branchName || '').toLowerCase().trim()).filter(Boolean));
@@ -992,10 +1039,10 @@ export default {
             categories: collections.categories || []
           };
           const scopedSettings = settings.settings ? { settings: settings.settings } : {};
-          return json({ ok: true, user: authUser, collections: scopedCollections, settings: scopedSettings, ts: new Date().toISOString() }, 200, secHeaders);
+          return json({ ok: true, profileLinked: true, user: authUser, collections: scopedCollections, settings: scopedSettings, ts: new Date().toISOString() }, 200, secHeaders);
         }
 
-        return json({ ok: true, user: authUser, collections, settings, ts: new Date().toISOString() }, 200, secHeaders);
+        return json({ ok: true, profileLinked: true, user: authUser, collections, settings, ts: new Date().toISOString() }, 200, secHeaders);
       }
 
       // 6B. Self-Service Profile Edit & Photo Upload + Name Change Requests (Coach & Student)
@@ -1155,6 +1202,23 @@ export default {
       if (path === '/api/portal/feedback' && request.method === 'POST') {
         if (authUser.role === 'viewer') {
           return json({ error: 'Read-Only Mode: viewer accounts cannot send feedback.' }, 403, secHeaders);
+        }
+        const roleLowerCheck = String(authUser.role || '').toLowerCase();
+        if (roleLowerCheck === 'student' || roleLowerCheck === 'coach') {
+          const colCheck = roleLowerCheck === 'coach' ? 'coaches' : 'customers';
+          const cleanEmCheck = String(authUser.email || '').toLowerCase().trim();
+          const linkedIdCheck = String(roleLowerCheck === 'coach' ? authUser.coachId || '' : authUser.studentId || '').trim();
+          const { results: recChk } = await env.DB.prepare('SELECT id, data FROM records WHERE collection = ? AND deleted = 0').bind(colCheck).all();
+          const hasLink = (recChk || []).some(r => {
+            try {
+              const d = JSON.parse(r.data);
+              return (linkedIdCheck && String(d?.id || r.id) === linkedIdCheck) ||
+                (cleanEmCheck && String(d?.email || '').toLowerCase().trim() === cleanEmCheck);
+            } catch (_) { return false; }
+          });
+          if (!hasLink) {
+            return json({ error: 'Your academy profile is not linked yet. Contact Academy Admin.' }, 403, secHeaders);
+          }
         }
         const rl = await checkIpRateLimit(env, `ip_fb:${ip}`, 40, 600000);
         if (!rl.allowed) {

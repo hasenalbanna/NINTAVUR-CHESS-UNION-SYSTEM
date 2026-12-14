@@ -148,6 +148,7 @@ export async function fetchFromFirestore() {
     const kv = res.settings || {};
     return {
       ...cols,
+      ...(typeof res.profileLinked === 'boolean' ? { profileLinked: res.profileLinked } : {}),
       ...(res.user ? { currentUser: res.user } : {}),
       ...(kv.settings ? { settings: kv.settings } : {}),
       ...(Array.isArray(kv.superAdmins) ? { superAdmins: kv.superAdmins } : {}),

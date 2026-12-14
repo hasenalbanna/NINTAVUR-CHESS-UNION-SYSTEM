@@ -2054,14 +2054,14 @@ export function renderSettings(container, store) {
                     </div>
 
                     <div id="new-user-student-wrap" style="display:none;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:8px;padding:0.75rem;">
-                      <label class="tts-label" style="color:#1E40AF;">Link to Existing Student Profile (optional)</label>
+                      <label class="tts-label" style="color:#1E40AF;">Link to Existing Student Profile</label>
                       <select id="input-new-user-student-id" class="tts-select">
-                        <option value="">-- Match automatically by Student Email --</option>
+                        <option value="">-- Match by Student Email (or pick student below) --</option>
                         ${(store.customers || []).map(stu => `
-                          <option value="${escapeHtml(stu.id)}">${escapeHtml(stu.name)} (${escapeHtml(stu.studentNo || 'Student')}${stu.email ? ' • ' + escapeHtml(stu.email) : ''})</option>
+                          <option value="${escapeHtml(stu.id)}" data-stu-name="${escapeHtml(stu.name || '')}" data-stu-email="${escapeHtml(stu.email || '')}">${escapeHtml(stu.name)} (${escapeHtml(stu.studentNo || 'Student')}${stu.email ? ' • ' + escapeHtml(stu.email) : ' • No email yet'})</option>
                         `).join('')}
                       </select>
-                      <div style="font-size:11.5px;color:#1E3A8A;margin-top:4px;">Student accounts can view ONLY their own profile, ratings, fee receipts &amp; class times.</div>
+                      <div style="font-size:11.5px;color:#1E3A8A;margin-top:4px;">Unlinked student accounts stay locked until linked to a Student record. Picking a student also saves this email onto their profile.</div>
                     </div>
 
                     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem;">
@@ -3570,6 +3570,16 @@ export function renderSettings(container, store) {
       };
     }
 
+    const newStudentSelect = container.querySelector('#input-new-user-student-id');
+    if (newStudentSelect) {
+      newStudentSelect.onchange = () => {
+        const opt = newStudentSelect.options[newStudentSelect.selectedIndex];
+        const sName = opt?.getAttribute('data-stu-name') || '';
+        const nameInput = container.querySelector('#input-new-user-name');
+        if (sName && nameInput && !nameInput.value.trim()) nameInput.value = sName;
+      };
+    }
+
     const createCompanyUserForm = container.querySelector('#form-create-company-user');
     if (createCompanyUserForm) {
       createCompanyUserForm.onsubmit = async (e) => {
@@ -3579,12 +3589,21 @@ export function renderSettings(container, store) {
         const password = container.querySelector('#input-new-user-password').value.trim();
         const allow_google = container.querySelector('#chk-new-user-google')?.checked !== false;
         const role = container.querySelector('#input-new-user-role').value;
-        const studentId = role === 'student' ? (container.querySelector('#input-new-user-student-id')?.value || undefined) : undefined;
+        let studentId = role === 'student' ? (container.querySelector('#input-new-user-student-id')?.value || undefined) : undefined;
+        if (role === 'student' && !studentId) {
+          const emailMatchedStu = (store.customers || []).find(s => String(s.email || '').toLowerCase().trim() === email);
+          if (emailMatchedStu) {
+            studentId = emailMatchedStu.id;
+          } else {
+            showToast(`Select a Student Profile to link above (no student record currently uses email '${email}').`, 'error');
+            return;
+          }
+        }
         const checkedPages = Array.from(container.querySelectorAll('.chk-new-user-page:checked')).map(cb => cb.value);
         const allowedPages = role === 'student'
-          ? Array.from(new Set(['student_portal', ...checkedPages]))
+          ? ['student_portal', 'ncu_shopping', 'feedback_chat']
           : role === 'coach'
-            ? Array.from(new Set(['coach_portal', ...checkedPages]))
+            ? ['coach_portal', 'ncu_shopping', 'feedback_chat']
             : checkedPages;
         const allowedActions = role === 'student'
           ? []
@@ -3612,6 +3631,12 @@ export function renderSettings(container, store) {
               studentId,
               allow_google
             });
+            if (role === 'student' && studentId && typeof store.updateCustomer === 'function') {
+              const stuRec = (store.customers || []).find(s => String(s.id) === String(studentId));
+              if (stuRec && !String(stuRec.email || '').trim()) {
+                store.updateCustomer(stuRec.id, { email });
+              }
+            }
             showToast(`Added ${name} (${role.toUpperCase()} • ${allowedPages.length} pages, ${allowedActions.length} actions)!`, 'success');
             render();
           } catch (err) {
@@ -3757,9 +3782,10 @@ export function renderSettings(container, store) {
                 <label class="tts-label" style="color:#1E40AF;">Linked Student Profile</label>
                 <select id="edit-user-student-id" class="tts-select">
                   <option value="">-- Match by Email (${escapeHtml(userObj.email)}) --</option>
-                  ${(store.customers || []).map(stu => `
-                    <option value="${escapeHtml(stu.id)}" ${userObj.studentId === stu.id ? 'selected' : ''}>${escapeHtml(stu.name)} (${escapeHtml(stu.studentNo || 'Student')})</option>
-                  `).join('')}
+                  ${(store.customers || []).map(stu => {
+                    const isMatchedStu = userObj.studentId ? (String(userObj.studentId) === String(stu.id)) : (String(stu.email || '').toLowerCase().trim() === String(userObj.email || '').toLowerCase().trim());
+                    return `<option value="${escapeHtml(stu.id)}" ${isMatchedStu ? 'selected' : ''}>${escapeHtml(stu.name)} (${escapeHtml(stu.studentNo || 'Student')}${stu.email ? ' • ' + escapeHtml(stu.email) : ''})</option>`;
+                  }).join('')}
                 </select>
               </div>
 
@@ -3842,6 +3868,12 @@ export function renderSettings(container, store) {
               allowedActions: nextActions,
               explicitPermissions: true
             });
+            if (nextRole === 'student' && nextStudentId && userObj.email && typeof store.updateCustomer === 'function') {
+              const stuRec = (store.customers || []).find(s => String(s.id) === String(nextStudentId));
+              if (stuRec && !String(stuRec.email || '').trim()) {
+                store.updateCustomer(stuRec.id, { email: String(userObj.email).toLowerCase().trim() });
+              }
+            }
             showToast(`Updated access & restrictions for ${userObj.name}.`, 'success');
             if (typeof window !== 'undefined' && typeof window.__refreshSidebarAndCreators === 'function') {
               window.__refreshSidebarAndCreators();
