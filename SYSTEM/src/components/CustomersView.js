@@ -47,7 +47,8 @@ let activeProfileTab = 'overview'; // 'overview' | 'fees' | 'attendance' | 'tour
 let searchQuery = '';
 let filterBranch = 'ALL';
 let filterBatch = 'ALL';
-let filterStatus = 'ALL'; // 'ALL' | 'active' | 'inactive' | 'fees_due'
+let filterStatus = 'ALL'; // 'ALL' | 'active' | 'inactive' | 'paid' | 'free' | 'fees_due'
+let sortBy = 'DEFAULT'; // 'DEFAULT' | 'NAME_ASC' | 'MONEY_DESC' | 'MONEY_ASC' | 'FREE_FIRST' | 'PAID_FIRST' | 'DUE_FIRST'
 let viewMode = 'table'; // 'table' | 'cards'
 let currentPage = 1;
 let pageSize = 10;
@@ -1253,23 +1254,54 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
   // ==========================================================================
   const filtered = students.filter(s => {
     const q = searchQuery.trim().toLowerCase();
+    const digitsQ = q.replace(/\D/g, '');
+    const altDigitsQ = digitsQ.startsWith('0') && digitsQ.length > 1 ? digitsQ.slice(1) : digitsQ;
+    const phoneHaystack = `${s.phone || ''} ${s.parentPhone || ''} ${s.whatsappPhone || ''}`;
+    const phoneDigits = phoneHaystack.replace(/\D/g, '');
+    const textHaystack = `${s.name || ''} ${s.studentNo || ''} ${s.fideId || ''} ${s.parentName || ''} ${s.email || ''} ${phoneHaystack}`.toLowerCase();
+    const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
     const matchesQ = !q ||
-      String(s.name || '').toLowerCase().includes(q) ||
-      String(s.studentNo || '').toLowerCase().includes(q) ||
-      String(s.fideId || '').toLowerCase().includes(q) ||
-      String(s.parentName || '').toLowerCase().includes(q) ||
-      String(s.phone || s.parentPhone || '').toLowerCase().includes(q);
+      tokens.every(tok => textHaystack.includes(tok)) ||
+      (digitsQ.length >= 2 && (phoneDigits.includes(digitsQ) || (altDigitsQ && phoneDigits.includes(altDigitsQ))));
     const matchesBranch = filterBranch === 'ALL' || s.branchId === filterBranch;
     const matchesBatch = filterBatch === 'ALL' || s.batch === filterBatch;
     const isDue = hasFeesDue(s, orders);
+    const isFreeStu = s.feeStatus === 'Free';
+    const isPaidStu = !isFreeStu && !isDue;
     const isInactive = s.status === 'Inactive' || s.archived === true;
     const matchesStatus =
       filterStatus === 'ALL' ||
       (filterStatus === 'active' && !isInactive) ||
       (filterStatus === 'inactive' && isInactive) ||
+      (filterStatus === 'paid' && isPaidStu) ||
+      (filterStatus === 'free' && isFreeStu) ||
       (filterStatus === 'fees_due' && isDue);
     return matchesQ && matchesBranch && matchesBatch && matchesStatus;
   });
+
+  if (sortBy !== 'DEFAULT') {
+    const getFeeMoney = (s) => (s.feeStatus === 'Free' ? 0 : (Number(s.monthlyFee) || 4500));
+    const getFeeCat = (s) => (s.feeStatus === 'Free' ? 'Free' : hasFeesDue(s, orders) ? 'Due' : 'Paid');
+    const rankMap = sortBy === 'FREE_FIRST'
+      ? { Free: 0, Paid: 1, Due: 2 }
+      : sortBy === 'PAID_FIRST'
+        ? { Paid: 0, Free: 1, Due: 2 }
+        : sortBy === 'DUE_FIRST'
+          ? { Due: 0, Paid: 1, Free: 2 }
+          : null;
+    filtered.sort((a, b) => {
+      if (sortBy === 'NAME_ASC') return String(a.name || '').localeCompare(String(b.name || ''));
+      if (sortBy === 'MONEY_DESC') return getFeeMoney(b) - getFeeMoney(a);
+      if (sortBy === 'MONEY_ASC') return getFeeMoney(a) - getFeeMoney(b);
+      if (rankMap) {
+        const diff = (rankMap[getFeeCat(a)] ?? 9) - (rankMap[getFeeCat(b)] ?? 9);
+        return diff !== 0 ? diff : getFeeMoney(b) - getFeeMoney(a);
+      }
+      return 0;
+    });
+  }
+
+  const filteredTotalMoney = filtered.reduce((sum, s) => sum + (s.feeStatus === 'Free' ? 0 : (Number(s.monthlyFee) || 4500)), 0);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   if (currentPage > totalPages) currentPage = totalPages;
@@ -1296,7 +1328,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
   const portalGoogleDefault = linkedPortalUser
     ? linkedPortalUser.allow_google !== false
     : (editingStudent ? editingStudent.portalAllowGoogle !== false : true);
-  const hasActiveFilters = Boolean(searchQuery.trim() || filterBranch !== 'ALL' || filterBatch !== 'ALL' || filterStatus !== 'ALL');
+  const hasActiveFilters = Boolean(searchQuery.trim() || filterBranch !== 'ALL' || filterBatch !== 'ALL' || filterStatus !== 'ALL' || sortBy !== 'DEFAULT');
 
   container.innerHTML = `
     <div class="ds-page">
@@ -1360,7 +1392,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
           <span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--ds-text-muted);pointer-events:none;display:flex;">
             ${Icon('search', { size: 16 })}
           </span>
-          <input id="stu-search" class="ds-input" value="${escapeHtml(searchQuery)}" placeholder="Search by name, student no, FIDE ID, parent..." style="height:40px;padding-left:36px;" />
+          <input id="stu-search" class="ds-input" value="${escapeHtml(searchQuery)}" placeholder="Search players by name, letters, contact number, FIDE ID..." style="height:40px;padding-left:36px;" />
         </div>
 
         <select id="stu-filter-branch" class="ds-select" style="height:40px;width:auto;min-width:170px;" aria-label="Filter by branch">
@@ -1377,9 +1409,21 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
 
         <select id="stu-filter-status" class="ds-select" style="height:40px;width:auto;min-width:140px;" aria-label="Filter by status">
           <option value="ALL" ${filterStatus === 'ALL' ? 'selected' : ''}>All status</option>
+          <option value="paid" ${filterStatus === 'paid' ? 'selected' : ''}>Paid Only</option>
+          <option value="free" ${filterStatus === 'free' ? 'selected' : ''}>Free Studying</option>
+          <option value="fees_due" ${filterStatus === 'fees_due' ? 'selected' : ''}>Fees due</option>
           <option value="active" ${filterStatus === 'active' ? 'selected' : ''}>Active</option>
           <option value="inactive" ${filterStatus === 'inactive' ? 'selected' : ''}>Inactive</option>
-          <option value="fees_due" ${filterStatus === 'fees_due' ? 'selected' : ''}>Fees due</option>
+        </select>
+
+        <select id="stu-sort" class="ds-select" style="height:40px;width:auto;min-width:165px;" aria-label="Sort players by fee or money">
+          <option value="DEFAULT" ${sortBy === 'DEFAULT' ? 'selected' : ''}>Sort: Default</option>
+          <option value="MONEY_DESC" ${sortBy === 'MONEY_DESC' ? 'selected' : ''}>Money: High → Low</option>
+          <option value="MONEY_ASC" ${sortBy === 'MONEY_ASC' ? 'selected' : ''}>Money: Low → High</option>
+          <option value="FREE_FIRST" ${sortBy === 'FREE_FIRST' ? 'selected' : ''}>Free Studying First</option>
+          <option value="PAID_FIRST" ${sortBy === 'PAID_FIRST' ? 'selected' : ''}>Paid Students First</option>
+          <option value="DUE_FIRST" ${sortBy === 'DUE_FIRST' ? 'selected' : ''}>Fees Due First</option>
+          <option value="NAME_ASC" ${sortBy === 'NAME_ASC' ? 'selected' : ''}>Name (A → Z)</option>
         </select>
 
         ${hasActiveFilters ? `
@@ -1387,7 +1431,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
         ` : ''}
 
         <div style="margin-left:auto;display:flex;align-items:center;gap:10px;">
-          <span class="ds-caption ds-num" style="font-weight:500;">${pluralize(filtered.length, 'student')}</span>
+          <span class="ds-caption ds-num" style="font-weight:600;">${pluralize(filtered.length, 'student')} · ${formatCompactRs(filteredTotalMoney)}</span>
           <div class="ds-tabs" style="padding:3px;">
             <button type="button" class="ds-tab ${viewMode === 'table' ? 'is-active' : ''}" id="stu-view-table" title="Table view" aria-label="Table view" style="height:28px;padding:0 8px;">${Icon('list', { size: 15 })}</button>
             <button type="button" class="ds-tab ${viewMode === 'cards' ? 'is-active' : ''}" id="stu-view-cards" title="Card view" aria-label="Card view" style="height:28px;padding:0 8px;">${Icon('grid', { size: 15 })}</button>
@@ -1435,6 +1479,8 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
                   <div class="ds-caption">Branch: <b style="color:var(--ds-text);">${escapeHtml(s.branchName || '-')}</b></div>
                   <div class="ds-caption">Attendance: <b style="color:${att.color};">${stuM.total > 0 ? `${att.val}% (${stuM.monthHours}h mo)` : `0% (${stuM.dailyHours}h/d)`}</b></div>
+                  <div class="ds-caption">Fee Status: <b style="color:${s.feeStatus === 'Free' ? '#7c3aed' : hasFeesDue(s, orders) ? '#dc2626' : '#059669'};">${s.feeStatus === 'Free' ? 'Free Studying' : hasFeesDue(s, orders) ? 'Due' : 'Paid'}</b></div>
+                  <div class="ds-caption">Monthly Fee: <b class="ds-num">${s.feeStatus === 'Free' ? 'Rs. 0' : formatCompactRs(Number(s.monthlyFee) || 4500)}</b></div>
                 </div>
                 <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--ds-border);">
                   <span class="ds-caption">${s.tournamentsPlayed?.length || 0} events · ${s.tournamentPoints ?? 0} pts</span>
@@ -1516,11 +1562,14 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                       <div class="ds-caption ds-num" style="margin-top:2px;">${stuM.monthHours}h mo · ${stuM.dailyHours}h/day</div>
                     </td>
                     <td>
-                      <div style="display:flex;align-items:center;gap:5px;font-weight:500;">
-                        ${Icon('trophy', { size: 13, color: 'var(--ds-warning)' })}
-                        <span>${pluralize(evCount, 'event')}</span>
+                      <div style="display:flex;align-items:center;gap:5px;font-weight:600;">
+                        ${StatusChip({
+                          status: s.feeStatus === 'Free' ? 'Free' : hasFeesDue(s, orders) ? 'Due' : 'Paid',
+                          label: s.feeStatus === 'Free' ? 'Free' : hasFeesDue(s, orders) ? 'Due' : 'Paid'
+                        })}
+                        <span class="ds-num" style="font-size:12px;">${s.feeStatus === 'Free' ? 'Rs. 0' : formatCompactRs(Number(s.monthlyFee) || 4500)}</span>
                       </div>
-                      <div class="ds-caption ds-num">${s.tournamentPoints ?? 0} pts · ${pluralize(s.achievements?.length || 0, 'award')}</div>
+                      <div class="ds-caption ds-num" style="margin-top:2px;">${pluralize(evCount, 'event')} · ${s.tournamentPoints ?? 0} pts</div>
                     </td>
                     <td class="is-num" onclick="event.stopPropagation()" style="position:relative;">
                       <div style="display:inline-flex;align-items:center;gap:4px;">
@@ -2039,9 +2088,15 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
   });
 
   container.querySelector('#stu-search')?.addEventListener('input', (e) => {
+    const pos = e.target.selectionStart || 0;
     searchQuery = e.target.value;
     currentPage = 1;
     renderCustomersView(container, store, switchTab);
+    const nextInp = container.querySelector('#stu-search');
+    if (nextInp) {
+      nextInp.focus();
+      try { nextInp.setSelectionRange(pos, pos); } catch (_) {}
+    }
   });
   container.querySelector('#stu-filter-branch')?.addEventListener('change', (e) => {
     filterBranch = e.target.value;
@@ -2058,12 +2113,18 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     currentPage = 1;
     renderCustomersView(container, store, switchTab);
   });
+  container.querySelector('#stu-sort')?.addEventListener('change', (e) => {
+    sortBy = e.target.value || 'DEFAULT';
+    currentPage = 1;
+    renderCustomersView(container, store, switchTab);
+  });
 
   const clearAllFilters = () => {
     searchQuery = '';
     filterBranch = 'ALL';
     filterBatch = 'ALL';
     filterStatus = 'ALL';
+    sortBy = 'DEFAULT';
     currentPage = 1;
     renderCustomersView(container, store, switchTab);
   };

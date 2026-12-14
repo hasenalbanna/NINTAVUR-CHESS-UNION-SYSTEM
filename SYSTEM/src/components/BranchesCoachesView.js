@@ -27,6 +27,9 @@ let editingCoachId = null;
 let selectedCoachProfileId = null;
 let selectedCoachProfileScheduleId = '';
 let selectedBranchCoachScheduleMap = {};
+let branchStudentSearch = '';
+let branchFeeFilter = 'ALL'; // 'ALL' | 'Paid' | 'Free' | 'Due'
+let branchStudentSort = 'DEFAULT'; // 'DEFAULT' | 'NAME_ASC' | 'MONEY_DESC' | 'MONEY_ASC' | 'FREE_FIRST' | 'PAID_FIRST' | 'DUE_FIRST'
 
 function renderChessBackdropSvg(theme, uidKey) {
   const uid = `bg-${uidKey}`;
@@ -636,6 +639,11 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                       </tr>
                     `;
                   }).join('')}
+                  <tr id="att-stu-search-empty" style="display:none;">
+                    <td colspan="4" style="text-align:center;padding:20px;color:var(--ds-text-muted);font-size:12.5px;">
+                      No matching players found. Try another name, letter, or contact number.
+                    </td>
+                  </tr>
                 </tbody>
               </table>
             </div>
@@ -682,6 +690,38 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               </button>
             </div>
           ` : `
+            <!-- Player Search & Fee/Money Sort Toolbar -->
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+              <div style="position:relative;flex:1.4;min-width:210px;">
+                <span style="position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--ds-text-muted);pointer-events:none;display:inline-flex;">${Icon('search', { size: 14 })}</span>
+                <input
+                  type="text"
+                  id="att-stu-search"
+                  class="ds-input"
+                  value="${escapeHtml(branchStudentSearch)}"
+                  placeholder="Search players by name, letters, phone number, or ID..."
+                  aria-label="Search players by name, letters, or contact number"
+                  style="width:100%;height:34px;padding-left:32px;padding-right:30px;font-size:12.5px;"
+                />
+                <button type="button" id="att-stu-search-clear" title="Clear search" aria-label="Clear player search" style="display:${branchStudentSearch ? 'inline-flex' : 'none'};position:absolute;right:6px;top:50%;transform:translateY(-50%);border:none;background:transparent;color:var(--ds-text-muted);cursor:pointer;padding:4px;">${Icon('x', { size: 13 })}</button>
+              </div>
+              <select id="att-stu-fee-filter" class="ds-select" aria-label="Filter players by fee status" style="height:34px;width:auto;min-width:145px;font-size:12px;">
+                <option value="ALL" ${branchFeeFilter === 'ALL' ? 'selected' : ''}>All (Paid / Free / Due)</option>
+                <option value="Free" ${branchFeeFilter === 'Free' ? 'selected' : ''}>Free Studying Only</option>
+                <option value="Paid" ${branchFeeFilter === 'Paid' ? 'selected' : ''}>Paid Only</option>
+                <option value="Due" ${branchFeeFilter === 'Due' ? 'selected' : ''}>Due / Unpaid Only</option>
+              </select>
+              <select id="att-stu-sort" class="ds-select" aria-label="Sort players by money or fee status" style="height:34px;width:auto;min-width:165px;font-size:12px;">
+                <option value="DEFAULT" ${branchStudentSort === 'DEFAULT' ? 'selected' : ''}>Sort: Default Order</option>
+                <option value="MONEY_DESC" ${branchStudentSort === 'MONEY_DESC' ? 'selected' : ''}>Money: High → Low</option>
+                <option value="MONEY_ASC" ${branchStudentSort === 'MONEY_ASC' ? 'selected' : ''}>Money: Low → High</option>
+                <option value="FREE_FIRST" ${branchStudentSort === 'FREE_FIRST' ? 'selected' : ''}>Free Studying First</option>
+                <option value="PAID_FIRST" ${branchStudentSort === 'PAID_FIRST' ? 'selected' : ''}>Paid Students First</option>
+                <option value="DUE_FIRST" ${branchStudentSort === 'DUE_FIRST' ? 'selected' : ''}>Due Students First</option>
+                <option value="NAME_ASC" ${branchStudentSort === 'NAME_ASC' ? 'selected' : ''}>Name (A → Z)</option>
+              </select>
+              <span id="att-stu-search-count" class="ds-caption ds-num" style="padding:5px 10px;border-radius:999px;background:var(--ds-surface-2);border:1px solid var(--ds-border);font-weight:700;white-space:nowrap;">${branchStudents.length} players</span>
+            </div>
             <div class="ds-table-wrap pk-att-table-wrap" style="overflow-x:auto;">
               <table class="ds-table pk-att-table" style="font-size:12.5px;">
                 <thead>
@@ -692,8 +732,29 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                     <th><span class="att-lbl-full">Actions</span><span class="att-lbl-short">Act</span></th>
                   </tr>
                 </thead>
-                <tbody>
-                  ${branchStudents.map((stu, idx) => {
+                <tbody id="att-stu-tbody">
+                  ${(() => {
+                    const getEffectiveFeeStatus = (s) => (s.feeStatus === 'Free' ? 'Free' : s.feeStatus === 'Due' ? 'Due' : 'Paid');
+                    const getEffectiveFeeMoney = (s) => (s.feeStatus === 'Free' ? 0 : (Number(s.monthlyFee) || 4500));
+                    const orderedStudents = [...branchStudents].sort((a, b) => {
+                      if (branchStudentSort === 'NAME_ASC') return String(a.name || '').localeCompare(String(b.name || ''));
+                      if (branchStudentSort === 'MONEY_DESC') return getEffectiveFeeMoney(b) - getEffectiveFeeMoney(a);
+                      if (branchStudentSort === 'MONEY_ASC') return getEffectiveFeeMoney(a) - getEffectiveFeeMoney(b);
+                      const rankMap = branchStudentSort === 'FREE_FIRST'
+                        ? { Free: 0, Paid: 1, Due: 2 }
+                        : branchStudentSort === 'PAID_FIRST'
+                          ? { Paid: 0, Free: 1, Due: 2 }
+                          : branchStudentSort === 'DUE_FIRST'
+                            ? { Due: 0, Paid: 1, Free: 2 }
+                            : null;
+                      if (rankMap) {
+                        const diff = rankMap[getEffectiveFeeStatus(a)] - rankMap[getEffectiveFeeStatus(b)];
+                        return diff !== 0 ? diff : getEffectiveFeeMoney(b) - getEffectiveFeeMoney(a);
+                      }
+                      return 0;
+                    });
+                    return orderedStudents;
+                  })().map((stu, idx) => {
                     const st = attMap[stu.id] || '';
                     const isPresent = st === 'Present' || st === 'Late';
                     const isAbsent = st === 'Absent';
@@ -703,13 +764,17 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                     const parentPhone = stu.whatsappPhone || stu.parentPhone || stu.phone || 'No WA';
                     const isFeeFree = stu.feeStatus === 'Free';
                     const isFeeDue = stu.feeStatus === 'Due';
+                    const feeStateStr = isFeeFree ? 'Free' : isFeeDue ? 'Due' : 'Paid';
                     const unpaidMos = countUnpaidMonths(stu);
                     const feeAmt = Number(stu.monthlyFee) || 4500;
+                    const effectiveMoney = isFeeFree ? 0 : feeAmt;
                     const lifecycle = stu.status || 'Active';
                     const enrolledDt = (stu.enrolledDate || stu.createdAt || '').slice(0, 10);
                     const initials = (stu.name || 'S').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+                    const searchHaystack = `${stu.name || ''} ${stu.studentNo || ''} ${stu.phone || ''} ${stu.parentPhone || ''} ${stu.whatsappPhone || ''} ${stu.parentName || ''} ${stu.fideId || ''}`.toLowerCase();
+                    const searchDigits = `${stu.phone || ''}${stu.parentPhone || ''}${stu.whatsappPhone || ''}${stu.studentNo || ''}`.replace(/\D/g, '');
                     return `
-                      <tr class="att-seat-card" data-student-id="${escapeHtml(stu.id)}">
+                      <tr class="att-seat-card" data-student-id="${escapeHtml(stu.id)}" data-stu-name="${escapeHtml(String(stu.name || '').toLowerCase())}" data-fee-status="${feeStateStr}" data-fee-amount="${effectiveMoney}" data-search-text="${escapeHtml(searchHaystack)}" data-search-digits="${escapeHtml(searchDigits)}">
                         <td>
                           <div class="att-stu-row-inner" style="display:flex;align-items:center;gap:7px;min-width:0;">
                             <span class="ds-num att-stu-num" style="font-weight:700;color:var(--ds-text-muted);min-width:14px;">${idx + 1}.</span>
@@ -754,10 +819,11 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                         </td>
                         <td>
                           <div class="att-fee-cell-inner" style="display:flex;flex-direction:column;gap:3px;align-items:flex-start;">
-                            <div style="display:inline-flex;gap:4px;align-items:center;">
+                            <div style="display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap;">
                               <button type="button" class="att-fee-toggle-btn" data-stu="${escapeHtml(stu.id)}" title="${isFeeFree ? 'Marked Free / Fee Waiver — Click to edit' : isFeeDue ? `Monthly fee Rs. ${feeAmt.toLocaleString()} Due — Click to enter payment details & generate invoice` : `Paid${stu.lastFeePaidDate ? ' on ' + new Date(stu.lastFeePaidDate).toLocaleString() : ''} — Click to view details or edit`}" style="padding:3px 9px;border-radius:99px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid ${isFeeFree ? '#8b5cf6' : isFeeDue ? '#ef4444' : '#10b981'};background:${isFeeFree ? 'rgba(139,92,246,0.14)' : isFeeDue ? 'rgba(239,68,68,0.12)' : '#10b981'};color:${isFeeFree ? '#7c3aed' : isFeeDue ? '#dc2626' : '#ffffff'};white-space:nowrap;">
                                 ${isFeeFree ? 'Free' : isFeeDue ? '<span class="att-lbl-full">Due · Pay</span><span class="att-lbl-short">Due</span>' : 'Paid'}
                               </button>
+                              <span class="ds-num" style="font-size:10.5px;font-weight:700;color:${isFeeFree ? '#7c3aed' : isFeeDue ? '#dc2626' : '#059669'};white-space:nowrap;">${isFeeFree ? 'Rs. 0' : `Rs. ${feeAmt.toLocaleString()}`}</span>
                               <button type="button" class="att-fee-print-btn ds-btn ds-btn-secondary ds-btn-sm" data-stu="${escapeHtml(stu.id)}" title="Print / View Fee Invoice" style="padding:3px 7px;height:24px;font-size:10.5px;">
                                 ${Icon('printer', { size: 11 })}
                                 <span class="att-lbl-full">Invoice</span>
@@ -806,6 +872,11 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                       </tr>
                     `;
                   }).join('')}
+                  <tr id="att-stu-search-empty" style="display:none;">
+                    <td colspan="4" style="text-align:center;padding:20px;color:var(--ds-text-muted);font-size:12.5px;">
+                      No matching players found. Try another name, letter, or contact number.
+                    </td>
+                  </tr>
                 </tbody>
               </table>
             </div>
@@ -977,6 +1048,11 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                       </tr>
                     `;
                   }).join('')}
+                  <tr id="att-stu-search-empty" style="display:none;">
+                    <td colspan="4" style="text-align:center;padding:20px;color:var(--ds-text-muted);font-size:12.5px;">
+                      No matching players found. Try another name, letter, or contact number.
+                    </td>
+                  </tr>
                 </tbody>
               </table>
             </div>
@@ -1525,6 +1601,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     container.querySelector('#att-branch-select')?.addEventListener('change', (e) => {
       selectedBranchId = e.target.value;
       selectedClassId = 'ALL';
+      branchStudentSearch = '';
       attendanceStep = 'classes';
       renderBranchesCoachesView(container);
     });
@@ -1905,6 +1982,95 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       selectedClassId = e.target.value || 'ALL';
       renderBranchesCoachesView(container);
     });
+
+    const applyBranchStudentFilterAndSort = () => {
+      const tbody = container.querySelector('#att-stu-tbody');
+      if (!tbody) return;
+      const rows = Array.from(tbody.querySelectorAll('tr.att-seat-card'));
+      const q = branchStudentSearch.trim().toLowerCase();
+      const digitsQ = q.replace(/\D/g, '');
+      const altDigitsQ = digitsQ.startsWith('0') && digitsQ.length > 1 ? digitsQ.slice(1) : digitsQ;
+
+      if (branchStudentSort !== 'DEFAULT') {
+        const rankMap = branchStudentSort === 'FREE_FIRST'
+          ? { Free: 0, Paid: 1, Due: 2 }
+          : branchStudentSort === 'PAID_FIRST'
+            ? { Paid: 0, Free: 1, Due: 2 }
+            : branchStudentSort === 'DUE_FIRST'
+              ? { Due: 0, Paid: 1, Free: 2 }
+              : null;
+        rows.sort((a, b) => {
+          const aFee = Number(a.dataset.feeAmount) || 0;
+          const bFee = Number(b.dataset.feeAmount) || 0;
+          if (branchStudentSort === 'NAME_ASC') return (a.dataset.stuName || '').localeCompare(b.dataset.stuName || '');
+          if (branchStudentSort === 'MONEY_DESC') return bFee - aFee;
+          if (branchStudentSort === 'MONEY_ASC') return aFee - bFee;
+          if (rankMap) {
+            const diff = (rankMap[a.dataset.feeStatus] ?? 9) - (rankMap[b.dataset.feeStatus] ?? 9);
+            return diff !== 0 ? diff : bFee - aFee;
+          }
+          return 0;
+        });
+        rows.forEach(r => tbody.appendChild(r));
+        const emptyRow = tbody.querySelector('#att-stu-search-empty');
+        if (emptyRow) tbody.appendChild(emptyRow);
+      }
+
+      let visibleCount = 0;
+      let visibleTotalMoney = 0;
+      rows.forEach(row => {
+        const feeSt = row.dataset.feeStatus || 'Paid';
+        const matchFee = branchFeeFilter === 'ALL' || feeSt === branchFeeFilter;
+        let matchQ = true;
+        if (q) {
+          const txt = row.dataset.searchText || '';
+          const dig = row.dataset.searchDigits || '';
+          const tokens = q.split(/\s+/).filter(Boolean);
+          matchQ = tokens.every(tok => txt.includes(tok)) || (digitsQ.length >= 2 && (dig.includes(digitsQ) || (altDigitsQ && dig.includes(altDigitsQ))));
+        }
+        const show = matchFee && matchQ;
+        row.style.display = show ? '' : 'none';
+        if (show) {
+          visibleCount++;
+          visibleTotalMoney += Number(row.dataset.feeAmount) || 0;
+          const numEl = row.querySelector('.att-stu-num');
+          if (numEl) numEl.textContent = `${visibleCount}.`;
+        }
+      });
+
+      const emptyRow = container.querySelector('#att-stu-search-empty');
+      if (emptyRow) emptyRow.style.display = visibleCount === 0 ? '' : 'none';
+      const cntEl = container.querySelector('#att-stu-search-count');
+      if (cntEl) {
+        cntEl.textContent = `${visibleCount} ${visibleCount === 1 ? 'player' : 'players'} · Rs. ${visibleTotalMoney.toLocaleString()}`;
+      }
+      const clrBtn = container.querySelector('#att-stu-search-clear');
+      if (clrBtn) clrBtn.style.display = branchStudentSearch ? 'inline-flex' : 'none';
+    };
+
+    const searchInp = container.querySelector('#att-stu-search');
+    searchInp?.addEventListener('input', (e) => {
+      branchStudentSearch = e.target.value;
+      applyBranchStudentFilterAndSort();
+    });
+    container.querySelector('#att-stu-search-clear')?.addEventListener('click', () => {
+      branchStudentSearch = '';
+      if (searchInp) { searchInp.value = ''; searchInp.focus(); }
+      applyBranchStudentFilterAndSort();
+    });
+    container.querySelector('#att-stu-fee-filter')?.addEventListener('change', (e) => {
+      branchFeeFilter = e.target.value || 'ALL';
+      applyBranchStudentFilterAndSort();
+    });
+    container.querySelector('#att-stu-sort')?.addEventListener('change', (e) => {
+      branchStudentSort = e.target.value || 'DEFAULT';
+      if (branchStudentSort === 'DEFAULT') {
+        renderBranchesCoachesView(container);
+      } else {
+        applyBranchStudentFilterAndSort();
+      }
+    });
+    applyBranchStudentFilterAndSort();
 
     const refreshCounters = () => {
       const p = Object.values(attMap).filter(v => v === 'Present' || v === 'Late').length;
