@@ -2091,48 +2091,83 @@ button, input, select, textarea {
     gap: 0.65rem;
   }
 
-  /* Bottom Nav Bar */
+  /* Instagram-Style Fixed Mobile Bottom Footer Nav */
   .mobile-bottom-nav {
     display: flex;
     position: fixed;
     bottom: 0;
     left: 0;
     right: 0;
-    height: 62px;
-    background: #ffffff;
-    border-top: 1px solid #e2e8f0;
-    z-index: 150;
+    height: calc(60px + env(safe-area-inset-bottom, 0px));
+    padding: 0 6px env(safe-area-inset-bottom, 0px);
+    background: var(--ds-surface, rgba(255, 255, 255, 0.94));
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-top: 1px solid var(--ds-border, #e2e8f0);
+    z-index: 160;
     align-items: center;
     justify-content: space-around;
-    padding: 0 0.25rem;
-    box-shadow: 0 -4px 20px rgba(0,0,0,0.08);
-    -webkit-overflow-scrolling: touch;
+    box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.14);
   }
   .mobile-nav-item {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 3px;
-    padding: 6px 10px;
+    gap: 2px;
+    padding: 5px 6px;
+    flex: 1 1 0;
+    min-width: 0;
     border: none;
-    background: none;
+    background: transparent;
     cursor: pointer;
     border-radius: 10px;
-    color: #94a3b8;
-    font-size: 0.6rem;
+    color: var(--ds-text-muted, #64748b);
+    font-size: 10px;
     font-weight: 700;
-    min-width: 52px;
-    transition: color 0.15s, background 0.15s;
+    transition: color 0.15s ease, transform 0.12s ease;
     -webkit-tap-highlight-color: transparent;
   }
+  .mobile-nav-item:active {
+    transform: scale(0.92);
+  }
   .mobile-nav-item.active {
-    color: #1d68f0;
-    background: #eff6ff;
+    color: var(--ds-accent, #2563eb);
+    font-weight: 800;
+  }
+  .mobile-nav-item.active svg {
+    stroke-width: 2.4;
+    transform: translateY(-1px);
+  }
+  .mobile-nav-item.active::after {
+    content: '';
+    width: 5px;
+    height: 5px;
+    border-radius: 999px;
+    background: var(--ds-accent, #2563eb);
+    margin-top: 1px;
+  }
+  .mobile-nav-badge {
+    position: absolute;
+    top: 2px;
+    right: 22%;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: #ef4444;
+    color: #ffffff;
+    font-size: 9px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1.5px solid var(--ds-surface, #ffffff);
   }
   .mobile-nav-item svg {
-    width: 20px;
-    height: 20px;
+    width: 21px;
+    height: 21px;
+    flex-shrink: 0;
   }
 }
 

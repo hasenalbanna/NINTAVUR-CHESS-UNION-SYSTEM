@@ -9,7 +9,7 @@ import { dbEngine } from './databaseEngine.js';
 import { safeLocalStorageSet, evictQuotaBuffer } from '../utils/storageGuard.js';
 import { formatReceiptNumber } from '../utils/helpers.js';
 import { initFirebase, syncToFirestore, fetchFromFirestore, subscribeToFirestore, subscribeFastCollections, publishLive, subscribeLive, syncPresenceToFirestore, subscribePresence, getFirebaseStatus, logoutFirebaseAuth } from './firebaseService.js';
-import { clearCloudflareToken, cloudflareChangePassword, cloudflareDeleteUser, cloudflareListUsers, cloudflareUpsertUser, cloudflareSaveOwnProfile, cloudflareSubmitNameRequest, getCloudflareConfig, isCloudflareConfigured } from './cloudflareService.js';
+import { clearCloudflareToken, cloudflareChangePassword, cloudflareDeleteUser, cloudflareListUsers, cloudflareUpsertUser, cloudflareSaveOwnProfile, cloudflareSubmitNameRequest, cloudflareSubmitFeedback, cloudflareReplyFeedback, getCloudflareConfig, isCloudflareConfigured } from './cloudflareService.js';
 import {
   signSessionUser,
   verifySessionUser,
@@ -1342,6 +1342,9 @@ class Store {
     if (cloudData.profileChangeRequests !== undefined) {
       this.profileChangeRequests = mergeById(this.profileChangeRequests || [], cloudData.profileChangeRequests, tombs, 'ncreq');
     }
+    if (cloudData.feedbackMessages !== undefined) {
+      this.feedbackMessages = mergeById(this.feedbackMessages || [], cloudData.feedbackMessages, tombs, 'fb');
+    }
     if (cloudData.classSchedules !== undefined) {
       const mergedCls = mergeById(this.classSchedules, cloudData.classSchedules, tombs, 'cls');
       if (mergedCls.length > 0) this.classSchedules = mergedCls;
@@ -1849,6 +1852,7 @@ class Store {
         coachAttendanceLogs: toArray(this.coachAttendanceLogs),
         coachPayments: toArray(this.coachPayments),
         profileChangeRequests: toArray(this.profileChangeRequests),
+        feedbackMessages: toArray(this.feedbackMessages),
         classSchedules: toArray(this.classSchedules),
         suppliers: toArray(this.suppliers),
         purchases: toArray(this.purchases),
@@ -1903,6 +1907,7 @@ class Store {
     this.coachAttendanceLogs = [];
     this.coachPayments = [];
     this.profileChangeRequests = [];
+    this.feedbackMessages = [];
     this.classSchedules = JSON.parse(JSON.stringify(RESTORED_CLASS_SCHEDULES));
 
     // Restore user modifications from LocalStorage immediately (prevents reset on refresh)
@@ -1972,6 +1977,9 @@ class Store {
         }
         if (Array.isArray(parsed.profileChangeRequests)) {
           this.profileChangeRequests = parsed.profileChangeRequests;
+        }
+        if (Array.isArray(parsed.feedbackMessages)) {
+          this.feedbackMessages = parsed.feedbackMessages;
         }
         if (Array.isArray(parsed.classSchedules) && parsed.classSchedules.length > 0) {
           this.classSchedules = parsed.classSchedules;
@@ -2691,6 +2699,7 @@ class Store {
           coachAttendanceLogs: toArray(this.coachAttendanceLogs),
           coachPayments: toArray(this.coachPayments),
           profileChangeRequests: toArray(this.profileChangeRequests),
+          feedbackMessages: toArray(this.feedbackMessages),
           classSchedules: toArray(this.classSchedules),
           suppliers: toArray(this.suppliers),
           purchases: toArray(this.purchases),
@@ -2746,6 +2755,7 @@ class Store {
               coachAttendanceLogs: toArray(this.coachAttendanceLogs),
               coachPayments: toArray(this.coachPayments),
               profileChangeRequests: toArray(this.profileChangeRequests),
+              feedbackMessages: toArray(this.feedbackMessages),
               classSchedules: this.classSchedules,
               suppliers: this.suppliers,
               purchases: this.purchases,
@@ -5090,7 +5100,24 @@ class Store {
     if (this.viewAsPreview || (!this.isStudent() && !this.isViewer())) {
       this.persist(true, `Self-Update ${type === 'coach' ? 'Coach' : 'Student'} Profile: ${updated.name}`, true);
     } else if (isCloudflareConfigured()) {
-      await cloudflareSaveOwnProfile({ targetType: type, targetId: updated.id, updates: cleanUpdates });
+      const res = await cloudflareSaveOwnProfile({ targetType: type, targetId: updated.id, updates: cleanUpdates });
+      if (res?.record) {
+        updated = { ...updated, ...res.record };
+        this.customers[idx] = updated;
+      }
+      if (cleanUpdates.photoUrl !== undefined && this.currentUser) {
+        this.currentUser = signSessionUser({ ...this.currentUser, photoURL: updated.photoUrl || updated.photo || '' });
+        this.saveCurrentUserSession(this.currentUser);
+      }
+      try {
+        dbEngine.save({
+          updatedAt: nowIso,
+          customers: toArray(this.customers),
+          coaches: toArray(this.coaches),
+          profileChangeRequests: toArray(this.profileChangeRequests),
+          feedbackMessages: toArray(this.feedbackMessages)
+        });
+      } catch (_) {}
     }
     this.notify();
     return updated;
@@ -5188,6 +5215,112 @@ class Store {
     this.persist(true, `${approved ? 'Approved' : 'Rejected'} Name Change: ${req.requestedName}`, true);
     this.notify();
     return updated;
+  }
+
+  async submitFeedbackMessage({ category = 'Feedback', subject = '', message = '' } = {}) {
+    if (this.isViewer?.()) throw new Error('Read-Only account cannot send messages.');
+    const cleanMsg = String(message || '').trim();
+    if (!cleanMsg) throw new Error('Please enter a message before sending.');
+    if (!Array.isArray(this.feedbackMessages)) this.feedbackMessages = [];
+
+    const isStu = this.isStudent?.();
+    const isCoa = this.isCoach?.();
+    const stu = isStu ? this.getMyStudentProfile?.() : null;
+    const coa = isCoa ? this.getMyCoachProfile?.() : null;
+    const authorType = isStu ? 'student' : isCoa ? 'coach' : 'staff';
+    const nowIso = new Date().toISOString();
+
+    const payload = {
+      id: `fb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      category: category || 'Feedback',
+      subject: String(subject || category || 'Feedback').trim(),
+      message: cleanMsg,
+      authorType,
+      authorId: String(stu?.id || coa?.id || this.currentUser?.id || ''),
+      authorName: String(stu?.name || coa?.name || this.currentUser?.name || this.currentUser?.email || 'Member').trim(),
+      authorEmail: String(stu?.email || coa?.email || this.currentUser?.email || '').toLowerCase().trim(),
+      authorCode: String(stu?.studentNo || coa?.code || '').trim(),
+      branchId: String(stu?.branchId || coa?.branchId || ''),
+      branchName: String(stu?.branchName || coa?.branchName || ''),
+      status: 'New',
+      unreadByAdmin: authorType !== 'staff',
+      unreadByUser: false,
+      replies: [],
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+
+    if (!this.viewAsPreview && isCloudflareConfigured()) {
+      try {
+        const res = await cloudflareSubmitFeedback(payload);
+        const saved = res?.thread || payload;
+        this.feedbackMessages.unshift(saved);
+        this.notify();
+        return saved;
+      } catch (err) {
+        if (this.isStudent?.()) throw err;
+      }
+    }
+
+    this.feedbackMessages.unshift(payload);
+    if (!this.isStudent?.() && !this.isViewer?.()) {
+      this.persist(true, `New ${payload.category} from ${payload.authorName}`, true);
+    }
+    this.notify();
+    return payload;
+  }
+
+  async replyToFeedbackMessage(threadId, text, status = '') {
+    if (this.isViewer?.()) throw new Error('Read-Only account cannot reply.');
+    if (!Array.isArray(this.feedbackMessages)) this.feedbackMessages = [];
+    const idx = this.feedbackMessages.findIndex(t => t && t.id === threadId);
+    if (idx < 0) throw new Error('Conversation thread not found.');
+    const cur = this.feedbackMessages[idx];
+    const cleanText = String(text || '').trim();
+    const isMemberSide = (this.isStudent?.() || this.isCoach?.()) && !this.viewAsPreview;
+
+    if (!this.viewAsPreview && isCloudflareConfigured()) {
+      try {
+        const res = await cloudflareReplyFeedback({ threadId, text: cleanText, status });
+        if (res?.thread) {
+          this.feedbackMessages[idx] = res.thread;
+          this.notify();
+          return res.thread;
+        }
+      } catch (err) {
+        if (this.isStudent?.()) throw err;
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    const replies = Array.isArray(cur.replies) ? [...cur.replies] : [];
+    if (cleanText) {
+      replies.push({
+        id: `fbr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        senderRole: isMemberSide ? (this.isStudent?.() ? 'student' : 'coach') : 'admin',
+        senderName: this.currentUser?.name || this.currentUser?.email || (isMemberSide ? cur.authorName : 'Admin'),
+        senderEmail: String(this.currentUser?.email || '').toLowerCase().trim(),
+        text: cleanText,
+        createdAt: nowIso
+      });
+    }
+    const nextStatus = (!isMemberSide && ['New', 'Replied', 'Resolved'].includes(status))
+      ? status
+      : (cleanText ? (isMemberSide ? 'New' : 'Replied') : (cur.status || 'New'));
+    const nextThread = {
+      ...cur,
+      replies,
+      status: nextStatus,
+      unreadByAdmin: Boolean(cleanText && isMemberSide) ? true : (!isMemberSide ? false : Boolean(cur.unreadByAdmin)),
+      unreadByUser: Boolean(cleanText && !isMemberSide) ? true : (isMemberSide ? false : Boolean(cur.unreadByUser)),
+      updatedAt: nowIso
+    };
+    this.feedbackMessages[idx] = nextThread;
+    if (!this.isStudent?.() && !this.isViewer?.()) {
+      this.persist(true, cleanText ? `Reply on ${cur.category || 'Feedback'}` : `Feedback status -> ${nextStatus}`, true);
+    }
+    this.notify();
+    return nextThread;
   }
 
   deleteCoach(coachId) {

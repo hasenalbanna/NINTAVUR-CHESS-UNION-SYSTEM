@@ -18,11 +18,55 @@ function computeStudentAlertNotifications(store) {
   const lowAttStudents = active.filter(s => s.attendancePct !== undefined && s.attendancePct !== null && Number(s.attendancePct) < 75);
   const nameRequests = (Array.isArray(store?.profileChangeRequests) ? store.profileChangeRequests : [])
     .filter(r => r && r.status === 'Pending');
+  const feedbackItems = (Array.isArray(store?.feedbackMessages) ? store.feedbackMessages : [])
+    .filter(fb => fb && (fb.unreadByAdmin || fb.status === 'New'));
   return {
     unpaidStudents,
     lowAttStudents,
     nameRequests,
-    totalCount: unpaidStudents.length + lowAttStudents.length + nameRequests.length
+    feedbackItems,
+    totalCount: unpaidStudents.length + lowAttStudents.length + nameRequests.length + feedbackItems.length
+  };
+}
+
+function computeMemberNotifications(store, isStuMode) {
+  const todayIso = new Date().toISOString().split('T')[0];
+  const schedules = Array.isArray(store?.classSchedules) ? store.classSchedules : [];
+  const stu = isStuMode ? store?.getMyStudentProfile?.() : null;
+  const coa = !isStuMode ? store?.getMyCoachProfile?.() : null;
+  const actor = stu || coa || null;
+  const upcomingClasses = actor
+    ? schedules.filter(cs => {
+        if (!cs) return false;
+        if (cs.date && cs.date < todayIso) return false;
+        if (isStuMode) {
+          if (Boolean(cs.isSpecialClass || cs.classType === 'special')) {
+            return Array.isArray(cs.studentIds) && cs.studentIds.some(id => String(id) === String(actor.id));
+          }
+          if (Array.isArray(cs.studentIds) && cs.studentIds.length > 0) {
+            return cs.studentIds.some(id => String(id) === String(actor.id));
+          }
+        } else if (cs.coachId && String(cs.coachId) === String(actor.id)) {
+          return true;
+        }
+        return (
+          (actor.branchId && String(cs.branchId || '') === String(actor.branchId)) ||
+          (actor.branchName && String(cs.branchName || '').toLowerCase().trim() === String(actor.branchName).toLowerCase().trim())
+        );
+      }).sort((a, b) => `${a.date || '9999'} ${a.startTime || ''}`.localeCompare(`${b.date || '9999'} ${b.startTime || ''}`))
+    : [];
+  const cleanEmail = String(actor?.email || store?.currentUser?.email || '').toLowerCase().trim();
+  const adminReplies = (Array.isArray(store?.feedbackMessages) ? store.feedbackMessages : [])
+    .filter(fb => fb && (fb.unreadByUser || fb.status === 'Replied') && (
+      (actor?.id && String(fb.authorId || '') === String(actor.id)) ||
+      (cleanEmail && String(fb.authorEmail || '').toLowerCase().trim() === cleanEmail)
+    ));
+  return {
+    todayIso,
+    actor,
+    upcomingClasses,
+    adminReplies,
+    totalCount: upcomingClasses.length + adminReplies.length
   };
 }
 
@@ -79,7 +123,7 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
   const isViewer = store?.currentUser?.role === 'viewer';
   const canPos = !isStudent && !previewMode && !isViewer && (!store?.hasPermission || (store.hasPermission('shop_pos') && (!store?.can || store.can('pos.sell'))));
   const canRecycle = !isStudent && !previewMode && !isViewer && (store?.can ? store.can('recycle.manage') : store?.currentUser?.role === 'admin');
-  const canAlerts = !isStudent && !previewMode && (!store?.hasPermission || store.hasPermission('customers'));
+  const canAlerts = isStudent || isCoachPortal || !store?.hasPermission || store.hasPermission('customers');
   const canUndoRedo = !isStudent && !previewMode && !isViewer;
 
   container.innerHTML = `
@@ -307,15 +351,89 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
           </button>
         ` : ''}
 
-        <!-- Student Alerts Notification Bell (Unpaid Fees, Low Attendance <75% & Name Requests) -->
+        <!-- Notifications Bell (Upcoming Classes for Student/Coach · Academy Alerts & Feedback for Admin) -->
         ${!canAlerts ? '' : (() => {
-          const { unpaidStudents, lowAttStudents, nameRequests, totalCount } = computeStudentAlertNotifications(store);
+          const isMemberAlerts = isStudent || isCoachPortal;
+          if (isMemberAlerts) {
+            const { todayIso, actor, upcomingClasses, adminReplies, totalCount } = computeMemberNotifications(store, isStudent);
+            return `
+              <div id="header-alerts-wrap" style="position: relative;">
+                <button id="header-alerts-btn"
+                  type="button"
+                  style="position: relative; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--ds-border); background: var(--ds-surface); color: var(--ds-text); cursor: pointer;"
+                  title="Class &amp; Chat Notifications: ${upcomingClasses.length} Upcoming Classes · ${adminReplies.length} Admin Replies"
+                  aria-label="Class and chat notifications"
+                  aria-expanded="false">
+                  ${Icon('bell', { size: 16 })}
+                  <span id="header-alerts-badge" style="display: ${totalCount > 0 ? 'inline-flex' : 'none'}; position: absolute; top: -5px; right: -5px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: #2563eb; color: #ffffff; font-size: 10px; font-weight: 800; align-items: center; justify-content: center; border: 1.5px solid var(--ds-bg, #090a0f); line-height: 1;">${totalCount}</span>
+                </button>
+
+                <div id="header-alerts-dropdown" style="display: none; position: fixed; top: 58px; right: 12px; width: 360px; max-width: calc(100vw - 24px); max-height: 76vh; overflow-y: auto; background: var(--ds-surface, #ffffff); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border: 1px solid var(--ds-border-strong, #cbd5e1); border-radius: 14px; box-shadow: 0 18px 44px rgba(0,0,0,0.35); z-index: 1050; padding: 12px;">
+                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--ds-border);">
+                    <div>
+                      <div style="font-size: 13px; font-weight: 800; color: var(--ds-text);">Upcoming Classes &amp; Alerts</div>
+                      <div style="font-size: 11px; color: var(--ds-text-muted);">${upcomingClasses.length} Upcoming Sessions · ${adminReplies.length} Chat Replies</div>
+                    </div>
+                    <button type="button" id="header-alerts-close-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="padding: 3px 7px; min-height: 24px;" aria-label="Close notifications">${Icon('x', { size: 13 })}</button>
+                  </div>
+
+                  ${totalCount === 0 ? `
+                    <div style="padding: 18px 8px; text-align: center; font-size: 12px; color: var(--ds-text-muted);">
+                      No upcoming class alerts right now for ${escapeHeaderHtml(actor?.branchName || 'your branch')}.
+                    </div>
+                  ` : `
+                    ${upcomingClasses.length > 0 ? `
+                      <div style="margin-top: 10px;">
+                        <div style="font-size: 10.5px; font-weight: 800; color: #2563eb; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">
+                          Upcoming Class Place &amp; Time (${upcomingClasses.length})
+                        </div>
+                        <div style="display: flex; flex-direction: column; gap: 6px;">
+                          ${upcomingClasses.slice(0, 8).map(cs => `
+                            <div style="padding: 8px 10px; border-radius: 9px; background: var(--ds-surface-2); border: 1px solid ${cs.date === todayIso ? 'rgba(16,185,129,0.45)' : 'var(--ds-border)'};">
+                              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                                <div style="font-size: 12px; font-weight: 800; color: var(--ds-text);">${escapeHeaderHtml(cs.groupName || 'Chess Class')}</div>
+                                <span style="font-size:9.5px;font-weight:800;padding:1px 6px;border-radius:999px;background:${cs.date === todayIso ? 'rgba(16,185,129,0.16)' : 'rgba(37,99,235,0.14)'};color:${cs.date === todayIso ? '#059669' : '#2563eb'};">${cs.date === todayIso ? 'TODAY' : escapeHeaderHtml(cs.date || 'Recurring')}</span>
+                              </div>
+                              <div style="font-size: 11px; color: var(--ds-text-muted); margin-top: 3px;">
+                                <strong>Place:</strong> ${escapeHeaderHtml(cs.branchName || actor?.branchName || 'Main Branch')}<br/>
+                                <strong>Time:</strong> ${escapeHeaderHtml(cs.startTime || 'TBA')}${cs.endTime ? ` – ${escapeHeaderHtml(cs.endTime)}` : ''}
+                              </div>
+                            </div>
+                          `).join('')}
+                        </div>
+                      </div>
+                    ` : ''}
+                    ${adminReplies.length > 0 ? `
+                      <div style="margin-top: 12px;">
+                        <div style="font-size: 10.5px; font-weight: 800; color: #059669; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">
+                          Admin Feedback Replies (${adminReplies.length})
+                        </div>
+                        <div style="display: flex; flex-direction: column; gap: 6px;">
+                          ${adminReplies.slice(0, 5).map(fb => `
+                            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;border-radius:9px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
+                              <div style="min-width:0;flex:1;">
+                                <div style="font-size:11.5px;font-weight:700;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHeaderHtml(fb.subject || fb.category || 'Reply from Admin')}</div>
+                                <div style="font-size:10.5px;color:#059669;font-weight:700;">Admin replied — tap to read &amp; chat</div>
+                              </div>
+                              <button type="button" class="hdr-alert-open-fb ds-btn ds-btn-secondary ds-btn-sm" style="padding:3px 8px;font-size:10.5px;min-height:24px;">Open</button>
+                            </div>
+                          `).join('')}
+                        </div>
+                      </div>
+                    ` : ''}
+                  `}
+                </div>
+              </div>
+            `;
+          }
+
+          const { unpaidStudents, lowAttStudents, nameRequests, feedbackItems, totalCount } = computeStudentAlertNotifications(store);
           return `
             <div id="header-alerts-wrap" style="position: relative;">
               <button id="header-alerts-btn"
                 type="button"
                 style="position: relative; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--ds-border); background: var(--ds-surface); color: var(--ds-text); cursor: pointer;"
-                title="Notifications: ${nameRequests.length} Name Requests · ${unpaidStudents.length} Fee Due · ${lowAttStudents.length} Low Attendance (<75%)"
+                title="Notifications: ${feedbackItems.length} Feedback/Chat · ${nameRequests.length} Name Requests · ${unpaidStudents.length} Fee Due · ${lowAttStudents.length} Low Attendance (<75%)"
                 aria-label="System notifications"
                 aria-expanded="false">
                 ${Icon('bell', { size: 16 })}
@@ -326,16 +444,34 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
                 <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--ds-border);">
                   <div>
                     <div style="font-size: 13px; font-weight: 800; color: var(--ds-text);">Academy Notifications</div>
-                    <div style="font-size: 11px; color: var(--ds-text-muted);">${nameRequests.length} Name Requests · ${unpaidStudents.length} Fee Due · ${lowAttStudents.length} Low Att.</div>
+                    <div style="font-size: 11px; color: var(--ds-text-muted);">${feedbackItems.length} Feedback · ${nameRequests.length} Name Reqs · ${unpaidStudents.length} Due</div>
                   </div>
                   <button type="button" id="header-alerts-close-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="padding: 3px 7px; min-height: 24px;" aria-label="Close notifications">${Icon('x', { size: 13 })}</button>
                 </div>
 
                 ${totalCount === 0 ? `
                   <div style="padding: 18px 8px; text-align: center; font-size: 12px; color: var(--ds-text-muted);">
-                    No pending name requests, fee dues, or attendance alerts.
+                    No pending feedback, name requests, fee dues, or attendance alerts.
                   </div>
                 ` : `
+                  ${feedbackItems.length > 0 ? `
+                    <div style="margin-top: 10px;">
+                      <div style="font-size: 10.5px; font-weight: 800; color: #059669; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">
+                        Feedback &amp; Chat Messages (${feedbackItems.length})
+                      </div>
+                      <div style="display: flex; flex-direction: column; gap: 6px;">
+                        ${feedbackItems.slice(0, 5).map(fb => `
+                          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 9px;border-radius:9px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
+                            <div style="min-width:0;flex:1;">
+                              <div style="font-size:11.5px;font-weight:700;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">[${escapeHeaderHtml(fb.authorType || 'member')}] ${escapeHeaderHtml(fb.authorName || 'Member')}</div>
+                              <div style="font-size:10.5px;color:var(--ds-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHeaderHtml(fb.category || 'Feedback')}: ${escapeHeaderHtml(fb.message || '')}</div>
+                            </div>
+                            <button type="button" class="hdr-alert-open-fb ds-btn ds-btn-secondary ds-btn-sm" style="padding:3px 8px;font-size:10.5px;min-height:24px;flex-shrink:0;">Reply</button>
+                          </div>
+                        `).join('')}
+                      </div>
+                    </div>
+                  ` : ''}
                   ${nameRequests.length > 0 ? `
                     <div style="margin-top: 10px;">
                       <div style="font-size: 10.5px; font-weight: 800; color: #2563eb; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">
@@ -700,6 +836,15 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
         }
       });
     });
+    alertsDropdown.querySelectorAll('.hdr-alert-open-fb').forEach(btn => {
+      btn.addEventListener('click', () => {
+        alertsDropdown.style.display = 'none';
+        alertsBtn.setAttribute('aria-expanded', 'false');
+        if (typeof window.__navigateToTab === 'function') {
+          window.__navigateToTab('feedback_chat');
+        }
+      });
+    });
     bindAdminNameRequestsHandlers(alertsDropdown, store, () => {
       alertsDropdown.style.display = 'none';
       if (typeof onRefreshView === 'function') onRefreshView();
@@ -911,15 +1056,27 @@ export function updateTopHeader(container, store) {
     }
   }
 
-  // 5. Update Student Alerts Notification Bell Badge
+  // 5. Update Notifications Bell Badge (Upcoming Classes for Member vs Admin Alerts)
   const alertsBadge = header.querySelector('#header-alerts-badge');
   const alertsBtnEl = header.querySelector('#header-alerts-btn');
   if (alertsBadge && store) {
-    const { unpaidStudents, lowAttStudents, totalCount } = computeStudentAlertNotifications(store);
-    alertsBadge.textContent = String(totalCount);
-    alertsBadge.style.display = totalCount > 0 ? 'inline-flex' : 'none';
-    if (alertsBtnEl) {
-      alertsBtnEl.title = `Student Notifications: ${unpaidStudents.length} Fee Due · ${lowAttStudents.length} Low Attendance (<75%)`;
+    const pMode = store?.viewAsPreview?.mode || '';
+    const isStu = pMode === 'student' || (!pMode && Boolean(store?.isStudent?.() || store?.currentUser?.role === 'student'));
+    const isCoa = pMode === 'coach' || (!pMode && Boolean(store?.isCoach?.() || store?.currentUser?.role === 'coach'));
+    if (isStu || isCoa) {
+      const { upcomingClasses, adminReplies, totalCount } = computeMemberNotifications(store, isStu);
+      alertsBadge.textContent = String(totalCount);
+      alertsBadge.style.display = totalCount > 0 ? 'inline-flex' : 'none';
+      if (alertsBtnEl) {
+        alertsBtnEl.title = `Notifications: ${upcomingClasses.length} Upcoming Classes · ${adminReplies.length} Admin Replies`;
+      }
+    } else {
+      const { unpaidStudents, lowAttStudents, feedbackItems, totalCount } = computeStudentAlertNotifications(store);
+      alertsBadge.textContent = String(totalCount);
+      alertsBadge.style.display = totalCount > 0 ? 'inline-flex' : 'none';
+      if (alertsBtnEl) {
+        alertsBtnEl.title = `Notifications: ${feedbackItems.length} Feedback · ${unpaidStudents.length} Fee Due · ${lowAttStudents.length} Low Attendance (<75%)`;
+      }
     }
   }
 }

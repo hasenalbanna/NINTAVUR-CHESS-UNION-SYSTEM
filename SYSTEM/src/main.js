@@ -45,6 +45,8 @@ const VIEW_LOADERS = {
   dashboard: () => import('./components/DashboardView.js'),
   student_portal: () => import('./components/StudentPortalView.js'),
   coach_portal: () => import('./components/CoachPortalView.js'),
+  ncu_shopping: () => import('./components/NcuShoppingView.js'),
+  feedback_chat: () => import('./components/FeedbackChatView.js'),
   shop_pos: () => import('./components/ShopSalesView.js'),
   branches_coaches: () => import('./components/BranchesCoachesView.js'),
   tournaments: () => import('./components/TournamentsView.js'),
@@ -90,10 +92,10 @@ function scheduleBackgroundPreload(curStore) {
     const isStu = curStore?.isStudent?.();
     const isCoa = curStore?.isCoach?.();
     const queue = isStu
-      ? ['student_portal']
+      ? ['student_portal', 'ncu_shopping', 'feedback_chat']
       : isCoa
-        ? ['coach_portal', 'branches_coaches', 'customers', 'tournaments']
-        : ['dashboard', 'customers', 'branches_coaches', 'shop_pos', 'purchase_history', 'tournaments', 'payments', 'quotations', 'inventory', 'settings', 'analytics', 'reports'];
+        ? ['coach_portal', 'ncu_shopping', 'feedback_chat', 'branches_coaches', 'customers', 'tournaments']
+        : ['dashboard', 'customers', 'branches_coaches', 'feedback_chat', 'shop_pos', 'purchase_history', 'tournaments', 'payments', 'quotations', 'inventory', 'settings', 'analytics', 'reports'];
     let i = 0;
     const step = () => {
       if (i >= queue.length) return;
@@ -121,6 +123,8 @@ const VALID_TABS = [
   'dashboard',
   'student_portal',
   'coach_portal',
+  'ncu_shopping',
+  'feedback_chat',
   'shop_pos',
   'branches_coaches',
   'tournaments',
@@ -150,6 +154,12 @@ const TAB_ALIASES = {
   'my_profile': 'student_portal',
   'coach': 'coach_portal',
   'coach_profile': 'coach_portal',
+  'shopping': 'ncu_shopping',
+  'shop': 'ncu_shopping',
+  'store': 'ncu_shopping',
+  'feedback': 'feedback_chat',
+  'chat': 'feedback_chat',
+  'suggestions': 'feedback_chat',
   'stock': 'inventory',
   'supplier': 'suppliers',
   'suppliers_directory': 'suppliers',
@@ -438,7 +448,8 @@ function computeViewDataSig() {
   const ordersSig = (store.orders || []).slice(0, 60).map(o => `${o?.id}:${o?.paymentStatus}:${o?.grandTotal}:${o?.updatedAt || ''}`).join('|');
   const quotesSig = (store.quotations || []).slice(0, 60).map(q => `${q?.id}:${q?.status}:${q?.linkedInvoiceNumber || ''}:${q?.updatedAt || ''}`).join('|');
   const stockSum = (store.products || []).reduce((acc, p) => acc + (Number(p?.stock) || 0), 0);
-  return `${activeTab}_${store.products?.length || 0}_${stockSum}_${store.orders?.length || 0}_${store.quotations?.length || 0}_${store.customers?.length || 0}_${store.payments?.length || 0}_${store.recycleBin?.length || 0}_${ordersSig}_${quotesSig}`;
+  const fbSig = (store.feedbackMessages || []).slice(0, 30).map(f => `${f?.id}:${f?.status}:${(f?.replies || []).length}:${f?.updatedAt || ''}`).join('|');
+  return `${activeTab}_${store.products?.length || 0}_${stockSum}_${store.orders?.length || 0}_${store.quotations?.length || 0}_${store.customers?.length || 0}_${store.payments?.length || 0}_${store.recycleBin?.length || 0}_${fbSig}_${ordersSig}_${quotesSig}`;
 }
 
 function switchTab(newTab, options = {}, updateUrl = true) {
@@ -450,14 +461,15 @@ function switchTab(newTab, options = {}, updateUrl = true) {
     _lastDashboardDataSig = ""; // Always reset signature on navigation so dashboard renders completely fresh
   }
   _lastViewDataSig = ""; // Reset view signature so new tab renders fresh
-  if (store.hasPermission && !store.hasPermission(normTab) && normTab !== 'student_portal' && normTab !== 'coach_portal') {
+  const isPortalSpecialTab = normTab === 'student_portal' || normTab === 'coach_portal' || normTab === 'ncu_shopping' || normTab === 'feedback_chat';
+  if (store.hasPermission && !store.hasPermission(normTab) && !isPortalSpecialTab) {
     const fallback = getDefaultPageForUser(store.currentUser);
     if (fallback && fallback !== normTab && store.hasPermission(fallback)) {
       return switchTab(fallback, {}, updateUrl);
     }
     return;
   }
-  if ((normTab === 'student_portal' || normTab === 'coach_portal') && store.hasPermission && !store.hasPermission(normTab) && !store.viewAsPreview) {
+  if (isPortalSpecialTab && store.hasPermission && !store.hasPermission(normTab) && !store.viewAsPreview) {
     const fallback = getDefaultPageForUser(store.currentUser);
     if (fallback && fallback !== normTab && store.hasPermission(fallback)) {
       return switchTab(fallback, {}, updateUrl);
@@ -512,24 +524,66 @@ if (typeof window !== 'undefined') {
 function renderMobileBottomNav() {
   const nav = document.getElementById('mobile-bottom-nav');
   if (!nav || !store.currentUser) return;
-  const isStu = store.isStudent && store.isStudent();
-  const tabs = [
-    ...(isStu ? [{ id: 'student_portal', label: 'My Profile', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>' }] : []),
-    { id: 'dashboard',        label: 'Home',     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>' },
-    { id: 'shop_pos',         label: 'POS',      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>' },
-    { id: 'branches_coaches', label: 'Branches', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>' },
-    { id: 'customers',        label: 'Students', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>' },
-    { id: 'settings',         label: 'More',     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M4.93 4.93a10 10 0 0 0 0 14.14"/></svg>' }
-  ];
-  const visibleTabs = tabs.filter(t => !store.hasPermission || store.hasPermission(t.id));
+  const pMode = store.viewAsPreview?.mode || '';
+  const isStu = pMode === 'student' || (!pMode && Boolean(store.isStudent && store.isStudent()));
+  const isCoa = pMode === 'coach' || (!pMode && Boolean(store.isCoach && store.isCoach()));
+  nav.classList.toggle('is-instagram-portal', Boolean(isStu || isCoa));
+
+  const cleanMyEmail = String(store.currentUser?.email || '').toLowerCase().trim();
+  const unreadReplies = (store.feedbackMessages || []).filter(fb => fb && (
+    (isStu || isCoa)
+      ? (fb.unreadByUser && (!cleanMyEmail || String(fb.authorEmail || '').toLowerCase().trim() === cleanMyEmail))
+      : (fb.unreadByAdmin || fb.status === 'New')
+  )).length;
+
+  const shopTab = { id: 'ncu_shopping', label: 'Shop', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>' };
+  const chatTab = { id: 'feedback_chat', label: 'Chat', badge: unreadReplies, svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>' };
+
+  const tabs = isStu
+    ? [
+        { id: 'student_portal', label: 'Home', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>' },
+        shopTab,
+        chatTab,
+        { id: '__alerts', label: 'Classes', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>' },
+        { id: '__menu', label: 'Profile', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>' }
+      ]
+    : isCoa
+      ? [
+          { id: 'coach_portal', label: 'Portal', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>' },
+          { id: 'branches_coaches', label: 'Branches', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>' },
+          { id: 'customers', label: 'Students', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>' },
+          shopTab,
+          chatTab
+        ]
+      : [
+          { id: 'dashboard',        label: 'Home',     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>' },
+          { id: 'shop_pos',         label: 'POS',      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>' },
+          { id: 'branches_coaches', label: 'Branches', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>' },
+          { id: 'feedback_chat',    label: 'Chat',     badge: unreadReplies, svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>' },
+          { id: 'customers',        label: 'Students', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>' }
+        ];
+  const visibleTabs = tabs.filter(t => t.id.startsWith('__') || store.viewAsPreview || !store.hasPermission || store.hasPermission(t.id));
   nav.innerHTML = visibleTabs.map(t => `
-    <button class="mobile-nav-item${activeTab === t.id ? ' active' : ''}" data-tab="${t.id}">
+    <button class="mobile-nav-item${activeTab === t.id ? ' active' : ''}" data-tab="${t.id}" aria-label="${t.label}" style="position:relative;">
       ${t.svg}
+      ${t.badge > 0 ? `<span class="mobile-nav-badge">${t.badge}</span>` : ''}
       <span>${t.label}</span>
     </button>
   `).join('');
   nav.querySelectorAll('.mobile-nav-item').forEach(btn => {
-    btn.onclick = () => switchTab(btn.dataset.tab);
+    btn.onclick = () => {
+      const target = btn.dataset.tab;
+      if (target === '__alerts') {
+        const bell = document.getElementById('header-alerts-btn');
+        if (bell) bell.click();
+        return;
+      }
+      if (target === '__menu') {
+        toggleSidebar();
+        return;
+      }
+      switchTab(target);
+    };
   });
 }
 
@@ -714,6 +768,14 @@ function renderActiveView() {
       runViewMod('coach_portal', m => m.renderCoachPortalView(viewportContainer, store, switchTab));
       break;
 
+    case 'ncu_shopping':
+      runViewMod('ncu_shopping', m => m.renderNcuShoppingView(viewportContainer, store));
+      break;
+
+    case 'feedback_chat':
+      runViewMod('feedback_chat', m => m.renderFeedbackChatView(viewportContainer, store));
+      break;
+
     case 'dashboard':
       runViewMod('dashboard', m => {
         try {
@@ -890,21 +952,21 @@ function renderShell(forceFullRebuild = false) {
       const t = e.target;
       if (!t || !t.closest) return;
       if (e.type === 'submit') {
-        if (t.closest('.erp-login-overlay') || t.closest('#sp-pwd-form') || t.closest('#ncu-pe-form') || t.closest('#ncreq-form')) return;
+        if (t.closest('.erp-login-overlay') || t.closest('#sp-pwd-form') || t.closest('#ncu-pe-form') || t.closest('#ncreq-form') || t.closest('#fb-compose-form') || t.closest('#fb-reply-form')) return;
         e.preventDefault();
         e.stopPropagation();
         return;
       }
-      // Always allow student self-service profile editing, photo upload, and name-change requests
-      if (store.isStudent && store.isStudent() && (t.closest('#ncu-self-edit-modal') || t.closest('#ncu-name-req-modal'))) {
+      // Always allow student self-service profile editing, photo upload, name requests, NCU Shopping, and Feedback & Chat
+      if (store.isStudent && store.isStudent() && (t.closest('#ncu-self-edit-modal') || t.closest('#ncu-name-req-modal') || t.closest('#ncu-shop-detail-modal') || t.closest('.ncu-shop-root') || t.closest('.ncu-fb-root'))) {
         return;
       }
-      const btn = t.closest('button');
+      const btn = t.closest('button, label');
       if (!btn) return;
       const id = btn.id || '';
       const cls = btn.className || '';
       const txt = (btn.textContent || '').trim().toLowerCase();
-      const isSelfServiceBtn = ['sp-edit-profile-btn', 'sp-hero-photo-btn', 'sp-card-edit-btn', 'sp-tab-edit-btn', 'sp-req-name-btn', 'sp-card-namereq-btn', 'sp-change-pwd-btn'].includes(id);
+      const isSelfServiceBtn = ['sp-edit-profile-btn', 'sp-hero-photo-btn', 'sp-direct-photo-btn', 'sp-direct-photo-input', 'sp-card-edit-btn', 'sp-tab-edit-btn', 'sp-req-name-btn', 'sp-card-namereq-btn', 'sp-change-pwd-btn'].includes(id);
       if (isSelfServiceBtn && store.isStudent && store.isStudent()) return;
       const isWriteAction =
         /save|delete|remove|pay|mark|create|add|edit|reset|restore|clear|sync|push|import/i.test(id) ||

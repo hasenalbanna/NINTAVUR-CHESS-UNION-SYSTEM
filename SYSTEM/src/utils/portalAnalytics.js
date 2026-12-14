@@ -8,6 +8,23 @@ import { escapeHtml } from './helpers.js';
 import { Icon } from './uiSystem.js';
 
 export const PORTAL_ANALYTICS_STYLES = `
+  @keyframes ncuStreamIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .ncu-stream-in {
+    animation: ncuStreamIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  @keyframes ncuShimmerPulse {
+    0%, 100% { opacity: 0.45; }
+    50% { opacity: 0.85; }
+  }
+  .ncu-skel-box {
+    border-radius: 14px;
+    background: var(--ds-surface-2, #e2e8f0);
+    border: 1px solid var(--ds-border, rgba(148,163,184,0.25));
+    animation: ncuShimmerPulse 1.15s ease-in-out infinite;
+  }
   .ncu-portal-hero {
     position: relative;
     overflow: hidden;
@@ -693,5 +710,63 @@ export function bindHeatmapReadout(container) {
     };
     cell.addEventListener('mouseenter', show);
     cell.addEventListener('click', show);
+  });
+}
+
+export function renderProgressiveSkeletonSlot(kind = 'bento') {
+  if (kind === 'bento') {
+    return `
+      <div class="ncu-3bento">
+        <div class="ncu-skel-box" style="height:215px;"></div>
+        <div class="ncu-skel-box" style="height:215px;"></div>
+        <div class="ncu-skel-box" style="height:215px;"></div>
+      </div>
+    `;
+  }
+  if (kind === 'tiles') {
+    return `
+      <div class="ncu-5tile-strip">
+        ${Array.from({ length: 5 }).map(() => '<div class="ncu-skel-box" style="height:100px;"></div>').join('')}
+      </div>
+    `;
+  }
+  if (kind === 'analytics') {
+    return `
+      <div class="ncu-analytics-row">
+        <div class="ncu-skel-box" style="height:260px;"></div>
+        <div class="ncu-skel-box" style="height:260px;"></div>
+      </div>
+    `;
+  }
+  if (kind === 'heatmap') {
+    return `<div class="ncu-skel-box" style="height:205px;width:100%;"></div>`;
+  }
+  return `<div class="ncu-skel-box" style="height:220px;width:100%;"></div>`;
+}
+
+/**
+ * Hydrates progressive skeleton slots within ~0.35s–0.6s after instant frame paint,
+ * running heaviest computation & charts last while keeping instant UI updates synchronous.
+ */
+export function runProgressiveStages(container, stages = [], immediate = false) {
+  if (!container) return;
+  const seq = (container.__ncuPortalSeq = (container.__ncuPortalSeq || 0) + 1);
+  if (immediate) {
+    stages.forEach(s => {
+      try { s.run?.(); } catch (err) { console.warn('[PortalStream] stage err:', err); }
+    });
+    return;
+  }
+  stages.forEach(s => {
+    const delay = Number(s.delayMs) || 0;
+    const exec = () => {
+      if (!container.isConnected || container.__ncuPortalSeq !== seq) return;
+      try { s.run?.(); } catch (err) { console.warn('[PortalStream] stage err:', err); }
+    };
+    if (delay <= 0) {
+      requestAnimationFrame(exec);
+    } else {
+      setTimeout(exec, delay);
+    }
   });
 }

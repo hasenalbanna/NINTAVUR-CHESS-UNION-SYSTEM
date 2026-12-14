@@ -7,6 +7,8 @@
 export const ALL_SYSTEM_PAGES = [
   { id: 'dashboard', label: 'Academy Dashboard & 3D' },
   { id: 'shop_pos', label: 'Fee Billing & Chess POS' },
+  { id: 'ncu_shopping', label: 'NCU Shopping Store' },
+  { id: 'feedback_chat', label: 'Feedback, Suggestions & Chat' },
   { id: 'branches_coaches', label: 'Branches, Coaches & Tables' },
   { id: 'tournaments', label: 'Tournaments & Pairings' },
   { id: 'customers', label: 'Students & FIDE CRM' },
@@ -72,7 +74,7 @@ export const ROLE_PRESETS = {
   },
   coach: {
     label: 'FIDE Coach / Instructor',
-    pages: ['coach_portal', 'branches_coaches', 'tournaments', 'customers', 'dashboard'],
+    pages: ['coach_portal', 'ncu_shopping', 'feedback_chat', 'branches_coaches', 'tournaments', 'customers', 'dashboard'],
     actions: ['branches.manage', 'tournaments.manage', 'customers.manage']
   },
   cashier: {
@@ -102,7 +104,7 @@ export const ROLE_PRESETS = {
   },
   student: {
     label: 'Student Portal (Profile & Class Times)',
-    pages: ['student_portal'],
+    pages: ['student_portal', 'ncu_shopping', 'feedback_chat'],
     actions: []
   }
 };
@@ -138,9 +140,9 @@ export function getAllowedPages(user) {
   }
   if (isStudentRole(user)) {
     const extra = Array.isArray(user.allowedPages)
-      ? user.allowedPages.filter(p => p && p !== 'student_portal')
+      ? user.allowedPages.filter(p => p && p !== 'student_portal' && p !== 'ncu_shopping' && p !== 'feedback_chat')
       : [];
-    return ['student_portal', ...extra];
+    return ['student_portal', 'ncu_shopping', 'feedback_chat', ...extra];
   }
   const r = String(user.role || '').toLowerCase().trim();
   if (Array.isArray(user.allowedPages) && (user.allowedPages.length > 0 || user.explicitPermissions || r === 'custom')) {

@@ -12,6 +12,8 @@ import { getDefaultPageForUser } from '../utils/permissions.js';
 // ==========================================================================
 export const LUCIDE_ICONS = {
   'layout-dashboard': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>`,
+  'shopping-bag': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>`,
+  'message-square': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
   'shopping-cart': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>`,
   'file-text': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>`,
   'receipt': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/></svg>`,
@@ -84,6 +86,16 @@ export const NAV_GROUPS = [
         getBadge: (store) => {
           const count = (store?.tournaments || []).length;
           return count > 0 ? { count, type: 'warning', title: `${count} Chess Tournaments` } : null;
+        }
+      },
+      {
+        id: 'feedback_chat',
+        label: 'Feedback & Chat',
+        tooltip: 'Student & Coach Feedback, Suggestions & Live Admin Chat',
+        icon: 'message-square',
+        getBadge: (store) => {
+          const unread = (store?.feedbackMessages || []).filter(fb => fb && (fb.unreadByAdmin || fb.status === 'New')).length;
+          return unread > 0 ? { count: unread, type: 'danger', title: `${unread} Pending Feedback / Chat Threads` } : null;
         }
       }
     ]
@@ -230,33 +242,64 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
   const previewMode = store?.viewAsPreview?.mode || '';
   const isStu = previewMode === 'student' || (!previewMode && Boolean(store?.isStudent?.()));
   const isCoa = previewMode === 'coach' || (!previewMode && Boolean(store?.isCoach?.()));
+  const shopNavItem = {
+    id: 'ncu_shopping',
+    label: 'NCU Shopping',
+    icon: 'shopping-bag',
+    badgeText: 'SHOP',
+    badgeType: 'pos',
+    tooltip: 'Browse NCU Inventory Products & Order via WhatsApp (+94 761123832)',
+    getBadge: (st) => {
+      const cnt = (st?.products || []).filter(p => p && !p.deleted && !p.archived).length;
+      return cnt > 0 ? { count: cnt, type: 'success', title: `${cnt} Store Products` } : null;
+    }
+  };
+  const feedbackNavItem = {
+    id: 'feedback_chat',
+    label: 'Feedback & Chat',
+    icon: 'message-square',
+    tooltip: 'Send Feedback, Suggestions & Chat directly with Admin',
+    getBadge: (st) => {
+      const em = String(st?.currentUser?.email || '').toLowerCase().trim();
+      const unread = (st?.feedbackMessages || []).filter(fb => fb && fb.unreadByUser && (!em || String(fb.authorEmail || '').toLowerCase().trim() === em)).length;
+      return unread > 0 ? { count: unread, type: 'danger', title: `${unread} New Admin Replies` } : null;
+    }
+  };
   const filteredGroups = isStu
     ? [
         {
           id: 'student',
           label: 'STUDENT PORTAL',
-          items: [{
-            id: 'student_portal',
-            label: 'My Profile & Class Times',
-            icon: 'users',
-            tooltip: 'View your student profile, ratings, fee receipts & class timetable'
-          }]
+          items: [
+            {
+              id: 'student_portal',
+              label: 'My Profile & Class Times',
+              icon: 'users',
+              tooltip: 'View your student profile, ratings, fee receipts & class timetable'
+            },
+            shopNavItem,
+            feedbackNavItem
+          ]
         },
-        ...(previewMode ? [] : permittedGroups)
+        ...(previewMode ? [] : permittedGroups.map(g => ({ ...g, items: g.items.filter(i => i.id !== 'ncu_shopping' && i.id !== 'feedback_chat') })).filter(g => g.items.length > 0))
       ]
     : isCoa
       ? [
           {
             id: 'coach',
             label: 'COACH PORTAL',
-            items: [{
-              id: 'coach_portal',
-              label: 'Coach Portal & Classes',
-              icon: 'crown',
-              tooltip: 'View your Coach Profile, scheduled classes & student roster'
-            }]
+            items: [
+              {
+                id: 'coach_portal',
+                label: 'Coach Portal & Classes',
+                icon: 'crown',
+                tooltip: 'View your Coach Profile, scheduled classes & student roster'
+              },
+              shopNavItem,
+              feedbackNavItem
+            ]
           },
-          ...(previewMode ? [] : permittedGroups.map(g => ({ ...g, items: g.items.filter(i => i.id !== 'coach_portal') })).filter(g => g.items.length > 0))
+          ...(previewMode ? [] : permittedGroups.map(g => ({ ...g, items: g.items.filter(i => i.id !== 'coach_portal' && i.id !== 'ncu_shopping' && i.id !== 'feedback_chat') })).filter(g => g.items.length > 0))
         ]
       : permittedGroups;
 

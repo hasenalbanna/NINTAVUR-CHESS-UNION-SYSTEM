@@ -21,6 +21,7 @@ const ALLOWED_COLLECTIONS = new Set([
   'classSchedules',
   'coachPayments',
   'profileChangeRequests',
+  'feedbackMessages',
   'categories',
   'auditLogs',
   'recycleBin'
@@ -576,12 +577,31 @@ export default {
             tournaments: collections.tournaments || [],
             profileChangeRequests: (collections.profileChangeRequests || []).filter(r =>
               r && (myIds.has(String(r.targetId || '')) || (cleanEmail && String(r.requesterEmail || '').toLowerCase().trim() === cleanEmail))
-            )
+            ),
+            feedbackMessages: (collections.feedbackMessages || []).filter(fb =>
+              fb && (myIds.has(String(fb.authorId || '')) || (cleanEmail && String(fb.authorEmail || '').toLowerCase().trim() === cleanEmail))
+            ),
+            products: (collections.products || []).map(p => ({
+              id: p.id,
+              name: p.name,
+              sku: p.sku,
+              category: p.category,
+              subcategory: p.subcategory,
+              brand: p.brand,
+              sellingPrice: Number(p.sellingPrice ?? p.price ?? 0),
+              stock: Number(p.stock) || 0,
+              warranty: p.warranty || '',
+              imageUrl: p.imageUrl || p.image || '',
+              description: p.description || '',
+              deleted: Boolean(p.deleted),
+              archived: Boolean(p.archived),
+              updatedAt: p.updatedAt || ''
+            })),
+            categories: collections.categories || []
           };
           const stuAllowed = Array.isArray(authUser.allowedPages) ? authUser.allowedPages : [];
           if (stuAllowed.some(p => ['inventory', 'shop_pos', 'dashboard', 'analytics', 'reports'].includes(p))) {
             scopedCollections.products = collections.products || [];
-            scopedCollections.categories = collections.categories || [];
           }
           const scopedSettings = settings.settings ? { settings: settings.settings } : {};
           return json({ ok: true, user: authUser, collections: scopedCollections, settings: scopedSettings, ts: new Date().toISOString() }, 200, secHeaders);
@@ -731,6 +751,108 @@ export default {
         ).bind('profileChangeRequests', reqObj.id, JSON.stringify(reqObj), now).run();
 
         return json({ ok: true, request: reqObj, ts: now }, 200, secHeaders);
+      }
+
+      // 6C. Student / Coach / Admin Feedback, Improvements, Suggestions & 2-Way Chat
+      if (path === '/api/portal/feedback' && request.method === 'POST') {
+        if (authUser.role === 'viewer') {
+          return json({ error: 'Read-Only Mode: viewer accounts cannot send feedback.' }, 403, secHeaders);
+        }
+        const rl = await checkIpRateLimit(env, `ip_fb:${ip}`, 40, 600000);
+        if (!rl.allowed) {
+          return json({ error: 'Too many messages sent. Please wait a few minutes.' }, 429, secHeaders, { 'Retry-After': String(rl.retryAfter) });
+        }
+        const body = await request.json().catch(() => ({}));
+        const message = String(body.message || '').trim().slice(0, 2000);
+        if (!message) {
+          return json({ error: 'Please write a message before sending.' }, 400, secHeaders);
+        }
+        const allowedCats = new Set(['Feedback', 'Improvement', 'Suggestion', 'Chat']);
+        const category = allowedCats.has(String(body.category || '')) ? String(body.category) : 'Feedback';
+        const subject = String(body.subject || category).trim().slice(0, 160);
+        const now = new Date().toISOString();
+        const roleLower = String(authUser.role || '').toLowerCase();
+        const authorType = roleLower === 'student' ? 'student' : roleLower === 'coach' ? 'coach' : (body.authorType || 'staff');
+        const thread = {
+          id: String(body.id || `fb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`),
+          category,
+          subject,
+          message,
+          authorType,
+          authorId: String(body.authorId || (authorType === 'coach' ? authUser.coachId : authUser.studentId) || authUser.id || ''),
+          authorName: String(body.authorName || authUser.name || authUser.email || 'Member').trim().slice(0, 140),
+          authorEmail: String(authUser.email || '').toLowerCase().trim(),
+          authorCode: String(body.authorCode || '').trim().slice(0, 60),
+          branchId: String(body.branchId || '').trim().slice(0, 80),
+          branchName: String(body.branchName || '').trim().slice(0, 140),
+          status: 'New',
+          unreadByAdmin: authorType !== 'admin' && authorType !== 'staff',
+          unreadByUser: false,
+          replies: [],
+          createdAt: now,
+          updatedAt: now
+        };
+        await env.DB.prepare(
+          'INSERT INTO records (collection, id, data, updated_at, deleted) VALUES (?, ?, ?, ?, 0) ON CONFLICT(collection, id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at, deleted=0'
+        ).bind('feedbackMessages', thread.id, JSON.stringify(thread), now).run();
+        return json({ ok: true, thread, ts: now }, 200, secHeaders);
+      }
+
+      if (path === '/api/portal/feedback/reply' && request.method === 'POST') {
+        if (authUser.role === 'viewer') {
+          return json({ error: 'Read-Only Mode: viewer accounts cannot reply.' }, 403, secHeaders);
+        }
+        const rl = await checkIpRateLimit(env, `ip_fbreply:${ip}`, 60, 600000);
+        if (!rl.allowed) {
+          return json({ error: 'Too many replies sent. Please wait a moment.' }, 429, secHeaders, { 'Retry-After': String(rl.retryAfter) });
+        }
+        const body = await request.json().catch(() => ({}));
+        const threadId = String(body.threadId || '').trim();
+        if (!threadId) return json({ error: 'Thread ID is required.' }, 400, secHeaders);
+        const existingRow = await env.DB.prepare('SELECT id, data FROM records WHERE collection = ? AND id = ? AND deleted = 0')
+          .bind('feedbackMessages', threadId).first();
+        if (!existingRow) return json({ error: 'Feedback thread not found.' }, 404, secHeaders);
+        let thread = {};
+        try { thread = JSON.parse(existingRow.data || '{}'); } catch (_) {}
+
+        const roleLower = String(authUser.role || '').toLowerCase();
+        const isStudentOrCoach = roleLower === 'student' || roleLower === 'coach';
+        const cleanEmail = String(authUser.email || '').toLowerCase().trim();
+        if (isStudentOrCoach) {
+          const isOwner = (cleanEmail && String(thread.authorEmail || '').toLowerCase().trim() === cleanEmail) ||
+            (authUser.studentId && String(thread.authorId || '') === String(authUser.studentId)) ||
+            (authUser.coachId && String(thread.authorId || '') === String(authUser.coachId));
+          if (!isOwner) return json({ error: 'You can only reply to your own feedback threads.' }, 403, secHeaders);
+        }
+
+        const now = new Date().toISOString();
+        const replyText = String(body.text || '').trim().slice(0, 2000);
+        const replies = Array.isArray(thread.replies) ? [...thread.replies] : [];
+        if (replyText) {
+          replies.push({
+            id: String(body.replyId || `fbr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`),
+            senderRole: isStudentOrCoach ? roleLower : 'admin',
+            senderName: String(authUser.name || authUser.email || (isStudentOrCoach ? 'Member' : 'Admin')).trim().slice(0, 140),
+            senderEmail: cleanEmail,
+            text: replyText,
+            createdAt: now
+          });
+        }
+        const requestedStatus = (!isStudentOrCoach && ['New', 'Replied', 'Resolved'].includes(String(body.status || '')))
+          ? String(body.status)
+          : (replyText ? (isStudentOrCoach ? 'New' : 'Replied') : (thread.status || 'New'));
+        const nextThread = {
+          ...thread,
+          replies,
+          status: requestedStatus,
+          unreadByAdmin: Boolean(replyText && isStudentOrCoach) ? true : (!isStudentOrCoach ? false : Boolean(thread.unreadByAdmin)),
+          unreadByUser: Boolean(replyText && !isStudentOrCoach) ? true : (isStudentOrCoach ? false : Boolean(thread.unreadByUser)),
+          updatedAt: now
+        };
+        await env.DB.prepare(
+          'INSERT INTO records (collection, id, data, updated_at, deleted) VALUES (?, ?, ?, ?, 0) ON CONFLICT(collection, id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at, deleted=0'
+        ).bind('feedbackMessages', threadId, JSON.stringify(nextThread), now).run();
+        return json({ ok: true, thread: nextThread, ts: now }, 200, secHeaders);
       }
 
       if (path === '/api/sync/batch' && request.method === 'POST') {
