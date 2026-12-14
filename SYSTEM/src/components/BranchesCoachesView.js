@@ -278,7 +278,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           }
           .pk-branch-subtabs {
             display: grid;
-            grid-template-columns: repeat(5, minmax(0, 1fr));
+            grid-template-columns: repeat(6, minmax(0, 1fr));
             gap: 4px;
             padding: 4px;
             border-radius: 12px;
