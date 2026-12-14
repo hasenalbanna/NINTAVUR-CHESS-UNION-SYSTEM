@@ -1633,6 +1633,7 @@ class Store {
     }
     this.sanitizeLegacyAccountsAndSettings();
     this.syncAllBranchCoachesToStudents();
+    this.syncAllBranchStudentsToSchedules();
     this.repairLegacyInvoiceDates();
     // Merging is not a user deletion — re-baseline so nothing gets tombstoned by accident.
     this._snapshotKnownIds();
@@ -2152,6 +2153,7 @@ class Store {
     this.ensureChatThreads();
     this.ensureA4PortraitAndCustomizerFields();
     this.syncAllBranchCoachesToStudents();
+    this.syncAllBranchStudentsToSchedules();
     this._snapshotKnownIds();
     console.info(`[Store : ${this.activeSystem}]  State loaded with user persistence.`);
   }
@@ -2926,6 +2928,7 @@ class Store {
 
     const nowIso = new Date().toISOString();
     this.customers = this.customers.filter(c => c.id !== id);
+    this.syncAllBranchStudentsToSchedules(customer.branchId);
     if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
     if (!this.settings.deletedIds) this.settings.deletedIds = {};
     const tombsPatch = { [`cust:${tombKey(id)}`]: `D|${nowIso}` };
@@ -4309,6 +4312,34 @@ class Store {
     });
   }
 
+  syncAllBranchStudentsToSchedules(targetBranchId = null) {
+    if (!Array.isArray(this.classSchedules)) return;
+    const validStudentSet = new Set((this.customers || []).filter(s => s && s.id).map(s => s.id));
+    const targetNorm = targetBranchId ? String(targetBranchId) : '';
+    const targetBrObj = targetNorm ? (this.branches || []).find(b => b.id === targetNorm) : null;
+    const targetBrName = String(targetBrObj?.name || '').trim().toLowerCase();
+
+    this.classSchedules.forEach(cls => {
+      if (!cls) return;
+      if (targetNorm) {
+        const matchId = cls.branchId === targetNorm;
+        const matchName = targetBrName && String(cls.branchName || '').trim().toLowerCase() === targetBrName;
+        if (!matchId && !matchName) return;
+      }
+      const brObj = (this.branches || []).find(b =>
+        (cls.branchId && b.id === cls.branchId) ||
+        (cls.branchName && b.name && b.name.trim().toLowerCase() === String(cls.branchName).trim().toLowerCase())
+      ) || null;
+      const clsBrId = brObj?.id || cls.branchId || '';
+      const clsBrName = String(brObj?.name || cls.branchName || '').trim().toLowerCase();
+      const branchStuIds = (this.customers || [])
+        .filter(s => s && s.id && ((clsBrId && s.branchId === clsBrId) || (clsBrName && String(s.branchName || '').trim().toLowerCase() === clsBrName)))
+        .map(s => s.id);
+      const existingKept = (Array.isArray(cls.studentIds) ? cls.studentIds : []).filter(sid => validStudentSet.has(sid));
+      cls.studentIds = Array.from(new Set([...branchStuIds, ...existingKept]));
+    });
+  }
+
   saveStudent(studentData) {
     if (!Array.isArray(this.customers)) this.customers = [];
     const nowIso = new Date().toISOString();
@@ -4406,6 +4437,7 @@ class Store {
       this.customers.unshift(saved);
     }
 
+    this.syncAllBranchStudentsToSchedules(saved.branchId);
     this.logAuditAction('SAVE_STUDENT', `Saved student '${saved.name}' (${saved.studentNo} • FIDE: ${saved.fideId || 'N/A'} • Branch: ${saved.branchName})`, 'Students & FIDE CRM');
     this.persist(true, `Save Student ${saved.name}`, true);
     this.notify();
@@ -5011,17 +5043,26 @@ class Store {
     const branch = (this.branches || []).find(b => b.id === scheduleData.branchId) || {};
     const coach = (this.coaches || []).find(c => c.id === scheduleData.coachId) || {};
     const id = scheduleData.id || `cls-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const clsBrName = String(branch.name || scheduleData.branchName || '').trim().toLowerCase();
+    const clsBrId = branch.id || scheduleData.branchId || '';
+    const branchStuIds = (this.customers || [])
+      .filter(s => s && s.id && ((clsBrId && s.branchId === clsBrId) || (clsBrName && String(s.branchName || '').trim().toLowerCase() === clsBrName)))
+      .map(s => s.id);
+    const mergedStuIds = Array.from(new Set([
+      ...branchStuIds,
+      ...(Array.isArray(scheduleData.studentIds) ? scheduleData.studentIds : [])
+    ]));
     const obj = {
       id,
       date: scheduleData.date || nowIso.slice(0, 10),
       startTime: scheduleData.startTime || '16:00',
       endTime: scheduleData.endTime || '17:30',
-      branchId: branch.id || scheduleData.branchId || '',
+      branchId: clsBrId,
       branchName: branch.name || scheduleData.branchName || 'Academy Branch',
       groupName: scheduleData.groupName || 'Class Group',
       coachId: coach.id || scheduleData.coachId || '',
       coachName: coach.name || scheduleData.coachName || 'Assigned Coach',
-      studentIds: Array.isArray(scheduleData.studentIds) ? scheduleData.studentIds : [],
+      studentIds: mergedStuIds,
       notes: scheduleData.notes || '',
       updatedAt: nowIso
     };

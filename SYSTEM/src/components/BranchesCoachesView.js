@@ -154,7 +154,11 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     ? branchSchedules.find(c => c.id === selectedClassId) || null
     : null;
   const branchStudents = activeSchedule && Array.isArray(activeSchedule.studentIds) && activeSchedule.studentIds.length > 0
-    ? allBranchStudents.filter(s => activeSchedule.studentIds.includes(s.id))
+    ? (() => {
+        const seen = new Set(allBranchStudents.map(s => s.id));
+        const extra = students.filter(s => !seen.has(s.id) && activeSchedule.studentIds.includes(s.id));
+        return [...allBranchStudents, ...extra];
+      })()
     : allBranchStudents;
 
   const existingSession = activeBranch
@@ -602,9 +606,10 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                 <tbody>
                   ${[...branchSchedules].sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))).map(cls => {
                     const clsSess = sessions.find(s => s.branchId === activeBranch?.id && s.date === cls.date);
-                    const clsStuCount = (Array.isArray(cls.studentIds) && cls.studentIds.length > 0)
-                      ? cls.studentIds.length
-                      : allBranchStudents.length;
+                    const clsStuCount = Math.max(
+                      allBranchStudents.length,
+                      Array.isArray(cls.studentIds) ? cls.studentIds.length : 0
+                    );
                     const clsPresent = clsSess ? Object.values(clsSess.records || {}).filter(v => v === 'Present').length : 0;
                     const clsTotal = clsSess ? Object.keys(clsSess.records || {}).length : clsStuCount;
                     const dayLabel = cls.date ? new Date(cls.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) : '—';
@@ -1322,7 +1327,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--ds-border);">
           <div>
             <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);">Add Student to ${escapeHtml(br.name)}</h3>
-            <p style="font-size:11.5px;color:var(--ds-text-muted);margin:3px 0 0;">Enrolls student in this branch, updates the 3D Branch Wall, and optionally enables Student Portal login.</p>
+            <p style="font-size:11.5px;color:var(--ds-text-muted);margin:3px 0 0;">Enrolls student globally in this branch, all scheduled classes, the 3D Branch Wall, and optionally enables Student Portal login.</p>
           </div>
           <button type="button" id="br-stu-close" class="ds-btn ds-btn-secondary ds-btn-sm" aria-label="Close modal">${Icon('x', { size: 15 })}</button>
         </div>
@@ -1438,16 +1443,22 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         }
       }
 
-      if (activeSubTab === 'attendance' && activeSchedule && Array.isArray(activeSchedule.studentIds) && activeSchedule.studentIds.length > 0 && typeof store.saveClassSchedule === 'function') {
-        store.saveClassSchedule({
-          ...activeSchedule,
-          studentIds: Array.from(new Set([...activeSchedule.studentIds, saved.id]))
+      if (activeSubTab === 'attendance' && Array.isArray(store.classSchedules) && typeof store.saveClassSchedule === 'function') {
+        const branchScheds = store.classSchedules.filter(c => c.branchId === br.id || (c.branchName && c.branchName.trim().toLowerCase() === br.name.trim().toLowerCase()));
+        branchScheds.forEach(cs => {
+          const curIds = Array.isArray(cs.studentIds) ? cs.studentIds : [];
+          if (!curIds.includes(saved.id)) {
+            store.saveClassSchedule({
+              ...cs,
+              studentIds: Array.from(new Set([...curIds, saved.id]))
+            });
+          }
         });
       }
 
       closeModal();
       selectedBranchId = br.id;
-      showToast(`Added "${saved.name}" to ${br.name}!`, 'success');
+      showToast(`Added "${saved.name}" globally to ${br.name} & all scheduled classes!`, 'success');
       renderBranchesCoachesView(container);
     });
   };
