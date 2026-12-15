@@ -911,8 +911,9 @@ export default {
               branchName: ch.branchName,
               fideRating: ch.fideRating,
               createdAt: ch.createdAt,
-              photo: ch.photoUrl || ch.photo,
-              photoUrl: ch.photoUrl || ch.photo
+              updatedAt: ch.updatedAt || ch.createdAt || '',
+              photo: ch.photoUrl || ch.photo || '',
+              photoUrl: ch.photoUrl || ch.photo || ''
             })),
             tournaments: collections.tournaments || [],
             profileChangeRequests: (collections.profileChangeRequests || []).filter(r =>
@@ -998,9 +999,10 @@ export default {
                 fideTitle: ch.fideTitle,
                 fideId: ch.fideId,
                 fideRating: ch.fideRating,
-                photo: ch.photoUrl || ch.photo,
-                photoUrl: ch.photoUrl || ch.photo,
-                createdAt: ch.createdAt
+                photo: ch.photoUrl || ch.photo || '',
+                photoUrl: ch.photoUrl || ch.photo || '',
+                createdAt: ch.createdAt,
+                updatedAt: ch.updatedAt || ch.createdAt || ''
               };
             }),
             customers: (collections.customers || []).map(s => ({
@@ -1009,6 +1011,7 @@ export default {
               name: s.name,
               ageCategory: s.ageCategory,
               fideId: s.fideId,
+              photo: s.photoUrl || s.photo || '',
               photoUrl: s.photoUrl || s.photo || '',
               branchId: s.branchId,
               branchName: s.branchName,
@@ -1019,7 +1022,8 @@ export default {
               enrolledDate: s.enrolledDate,
               hoursPerDay: s.hoursPerDay,
               dailyHours: s.dailyHours,
-              createdAt: s.createdAt
+              createdAt: s.createdAt,
+              updatedAt: s.updatedAt || s.createdAt || ''
             })),
             branches: collections.branches || [],
             classSchedules: collections.classSchedules || [],
@@ -1091,12 +1095,14 @@ export default {
               fideId: c.fideId || '',
               branchId: c.branchId || '',
               branchName: c.branchName || '',
+              photo: c.photoUrl || c.photo || '',
               photoUrl: c.photoUrl || c.photo || '',
               specialization: c.specialization || '',
               experienceYears: c.experienceYears,
               qualifications: c.qualifications || '',
               towerFloor: c.towerFloor || 2,
-              createdAt: c.createdAt || ''
+              createdAt: c.createdAt || '',
+              updatedAt: c.updatedAt || c.createdAt || ''
             };
           });
 

@@ -1325,9 +1325,14 @@ class Store {
       } catch (_) {}
     }
     if (cloudData.customers !== undefined) {
-      this.customers = ((this.isStudent() || this.isBranchAdmin()) && !this.viewAsPreview && isCloudflareConfigured())
+      const rawCustomers = ((this.isStudent() || this.isCoach() || this.isBranchAdmin()) && !this.viewAsPreview && isCloudflareConfigured())
         ? toArray(cloudData.customers)
         : mergeById(this.customers, cloudData.customers, tombs, 'cust');
+      this.customers = rawCustomers.map(s => {
+        if (!s || typeof s !== 'object') return s;
+        const p = s.photoUrl || s.photo || '';
+        return (p && (s.photoUrl !== p || s.photo !== p)) ? { ...s, photoUrl: p, photo: p } : s;
+      });
       this.ensureStudentMonthlyFeeHistory();
     }
     if (cloudData.suppliers !== undefined) {
@@ -1401,10 +1406,26 @@ class Store {
       if (mergedBranches.length > 0 || this.isBranchAdmin()) this.branches = mergedBranches;
     }
     if (cloudData.coaches !== undefined) {
-      const mergedCoaches = (this.isBranchAdmin() && !this.viewAsPreview && isCloudflareConfigured())
+      const mergedCoaches = ((this.isStudent() || this.isCoach() || this.isBranchAdmin()) && !this.viewAsPreview && isCloudflareConfigured())
         ? toArray(cloudData.coaches)
         : mergeById(this.coaches, cloudData.coaches, tombs, 'coa');
-      if (mergedCoaches.length > 0 || this.isBranchAdmin()) this.coaches = mergedCoaches;
+      const normCoaches = mergedCoaches.map(c => {
+        if (!c || typeof c !== 'object') return c;
+        const p = c.photoUrl || c.photo || '';
+        return (p && (c.photoUrl !== p || c.photo !== p)) ? { ...c, photoUrl: p, photo: p } : c;
+      });
+      if (normCoaches.length > 0 || this.isBranchAdmin() || this.isStudent() || this.isCoach()) this.coaches = normCoaches;
+    }
+    // Keep TopHeader avatar photo in sync with the signed-in Student/Coach/Branch Admin's latest D1 profile photo
+    if (this.currentUser && !this.viewAsPreview) {
+      const myProfile = this.isStudent()
+        ? this.getMyStudentProfile?.()
+        : ((this.isCoach() || this.isBranchAdmin()) ? this.getMyCoachProfile?.() : null);
+      const latestPhoto = myProfile ? String(myProfile.photoUrl || myProfile.photo || '') : '';
+      if (latestPhoto && this.currentUser.photoURL !== latestPhoto) {
+        this.currentUser = signSessionUser({ ...this.currentUser, photoURL: latestPhoto });
+        this.saveCurrentUserSession(this.currentUser);
+      }
     }
     if (cloudData.tournaments !== undefined) {
       const mergedTrn = mergeById(this.tournaments, cloudData.tournaments, tombs, 'trn');
