@@ -432,19 +432,22 @@ export function openPortalEditProfileModal({ type = 'student', record, store, on
   const backdrop = document.createElement('div');
   backdrop.id = 'ncu-self-edit-modal';
   backdrop.className = 'NCU-modal-backdrop';
-  backdrop.style.cssText = 'position:fixed;inset:0;z-index:2500;background:rgba(15,23,42,0.72);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:14px;';
+  backdrop.style.cssText = 'position:fixed;inset:0;z-index:3200;background:rgba(15,23,42,0.74);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box;';
 
   backdrop.innerHTML = `
-    <div class="ds-card" role="dialog" aria-modal="true" aria-label="Profile Settings" style="width:100%;max-width:540px;padding:22px;max-height:92vh;overflow-y:auto;border-radius:18px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--ds-border);margin-bottom:16px;">
-        <div>
-          <h3 style="margin:0;font-size:18px;font-weight:800;color:var(--ds-text);">${isCoach ? 'Coach' : 'Student'} Profile Settings</h3>
-          <p class="ds-caption" style="margin:2px 0 0;">Update your profile photo, contact number, card gradient color, or request a name change.</p>
+    <div class="ds-card" role="dialog" aria-modal="true" aria-label="Profile Settings" style="width:100%;max-width:540px;max-height:88dvh;padding:0;border-radius:20px;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box;">
+      <div style="flex-shrink:0;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--ds-border);background:var(--ds-surface);">
+        <div style="min-width:0;flex:1;">
+          <h3 style="margin:0;font-size:17px;font-weight:800;color:var(--ds-text);">${isCoach ? 'Coach' : 'Student'} Profile Settings</h3>
+          <p class="ds-caption" style="margin:2px 0 0;">Photo, contact details, card gradient &amp; name request.</p>
         </div>
-        <button type="button" id="ncu-pe-close" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('x', { size: 14 })}</button>
+        <button type="button" id="ncu-pe-close" class="ds-btn ds-btn-secondary" aria-label="Close Settings" style="flex-shrink:0;min-height:40px;padding:0 12px;border-radius:12px;display:inline-flex;align-items:center;gap:5px;font-weight:800;color:var(--ds-text);border:1.5px solid var(--ds-border-strong, var(--ds-border));background:var(--ds-surface-2);">
+          ${Icon('x', { size: 16 })}<span>Close</span>
+        </button>
       </div>
 
-      <form id="ncu-pe-form" style="display:flex;flex-direction:column;gap:15px;">
+      <form id="ncu-pe-form" style="display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow:hidden;">
+        <div style="flex:1 1 auto;overflow-y:auto;padding:15px 16px;display:flex;flex-direction:column;gap:14px;-webkit-overflow-scrolling:touch;">
         <!-- 1. Profile Picture -->
         <div style="display:flex;align-items:center;gap:14px;padding:13px;border-radius:14px;background:var(--ds-surface-2);border:1px solid var(--ds-border);flex-wrap:wrap;">
           <div id="ncu-pe-avatar-box" style="width:76px;height:76px;border-radius:16px;overflow:hidden;border:2px solid var(--ds-accent);background:${escapeHtml(draftGradient)};display:flex;align-items:center;justify-content:center;flex-shrink:0;">
@@ -547,10 +550,11 @@ export function openPortalEditProfileModal({ type = 'student', record, store, on
         </div>
 
         <div id="ncu-pe-err" style="display:none;font-size:12px;color:var(--ds-danger);font-weight:600;"></div>
+        </div>
 
-        <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:10px;border-top:1px solid var(--ds-border);">
-          <button type="button" id="ncu-pe-cancel" class="ds-btn ds-btn-secondary">Cancel</button>
-          <button type="submit" id="ncu-pe-save" class="ds-btn ds-btn-primary">
+        <div style="flex-shrink:0;display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid var(--ds-border);background:var(--ds-surface);">
+          <button type="button" id="ncu-pe-cancel" class="ds-btn ds-btn-secondary" style="min-height:42px;padding:0 16px;font-weight:700;">Close</button>
+          <button type="submit" id="ncu-pe-save" class="ds-btn ds-btn-primary" style="min-height:42px;padding:0 18px;font-weight:800;">
             ${Icon('check', { size: 14 })}<span>Save Settings</span>
           </button>
         </div>
