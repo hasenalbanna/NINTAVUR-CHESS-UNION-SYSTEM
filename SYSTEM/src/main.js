@@ -681,6 +681,7 @@ function renderMobileBottomNav() {
   const isCoa = pMode === 'coach' || (!pMode && Boolean(store.isCoach && store.isCoach()));
   const isBrAdm = !pMode && !isStu && !isCoa && Boolean(store.isBranchAdmin && store.isBranchAdmin());
   nav.classList.toggle('is-instagram-portal', Boolean(isStu || isCoa || isBrAdm));
+  document.body.classList.toggle('ncu-portal-ice-mode', Boolean(isStu || isCoa || isBrAdm));
 
   const cleanMyEmail = String(store.currentUser?.email || '').toLowerCase().trim();
   const unreadReplies = (store.feedbackMessages || []).filter(fb => fb && (

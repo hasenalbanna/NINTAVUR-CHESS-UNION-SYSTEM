@@ -248,8 +248,10 @@ export function getStudentMonthlyAttendanceData(student, attendanceSessions = []
   const events = [];
   const coveredScheduleIds = new Set();
   const coveredRegularBranchDates = new Set();
+  const regularEventIdxByKey = new Map();
+  const specialEventIdxByKey = new Map();
 
-  // 1. Real recorded attendance sessions
+  // 1. Real recorded attendance sessions (deduplicated per branch+date for regular classes, per schedule/id for special)
   sessionsList.forEach(sess => {
     if (!sess) return;
     const dateStr = String(sess.date || sess.createdAt || '').slice(0, 10);
@@ -270,7 +272,8 @@ export function getStudentMonthlyAttendanceData(student, attendanceSessions = []
     }
 
     if (sess.scheduleId) coveredScheduleIds.add(String(sess.scheduleId));
-    if (!isSpecial) coveredRegularBranchDates.add(`${String(sess.branchId || student.branchId || '')}__${dateStr}`);
+    const regularKey = `${String(sess.branchId || student.branchId || '')}__${dateStr}`;
+    if (!isSpecial) coveredRegularBranchDates.add(regularKey);
 
     const stLower = String(recStatus || '').toLowerCase();
     const isPresent = stLower === 'present' || stLower === 'late' || stLower === 'excused';
@@ -282,7 +285,7 @@ export function getStudentMonthlyAttendanceData(student, attendanceSessions = []
         ? 'Absent'
         : 'Missed / Unmarked';
 
-    events.push({
+    const evObj = {
       id: sess.id || `${dateStr}-${events.length}`,
       date: dateStr,
       ym: dateStr.slice(0, 7),
@@ -294,8 +297,32 @@ export function getStudentMonthlyAttendanceData(student, attendanceSessions = []
       present: isPresent,
       absent: !isPresent,
       unmarked: !recStatus,
-      hours: isPresent ? (loggedHrs > 0 ? loggedHrs : dailyHours) : 0
-    });
+      hours: isPresent ? (loggedHrs > 0 ? loggedHrs : dailyHours) : 0,
+      _hasSched: Boolean(sess.scheduleId)
+    };
+
+    if (!isSpecial) {
+      if (regularEventIdxByKey.has(regularKey)) {
+        const prevIdx = regularEventIdxByKey.get(regularKey);
+        const prev = events[prevIdx];
+        // Prefer Present over unmarked/absent, or scheduled session over ad-hoc duplicate on the same date
+        if ((!prev.present && evObj.present) || (prev.present === evObj.present && !prev._hasSched && evObj._hasSched)) {
+          events[prevIdx] = evObj;
+        }
+        return;
+      }
+      regularEventIdxByKey.set(regularKey, events.length);
+    } else {
+      const spKey = String(sess.scheduleId || sess.id || `${regularKey}__sp`);
+      if (specialEventIdxByKey.has(spKey)) {
+        const prevIdx = specialEventIdxByKey.get(spKey);
+        if (!events[prevIdx].present && evObj.present) events[prevIdx] = evObj;
+        return;
+      }
+      specialEventIdxByKey.set(spKey, events.length);
+    }
+
+    events.push(evObj);
   });
 
   // 2. Any past/today held regular OR selected-special scheduled classes not yet covered by a session
