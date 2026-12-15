@@ -321,8 +321,9 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
   const realUserRole = String(store.currentUser?.role || '').toLowerCase().trim();
   const isSuperAdminUser = Boolean(
     !isStudentReadOnlyMode &&
+    !store.isBranchAdmin?.() &&
     store.currentUser &&
-    (realUserRole === 'super_admin' || store.isSuperAdmin?.(store.currentUser.email))
+    (['admin', 'super_admin', 'master_owner', 'primary_owner', 'root'].includes(realUserRole) || store.isSuperAdmin?.(store.currentUser.email))
   );
   const canPreviewAsStudent = Boolean(
     !isStudentReadOnlyMode &&
@@ -1210,7 +1211,8 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
           <div class="sp-mob-sticky-bar" role="region" aria-label="Student quick actions">
             ${canChatParents ? `<button type="button" class="ds-btn ds-btn-secondary sp-mob-act-wa" style="min-height:44px;border-radius:14px;flex:1;">${Icon('message-circle', { size: 16 })}<span>Message</span></button>` : ''}
             ${canManageStudents ? `<button type="button" class="ds-btn ds-btn-secondary sp-mob-act-edit" style="min-height:44px;border-radius:14px;flex:1;">${Icon(hasPaidProtection ? 'lock' : 'edit', { size: 16 })}<span>Edit</span></button>` : ''}
-            ${canBillStudents ? `<button type="button" class="ds-btn ds-btn-primary sp-mob-act-bill" style="min-height:44px;border-radius:14px;flex:1.35;">${Icon('wallet', { size: 16 })}<span>Record Payment</span></button>` : ''}
+            ${isSuperAdminUser ? `<button type="button" class="ds-btn ds-btn-secondary sp-mob-act-del" aria-label="Delete Student" title="Delete Student" style="min-width:44px;min-height:44px;padding:0 10px;border-radius:14px;color:var(--sp-due,#dc2626);border-color:var(--sp-due-border,rgba(220,38,38,0.35));">${Icon('trash', { size: 16 })}</button>` : ''}
+            ${canBillStudents ? `<button type="button" class="ds-btn ds-btn-primary sp-mob-act-bill" style="min-height:44px;border-radius:14px;flex:1.25;">${Icon('wallet', { size: 16 })}<span>Record Payment</span></button>` : ''}
           </div>
         ` : ''}
         <style>
@@ -1249,6 +1251,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
 
     container.querySelector('.sp-mob-act-wa')?.addEventListener('click', () => container.querySelector('#stu-prof-wa-report')?.click());
     container.querySelector('.sp-mob-act-edit')?.addEventListener('click', () => container.querySelector('#stu-prof-edit')?.click());
+    container.querySelector('.sp-mob-act-del')?.addEventListener('click', () => container.querySelector('#stu-prof-delete')?.click());
     container.querySelector('.sp-mob-act-bill')?.addEventListener('click', () => container.querySelector('#stu-prof-bill')?.click());
 
     container.querySelector('#stu-back-dir')?.addEventListener('click', () => {

@@ -929,8 +929,24 @@ class Store {
         }, currentNamespace);
       } catch (_) {}
 
-      // Pre-hydrate from high-capacity IndexedDB for full admins/staff only (never leak prior admin cache into student/coach/branch_admin logins)
+      // Pre-hydrate from high-capacity IndexedDB for full admins/staff, or per-user scoped fast cache for Students/Coaches/Branch Admins (zero cross-user leakage, instant paint)
       const isRestrictedPortalSession = (this.isStudent() || this.isCoach() || this.isBranchAdmin()) && !this.viewAsPreview && isCloudflareConfigured();
+      const portalFastCacheKey = isRestrictedPortalSession && this.currentUser?.email
+        ? `ncu__portal_fast_v1__${String(this.currentUser.email).toLowerCase().trim()}__${String(this.currentUser.role || '').toLowerCase().trim()}`
+        : '';
+      if (isRestrictedPortalSession && portalFastCacheKey) {
+        try {
+          const rawFast = localStorage.getItem(portalFastCacheKey);
+          if (rawFast) {
+            const parsedFast = JSON.parse(rawFast);
+            if (parsedFast && typeof parsedFast === 'object') {
+              this.applyCloudData(parsedFast);
+              if (parsedFast.profileLinked === true) this.profileLinked = true;
+              this.notify();
+            }
+          }
+        } catch (_) {}
+      }
       if (!isRestrictedPortalSession) {
         try {
           const idbState = await dbEngine.loadLatest();
@@ -965,6 +981,27 @@ class Store {
             }
 
             this.applyCloudData(cloudData);
+            if (isRestrictedPortalSession && portalFastCacheKey && cloudData && typeof cloudData === 'object') {
+              try {
+                const compactCache = {
+                  profileLinked: cloudData.profileLinked,
+                  customers: cloudData.customers,
+                  coaches: cloudData.coaches,
+                  branches: cloudData.branches,
+                  classSchedules: cloudData.classSchedules,
+                  attendanceSessions: cloudData.attendanceSessions,
+                  coachAttendanceLogs: cloudData.coachAttendanceLogs,
+                  coachPayments: cloudData.coachPayments,
+                  feedbackMessages: cloudData.feedbackMessages,
+                  profileChangeRequests: cloudData.profileChangeRequests,
+                  products: cloudData.products,
+                  categories: cloudData.categories,
+                  tournaments: cloudData.tournaments,
+                  settings: cloudData.settings
+                };
+                localStorage.setItem(portalFastCacheKey, JSON.stringify(compactCache));
+              } catch (_) {}
+            }
             this.ensureA4PortraitAndCustomizerFields();
             if (Object.keys(cloudData).length > 0 || !isCloudflareConfigured() || !getCloudflareConfig()?.token) {
               this.isCloudSynced = true;

@@ -373,12 +373,20 @@ export function getStudentMonthlyAttendanceData(student, attendanceSessions = []
         ? (explicitTarget > 0 ? explicitTarget : defaultTargetHrs)
         : 0;
       const monthCalcByHours = targetHours > 0;
-      const monthPct = monthCalcByHours
-        ? Math.min(100, Math.round((m.hours / targetHours) * 100))
-        : (m.totalClassesInMonth > 0 ? Math.round((m.attendedCount / m.totalClassesInMonth) * 100) : 0);
+      const heldHoursInMonth = Math.round(m.totalClassesInMonth * dailyHours * 10) / 10;
+      const effectiveTargetHours = monthCalcByHours
+        ? (heldHoursInMonth > 0 ? Math.min(targetHours, heldHoursInMonth) : targetHours)
+        : 0;
+      const monthPct = m.totalClassesInMonth > 0 && m.attendedCount >= m.totalClassesInMonth
+        ? 100
+        : (monthCalcByHours && effectiveTargetHours > 0
+            ? Math.min(100, Math.round((m.hours / effectiveTargetHours) * 100))
+            : (m.totalClassesInMonth > 0 ? Math.round((m.attendedCount / m.totalClassesInMonth) * 100) : 0));
       return {
         ...m,
         targetHours,
+        effectiveTargetHours,
+        heldHoursInMonth,
         calcByHours: monthCalcByHours,
         pct: monthPct
       };
@@ -394,19 +402,16 @@ export function getStudentMonthlyAttendanceData(student, attendanceSessions = []
   const monthAttendedCount = curMonthEntry ? curMonthEntry.attendedCount : 0;
   const totalHours = Math.round(events.filter(e => e.present).reduce((s, e) => s + (Number(e.hours) || dailyHours), 0) * 10) / 10;
 
-  // Overall pct: if monthly target hours are active on tracked months, calculate from Attended Hours / Target Hours
+  // Overall pct: attending ALL held classes ALWAYS yields 100%; never penalize for future unheld classes
   const hoursBasedMonths = monthlyBreakdown.filter(m => m.calcByHours && m.targetHours > 0);
   const calcByHours = hoursBasedMonths.length > 0 || (monthTargetHours > 0 && events.length === 0);
   let pct = 0;
-  if (monthTargetHours > 0 && curMonthEntry) {
-    // Current/latest month or cumulative target-hours sum
-    const sumAttHours = hoursBasedMonths.reduce((s, m) => s + m.hours, 0);
-    const sumTargetHours = hoursBasedMonths.reduce((s, m) => s + m.targetHours, 0);
-    pct = sumTargetHours > 0 ? Math.min(100, Math.round((sumAttHours / sumTargetHours) * 100)) : 0;
+  if (total > 0 && present >= total) {
+    pct = 100;
   } else if (hoursBasedMonths.length > 0) {
     const sumAttHours = hoursBasedMonths.reduce((s, m) => s + m.hours, 0);
-    const sumTargetHours = hoursBasedMonths.reduce((s, m) => s + m.targetHours, 0);
-    pct = sumTargetHours > 0 ? Math.min(100, Math.round((sumAttHours / sumTargetHours) * 100)) : 0;
+    const sumEffTargetHours = hoursBasedMonths.reduce((s, m) => s + (m.effectiveTargetHours || m.targetHours || 0), 0);
+    pct = sumEffTargetHours > 0 ? Math.min(100, Math.round((sumAttHours / sumEffTargetHours) * 100)) : (total > 0 ? Math.round((present / total) * 100) : 0);
   } else {
     pct = total > 0 ? Math.round((present / total) * 100) : 0;
   }

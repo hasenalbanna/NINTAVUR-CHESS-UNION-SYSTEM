@@ -797,16 +797,11 @@ export function runProgressiveStages(container, stages = [], immediate = false) 
     });
     return;
   }
-  stages.forEach(s => {
-    const delay = Number(s.delayMs) || 0;
-    const exec = () => {
-      if (!container.isConnected || container.__ncuPortalSeq !== seq) return;
+  // Hydrate all stages on the very next paint frame with zero artificial timeout lag
+  requestAnimationFrame(() => {
+    if (!container.isConnected || container.__ncuPortalSeq !== seq) return;
+    stages.forEach(s => {
       try { s.run?.(); } catch (err) { console.warn('[PortalStream] stage err:', err); }
-    };
-    if (delay <= 0) {
-      requestAnimationFrame(exec);
-    } else {
-      setTimeout(exec, delay);
-    }
+    });
   });
 }
