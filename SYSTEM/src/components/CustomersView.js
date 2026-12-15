@@ -1723,9 +1723,10 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
               const isFree = s.feeStatus === 'Free';
               const isFrozen = s.feeStatus === 'Frozen';
               const isDue = !isFree && !isFrozen && hasFeesDue(s, orders);
-              const tagBg = isFree ? 'rgba(124,58,237,0.12)' : isFrozen ? 'rgba(2,132,199,0.12)' : isDue ? 'rgba(239,68,68,0.12)' : 'rgba(16,185,129,0.12)';
-              const tagCol = isFree ? '#7c3aed' : isFrozen ? '#0284c7' : isDue ? '#dc2626' : '#059669';
+              const tagBg = isFree ? '#7c3aed' : isFrozen ? '#0284c7' : isDue ? '#dc2626' : '#16a34a';
+              const tagCol = '#ffffff';
               const tagTxt = isFree ? 'Free' : isFrozen ? 'Frozen' : isDue ? 'Due' : 'Paid';
+              const canQuickFee = !isCoachView && !isStudentReadOnlyMode && (canManageStudents || canBillStudents);
               return `
                 <article class="stu-m-card stu-row-card" data-id="${escapeHtml(s.id)}" role="button" tabindex="0" aria-label="Open ${escapeHtml(s.name)} profile">
                   ${s.photoUrl
@@ -1741,7 +1742,9 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                     </div>
                   </div>
                   <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;${viewMode === 'cards' ? 'width:100%;justify-content:space-between;margin-top:2px;' : ''}">
-                    ${!isCoachView ? `<span style="padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:800;background:${tagBg};color:${tagCol};">${tagTxt}</span>` : ''}
+                    ${!isCoachView ? `
+                      <button type="button" class="${canQuickFee ? 'stu-quick-fee-btn' : ''}" data-id="${escapeHtml(s.id)}" ${canQuickFee ? 'title="Tap to mark Paid / update fee status"' : 'disabled'} style="padding:5px 11px;border-radius:999px;border:none;font-size:11.5px;font-weight:800;background:${tagBg};color:${tagCol};cursor:${canQuickFee ? 'pointer' : 'default'};box-shadow:0 2px 6px rgba(0,0,0,0.12);">${isDue ? '⏱ ' : !isFree && !isFrozen ? '✓ ' : ''}${tagTxt}</button>
+                    ` : ''}
                     <span style="color:var(--ds-text-muted);display:inline-flex;">${Icon('chevron-right', { size: 16 })}</span>
                   </div>
                 </article>
@@ -2006,17 +2009,24 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                       </div>
                       <div class="ds-caption ds-num" style="margin-top:2px;">${stuM.monthHours}h mo · ${stuM.dailyHours}h/day</div>
                     </td>
-                    <td>
-                      ${!isCoachView ? `
-                        <div style="display:flex;align-items:center;gap:5px;font-weight:600;">
-                          ${StatusChip({
-                            status: s.feeStatus === 'Free' ? 'Free' : s.feeStatus === 'Frozen' ? 'Frozen' : hasFeesDue(s, orders) ? 'Due' : 'Paid',
-                            label: s.feeStatus === 'Free' ? 'Free' : s.feeStatus === 'Frozen' ? 'Frozen' : hasFeesDue(s, orders) ? 'Due' : 'Paid'
-                          })}
-                          <span class="ds-num" style="font-size:12px;">${(s.feeStatus === 'Free' || s.feeStatus === 'Frozen') ? 'Rs. 0' : formatCompactRs(Number(s.monthlyFee) || 4500)}</span>
-                        </div>
-                      ` : ''}
-                      <div class="ds-caption ds-num" style="${!isCoachView ? 'margin-top:2px;' : 'font-weight:600;'}">${pluralize(evCount, 'event')} · ${s.tournamentPoints ?? 0} pts</div>
+                    <td onclick="event.stopPropagation()">
+                      ${!isCoachView ? (() => {
+                        const isFree = s.feeStatus === 'Free';
+                        const isFrozen = s.feeStatus === 'Frozen';
+                        const isDue = !isFree && !isFrozen && hasFeesDue(s, orders);
+                        const pillBg = isFree ? '#7c3aed' : isFrozen ? '#0284c7' : isDue ? '#dc2626' : '#16a34a';
+                        const pillIcon = isFree ? '★' : isFrozen ? '❄' : isDue ? '⏱' : '✓';
+                        const pillLbl = isFree ? 'Free' : isFrozen ? 'Frozen' : isDue ? 'Due' : 'Paid';
+                        const feeAmtTxt = (isFree || isFrozen) ? 'Rs. 0' : formatCompactRs(Number(s.monthlyFee) || 4500);
+                        const canQuickFee = !isStudentReadOnlyMode && (canManageStudents || canBillStudents);
+                        return `
+                          <button type="button" class="${canQuickFee ? 'stu-quick-fee-btn' : ''}" data-id="${escapeHtml(s.id)}" ${canQuickFee ? 'title="Click to confirm Paid / update monthly fee"' : 'disabled'} style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;border:none;background:${pillBg};color:#ffffff;font-size:11.5px;font-weight:800;cursor:${canQuickFee ? 'pointer' : 'default'};box-shadow:0 2px 6px rgba(0,0,0,0.12);transition:transform 0.14s ease,opacity 0.14s ease;">
+                            <span>${pillIcon} ${pillLbl}</span>
+                            <span class="ds-num" style="opacity:0.95;font-weight:700;">${feeAmtTxt}</span>
+                          </button>
+                        `;
+                      })() : ''}
+                      <div class="ds-caption ds-num" style="${!isCoachView ? 'margin-top:4px;' : 'font-weight:600;'}">${pluralize(evCount, 'event')} · ${s.tournamentPoints ?? 0} pts</div>
                     </td>
                     <td class="is-num" onclick="event.stopPropagation()" style="position:relative;">
                       <div style="display:inline-flex;align-items:center;gap:4px;">
@@ -2864,6 +2874,142 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
   });
   container.querySelectorAll('.stu-edit-btn').forEach(btn => {
     btn.addEventListener('click', () => openDrawer(btn.dataset.id));
+  });
+
+  // Quick Confirm Fee Payment modal directly from Students list Paid/Due badge
+  container.querySelectorAll('.stu-quick-fee-btn').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (isStudentReadOnlyMode || (!canManageStudents && !canBillStudents)) return;
+      const stu = students.find(x => String(x.id) === String(btn.dataset.id));
+      if (!stu || typeof store.setStudentMonthlyFeeStatus !== 'function') return;
+
+      document.getElementById('stu-quick-fee-modal')?.remove();
+      const nowD = new Date();
+      const curYM = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, '0')}`;
+      const todayIso = nowD.toISOString().slice(0, 10);
+      const curMonthLbl = formatYmLabel(curYM);
+      const isCurrentlyFree = stu.feeStatus === 'Free';
+      const isCurrentlyFrozen = stu.feeStatus === 'Frozen';
+      const isCurrentlyDue = !isCurrentlyFree && !isCurrentlyFrozen && hasFeesDue(stu, orders);
+      const isProtectedPaid = !isCurrentlyDue && !isCurrentlyFree && !isCurrentlyFrozen;
+      const baseAmt = Number(stu.monthlyFee) || 4500;
+      let chosenStatus = isCurrentlyDue ? 'Paid' : 'Paid';
+
+      const backdrop = document.createElement('div');
+      backdrop.id = 'stu-quick-fee-modal';
+      backdrop.style.cssText = 'position:fixed;inset:0;z-index:3200;background:rgba(15,23,42,0.72);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:14px;';
+      backdrop.innerHTML = `
+        <div class="ds-card" role="dialog" aria-modal="true" aria-label="Confirm Student Fee Payment" style="width:100%;max-width:420px;padding:20px;border-radius:20px;display:flex;flex-direction:column;gap:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+            <div>
+              <div class="ds-caption" style="font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:var(--ds-accent);">Monthly Fee Confirmation · ${escapeHtml(curMonthLbl)}</div>
+              <h3 style="margin:3px 0 0;font-size:17px;font-weight:900;color:var(--ds-text);">${escapeHtml(stu.name)}</h3>
+              <div class="ds-caption">${escapeHtml(stu.branchName || 'Academy')} · ${escapeHtml(stu.studentNo || '')}</div>
+            </div>
+            <button type="button" id="sqf-close" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('x', { size: 15 })}</button>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;">
+            ${[
+              { k: 'Paid', lbl: '✓ Paid', bg: '#16a34a' },
+              { k: 'Due', lbl: '⏱ Due', bg: '#dc2626' },
+              { k: 'Free', lbl: '★ Free', bg: '#7c3aed' },
+              { k: 'Frozen', lbl: '❄ Ice', bg: '#0284c7' }
+            ].map(opt => `
+              <button type="button" class="sqf-status-btn" data-st="${opt.k}" style="min-height:38px;border-radius:11px;border:2px solid ${chosenStatus === opt.k ? opt.bg : 'var(--ds-border)'};background:${chosenStatus === opt.k ? opt.bg : 'var(--ds-surface-2)'};color:${chosenStatus === opt.k ? '#ffffff' : 'var(--ds-text)'};font-size:12px;font-weight:800;cursor:pointer;">${opt.lbl}</button>
+            `).join('')}
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Amount (Rs.)</label>
+              <input type="number" id="sqf-amount" class="ds-input ds-num" value="${baseAmt}" min="0" step="100" />
+            </div>
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Payment Date</label>
+              <input type="date" id="sqf-date" class="ds-input" value="${todayIso}" />
+            </div>
+          </div>
+
+          ${isProtectedPaid ? `
+            <div style="padding:10px 12px;border-radius:12px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.4);">
+              <label class="ds-caption" style="display:block;font-weight:800;color:#b45309;margin-bottom:4px;">🔒 Already Paid — Enter Admin PIN (1234) to modify</label>
+              <input type="password" id="sqf-pin" class="ds-input" placeholder="Enter PIN 1234" inputmode="numeric" />
+              <div id="sqf-pin-err" style="display:none;color:#dc2626;font-size:11.5px;font-weight:700;margin-top:4px;"></div>
+            </div>
+          ` : ''}
+
+          <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:6px;border-top:1px solid var(--ds-border);">
+            <button type="button" id="sqf-cancel" class="ds-btn ds-btn-secondary">Cancel</button>
+            <button type="button" id="sqf-confirm" class="ds-btn ds-btn-primary" style="background:#16a34a;border-color:#16a34a;color:#fff;font-weight:800;">
+              ${Icon('check', { size: 15, color: '#fff' })}<span id="sqf-confirm-lbl">Confirm Paid</span>
+            </button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(backdrop);
+
+      const closeModal = () => {
+        document.removeEventListener('keydown', onEsc);
+        backdrop.remove();
+      };
+      const onEsc = (ev) => { if (ev.key === 'Escape') closeModal(); };
+      document.addEventListener('keydown', onEsc);
+      backdrop.addEventListener('click', (ev) => { if (ev.target === backdrop) closeModal(); });
+      backdrop.querySelector('#sqf-close')?.addEventListener('click', closeModal);
+      backdrop.querySelector('#sqf-cancel')?.addEventListener('click', closeModal);
+
+      const colorMap = { Paid: '#16a34a', Due: '#dc2626', Free: '#7c3aed', Frozen: '#0284c7' };
+      const syncStatusBtns = () => {
+        backdrop.querySelectorAll('.sqf-status-btn').forEach(b => {
+          const active = b.dataset.st === chosenStatus;
+          const col = colorMap[b.dataset.st] || '#2563eb';
+          b.style.background = active ? col : 'var(--ds-surface-2)';
+          b.style.borderColor = active ? col : 'var(--ds-border)';
+          b.style.color = active ? '#ffffff' : 'var(--ds-text)';
+        });
+        const cBtn = backdrop.querySelector('#sqf-confirm');
+        const cLbl = backdrop.querySelector('#sqf-confirm-lbl');
+        if (cBtn) {
+          cBtn.style.background = colorMap[chosenStatus] || '#16a34a';
+          cBtn.style.borderColor = colorMap[chosenStatus] || '#16a34a';
+        }
+        if (cLbl) cLbl.textContent = `Confirm ${chosenStatus}`;
+      };
+      backdrop.querySelectorAll('.sqf-status-btn').forEach(b => {
+        b.addEventListener('click', () => {
+          chosenStatus = b.dataset.st || 'Paid';
+          syncStatusBtns();
+        });
+      });
+
+      backdrop.querySelector('#sqf-confirm')?.addEventListener('click', () => {
+        if (isProtectedPaid) {
+          const pinVal = String(backdrop.querySelector('#sqf-pin')?.value || '').trim();
+          const pinErr = backdrop.querySelector('#sqf-pin-err');
+          if (pinVal !== '1234') {
+            if (pinErr) {
+              pinErr.textContent = 'Incorrect PIN. Enter 1234 to modify a paid status.';
+              pinErr.style.display = 'block';
+            }
+            backdrop.querySelector('#sqf-pin')?.focus();
+            return;
+          }
+        }
+        const amt = Number(backdrop.querySelector('#sqf-amount')?.value) || baseAmt;
+        const dt = backdrop.querySelector('#sqf-date')?.value || todayIso;
+        const res = store.setStudentMonthlyFeeStatus(stu.id, chosenStatus, {
+          month: curYM,
+          amount: amt,
+          date: dt ? `${dt}T12:00:00` : undefined
+        });
+        closeModal();
+        showToast(`${stu.name} (${curMonthLbl}) marked ${chosenStatus}!`, chosenStatus === 'Paid' ? 'success' : 'info');
+        renderCustomersView(container, store, switchTab);
+        if (chosenStatus === 'Paid' && res?.order) openInvoiceModal(res.order, store);
+      });
+    });
   });
   container.querySelectorAll('.stu-bill-btn').forEach(btn => {
     btn.addEventListener('click', () => {

@@ -619,20 +619,17 @@ export function renderAttendanceHeatmapCardHtml({
   const earliestAllowedMon = new Date(currentWeekMon);
   earliestAllowedMon.setDate(currentWeekMon.getDate() - ((maxWeeks - 1) * 7));
 
-  // Always show at least 20 weeks (full multi-month calendar grid — "show all days")
-  const minWeeks = 20;
-  const minGridStart = new Date(currentWeekMon);
-  minGridStart.setDate(currentWeekMon.getDate() - ((minWeeks - 1) * 7));
-
-  const startWeekMon = new Date(effectiveStart);
-  startWeekMon.setDate(effectiveStart.getDate() - ((effectiveStart.getDay() + 6) % 7));
-  const candidateGridStart = startWeekMon < minGridStart ? startWeekMon : minGridStart;
-  const gridStart = candidateGridStart < earliestAllowedMon ? earliestAllowedMon : candidateGridStart;
+  // Start strictly from the joined / first-marked month (never pad empty months before join date!)
+  const joinMonthFirst = new Date(effectiveStart.getFullYear(), effectiveStart.getMonth(), 1);
+  joinMonthFirst.setHours(0, 0, 0, 0);
+  const startWeekMon = new Date(joinMonthFirst);
+  startWeekMon.setDate(joinMonthFirst.getDate() - ((joinMonthFirst.getDay() + 6) % 7));
+  const gridStart = startWeekMon < earliestAllowedMon ? earliestAllowedMon : startWeekMon;
   const gridStartIso = toIso(gridStart);
 
-  const totalDaysSpan = Math.round((currentWeekMon - gridStart) / 86400000);
-  const weeksCount = Math.max(minWeeks, Math.floor(totalDaysSpan / 7) + 1);
-  const cellPx = weeksCount <= 8 ? 20 : weeksCount <= 14 ? 17 : 15;
+  const totalDaysSpan = Math.max(0, Math.round((currentWeekMon - gridStart) / 86400000));
+  const weeksCount = Math.max(1, Math.floor(totalDaysSpan / 7) + 1);
+  const cellPx = weeksCount <= 6 ? 26 : weeksCount <= 12 ? 20 : weeksCount <= 20 ? 17 : 15;
 
   const weeks = [];
   const cursor = new Date(gridStart);
@@ -699,10 +696,11 @@ export function renderAttendanceHeatmapCardHtml({
             <div class="ncu-hm-row" style="margin-bottom:2px;">
               <span class="ncu-hm-wday"></span>
               ${weeks.map(col => {
-                const mo = col[0].monthIdx;
+                const refCell = col.find(c => !c.isBeforeStart) || col[6];
+                const mo = refCell.monthIdx;
                 const showMo = mo !== lastMonthSeen;
                 lastMonthSeen = mo;
-                return `<span style="width:${cellPx}px;flex-shrink:0;font-size:9.5px;font-weight:700;color:var(--ds-text-muted);white-space:nowrap;">${showMo ? MONTHS[mo] : ''}</span>`;
+                return `<span style="width:${cellPx}px;flex-shrink:0;font-size:10px;font-weight:800;color:var(--ds-text-muted);white-space:nowrap;">${showMo ? MONTHS[mo] : ''}</span>`;
               }).join('')}
             </div>
 
@@ -717,7 +715,9 @@ export function renderAttendanceHeatmapCardHtml({
                     const tip = cell.entry
                       ? `${formatPureDate(cell.iso)} • ${cell.entry.tooltip}`
                       : (cell.isFuture || cell.isBeforeStart ? '' : `${formatPureDate(cell.iso)} • No class`);
-                    return `<div class="ncu-hm-cell" data-hm-tip="${escapeHtml(tip)}" title="${escapeHtml(tip)}" style="width:${cellPx}px;height:${cellPx}px;flex-shrink:0;border-radius:4px;cursor:${cell.entry ? 'pointer' : 'default'};transition:transform 0.1s ease;${getCellStyle(cell)}"></div>`;
+                    const showNum = cellPx >= 22 && !cell.isFuture;
+                    const numColor = cell.entry ? '#ffffff' : 'var(--ds-text-muted)';
+                    return `<div class="ncu-hm-cell" data-hm-tip="${escapeHtml(tip)}" title="${escapeHtml(tip)}" style="width:${cellPx}px;height:${cellPx}px;flex-shrink:0;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:${numColor};cursor:${cell.entry ? 'pointer' : 'default'};transition:transform 0.1s ease;${getCellStyle(cell)}">${showNum ? cell.dayNum : ''}</div>`;
                   }).join('')}
                 </div>
               `;
@@ -741,6 +741,12 @@ export function renderAttendanceHeatmapCardHtml({
 
 export function bindHeatmapReadout(container) {
   if (!container) return;
+  // Auto-scroll heatmap to the latest (rightmost) days on mobile & narrow screens
+  container.querySelectorAll('.ncu-hm-scroll').forEach(sc => {
+    requestAnimationFrame(() => {
+      try { sc.scrollLeft = sc.scrollWidth; } catch (_) {}
+    });
+  });
   const readout = container.querySelector('.ncu-hm-readout');
   if (!readout) return;
   container.querySelectorAll('.ncu-hm-cell').forEach(cell => {
