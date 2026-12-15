@@ -458,7 +458,70 @@ export default {
           return json({ error: 'Google email is not verified.' }, 403, secHeaders);
         }
         const cleanEmail = String(gInfo.email || '').toLowerCase().trim();
-        const userRow = await env.DB.prepare('SELECT * FROM users WHERE email = ? AND allow_google = 1 AND active = 1').bind(cleanEmail).first();
+        let userRow = await env.DB.prepare('SELECT * FROM users WHERE email = ? AND allow_google = 1 AND active = 1').bind(cleanEmail).first();
+        if (!userRow) {
+          // Auto-provision Google Sign-In if this Gmail is registered on an active Student or Coach record in D1
+          const existingAnyUser = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(cleanEmail).first();
+          if (!existingAnyUser) {
+            const { results: custRows } = await env.DB.prepare("SELECT id, data FROM records WHERE collection = 'customers' AND deleted = 0").all();
+            let matchedStudent = null;
+            for (const r of custRows || []) {
+              try {
+                const cd = JSON.parse(r.data || '{}');
+                const stuEmail = String(cd.email || cd.studentEmail || '').toLowerCase().trim();
+                if (stuEmail === cleanEmail && cd.portalEnabled !== false && cd.portalAllowGoogle !== false) {
+                  matchedStudent = { id: String(r.id), ...cd };
+                  break;
+                }
+              } catch {}
+            }
+            if (matchedStudent) {
+              const nowIso = new Date().toISOString();
+              const newUid = `stu-user-${matchedStudent.id || Date.now()}`;
+              const randHash = await hashPassword(`NcuStu#${crypto.randomUUID().slice(0, 12)}A1`);
+              const permsJson = JSON.stringify({
+                allowedPages: ['student_portal'],
+                allowedActions: [],
+                explicitPermissions: true,
+                studentId: matchedStudent.id
+              });
+              const avatarTxt = String(matchedStudent.name || gInfo.name || 'ST').substring(0, 2).toUpperCase();
+              await env.DB.prepare(
+                'INSERT OR IGNORE INTO users (id, email, name, role, password_hash, allow_google, active, permissions_json, avatar, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?)'
+              ).bind(newUid, cleanEmail, matchedStudent.name || gInfo.name || 'Student', 'student', randHash, permsJson, avatarTxt, nowIso, nowIso).run();
+              userRow = await env.DB.prepare('SELECT * FROM users WHERE email = ? AND allow_google = 1 AND active = 1').bind(cleanEmail).first();
+            } else {
+              const { results: coachRows } = await env.DB.prepare("SELECT id, data FROM records WHERE collection = 'coaches' AND deleted = 0").all();
+              let matchedCoach = null;
+              for (const r of coachRows || []) {
+                try {
+                  const cd = JSON.parse(r.data || '{}');
+                  const cEmail = String(cd.email || '').toLowerCase().trim();
+                  if (cEmail === cleanEmail && cd.portalEnabled !== false && cd.portalAllowGoogle !== false) {
+                    matchedCoach = { id: String(r.id), ...cd };
+                    break;
+                  }
+                } catch {}
+              }
+              if (matchedCoach) {
+                const nowIso = new Date().toISOString();
+                const newUid = `coa-user-${matchedCoach.id || Date.now()}`;
+                const randHash = await hashPassword(`NcuCoa#${crypto.randomUUID().slice(0, 12)}A1`);
+                const permsJson = JSON.stringify({
+                  allowedPages: ['coach_portal'],
+                  allowedActions: [],
+                  explicitPermissions: true,
+                  coachId: matchedCoach.id
+                });
+                const avatarTxt = String(matchedCoach.name || gInfo.name || 'CO').substring(0, 2).toUpperCase();
+                await env.DB.prepare(
+                  'INSERT OR IGNORE INTO users (id, email, name, role, password_hash, allow_google, active, permissions_json, avatar, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?)'
+                ).bind(newUid, cleanEmail, matchedCoach.name || gInfo.name || 'Coach', 'coach', randHash, permsJson, avatarTxt, nowIso, nowIso).run();
+                userRow = await env.DB.prepare('SELECT * FROM users WHERE email = ? AND allow_google = 1 AND active = 1').bind(cleanEmail).first();
+              }
+            }
+          }
+        }
         if (!userRow) {
           await logSecurityEvent(env, { eventType: 'google_unlisted_blocked', ip, country, path, email: cleanEmail });
           return json({ error: 'Account is not allowlisted in D1 users.' }, 403, secHeaders);

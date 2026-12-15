@@ -324,7 +324,7 @@ function getInitialTab() {
   if (hashTab) return hashTab;
 
   try {
-    const saved = sessionStorage.getItem('tts_active_tab');
+    const saved = sessionStorage.getItem('tts_active_tab') || localStorage.getItem('ncu_last_active_tab');
     const norm = normalizeTab(saved);
     if (norm) return norm;
   } catch (e) {}
@@ -336,6 +336,7 @@ function syncHashAndStorage(tab, push = false) {
   if (typeof window === 'undefined') return;
   try {
     sessionStorage.setItem('tts_active_tab', tab);
+    localStorage.setItem('ncu_last_active_tab', tab);
     if (tab === 'settings' && window.location.hash.startsWith('#/settings/')) {
       return;
     }

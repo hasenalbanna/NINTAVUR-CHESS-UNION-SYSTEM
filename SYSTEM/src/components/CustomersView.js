@@ -50,10 +50,10 @@ export function detectCustomerGender(customerOrTitle) {
     : { gender: 'male', label: 'Boy', color: '#1d4ed8', badgeBg: '#eff6ff', badgeColor: '#1d4ed8' };
 }
 
-let activeStudentId = null;
+let activeStudentId = (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('ncu_stu_active_id') : null) || null;
 let activeProfileTab = 'overview'; // 'overview' | 'fees' | 'attendance' | 'tournaments' | 'contacts' | 'notes'
 let searchQuery = '';
-let filterBranch = 'ALL';
+let filterBranch = (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('ncu_stu_filter_branch') : null) || 'ALL';
 let filterBatch = 'ALL';
 let filterStatus = 'ALL'; // 'ALL' | 'active' | 'inactive' | 'paid' | 'free' | 'fees_due'
 let sortBy = 'DEFAULT'; // 'DEFAULT' | 'NAME_ASC' | 'MONEY_DESC' | 'MONEY_ASC' | 'FREE_FIRST' | 'PAID_FIRST' | 'DUE_FIRST'
@@ -352,6 +352,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     if (!stu || !isSuperAdminUser || isStudentReadOnlyMode) {
       return showToast('Only Super Admins can delete student records.', 'error');
     }
+    ensureStudentProfileStyles();
     document.getElementById('sp-delete-stu-backdrop')?.remove();
     const wrap = document.createElement('div');
     wrap.innerHTML = renderDeleteStudentModalHtml({ studentName: stu.name, studentNo: stu.studentNo });
@@ -378,6 +379,14 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
       }
     });
   };
+
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      if (activeStudentId) sessionStorage.setItem('ncu_stu_active_id', String(activeStudentId));
+      else sessionStorage.removeItem('ncu_stu_active_id');
+      sessionStorage.setItem('ncu_stu_filter_branch', String(filterBranch || 'ALL'));
+    }
+  } catch (_) {}
 
   // ==========================================================================
   // 1. 360-DEGREE STUDENT PROFILE VIEW (With Tabs & Charts)

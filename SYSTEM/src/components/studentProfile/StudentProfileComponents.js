@@ -1741,22 +1741,22 @@ export function AttendanceChart({ stuSessions = [], monthlyBreakdown = null, dai
 
 export function renderDeleteStudentModalHtml({ studentName, studentNo }) {
   return `
-    <div class="sp-popover-backdrop" id="sp-delete-stu-backdrop" role="dialog" aria-modal="true" aria-labelledby="sp-delete-stu-title">
-      <div class="sp-popover-card" id="sp-delete-stu-card">
+    <div class="sp-popover-backdrop" id="sp-delete-stu-backdrop" role="dialog" aria-modal="true" aria-labelledby="sp-delete-stu-title" style="position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,0.68);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;">
+      <div class="sp-popover-card" id="sp-delete-stu-card" style="width:100%;max-width:440px;background:var(--ds-surface,#ffffff);color:var(--ds-text,#0f172a);border:1px solid var(--ds-border,#e2e8f0);border-radius:18px;padding:20px;box-shadow:0 24px 64px rgba(0,0,0,0.42);display:flex;flex-direction:column;gap:14px;">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
           <div style="display:flex;align-items:center;gap:10px;">
-            <span class="sp-empty-icon" style="width:40px;height:40px;background:var(--sp-due-bg);color:var(--sp-due);">${Icon('trash', { size: 18 })}</span>
+            <span class="sp-empty-icon" style="width:40px;height:40px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;background:rgba(239,68,68,0.12);color:#dc2626;flex-shrink:0;">${Icon('trash', { size: 18 })}</span>
             <div>
-              <h3 id="sp-delete-stu-title" class="sp-section-title">Delete Student?</h3>
-              <p class="sp-caption">${escapeHtml(studentName)} (${escapeHtml(studentNo || 'NCU-STU')})</p>
+              <h3 id="sp-delete-stu-title" class="sp-section-title" style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text,#0f172a);">Delete Student?</h3>
+              <p class="sp-caption" style="margin:2px 0 0;font-size:12px;color:var(--ds-text-muted,#64748b);">${escapeHtml(studentName)} (${escapeHtml(studentNo || 'NCU-STU')})</p>
             </div>
           </div>
-          <button type="button" class="sp-btn sp-btn-sm" id="sp-delete-stu-close" aria-label="Close delete confirmation">${Icon('x', { size: 16 })}</button>
+          <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm" id="sp-delete-stu-close" aria-label="Close delete confirmation" style="padding:4px 8px;">${Icon('x', { size: 16 })}</button>
         </div>
-        <p class="sp-body" style="color:var(--sp-text-muted);">This will remove <strong>${escapeHtml(studentName)}</strong> from active academy rosters and move their record to the Super Admin Recycle Bin.</p>
-        <div style="display:flex;justify-content:flex-end;gap:8px;">
-          <button type="button" class="sp-btn" id="sp-delete-stu-cancel">Cancel</button>
-          <button type="button" class="sp-btn" id="sp-delete-stu-confirm" style="background:var(--sp-due);border-color:var(--sp-due);color:#ffffff;">${Icon('trash', { size: 15 })}<span>Delete Student</span></button>
+        <p class="sp-body" style="margin:0;font-size:13px;line-height:1.5;color:var(--ds-text-muted,#64748b);">This will remove <strong style="color:var(--ds-text,#0f172a);">${escapeHtml(studentName)}</strong> from active academy rosters and move their record to the Super Admin Recycle Bin.</p>
+        <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:6px;border-top:1px solid var(--ds-border,#e2e8f0);">
+          <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm" id="sp-delete-stu-cancel" style="font-weight:700;">Cancel</button>
+          <button type="button" class="ds-btn ds-btn-sm" id="sp-delete-stu-confirm" style="background:#dc2626;border:1px solid #dc2626;color:#ffffff;font-weight:800;">${Icon('trash', { size: 15 })}<span>Delete Student</span></button>
         </div>
       </div>
     </div>

@@ -3275,18 +3275,18 @@ class Store {
   }
 
   deleteCustomer(id, reason = 'Deleted Customer') {
-    if (this.isViewer() || this.isStudent() || this.isCoach()) return false;
+    if (this.isViewer() || this.isStudent() || this.isCoach() || this.isBranchAdmin?.()) return false;
     this.recordSnapshot(`Delete customer`);
-    const customer = this.customers.find(c => c.id === id);
+    const customer = this.customers.find(c => String(c.id) === String(id));
     if (!customer) return false;
 
     const nowIso = new Date().toISOString();
-    this.customers = this.customers.filter(c => c.id !== id);
+    this.customers = this.customers.filter(c => String(c.id) !== String(id));
     this.syncAllBranchStudentsToSchedules(customer.branchId);
     if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
     if (!this.settings.deletedIds) this.settings.deletedIds = {};
-    const tombsPatch = { [`cust:${tombKey(id)}`]: `D|${nowIso}` };
-    this.settings.deletedIds[`cust:${tombKey(id)}`] = `D|${nowIso}`;
+    const tombsPatch = { [`cust:${tombKey(customer.id)}`]: `D|${nowIso}` };
+    this.settings.deletedIds[`cust:${tombKey(customer.id)}`] = `D|${nowIso}`;
     this.settings.updatedAt = nowIso;
     this._persistTombstonesSync();
 
