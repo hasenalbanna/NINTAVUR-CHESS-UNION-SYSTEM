@@ -142,6 +142,17 @@ export const NAV_GROUPS = [
           ).length;
           return count > 0 ? { count, type: 'danger', title: `${count} Balance Due Orders` } : null;
         }
+      },
+      {
+        id: 'expenses',
+        label: 'Expenses',
+        icon: 'wallet',
+        tooltip: 'Super Admin Only: Manual Expenses Deducted from Earned Money',
+        badgeType: 'danger',
+        getBadge: (store) => {
+          const count = (store?.expenses || []).length;
+          return count > 0 ? { count, type: 'danger', title: `${count} Logged Expenses` } : null;
+        }
       }
     ]
   },

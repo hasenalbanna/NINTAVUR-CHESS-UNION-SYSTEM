@@ -3747,29 +3747,19 @@ html[data-theme="dark"] body.ncu-portal-ice-mode .ds-card {
   border: 1px solid rgba(56, 189, 248, 0.28) !important;
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(186, 230, 253, 0.1) !important;
 }
+/* Frozen Hanging Icicles across the very top edge of Coach & Student Portals (no falling snow) */
 body.ncu-portal-ice-mode::before {
   content: '';
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 44px;
   pointer-events: none;
-  z-index: 4;
-  opacity: 0.65;
-  background-image:
-    radial-gradient(2.5px 2.5px at 12% 18%, rgba(255,255,255,0.92) 50%, transparent 100%),
-    radial-gradient(2px 2px at 28% 42%, rgba(186,230,253,0.9) 50%, transparent 100%),
-    radial-gradient(3px 3px at 46% 14%, rgba(255,255,255,0.88) 50%, transparent 100%),
-    radial-gradient(2px 2px at 67% 36%, rgba(224,242,254,0.92) 50%, transparent 100%),
-    radial-gradient(2.5px 2.5px at 84% 22%, rgba(255,255,255,0.9) 50%, transparent 100%),
-    radial-gradient(2px 2px at 22% 72%, rgba(255,255,255,0.85) 50%, transparent 100%),
-    radial-gradient(3px 3px at 58% 68%, rgba(186,230,253,0.88) 50%, transparent 100%),
-    radial-gradient(2px 2px at 91% 64%, rgba(255,255,255,0.86) 50%, transparent 100%);
-  background-size: 420px 420px;
-  animation: ncuPortalSnowDrift 18s linear infinite;
-}
-@keyframes ncuPortalSnowDrift {
-  0% { background-position: 0px 0px; }
-  100% { background-position: 70px 420px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  body.ncu-portal-ice-mode::before { animation: none !important; }
+  z-index: 60;
+  background-repeat: repeat-x;
+  background-position: top left;
+  background-size: 320px 44px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='44' viewBox='0 0 320 44'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23f0f9ff' stop-opacity='0.96'/%3E%3Cstop offset='38%25' stop-color='%2393c5fd' stop-opacity='0.82'/%3E%3Cstop offset='100%25' stop-color='%2338bdf8' stop-opacity='0.45'/%3E%3C/linearGradient%3E%3ClinearGradient id='h' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.95'/%3E%3Cstop offset='100%25' stop-color='%23bae6fd' stop-opacity='0.25'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L320,0 L320,7 L312,24 L305,8 L296,35 L288,7 L280,19 L273,6 L264,41 L255,8 L247,22 L239,7 L231,32 L223,6 L215,17 L207,8 L198,39 L189,7 L181,25 L173,6 L165,30 L157,7 L149,18 L141,6 L132,43 L123,8 L115,21 L107,7 L99,34 L91,6 L83,16 L75,7 L66,38 L57,7 L49,24 L41,6 L33,31 L25,7 L17,19 L9,6 L3,28 L0,9 Z' fill='url(%23g)'/%3E%3Cpath d='M132,43 L129,8 L135,8 Z M264,41 L261,8 L267,8 Z M198,39 L195,7 L201,7 Z M66,38 L63,7 L69,7 Z M296,35 L294,7 L299,7 Z M99,34 L97,6 L102,6 Z M231,32 L229,6 L234,6 Z M33,31 L31,7 L36,7 Z' fill='url(%23h)'/%3E%3C/svg%3E");
+  filter: drop-shadow(0 3px 5px rgba(2, 132, 199, 0.22));
 }

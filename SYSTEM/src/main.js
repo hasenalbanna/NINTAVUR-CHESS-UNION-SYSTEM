@@ -131,6 +131,7 @@ const VIEW_LOADERS = {
   customers: () => import('./components/CustomersView.js'),
   suppliers: () => import('./components/SuppliersView.js'),
   payments: () => import('./components/PaymentHistoryView.js'),
+  expenses: () => import('./components/ExpensesView.js'),
   equipment_service_report: () => import('./components/EquipmentServiceReportView.js'),
   analytics: () => import('./components/AnalyticsView.js'),
   purchase_history: () => import('./components/SalesView.js'),
@@ -212,6 +213,7 @@ const VALID_TABS = [
   'customers',
   'suppliers',
   'payments',
+  'expenses',
   'equipment_service_report',
   'analytics',
   'purchase_history',
@@ -237,6 +239,7 @@ const PAGE_LABELS = {
   shop_pos: 'Fee Billing & POS',
   purchase_history: 'Sales & Invoices',
   payments: 'Payments History',
+  expenses: 'Expenses (Super Admin)',
   inventory: 'Inventory Catalog',
   add_purchase: 'Add Purchase',
   suppliers: 'Suppliers',
@@ -1011,6 +1014,10 @@ function renderActiveView() {
 
     case 'payments':
       runViewMod('payments', m => m.renderPaymentHistoryView(viewportContainer, store, switchTab));
+      break;
+
+    case 'expenses':
+      runViewMod('expenses', m => m.renderExpensesView(viewportContainer, store));
       break;
 
     case 'equipment_service_report':

@@ -1181,6 +1181,7 @@ class Store {
       att: ids(this.attendanceSessions),
       catt: ids(this.coachAttendanceLogs),
       cpay: ids(this.coachPayments),
+      exp: ids(this.expenses),
       bin: ids(this.recycleBin),
       upl: ids(this.settings?.invoiceCustomizer?.uploadsLibrary)
     };
@@ -1215,6 +1216,7 @@ class Store {
       att: new Map(toArray(this.attendanceSessions).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
       catt: new Map(toArray(this.coachAttendanceLogs).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
       cpay: new Map(toArray(this.coachPayments).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
+      exp: new Map(toArray(this.expenses).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
       upl: new Map(toArray(this.settings?.invoiceCustomizer?.uploadsLibrary).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0]))
     };
     let changed = false;
@@ -1267,6 +1269,7 @@ class Store {
       this.attendanceSessions = [];
       this.coachAttendanceLogs = [];
       this.coachPayments = [];
+    this.expenses = [];
       this.tournaments = [];
       this.profileChangeRequests = [];
       this.feedbackMessages = [];
@@ -1441,6 +1444,9 @@ class Store {
     }
     if (cloudData.coachPayments !== undefined) {
       this.coachPayments = mergeById(this.coachPayments || [], cloudData.coachPayments, tombs, 'cpay');
+    }
+    if (cloudData.expenses !== undefined) {
+      this.expenses = mergeById(this.expenses || [], cloudData.expenses, tombs, 'exp');
     }
     if (cloudData.profileChangeRequests !== undefined) {
       this.profileChangeRequests = mergeById(this.profileChangeRequests || [], cloudData.profileChangeRequests, tombs, 'ncreq');
@@ -1955,6 +1961,7 @@ class Store {
         attendanceSessions: toArray(this.attendanceSessions),
         coachAttendanceLogs: toArray(this.coachAttendanceLogs),
         coachPayments: toArray(this.coachPayments),
+        expenses: toArray(this.expenses),
         profileChangeRequests: toArray(this.profileChangeRequests),
         feedbackMessages: toArray(this.feedbackMessages),
         classSchedules: toArray(this.classSchedules),
@@ -2012,6 +2019,7 @@ class Store {
     this.attendanceSessions = JSON.parse(JSON.stringify(DEFAULT_ATTENDANCE));
     this.coachAttendanceLogs = [];
     this.coachPayments = [];
+    this.expenses = [];
     this.profileChangeRequests = [];
     this.feedbackMessages = [];
     this.classSchedules = JSON.parse(JSON.stringify(RESTORED_CLASS_SCHEDULES));
@@ -2080,6 +2088,9 @@ class Store {
         }
         if (Array.isArray(parsed.coachPayments)) {
           this.coachPayments = parsed.coachPayments;
+        }
+        if (Array.isArray(parsed.expenses)) {
+          this.expenses = parsed.expenses;
         }
         if (Array.isArray(parsed.profileChangeRequests)) {
           this.profileChangeRequests = parsed.profileChangeRequests;
@@ -2937,6 +2948,7 @@ class Store {
           attendanceSessions: toArray(this.attendanceSessions),
           coachAttendanceLogs: toArray(this.coachAttendanceLogs),
           coachPayments: toArray(this.coachPayments),
+        expenses: toArray(this.expenses),
           profileChangeRequests: toArray(this.profileChangeRequests),
           feedbackMessages: toArray(this.feedbackMessages),
           classSchedules: toArray(this.classSchedules),
@@ -2993,6 +3005,7 @@ class Store {
               attendanceSessions: this.attendanceSessions,
               coachAttendanceLogs: toArray(this.coachAttendanceLogs),
               coachPayments: toArray(this.coachPayments),
+        expenses: toArray(this.expenses),
               profileChangeRequests: toArray(this.profileChangeRequests),
               feedbackMessages: toArray(this.feedbackMessages),
               classSchedules: this.classSchedules,
@@ -3277,6 +3290,75 @@ class Store {
     this.recycleBin.unshift(binEntry);
     this._broadcastFastOp({ kind: 'delete', prefix: 'cust', id, tombsPatch, binEntry });
     this.persist(false, 'Delete Customer', true);
+    this.notify();
+    return true;
+  }
+
+  // ----- Super Admin Expenses Ledger (Deducted from Earned Money) -----
+  saveExpense(expData = {}) {
+    const role = String(this.currentUser?.role || '').toLowerCase().trim();
+    const isSuper = !this.isBranchAdmin?.() && (['admin', 'super_admin', 'master_owner', 'primary_owner', 'root'].includes(role) || this.isSuperAdmin?.(this.currentUser?.email));
+    if (!isSuper) return null;
+    if (!Array.isArray(this.expenses)) this.expenses = [];
+    const nowIso = new Date().toISOString();
+    const cleanId = expData.id && String(expData.id).trim() ? String(expData.id).trim() : '';
+    const amount = Math.max(0, Number(expData.amount) || 0);
+    const title = String(expData.title || expData.item || 'Academy Expense').trim();
+    const dateStr = String(expData.date || nowIso.slice(0, 10)).slice(0, 10);
+    const existingIdx = cleanId ? this.expenses.findIndex(e => e && String(e.id) === cleanId) : -1;
+    let saved = null;
+    if (existingIdx >= 0) {
+      const prev = this.expenses[existingIdx];
+      saved = {
+        ...prev,
+        title,
+        amount,
+        category: String(expData.category || prev.category || 'Other').trim(),
+        date: dateStr,
+        month: dateStr.slice(0, 7),
+        paymentMethod: String(expData.paymentMethod || prev.paymentMethod || 'Cash').trim(),
+        note: String(expData.note || '').trim(),
+        updatedAt: nowIso,
+        updatedBy: this.currentUser?.name || this.currentUser?.email || 'Super Admin'
+      };
+      this.expenses[existingIdx] = saved;
+    } else {
+      saved = {
+        id: `exp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        title,
+        amount,
+        category: String(expData.category || 'Other').trim(),
+        date: dateStr,
+        month: dateStr.slice(0, 7),
+        paymentMethod: String(expData.paymentMethod || 'Cash').trim(),
+        note: String(expData.note || '').trim(),
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        createdBy: this.currentUser?.name || this.currentUser?.email || 'Super Admin'
+      };
+      this.expenses.unshift(saved);
+    }
+    this.logAuditAction('SAVE_EXPENSE', `${existingIdx >= 0 ? 'Updated' : 'Added'} expense '${saved.title}' (${saved.amount} LKR • ${saved.category})`, 'Expenses');
+    this.persist(true, `Save Expense: ${saved.title}`, true);
+    this.notify();
+    return saved;
+  }
+
+  deleteExpense(id) {
+    const role = String(this.currentUser?.role || '').toLowerCase().trim();
+    const isSuper = !this.isBranchAdmin?.() && (['admin', 'super_admin', 'master_owner', 'primary_owner', 'root'].includes(role) || this.isSuperAdmin?.(this.currentUser?.email));
+    if (!isSuper || !Array.isArray(this.expenses)) return false;
+    const target = this.expenses.find(e => e && String(e.id) === String(id));
+    if (!target) return false;
+    const nowIso = new Date().toISOString();
+    this.expenses = this.expenses.filter(e => e && String(e.id) !== String(id));
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    if (!this.settings.deletedIds) this.settings.deletedIds = {};
+    this.settings.deletedIds[`exp:${tombKey(target.id)}`] = `D|${nowIso}`;
+    this.settings.updatedAt = nowIso;
+    this._persistTombstonesSync();
+    this.logAuditAction('DELETE_EXPENSE', `Deleted expense '${target.title}' (${target.amount} LKR)`, 'Expenses');
+    this.persist(true, `Delete Expense: ${target.title}`, true);
     this.notify();
     return true;
   }
@@ -7309,6 +7391,7 @@ class Store {
     this.attendanceSessions = [];
     this.coachAttendanceLogs = [];
     this.coachPayments = [];
+    this.expenses = [];
     this.feedbackMessages = [];
     this.profileChangeRequests = [];
     this.tournaments = [];

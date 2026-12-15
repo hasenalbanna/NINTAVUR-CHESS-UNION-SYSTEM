@@ -20,6 +20,7 @@ const ALLOWED_COLLECTIONS = new Set([
   'coachAttendanceLogs',
   'classSchedules',
   'coachPayments',
+  'expenses',
   'profileChangeRequests',
   'feedbackMessages',
   'categories',
@@ -1521,6 +1522,7 @@ export default {
           if (!item?.collection || !item?.id) continue;
           const col = String(item.collection);
           if (!ALLOWED_COLLECTIONS.has(col)) continue;
+          if (col === 'expenses' && authUser.role !== 'admin') continue;
           if (isBranchScopedWriter) {
             if (!branchAdminAllowedCols.has(col)) continue;
             if (col === 'branches' && !writerBranchSet.has(String(item.id))) continue;
@@ -1553,6 +1555,7 @@ export default {
             continue;
           }
           if (!ALLOWED_COLLECTIONS.has(col)) continue;
+          if (col === 'expenses' && authUser.role !== 'admin') continue;
           stmts.push(
             env.DB.prepare('UPDATE records SET deleted = 1, updated_at = ? WHERE collection = ? AND id = ?')
               .bind(now, col, String(del.id))

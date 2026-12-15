@@ -18,6 +18,7 @@ const SYNC_COLLECTIONS = [
   'coachAttendanceLogs',
   'classSchedules',
   'coachPayments',
+  'expenses',
   'profileChangeRequests',
   'categories',
   'auditLogs',
@@ -103,6 +104,7 @@ export async function syncToFirestore(data) {
       att: 'attendanceSessions',
       catt: 'coachAttendanceLogs',
       cpay: 'coachPayments',
+      exp: 'expenses',
       fb: 'feedbackMessages',
       ncreq: 'profileChangeRequests',
       bin: 'recycleBin'

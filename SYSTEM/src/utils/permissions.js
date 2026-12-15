@@ -17,6 +17,7 @@ export const ALL_SYSTEM_PAGES = [
   { id: 'quotations', label: 'Quotations & Estimates' },
   { id: 'purchase_history', label: 'Sales & Invoices' },
   { id: 'payments', label: 'Payments History' },
+  { id: 'expenses', label: 'Expenses & Net Balance (Super Admin)' },
   { id: 'inventory', label: 'Inventory Catalog' },
   { id: 'add_purchase', label: 'Add Purchase' },
   { id: 'suppliers', label: 'Suppliers' },
@@ -218,6 +219,7 @@ export function canAccessPage(user, pageId) {
   if (!user) return false; // Fail-closed when unauthenticated
   const clean = String(pageId || '').toLowerCase().trim();
   if (!clean) return true;
+  if (clean === 'expenses') return isAdminRole(user);
   if (isAdminRole(user) && !(user.explicitPermissions === true && Array.isArray(user.allowedPages))) return true;
   const allowed = getAllowedPages(user);
   if (clean === 'home') return allowed.includes('dashboard');

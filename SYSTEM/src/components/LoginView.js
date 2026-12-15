@@ -32,28 +32,20 @@ export function renderLoginView(container, store, onLoginSuccess, onBackToHub) {
           overflow-x: hidden;
           overflow-y: auto;
         }
-        /* Gentle Arctic Snowfall across entire Login Screen */
-        .ncu-ice-snow-layer {
+        /* Frozen Hanging Icicles Fringe across the very top of Login Screen (no falling snow) */
+        .ncu-ice-top-icicles {
           position: fixed;
-          inset: 0;
+          top: 0;
+          left: 0;
+          right: 0;
+          height: 54px;
           pointer-events: none;
-          z-index: 1;
-          background-image:
-            radial-gradient(3px 3px at 10% 15%, rgba(255,255,255,0.92) 50%, transparent 100%),
-            radial-gradient(2px 2px at 26% 38%, rgba(186,230,253,0.9) 50%, transparent 100%),
-            radial-gradient(3.5px 3.5px at 44% 12%, rgba(255,255,255,0.88) 50%, transparent 100%),
-            radial-gradient(2.5px 2.5px at 62% 28%, rgba(224,242,254,0.92) 50%, transparent 100%),
-            radial-gradient(3px 3px at 78% 18%, rgba(255,255,255,0.9) 50%, transparent 100%),
-            radial-gradient(2px 2px at 92% 44%, rgba(186,230,253,0.88) 50%, transparent 100%),
-            radial-gradient(3px 3px at 18% 72%, rgba(255,255,255,0.85) 50%, transparent 100%),
-            radial-gradient(2.5px 2.5px at 54% 66%, rgba(224,242,254,0.86) 50%, transparent 100%),
-            radial-gradient(3px 3px at 84% 78%, rgba(255,255,255,0.88) 50%, transparent 100%);
-          background-size: 380px 380px;
-          animation: ncuLoginSnow 14s linear infinite;
-        }
-        @keyframes ncuLoginSnow {
-          0%   { background-position: 0px 0px; }
-          100% { background-position: 65px 380px; }
+          z-index: 10;
+          background-repeat: repeat-x;
+          background-position: top left;
+          background-size: 360px 54px;
+          background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='54' viewBox='0 0 360 54'%3E%3Cdefs%3E%3ClinearGradient id='ig' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23f8fafc' stop-opacity='0.98'/%3E%3Cstop offset='35%25' stop-color='%2393c5fd' stop-opacity='0.88'/%3E%3Cstop offset='100%25' stop-color='%230284c7' stop-opacity='0.52'/%3E%3C/linearGradient%3E%3ClinearGradient id='ih' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.96'/%3E%3Cstop offset='100%25' stop-color='%23e0f2fe' stop-opacity='0.3'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L360,0 L360,8 L350,30 L342,9 L332,44 L323,8 L314,23 L306,7 L296,51 L286,9 L277,27 L268,8 L259,40 L250,7 L241,21 L232,9 L222,48 L212,8 L203,31 L194,7 L185,37 L176,8 L167,22 L158,7 L148,53 L138,9 L129,26 L120,8 L111,42 L102,7 L93,20 L84,8 L74,47 L64,8 L55,30 L46,7 L37,39 L28,8 L19,24 L10,7 L3,35 L0,11 Z' fill='url(%23ig)'/%3E%3Cpath d='M148,53 L145,9 L151,9 Z M296,51 L293,9 L299,9 Z M222,48 L219,8 L225,8 Z M74,47 L71,8 L77,8 Z M332,44 L329,8 L335,8 Z M111,42 L108,8 L114,8 Z M259,40 L256,8 L262,8 Z M37,39 L34,8 L40,8 Z' fill='url(%23ih)'/%3E%3C/svg%3E");
+          filter: drop-shadow(0 4px 8px rgba(2, 132, 199, 0.3));
         }
         /* Left Frozen Iceberg Showcase Panel */
         .pk-login-left,
@@ -316,7 +308,7 @@ export function renderLoginView(container, store, onLoginSuccess, onBackToHub) {
         }
       </style>
 
-      <div class="ncu-ice-snow-layer" aria-hidden="true"></div>
+      <div class="ncu-ice-top-icicles" aria-hidden="true"></div>
 
       <!-- Left Frozen Arctic Iceberg Showcase Panel (Desktop) -->
       <div class="pk-login-left">
