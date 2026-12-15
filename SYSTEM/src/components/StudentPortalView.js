@@ -135,13 +135,203 @@ export function renderStudentPortalView(container, store, opts = {}) {
 
   const studentHeroBg = student ? getPortalHeroGradient('student', student) : 'linear-gradient(135deg, #07131f 0%, #0b2434 55%, #071722 100%)';
 
+  const KID_CHESS_TIPS = [
+    'Control the center squares (d4, d5, e4, e5) — your Knight loves jumping from the middle! ♞',
+    'Castle early to keep your King cozy & safe behind its pawn shield! 🏰',
+    'Before every move, ask yourself: "What is my opponent\'s piece attacking?" 👀',
+    'Develop your Knights and Bishops early so your whole chess team plays together! 🤝',
+    'A Pawn that marches all the way to the other side can transform into a Queen! 👑',
+    'Knights on the rim are dim — keep your Knight near the action in the center! ⭐',
+    'Rooks love open files! Move your Rooks onto clear lanes to control the board! 🚀'
+  ];
+  const dailyChessTip = KID_CHESS_TIPS[(new Date().getDate()) % KID_CHESS_TIPS.length];
+  const isClassToday = Boolean(nextUpcomingClass && nextUpcomingClass.date === todayIso);
+  const myTournamentCount = student
+    ? (Array.isArray(store.tournaments) ? store.tournaments : []).filter(t =>
+        Array.isArray(t?.players) && t.players.some(p => String(p.studentId || p.id || '') === String(student.id))
+      ).length
+    : 0;
+
+  const kidBadges = student ? [
+    { emoji: '🌟', label: 'First Move', unlocked: true, bg: 'rgba(250,204,21,0.18)', border: 'rgba(234,179,8,0.45)', color: '#a16207', darkColor: '#fde047' },
+    { emoji: '🔥', label: realPresentAtt > 0 ? `${realPresentAtt} Classes` : 'Join a Class', unlocked: realPresentAtt > 0, bg: 'rgba(249,115,22,0.16)', border: 'rgba(249,115,22,0.42)', color: '#c2410c', darkColor: '#fdba74' },
+    { emoji: '⭐', label: realAttPct >= 80 && realPresentAtt > 0 ? `${realAttPct}% Star` : '80% Star Goal', unlocked: realAttPct >= 80 && realPresentAtt > 0, bg: 'rgba(16,185,129,0.16)', border: 'rgba(16,185,129,0.42)', color: '#047857', darkColor: '#6ee7b7' },
+    { emoji: '⏱️', label: (attMetrics.totalHours || 0) >= 2 ? `${attMetrics.totalHours}h Hero` : '2h Practice', unlocked: (attMetrics.totalHours || 0) >= 2, bg: 'rgba(139,92,246,0.16)', border: 'rgba(139,92,246,0.42)', color: '#6d28d9', darkColor: '#c4b5fd' },
+    { emoji: '🏆', label: myTournamentCount > 0 ? `${myTournamentCount} Tourney` : 'Play Tourney', unlocked: myTournamentCount > 0, bg: 'rgba(14,165,233,0.16)', border: 'rgba(14,165,233,0.42)', color: '#0369a1', darkColor: '#7dd3fc' }
+  ] : [];
+
   container.innerHTML = `
     <style>
       ${PORTAL_ANALYTICS_STYLES}
-      .ncu-sp-root { padding: 14px 18px 48px; max-width: 1320px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+      .ncu-sp-root {
+        padding: 12px 18px 56px;
+        max-width: 1320px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        font-family: var(--ds-font, 'Inter', sans-serif);
+      }
+      .ncu-sp-root h1, .ncu-sp-root h2, .ncu-sp-root h3 {
+        font-family: var(--ds-font, 'Inter', sans-serif) !important;
+        text-transform: none !important;
+        letter-spacing: -0.015em !important;
+      }
+      .ncu-sp-greet-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .ncu-sp-greet-title {
+        margin: 0;
+        font-size: 22px;
+        font-weight: 900;
+        color: var(--ds-text);
+        line-height: 1.15;
+      }
+      .ncu-sp-greet-sub {
+        margin: 3px 0 0;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--ds-text-muted);
+      }
+      .ncu-sp-cust-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 40px;
+        padding: 0 14px;
+        border-radius: 999px;
+        border: 1.5px solid var(--ds-border);
+        background: var(--ds-surface);
+        color: var(--ds-text);
+        font-size: 12.5px;
+        font-weight: 800;
+        cursor: pointer;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.07);
+        transition: transform 0.16s ease, box-shadow 0.16s ease;
+        flex-shrink: 0;
+      }
+      .ncu-sp-cust-btn:active { transform: scale(0.95); }
       .ncu-sp-hero {
+        position: relative;
         background: ${escapeHtml(studentHeroBg)};
-        border: 1.5px solid rgba(52, 211, 153, 0.35);
+        border: 1.5px solid rgba(255, 255, 255, 0.22);
+        border-radius: 26px !important;
+        overflow: hidden;
+        box-shadow: 0 16px 38px rgba(15, 23, 42, 0.22);
+      }
+      .ncu-sp-hero::after {
+        content: '✨';
+        position: absolute;
+        top: 12px;
+        right: 16px;
+        font-size: 20px;
+        opacity: 0.72;
+        pointer-events: none;
+        animation: ncuSpTwinkle 2.8s ease-in-out infinite;
+      }
+      @keyframes ncuSpTwinkle {
+        0%, 100% { transform: scale(1) rotate(0deg); opacity: 0.65; }
+        50% { transform: scale(1.18) rotate(12deg); opacity: 1; }
+      }
+      .ncu-sp-avatar-ring {
+        padding: 3px !important;
+        background: linear-gradient(135deg, #fde047 0%, #34d399 48%, #38bdf8 100%) !important;
+        border: none !important;
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36), 0 0 0 3px rgba(255, 255, 255, 0.14);
+      }
+      .ncu-sp-xp-wrap {
+        margin-top: 8px;
+        background: rgba(15, 23, 42, 0.42);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 14px;
+        padding: 7px 10px;
+      }
+      .ncu-sp-xp-bar {
+        height: 7px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.16);
+        overflow: hidden;
+        margin-top: 5px;
+      }
+      .ncu-sp-xp-fill {
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #fde047 0%, #34d399 60%, #38bdf8 100%);
+        transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .ncu-sp-buddy-card {
+        display: flex;
+        flex-direction: column;
+        gap: 11px;
+        padding: 14px 16px;
+        border-radius: 22px;
+        background: linear-gradient(135deg, #fefce8 0%, #f0fdf4 52%, #eff6ff 100%);
+        border: 1.5px solid rgba(56, 189, 248, 0.25);
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+      }
+      html[data-theme="dark"] .ncu-sp-buddy-card {
+        background: linear-gradient(135deg, rgba(250,204,21,0.10) 0%, rgba(16,185,129,0.10) 52%, rgba(56,189,248,0.12) 100%);
+        border-color: rgba(125, 211, 252, 0.22);
+      }
+      .ncu-sp-buddy-top {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .ncu-sp-mascot {
+        width: 48px;
+        height: 48px;
+        border-radius: 16px;
+        background: linear-gradient(135deg, #38bdf8, #6366f1);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        box-shadow: 0 6px 16px rgba(99, 102, 241, 0.28);
+      }
+      .ncu-sp-badges-strip {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        overflow-x: auto;
+        scrollbar-width: none;
+        padding-bottom: 2px;
+      }
+      .ncu-sp-badges-strip::-webkit-scrollbar { display: none; }
+      .ncu-sp-kid-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 5px 11px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 800;
+        white-space: nowrap;
+        flex-shrink: 0;
+        transition: transform 0.16s ease;
+      }
+      .ncu-sp-kid-badge.is-locked {
+        opacity: 0.56;
+        filter: grayscale(0.5);
+        border-style: dashed !important;
+      }
+      .ncu-sp-upcoming-cute {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        padding: 13px 15px;
+        border-radius: 22px;
+        background: linear-gradient(135deg, rgba(56,189,248,0.15), rgba(52,211,153,0.14));
+        border: 1.5px solid rgba(56, 189, 248, 0.34);
+        color: var(--ds-text);
+      }
+      .ncu-sp-root .ds-card {
+        border-radius: 22px !important;
       }
       .ncu-sp-ice-chip {
         background: linear-gradient(135deg, rgba(14,116,144,0.28), rgba(56,189,248,0.16));
@@ -149,13 +339,15 @@ export function renderStudentPortalView(container, store, opts = {}) {
       }
       [data-theme="dark"] .ncu-sp-ice-chip { color: #7dd3fc; }
       @media (max-width: 768px) {
-        .ncu-sp-root { padding: 8px 8px 72px !important; width: 100% !important; box-sizing: border-box !important; gap: 12px !important; }
+        .ncu-sp-root { padding: 8px 10px 96px !important; width: 100% !important; box-sizing: border-box !important; gap: 12px !important; }
+        .ncu-sp-greet-title { font-size: 19px; }
+        .ncu-sp-greet-sub { font-size: 11.5px; }
       }
     </style>
 
     <div class="ncu-sp-root">
       ${preview ? `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;border-radius:12px;background:linear-gradient(90deg,rgba(16,185,129,0.16),rgba(14,165,233,0.14));border:1px solid rgba(16,185,129,0.45);color:var(--ds-text);">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;border-radius:16px;background:linear-gradient(90deg,rgba(16,185,129,0.16),rgba(14,165,233,0.14));border:1px solid rgba(16,185,129,0.45);color:var(--ds-text);">
           <div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;">
             ${Icon('eye', { size: 16, color: '#10b981' })}
             <span>Admin Preview Mode — Viewing Student Portal as <strong>${escapeHtml(student?.name || preview.name || 'Student')}</strong></span>
@@ -166,35 +358,35 @@ export function renderStudentPortalView(container, store, opts = {}) {
         </div>
       ` : ''}
 
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-        <div>
-          <h1 style="margin:0;font-size:22px;font-weight:800;color:var(--ds-text);">${student ? `Welcome, ${escapeHtml(student.name)}` : 'Student Portal'}</h1>
-          <p class="ds-caption" style="margin:3px 0 0;">
+      <div class="ncu-sp-greet-row">
+        <div style="min-width:0;">
+          <h1 class="ncu-sp-greet-title">${student ? `Hi, ${escapeHtml(student.name)}! 👋` : 'Student Portal ♟️'}</h1>
+          <p class="ncu-sp-greet-sub">
             ${student
-              ? `${escapeHtml(student.studentNo || 'NCU Student')} • ${escapeHtml(student.branchName || 'Nintavur Chess Union')} • Joined ${escapeHtml(formatYmLabel(feeSummary.enrolledYM))} • ${escapeHtml(user.email || student.email || '')}`
-              : `Signed in as ${escapeHtml(user.email || 'Student')} • Personal Profile & Class Timetable`}
+              ? (isClassToday ? '🎉 You have a chess class today — let’s make great moves!' : `♟️ Ready for your next chess adventure at ${escapeHtml(student.branchName || 'NCU')}?`)
+              : `Signed in as ${escapeHtml(user.email || 'Student')}`}
           </p>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
           ${supportPhone ? `
-            <a href="https://wa.me/${escapeHtml(supportPhone)}" target="_blank" rel="noopener noreferrer" class="ds-btn ds-btn-sm" style="background:#16a34a;color:#fff;border:none;text-decoration:none;">
-              ${Icon('message-circle', { size: 14, color: '#fff' })}<span>Contact Support</span>
+            <a href="https://wa.me/${escapeHtml(supportPhone)}" target="_blank" rel="noopener noreferrer" class="ncu-sp-cust-btn" style="background:#16a34a;color:#fff;border-color:#16a34a;text-decoration:none;" aria-label="Contact Support">
+              ${Icon('message-circle', { size: 14, color: '#fff' })}<span>Help</span>
             </a>
           ` : ''}
           ${student ? `
-            <button type="button" id="sp-edit-profile-btn" class="ds-btn ds-btn-primary ds-btn-sm">
-              ${Icon('settings', { size: 14 })}<span>Settings</span>
+            <button type="button" id="sp-edit-profile-btn" class="ncu-sp-cust-btn" aria-label="Customize Profile Settings">
+              ${Icon('settings', { size: 15 })}<span>Customize</span>
             </button>
           ` : ''}
         </div>
       </div>
 
       ${latestPendingReq ? `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:12px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.45);font-size:13px;color:var(--ds-text);flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:16px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.45);font-size:12.5px;color:var(--ds-text);flex-wrap:wrap;">
           <div>
-            <strong>Name Change Pending Admin Review:</strong> Requested change from <em>${escapeHtml(latestPendingReq.currentName)}</em> to <strong>"${escapeHtml(latestPendingReq.requestedName)}"</strong>.
+            <strong>Name Change Pending:</strong> Requested rename to <strong>"${escapeHtml(latestPendingReq.requestedName)}"</strong>.
           </div>
-          <span class="ds-badge warning">Pending Admin Approval</span>
+          <span class="ds-badge warning">Waiting for Admin</span>
         </div>
       ` : ''}
 
@@ -207,69 +399,95 @@ export function renderStudentPortalView(container, store, opts = {}) {
           })}
         </div>
       ` : `
-        <!-- Beautiful Hero Banner matching Internship Dashboard Reference -->
+        <!-- Cute & Vibrant Student Hero Card -->
         <section class="ncu-portal-hero ncu-sp-hero" aria-label="Student summary banner">
           <div class="ncu-hero-left">
-            <button type="button" id="sp-hero-photo-btn" class="ncu-hero-avatar" title="Upload or change profile photo" style="border:2px solid rgba(52,211,153,0.65);background:linear-gradient(135deg,#059669,#0284c7);">
-              <div style="width:100%;height:100%;border-radius:16px;overflow:hidden;display:flex;align-items:center;justify-content:center;">
+            <button type="button" id="sp-hero-photo-btn" class="ncu-hero-avatar ncu-sp-avatar-ring" title="Tap to change your photo">
+              <div style="width:100%;height:100%;border-radius:16px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#059669,#0284c7);">
                 ${(student.photoUrl || student.photo)
                   ? `<img src="${escapeHtml(student.photoUrl || student.photo)}" alt="${escapeHtml(student.name)}" style="width:100%;height:100%;object-fit:cover;" />`
-                  : `<span style="font-size:26px;font-weight:900;color:#fff;">${escapeHtml(getStudentInitials(student.name))}</span>`
+                  : `<span style="font-size:32px;font-weight:900;color:#fff;">${escapeHtml(getStudentInitials(student.name))}</span>`
                 }
               </div>
-              <span style="position:absolute;bottom:-4px;right:-4px;width:24px;height:24px;border-radius:999px;background:#10b981;border:2px solid #07131f;display:flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 2px 6px rgba(0,0,0,0.4);" title="Add or change photo">${Icon('camera', { size: 12, color: '#fff' })}</span>
+              <span style="position:absolute;bottom:-4px;right:-4px;width:28px;height:28px;border-radius:999px;background:linear-gradient(135deg,#10b981,#059669);border:2.5px solid #07131f;display:flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 3px 10px rgba(0,0,0,0.4);" title="Add or change photo">${Icon('camera', { size: 13, color: '#fff' })}</span>
             </button>
-            <div class="ncu-hero-meta" style="display:flex;flex-direction:column;gap:5px;min-width:0;">
-              <div style="font-size:9.5px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#6ee7b7;">Nintavur Chess Union · Student Profile</div>
-              <h2 class="ncu-hero-name" style="margin:0;font-size:20px;font-weight:900;letter-spacing:0.02em;line-height:1.15;">${escapeHtml(student.name)}</h2>
-              <div style="display:flex;flex-direction:column;gap:3px;margin-top:4px;font-size:10.5px;line-height:1.35;color:#cbd5e1;">
-                <div style="display:flex;align-items:baseline;gap:6px;min-width:0;">
-                  <span style="font-size:9px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#94a3b8;flex-shrink:0;">Branch</span>
-                  <span style="font-weight:600;color:#f1f5f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(student.branchName || 'Main Branch')}</span>
-                </div>
-                <div style="display:flex;align-items:baseline;gap:6px;min-width:0;">
-                  <span style="font-size:9px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#94a3b8;flex-shrink:0;">Email</span>
-                  <span style="font-weight:500;color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(student.email || user.email || '')}">${escapeHtml(student.email || user.email || 'Not linked')}</span>
-                </div>
-                <div style="display:flex;align-items:baseline;gap:6px;min-width:0;">
-                  <span style="font-size:9px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#94a3b8;flex-shrink:0;">FIDE &amp; ELO</span>
-                  <span class="ds-num" style="font-weight:600;color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">FIDE ${escapeHtml(student.fideId || 'Pending')} · ELO ${Number(student.rating) || 1200} · ${escapeHtml(student.studentNo || 'NCU-STU')}</span>
-                </div>
+            <div class="ncu-hero-meta" style="display:flex;flex-direction:column;gap:4px;min-width:0;">
+              <div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span style="padding:2px 9px;border-radius:999px;background:rgba(255,255,255,0.16);backdrop-filter:blur(6px);font-size:10px;font-weight:800;color:#fde047;">♞ ${escapeHtml((belt?.title || student.beltLevel || 'Chess Explorer').trim())}</span>
+                <span style="font-size:10px;font-weight:700;color:rgba(255,255,255,0.78);">${escapeHtml(student.studentNo || 'NCU-STU')}</span>
+              </div>
+              <h2 class="ncu-hero-name" style="margin:2px 0 0;font-size:21px;font-weight:900;line-height:1.15;color:#ffffff;">${escapeHtml(student.name)}</h2>
+              <div style="display:flex;flex-direction:column;gap:2.5px;margin-top:2px;font-size:11px;line-height:1.35;color:rgba(241,245,249,0.92);">
+                <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">🏫 <strong>${escapeHtml(student.branchName || 'Main Branch')}</strong></div>
+                <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">♟️ ELO <strong class="ds-num">${Number(student.rating) || 1200}</strong> · FIDE ${escapeHtml(student.fideId || 'Pending')}</div>
+                <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0.85;" title="${escapeHtml(student.email || user.email || '')}">✉️ ${escapeHtml(student.email || user.email || 'Not linked')}</div>
               </div>
             </div>
           </div>
 
-          <!-- Right Side Coach & Fee Status Box -->
-          <div class="ncu-hero-right" style="background:rgba(15,23,42,0.58);border:1px solid rgba(52,211,153,0.38);">
+          <!-- Right Side Coach, Fee Status & Star Journey Progress -->
+          <div class="ncu-hero-right" style="background:rgba(15,23,42,0.46);border:1px solid rgba(255,255,255,0.2);border-radius:18px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
-              <span style="font-size:9.5px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#6ee7b7;">Coach</span>
-              <span style="padding:1px 7px;border-radius:6px;background:${isFrozenStatus ? 'rgba(56,189,248,0.2)' : isPaid ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.22)'};font-size:9.5px;font-weight:800;color:${isFrozenStatus ? '#7dd3fc' : isPaid ? '#6ee7b7' : '#fca5a5'};">${isFrozenStatus ? 'Frozen (Ice)' : escapeHtml(curFeeStatus)}</span>
+              <span style="font-size:10px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:#fde047;">🎓 My Coach</span>
+              <span style="padding:2px 8px;border-radius:999px;background:${isFrozenStatus ? 'rgba(56,189,248,0.24)' : isPaid ? 'rgba(16,185,129,0.26)' : 'rgba(239,68,68,0.26)'};font-size:10px;font-weight:800;color:${isFrozenStatus ? '#7dd3fc' : isPaid ? '#6ee7b7' : '#fca5a5'};">${isFrozenStatus ? '❄️ Frozen' : isPaid ? '✅ Paid' : escapeHtml(curFeeStatus)}</span>
             </div>
             <div style="font-size:13px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(resolvedCoachesText || 'Branch Faculty')}</div>
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;padding-top:6px;border-top:1px solid rgba(255,255,255,0.08);font-size:10px;color:#94a3b8;">
-              <span>Joined <strong style="color:#e2e8f0;">${escapeHtml(formatYmLabel(feeSummary.enrolledYM))}</strong></span>
-              <span style="color:#6ee7b7;font-weight:700;">${escapeHtml((belt?.title || student.beltLevel || 'Foundation').trim())}</span>
+            <div class="ncu-sp-xp-wrap">
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;font-weight:700;color:#f8fafc;">
+                <span>⭐ Chess Star Progress</span>
+                <span class="ds-num" style="color:#fde047;">${realAttPct}% · ${realPresentAtt}/${realTotalAtt || 0} cls</span>
+              </div>
+              <div class="ncu-sp-xp-bar" role="progressbar" aria-valuenow="${realAttPct}" aria-valuemin="0" aria-valuemax="100" aria-label="Attendance star progress">
+                <div class="ncu-sp-xp-fill" style="width:${Math.max(realAttPct, realPresentAtt > 0 ? 12 : 6)}%;"></div>
+              </div>
             </div>
           </div>
         </section>
 
+        <!-- Cute Chess Buddy, Daily Tip & Real Achievements Strip -->
+        <section class="ncu-sp-buddy-card" aria-label="Chess buddy tip and earned badges">
+          <div class="ncu-sp-buddy-top">
+            <div class="ncu-sp-mascot" aria-hidden="true">
+              <svg width="30" height="30" viewBox="0 0 32 32" fill="none">
+                <path d="M9 5l3 3 4-4 4 4 3-3-1.5 5h-11L9 5z" fill="#fde047"/>
+                <path d="M10 26h12v-2.2a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2V26z" fill="#ffffff"/>
+                <path d="M12 21.8c.4-3 1-4.8 2.8-6.4l-2.3.4-1.7-2.2 1.8-3.4 2.8-.9 1.3 1.3c2.4 0 4.6 2.2 4.6 5.6 0 2-.8 3.8-1.7 5.6H12z" fill="#ffffff"/>
+                <circle cx="15.2" cy="12.6" r="1.1" fill="#0f172a"/>
+                <path d="M13.8 14.9c.7.6 1.7.6 2.4 0" stroke="#0f172a" stroke-width="1.2" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:11px;font-weight:800;color:var(--ds-accent);text-transform:uppercase;letter-spacing:0.05em;">Knight Buddy’s Daily Tip ✨</div>
+              <div style="font-size:12.5px;font-weight:700;color:var(--ds-text);line-height:1.38;margin-top:2px;">${escapeHtml(dailyChessTip)}</div>
+            </div>
+          </div>
+          <div class="ncu-sp-badges-strip" role="list" aria-label="Chess star badges">
+            ${kidBadges.map(b => `
+              <span role="listitem" class="ncu-sp-kid-badge ${b.unlocked ? '' : 'is-locked'}" style="background:${b.bg};border:1.5px solid ${b.border};color:${b.color};">
+                <span>${b.emoji}</span>
+                <span>${escapeHtml(b.label)}</span>
+              </span>
+            `).join('')}
+          </div>
+        </section>
+
         ${nextUpcomingClass ? `
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;border-radius:12px;background:linear-gradient(90deg,rgba(37,99,235,0.13),rgba(16,185,129,0.11));border:1px solid rgba(59,130,246,0.35);color:var(--ds-text);">
-            <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
-              <span class="ds-icon-chip primary" style="width:32px;height:32px;border-radius:9px;flex-shrink:0;">${Icon('bell', { size: 15 })}</span>
+          <div class="ncu-sp-upcoming-cute">
+            <div style="display:flex;align-items:center;gap:11px;min-width:0;flex:1;">
+              <span style="width:40px;height:40px;border-radius:14px;background:linear-gradient(135deg,#0284c7,#10b981);color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;box-shadow:0 6px 14px rgba(2,132,199,0.28);">📅</span>
               <div style="min-width:0;">
-                <div style="font-size:12px;font-weight:800;color:var(--ds-text);display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                  <span>Upcoming Class Reminder</span>
-                  <span class="ds-badge ${nextUpcomingClass.date === todayIso ? 'success' : 'primary'}" style="font-size:10px;">${nextUpcomingClass.date === todayIso ? 'TODAY' : (nextUpcomingClass.date ? escapeHtml(formatPureDate(nextUpcomingClass.date)) : 'Recurring')}</span>
+                <div style="font-size:13px;font-weight:800;color:var(--ds-text);display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <span>Next Chess Class</span>
+                  <span class="ds-badge ${isClassToday ? 'success' : 'primary'}" style="font-size:10.5px;border-radius:999px;">${isClassToday ? '🎉 TODAY!' : (nextUpcomingClass.date ? escapeHtml(formatPureDate(nextUpcomingClass.date)) : 'Recurring')}</span>
                 </div>
-                <div class="ds-caption" style="margin-top:2px;font-size:11.5px;">
-                  <strong>Place:</strong> ${escapeHtml(nextUpcomingClass.branchName || student.branchName || 'Main Branch')}
-                  &nbsp;·&nbsp; <strong>Time:</strong> <span class="ds-num">${escapeHtml(nextUpcomingClass.startTime || 'TBA')}${nextUpcomingClass.endTime ? ` – ${escapeHtml(nextUpcomingClass.endTime)}` : ''}</span>
-                  &nbsp;·&nbsp; <strong>Batch:</strong> ${escapeHtml(nextUpcomingClass.groupName || student.batch || 'Chess Class')}
+                <div class="ds-caption" style="margin-top:2px;font-size:12px;">
+                  📍 <strong>${escapeHtml(nextUpcomingClass.branchName || student.branchName || 'Main Branch')}</strong>
+                  &nbsp;·&nbsp; ⏰ <span class="ds-num">${escapeHtml(nextUpcomingClass.startTime || 'TBA')}${nextUpcomingClass.endTime ? ` – ${escapeHtml(nextUpcomingClass.endTime)}` : ''}</span>
+                  &nbsp;·&nbsp; ♟️ ${escapeHtml(nextUpcomingClass.groupName || student.batch || 'Chess Class')}
                 </div>
               </div>
             </div>
-            ${upcomingSchedules.length > 1 ? `<span class="ds-badge neutral" style="font-size:10.5px;">+${upcomingSchedules.length - 1} more scheduled</span>` : ''}
+            ${upcomingSchedules.length > 1 ? `<span class="ds-badge neutral" style="font-size:10.5px;border-radius:999px;">+${upcomingSchedules.length - 1} more</span>` : ''}
           </div>
         ` : ''}
 
