@@ -3072,8 +3072,18 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       btn.disabled = true;
       try {
         const existingUser = (store.users || []).find(u => String(u.email || '').toLowerCase().trim() === email);
-        const branchAdminPages = ['coach_portal', 'dashboard', 'branches_coaches', 'customers', 'tournaments', 'feedback_chat'];
+        const branchAdminPages = ['coach_portal', 'dashboard', 'branches_coaches', 'customers', 'tournaments', 'feedback_chat', 'ncu_coaches', 'ncu_shopping'];
         const branchAdminActions = ['customers.manage', 'branches.manage', 'coaches.manage', 'tournaments.manage'];
+        const linkedCoach = pickedCoachId
+          ? (store.coaches || []).find(c => String(c.id) === String(pickedCoachId))
+          : (store.coaches || []).find(c =>
+              String(c.email || '').toLowerCase().trim() === email ||
+              (name && String(c.name || '').toLowerCase().trim() === name.toLowerCase())
+            );
+        const resolvedCoachId = linkedCoach?.id || pickedCoachId || undefined;
+        if (linkedCoach && !String(linkedCoach.email || '').trim()) {
+          store.updateCoach(linkedCoach.id, { email });
+        }
         if (existingUser) {
           const prevBranchIds = Array.isArray(existingUser.allowedBranchIds) ? existingUser.allowedBranchIds.map(String) : [];
           const nextBranchIds = Array.from(new Set([...prevBranchIds, String(activeBranch.id)]));
@@ -3082,7 +3092,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             role: 'branch_admin',
             active: true,
             allow_google: true,
-            coachId: pickedCoachId || existingUser.coachId,
+            coachId: resolvedCoachId || existingUser.coachId,
             allowedBranchIds: nextBranchIds,
             allowedPages: branchAdminPages,
             allowedActions: branchAdminActions,
@@ -3095,7 +3105,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             role: 'branch_admin',
             active: true,
             allow_google: true,
-            coachId: pickedCoachId,
+            coachId: resolvedCoachId,
             allowedBranchIds: [String(activeBranch.id)],
             allowedPages: branchAdminPages,
             allowedActions: branchAdminActions,

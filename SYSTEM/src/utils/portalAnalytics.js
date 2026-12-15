@@ -48,15 +48,16 @@ export const PORTAL_ANALYTICS_STYLES = `
   }
   .ncu-hero-avatar {
     position: relative;
-    width: 86px;
-    height: 92px;
-    border-radius: 16px;
+    width: 136px;
+    height: 148px;
+    border-radius: 22px;
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
     padding: 0;
     cursor: pointer;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
   }
   .ncu-hero-meta {
     flex: 1;
@@ -326,9 +327,9 @@ export const PORTAL_ANALYTICS_STYLES = `
       align-items: flex-start !important;
     }
     .ncu-hero-avatar {
-      width: 58px !important;
-      height: 62px !important;
-      border-radius: 13px !important;
+      width: 108px !important;
+      height: 118px !important;
+      border-radius: 18px !important;
     }
     .ncu-hero-name {
       font-size: 16px !important;

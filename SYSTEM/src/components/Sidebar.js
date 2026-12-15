@@ -359,7 +359,9 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
                     const unread = (st?.feedbackMessages || []).filter(fb => fb && (fb.unreadByAdmin || fb.status === 'New')).length;
                     return unread > 0 ? { count: unread, type: 'danger', title: `${unread} Unread Messages` } : null;
                   }
-                }
+                },
+                coachesNavItem,
+                shopNavItem
               ]
             }
           ]

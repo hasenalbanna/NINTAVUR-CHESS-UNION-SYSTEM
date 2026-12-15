@@ -2742,16 +2742,44 @@ class Store {
       return (pCid ? list.find(c => String(c.id || '') === pCid) : null) || list[0] || null;
     }
     if (!this.currentUser) return null;
-    if (this.profileLinked === false) return null;
+    const isBrAdm = Boolean(this.isBranchAdmin && this.isBranchAdmin());
+    if (this.profileLinked === false && !isBrAdm) return null;
     const cid = String(this.currentUser.coachId || '').trim();
     const email = String(this.currentUser.email || '').toLowerCase().trim();
     const nameLower = String(this.currentUser.name || '').toLowerCase().trim();
-    return (
+    const matched =
       (cid ? list.find(c => String(c.id || '') === cid) : null) ||
       (email ? list.find(c => String(c.email || '').toLowerCase().trim() === email) : null) ||
       (nameLower ? list.find(c => String(c.name || '').toLowerCase().trim() === nameLower) : null) ||
-      null
-    );
+      (isBrAdm && nameLower
+        ? list.find(c => {
+            const cn = String(c.name || '').toLowerCase().trim();
+            return cn && (cn.includes(nameLower) || nameLower.includes(cn));
+          })
+        : null) ||
+      null;
+    if (matched) return matched;
+    if (isBrAdm) {
+      const myBranch = (Array.isArray(this.branches) ? this.branches : [])[0] || null;
+      return {
+        id: `ba-coach-${String(this.currentUser.id || email || 'profile').replace(/[^a-z0-9_-]/gi, '')}`,
+        name: this.currentUser.name || (email ? email.split('@')[0] : 'Branch Admin'),
+        email: this.currentUser.email || '',
+        post: 'Branch Admin & Coach',
+        fideTitle: 'Coach',
+        branchId: myBranch?.id || (Array.isArray(this.currentUser.allowedBranchIds) ? this.currentUser.allowedBranchIds[0] : '') || '',
+        branchName: myBranch?.name || 'Assigned Branch',
+        photoUrl: this.currentUser.photoURL || this.currentUser.photoUrl || '',
+        specialization: 'Branch Management & Chess Coaching',
+        experienceYears: 0,
+        fideId: '',
+        fideRating: '',
+        towerFloor: 2,
+        createdAt: this.currentUser.createdAt || new Date().toISOString(),
+        isVirtualBranchAdminProfile: true
+      };
+    }
+    return null;
   }
 
   persist(recordUndo = false, actionName = '', immediate = false) {
@@ -5195,9 +5223,32 @@ class Store {
     if (type === 'coach') {
       if (!Array.isArray(this.coaches)) this.coaches = [];
       targetIdx = this.coaches.findIndex(c => c && String(c.id) === String(targetId));
-      if (targetIdx < 0) throw new Error('Coach profile not found.');
-      updated = { ...this.coaches[targetIdx], ...cleanUpdates, updatedAt: nowIso };
-      this.coaches[targetIdx] = updated;
+      if (targetIdx < 0 && this.isBranchAdmin?.()) {
+        const myBranch = (Array.isArray(this.branches) ? this.branches : [])[0] || null;
+        const newCoach = {
+          id: String(targetId || `coach-${Date.now()}`),
+          name: this.currentUser?.name || 'Branch Admin',
+          email: this.currentUser?.email || '',
+          post: 'Branch Admin & Coach',
+          fideTitle: 'Coach',
+          branchId: myBranch?.id || '',
+          branchName: myBranch?.name || 'Assigned Branch',
+          branchIds: myBranch?.id ? [myBranch.id] : [],
+          specialization: 'Branch Management & Chess Coaching',
+          salary: 1000,
+          towerFloor: 2,
+          createdAt: nowIso,
+          ...cleanUpdates,
+          updatedAt: nowIso
+        };
+        this.coaches.push(newCoach);
+        targetIdx = this.coaches.length - 1;
+        updated = newCoach;
+      } else {
+        if (targetIdx < 0) throw new Error('Coach profile not found.');
+        updated = { ...this.coaches[targetIdx], ...cleanUpdates, updatedAt: nowIso };
+        this.coaches[targetIdx] = updated;
+      }
     } else {
       if (!Array.isArray(this.customers)) this.customers = [];
       targetIdx = this.customers.findIndex(s => s && String(s.id) === String(targetId));

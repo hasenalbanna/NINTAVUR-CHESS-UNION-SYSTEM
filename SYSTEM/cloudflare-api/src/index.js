@@ -1067,13 +1067,17 @@ export default {
             if (Array.isArray(b.coachIds)) b.coachIds.forEach(id => explicitBranchCoachIds.add(String(id)));
           });
 
+          const cleanAuthEmail = String(authUser.email || '').toLowerCase().trim();
+          const authCoachId = String(authUser.coachId || '').trim();
           const myCoaches = (collections.coaches || []).filter(c => {
             if (!c) return false;
             const cIds = Array.isArray(c.branchIds) ? c.branchIds.map(String) : [];
             return allowedSet.has(String(c.branchId || '')) ||
               cIds.some(id => allowedSet.has(id)) ||
               explicitBranchCoachIds.has(String(c.id || '')) ||
-              myBranchNames.has(String(c.branchName || '').toLowerCase().trim());
+              myBranchNames.has(String(c.branchName || '').toLowerCase().trim()) ||
+              (authCoachId && String(c.id || '') === authCoachId) ||
+              (cleanAuthEmail && String(c.email || '').toLowerCase().trim() === cleanAuthEmail);
           });
           const myCoachIds = new Set(myCoaches.map(c => String(c.id || '')));
 

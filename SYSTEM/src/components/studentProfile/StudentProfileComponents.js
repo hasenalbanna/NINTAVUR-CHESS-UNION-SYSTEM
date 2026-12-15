@@ -320,13 +320,13 @@ body.dark-mode .sp-root {
 
 .sp-avatar-frame {
   position: relative;
-  width: 88px;
-  height: 88px;
+  width: 124px;
+  height: 124px;
   flex-shrink: 0;
-  border-radius: 18px;
+  border-radius: 22px;
   padding: 3px;
   background: linear-gradient(135deg, #38bdf8 0%, #6366f1 45%, #10b981 100%);
-  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.38);
+  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.38);
 }
 
 .sp-avatar-inner {
@@ -1195,8 +1195,8 @@ body.dark-mode .sp-tab-btn.is-active {
   .sp-root { gap: var(--sp-space-2); }
   .sp-page-title { font-size: 24px !important; }
   .sp-hero-card { padding: 16px; }
-  .sp-avatar-frame { width: 72px; height: 72px; }
-  .sp-avatar-inner { font-size: 22px; }
+  .sp-avatar-frame { width: 104px; height: 104px; border-radius: 18px; }
+  .sp-avatar-inner { font-size: 30px; }
   .sp-hero-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .sp-stat-card { min-width: 0; padding: 10px; }
   .sp-stat-value { font-size: 16px; }

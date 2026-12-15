@@ -76,7 +76,7 @@ export const ROLE_PRESETS = {
   },
   branch_admin: {
     label: 'Branch Admin (Assigned Branch Only)',
-    pages: ['coach_portal', 'dashboard', 'branches_coaches', 'customers', 'tournaments', 'feedback_chat'],
+    pages: ['coach_portal', 'dashboard', 'branches_coaches', 'customers', 'tournaments', 'feedback_chat', 'ncu_coaches', 'ncu_shopping'],
     actions: ['customers.manage', 'branches.manage', 'coaches.manage', 'tournaments.manage']
   },
   coach: {
@@ -133,8 +133,9 @@ export function isCoachRole(user) {
 }
 
 export function isBranchAdminRole(user) {
-  if (!user) return false;
-  return String(user.role || '').toLowerCase().trim() === 'branch_admin';
+  if (!user || isAdminRole(user)) return false;
+  if (String(user.role || '').toLowerCase().trim() === 'branch_admin') return true;
+  return Array.isArray(user.allowedBranchIds) && user.allowedBranchIds.map(id => String(id || '').trim()).filter(Boolean).length > 0;
 }
 
 export function getAllowedBranchIds(user) {
@@ -169,7 +170,7 @@ export function getAllowedPages(user) {
     return ['coach_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];
   }
   if (isBranchAdminRole(user)) {
-    return ['coach_portal', 'dashboard', 'branches_coaches', 'customers', 'tournaments', 'feedback_chat'];
+    return ['coach_portal', 'dashboard', 'branches_coaches', 'customers', 'tournaments', 'feedback_chat', 'ncu_coaches', 'ncu_shopping'];
   }
   const r = String(user.role || '').toLowerCase().trim();
   if (Array.isArray(user.allowedPages) && (user.allowedPages.length > 0 || user.explicitPermissions || r === 'custom')) {
@@ -187,6 +188,11 @@ export function getAllowedActions(user) {
     return [...ALL_ACTION_IDS];
   }
   if (isStudentRole(user)) return [];
+  if (isBranchAdminRole(user)) {
+    const base = ROLE_PRESETS.branch_admin.actions;
+    const extra = Array.isArray(user.allowedActions) ? user.allowedActions.filter(a => a !== 'users.manage') : [];
+    return [...new Set([...base, ...extra])];
+  }
   const r = String(user.role || '').toLowerCase().trim();
   if (r === 'viewer') return [];
   if (Array.isArray(user.allowedActions) && (user.allowedActions.length > 0 || user.explicitPermissions || r === 'custom')) {
