@@ -3653,3 +3653,71 @@ html[data-theme="dark"] #header-exit-menu-btn.pk-exit-menu-btn.is-on-main {
     flex-shrink: 0 !important;
   }
 }
+
+/* ==========================================================================
+   BRANCH COVER HERO — SEAMLESSLY EXTENDS BEHIND TOP HEADER BAR
+   ========================================================================== */
+body:has(.ncu-br-cover) #top-header-container {
+  position: relative;
+  z-index: 40;
+  background: transparent !important;
+}
+body:has(.ncu-br-cover) #top-header-container .erp-top-header {
+  background: transparent !important;
+  border-bottom-color: transparent !important;
+  box-shadow: none !important;
+}
+body:has(.ncu-br-cover) #top-header-container .header-search-bar,
+body:has(.ncu-br-cover) #top-header-container .header-toggle-btn,
+body:has(.ncu-br-cover) #top-header-container .ds-btn-secondary,
+body:has(.ncu-br-cover) #top-header-container #header-view-as-btn,
+body:has(.ncu-br-cover) #top-header-container #header-alerts-btn,
+body:has(.ncu-br-cover) #top-header-container #header-theme-toggle-btn,
+body:has(.ncu-br-cover) #top-header-container #header-status-indicator-btn,
+body:has(.ncu-br-cover) #top-header-container #header-undo-btn,
+body:has(.ncu-br-cover) #top-header-container #header-redo-btn {
+  background: rgba(255, 255, 255, 0.82) !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+}
+html[data-theme="dark"] body:has(.ncu-br-cover) #top-header-container .header-search-bar,
+html[data-theme="dark"] body:has(.ncu-br-cover) #top-header-container .header-toggle-btn,
+html[data-theme="dark"] body:has(.ncu-br-cover) #top-header-container .ds-btn-secondary,
+html[data-theme="dark"] body:has(.ncu-br-cover) #top-header-container #header-view-as-btn,
+html[data-theme="dark"] body:has(.ncu-br-cover) #top-header-container #header-alerts-btn,
+html[data-theme="dark"] body:has(.ncu-br-cover) #top-header-container #header-theme-toggle-btn,
+html[data-theme="dark"] body:has(.ncu-br-cover) #top-header-container #header-status-indicator-btn,
+html[data-theme="dark"] body:has(.ncu-br-cover) #top-header-container #header-undo-btn,
+html[data-theme="dark"] body:has(.ncu-br-cover) #top-header-container #header-redo-btn {
+  background: rgba(15, 23, 42, 0.72) !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+}
+body:has(.ncu-br-cover) #viewport-container.erp-viewport {
+  margin-top: -56px !important;
+  padding-top: 0 !important;
+}
+body:has(.ncu-br-cover) #viewport-container.erp-viewport > .ds-page {
+  padding-top: 0 !important;
+}
+body:has(.ncu-br-cover) .pk-branch-sections {
+  overflow-x: visible !important;
+}
+body:has(.ncu-br-cover) .ncu-br-cover {
+  margin: 0 -24px 6px !important;
+  padding: 68px 24px 18px !important;
+  min-height: 248px !important;
+  border-radius: 0 0 24px 24px !important;
+}
+@media (max-width: 768px) {
+  body:has(.ncu-br-cover) #viewport-container.erp-viewport {
+    margin-top: -60px !important;
+    padding-top: 0 !important;
+  }
+  body:has(.ncu-br-cover) .ncu-br-cover {
+    margin: 0 -12px 6px !important;
+    padding: 68px 14px 14px !important;
+    min-height: 230px !important;
+    border-radius: 0 0 22px 22px !important;
+  }
+}
