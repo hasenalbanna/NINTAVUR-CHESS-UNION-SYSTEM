@@ -998,6 +998,35 @@ export function renderStudentPortalView(container, store, opts = {}) {
       }
     });
 
+    // Also include future upcoming scheduled classes as glowing calendar cells
+    upcomingSchedules.forEach(cs => {
+      if (!cs?.date || cs.date <= todayIso) return;
+      const dIso = String(cs.date).slice(0, 10);
+      const timeTxt = (cs.startTime && cs.endTime) ? `${cs.startTime}–${cs.endTime}` : (cs.startTime || 'Scheduled');
+      const brName = cs.branchName || student.branchName || 'Branch';
+      const titleTxt = cs.groupName || cs.topic || 'Scheduled Chess Class';
+      const note = `${brName} · ${titleTxt} (${timeTxt}) · Upcoming`;
+      const sessObj = {
+        branchName: brName,
+        title: titleTxt,
+        timeTxt,
+        status: 'Upcoming',
+        isPresent: false,
+        isUpcoming: true,
+        isSpecial: Boolean(cs.isSpecialClass || cs.classType === 'special')
+      };
+      const existing = heatmapDays.get(dIso);
+      if (!existing) {
+        heatmapDays.set(dIso, { status: 'upcoming', tooltip: note, sessions: [sessObj] });
+      } else {
+        heatmapDays.set(dIso, {
+          status: existing.status === 'upcoming' ? 'upcoming' : existing.status,
+          tooltip: `${existing.tooltip} | ${note}`,
+          sessions: [...(existing.sessions || []), sessObj]
+        });
+      }
+    });
+
     const chartSlot = container.querySelector('#sp-slot-chart');
     if (chartSlot) {
       chartSlot.innerHTML = `<div class="${immediate ? '' : 'ncu-stream-in'}">${renderComparisonChartCardHtml({

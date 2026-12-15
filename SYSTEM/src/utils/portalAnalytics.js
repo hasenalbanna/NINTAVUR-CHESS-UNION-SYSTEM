@@ -335,6 +335,22 @@ export const PORTAL_ANALYTICS_STYLES = `
     font-weight: 600;
     color: var(--ds-text-muted);
   }
+  @keyframes ncuUpcomingPulseGlow {
+    0%, 100% {
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.7), 0 0 12px rgba(56, 189, 248, 0.65), 0 0 20px rgba(37, 99, 235, 0.35);
+      transform: scale(1);
+    }
+    50% {
+      box-shadow: 0 0 0 2px rgba(125, 211, 252, 0.95), 0 0 18px rgba(56, 189, 248, 0.95), 0 0 28px rgba(37, 99, 235, 0.6);
+      transform: scale(1.04);
+    }
+  }
+  .ncu-cal-upcoming-cell {
+    background: linear-gradient(135deg, #0284c7, #2563eb) !important;
+    border: 1.5px solid #7dd3fc !important;
+    color: #ffffff !important;
+    animation: ncuUpcomingPulseGlow 2.1s ease-in-out infinite !important;
+  }
   .ncu-cal-weekdays,
   .ncu-cal-grid {
     display: grid !important;
@@ -714,7 +730,11 @@ export function renderAttendanceHeatmapCardHtml({
   candidateDates.sort();
   const effectiveStartIso = candidateDates[0] || `${todayIso.slice(0, 7)}-01`;
   const minYm = effectiveStartIso.slice(0, 7);
-  const maxYm = todayIso.slice(0, 7);
+  let maxYm = todayIso.slice(0, 7);
+  Object.keys(serializedDayMap).forEach(k => {
+    const ym = k.slice(0, 7);
+    if (ym > maxYm) maxYm = ym;
+  });
 
   // Default to the month of the latest active class day (or current month)
   let latestActiveIso = '';
@@ -739,12 +759,18 @@ export function renderAttendanceHeatmapCardHtml({
       const iso = `${yr}-${String(moIdx + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
       const isFuture = iso > todayIso;
       const isToday = iso === todayIso;
-      const entry = !isFuture ? serializedDayMap[iso] : null;
+      const rawEntry = serializedDayMap[iso] || null;
+      const isUpcomingEntry = Boolean(rawEntry && String(rawEntry.status || '').toLowerCase() === 'upcoming');
+      const entry = (!isFuture || isUpcomingEntry) ? rawEntry : null;
       const sessList = entry?.sessions || [];
       const st = String(entry?.status || '').toLowerCase();
 
       let bgStyle = 'background:var(--ds-surface);border:1px solid var(--ds-border);color:var(--ds-text);';
-      if (isFuture) {
+      let extraClass = '';
+      if (isUpcomingEntry) {
+        bgStyle = 'background:linear-gradient(135deg,#0284c7,#2563eb);border:1.5px solid #7dd3fc;color:#ffffff;';
+        extraClass = 'ncu-cal-upcoming-cell';
+      } else if (isFuture) {
         bgStyle = 'background:var(--ds-surface);border:1px dashed var(--ds-border);color:var(--ds-text-muted);opacity:0.45;';
       } else if (entry) {
         if (st === 'mixed') bgStyle = 'background:linear-gradient(135deg,#16a34a 48%,#ef4444 52%);border:1.5px solid #dc2626;color:#ffffff;';
@@ -754,7 +780,7 @@ export function renderAttendanceHeatmapCardHtml({
         else if (st === 'absent' || st === 'unmarked') bgStyle = 'background:#ef4444;border:1.5px solid #dc2626;color:#ffffff;';
         else bgStyle = 'background:#3b82f6;border:1.5px solid #2563eb;color:#ffffff;';
       }
-      if (isToday) {
+      if (isToday && !isUpcomingEntry) {
         bgStyle += 'box-shadow:0 0 0 2px var(--ds-accent,#2563eb);';
       }
 
@@ -768,7 +794,7 @@ export function renderAttendanceHeatmapCardHtml({
         : '';
 
       cells.push(`
-        <button type="button" class="ncu-hm-cell ${isLatest ? 'is-latest-hm' : ''}" data-hm-iso="${iso}" data-hm-date="${escapeHtml(formatPureDate(iso))}" data-hm-tip="${escapeHtml(tip)}" data-hm-sessions="${sessionsJson}" title="${escapeHtml(tip)}" style="position:relative;width:100%;min-height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:800;cursor:${entry ? 'pointer' : 'default'};transition:transform 0.12s ease,box-shadow 0.12s ease;padding:0;${bgStyle}">
+        <button type="button" class="ncu-hm-cell ${extraClass} ${isLatest ? 'is-latest-hm' : ''}" data-hm-iso="${iso}" data-hm-date="${escapeHtml(formatPureDate(iso))}" data-hm-tip="${escapeHtml(tip)}" data-hm-sessions="${sessionsJson}" title="${escapeHtml(tip)}" style="position:relative;width:100%;min-height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:800;cursor:${entry ? 'pointer' : 'default'};transition:transform 0.12s ease,box-shadow 0.12s ease;padding:0;${bgStyle}">
           <span>${day}</span>${multiBadge}
         </button>
       `);
@@ -829,6 +855,7 @@ export function renderAttendanceHeatmapCardHtml({
               <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:3px;background:#16a34a;"></span>Present</span>
               <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:3px;background:#ef4444;"></span>Absent</span>
               <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:3px;background:linear-gradient(135deg,#16a34a 48%,#ef4444 52%);"></span>Mixed</span>
+              <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:3px;background:linear-gradient(135deg,#0284c7,#2563eb);box-shadow:0 0 8px rgba(56,189,248,0.85);"></span>Upcoming</span>
               <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:3px;background:#7c3aed;"></span>Special</span>
             </div>
           </div>
@@ -860,23 +887,26 @@ export function bindHeatmapReadout(container) {
     }
     if (Array.isArray(sessions) && sessions.length > 0) {
       const presCnt = sessions.filter(s => s.isPresent).length;
-      const absCnt = sessions.length - presCnt;
+      const upCnt = sessions.filter(s => s.isUpcoming).length;
+      const absCnt = Math.max(0, sessions.length - presCnt - upCnt);
       readout.innerHTML = `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
           <span style="font-size:12.5px;font-weight:800;color:var(--ds-text);">${escapeHtml(dateLbl)} · ${sessions.length} ${sessions.length === 1 ? 'Class' : 'Classes'}</span>
           <div style="display:flex;gap:5px;flex-wrap:wrap;">
             ${presCnt > 0 ? `<span style="padding:2px 8px;border-radius:999px;background:rgba(22,163,74,0.14);color:#15803d;font-size:10.5px;font-weight:800;">${presCnt} Present</span>` : ''}
+            ${upCnt > 0 ? `<span style="padding:2px 8px;border-radius:999px;background:rgba(2,132,199,0.16);color:#0284c7;font-size:10.5px;font-weight:800;box-shadow:0 0 8px rgba(56,189,248,0.35);">${upCnt} Upcoming</span>` : ''}
             ${absCnt > 0 ? `<span style="padding:2px 8px;border-radius:999px;background:rgba(239,68,68,0.14);color:#dc2626;font-size:10.5px;font-weight:800;">${absCnt} Absent</span>` : ''}
           </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:5px;">
           ${sessions.map(s => {
+            const isUp = Boolean(s.isUpcoming);
             const isPres = Boolean(s.isPresent);
             const isSpec = Boolean(s.isSpecial && isPres);
-            const badgeBg = isSpec ? 'rgba(124,58,237,0.14)' : (isPres ? 'rgba(22,163,74,0.14)' : 'rgba(239,68,68,0.14)');
-            const badgeFg = isSpec ? '#7c3aed' : (isPres ? '#15803d' : '#dc2626');
-            const badgeTxt = isSpec ? 'Special · Present' : (isPres ? 'Present' : (s.status === 'Not Marked' ? 'Absent / Unmarked' : 'Absent'));
-            const borderCol = isSpec ? 'rgba(124,58,237,0.35)' : (isPres ? 'rgba(22,163,74,0.35)' : 'rgba(239,68,68,0.38)');
+            const badgeBg = isUp ? 'rgba(2,132,199,0.16)' : (isSpec ? 'rgba(124,58,237,0.14)' : (isPres ? 'rgba(22,163,74,0.14)' : 'rgba(239,68,68,0.14)'));
+            const badgeFg = isUp ? '#0284c7' : (isSpec ? '#7c3aed' : (isPres ? '#15803d' : '#dc2626'));
+            const badgeTxt = isUp ? 'Upcoming' : (isSpec ? 'Special · Present' : (isPres ? 'Present' : (s.status === 'Not Marked' ? 'Absent / Unmarked' : 'Absent')));
+            const borderCol = isUp ? 'rgba(56,189,248,0.6)' : (isSpec ? 'rgba(124,58,237,0.35)' : (isPres ? 'rgba(22,163,74,0.35)' : 'rgba(239,68,68,0.38)'));
             return `
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 10px;border-radius:8px;background:var(--ds-surface-2);border:1px solid ${borderCol};">
                 <div style="display:flex;flex-direction:column;gap:2px;min-width:0;flex:1;">
@@ -936,13 +966,19 @@ export function bindHeatmapReadout(container) {
         const iso = `${yr}-${String(moIdx + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
         const isFuture = iso > todayIso;
         const isToday = iso === todayIso;
-        const entry = !isFuture ? dayMapObj[iso] : null;
+        const rawEntry = dayMapObj[iso] || null;
+        const isUpcomingEntry = Boolean(rawEntry && String(rawEntry.status || '').toLowerCase() === 'upcoming');
+        const entry = (!isFuture || isUpcomingEntry) ? rawEntry : null;
         if (entry) lastInMo = iso;
         const sessList = entry?.sessions || [];
         const st = String(entry?.status || '').toLowerCase();
 
         let bgStyle = 'background:var(--ds-surface);border:1px solid var(--ds-border);color:var(--ds-text);';
-        if (isFuture) {
+        let extraClass = '';
+        if (isUpcomingEntry) {
+          bgStyle = 'background:linear-gradient(135deg,#0284c7,#2563eb);border:1.5px solid #7dd3fc;color:#ffffff;';
+          extraClass = 'ncu-cal-upcoming-cell';
+        } else if (isFuture) {
           bgStyle = 'background:var(--ds-surface);border:1px dashed var(--ds-border);color:var(--ds-text-muted);opacity:0.45;';
         } else if (entry) {
           if (st === 'mixed') bgStyle = 'background:linear-gradient(135deg,#16a34a 48%,#ef4444 52%);border:1.5px solid #dc2626;color:#ffffff;';
@@ -952,7 +988,7 @@ export function bindHeatmapReadout(container) {
           else if (st === 'absent' || st === 'unmarked') bgStyle = 'background:#ef4444;border:1.5px solid #dc2626;color:#ffffff;';
           else bgStyle = 'background:#3b82f6;border:1.5px solid #2563eb;color:#ffffff;';
         }
-        if (isToday) bgStyle += 'box-shadow:0 0 0 2px var(--ds-accent,#2563eb);';
+        if (isToday && !isUpcomingEntry) bgStyle += 'box-shadow:0 0 0 2px var(--ds-accent,#2563eb);';
 
         const tip = entry ? `${formatPureDate(iso)} • ${entry.tooltip}` : (isFuture ? '' : `${formatPureDate(iso)} • No class`);
         const sessionsJson = sessList.length > 0 ? encodeURIComponent(JSON.stringify(sessList)) : '';
@@ -960,7 +996,7 @@ export function bindHeatmapReadout(container) {
           ? `<span style="position:absolute;top:2px;right:3px;font-size:8.5px;font-weight:900;line-height:1;padding:1px 3px;border-radius:99px;background:rgba(15,23,42,0.55);color:#ffffff;">${sessList.length}</span>`
           : '';
         cells.push(`
-          <button type="button" class="ncu-hm-cell" data-hm-iso="${iso}" data-hm-date="${escapeHtml(formatPureDate(iso))}" data-hm-tip="${escapeHtml(tip)}" data-hm-sessions="${sessionsJson}" title="${escapeHtml(tip)}" style="position:relative;width:100%;min-height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:800;cursor:${entry ? 'pointer' : 'default'};transition:transform 0.12s ease,box-shadow 0.12s ease;padding:0;${bgStyle}">
+          <button type="button" class="ncu-hm-cell ${extraClass}" data-hm-iso="${iso}" data-hm-date="${escapeHtml(formatPureDate(iso))}" data-hm-tip="${escapeHtml(tip)}" data-hm-sessions="${sessionsJson}" title="${escapeHtml(tip)}" style="position:relative;width:100%;min-height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:800;cursor:${entry ? 'pointer' : 'default'};transition:transform 0.12s ease,box-shadow 0.12s ease;padding:0;${bgStyle}">
             <span>${day}</span>${multiBadge}
           </button>
         `);
