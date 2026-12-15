@@ -3386,56 +3386,179 @@ html:not([data-theme="dark"]) .kpi-card-creative:nth-child(4n + 4)::before {
     grid-template-columns: 1fr !important;
   }
 
-  /* Compact Floating Instagram-Style Mobile Bottom Nav Pill */
-  #mobile-bottom-nav.mobile-bottom-nav {
-    bottom: 12px !important;
-    left: 16px !important;
-    right: 16px !important;
-    max-width: 356px !important;
-    margin: 0 auto !important;
-    height: 48px !important;
+  /* Clean Mobile Header: Menu left, Bell + Avatar right (44px+ touch targets) */
+  #top-header-container .erp-top-header {
+    height: 56px !important;
+    padding: 0 12px !important;
+    background: transparent !important;
+    border-bottom: none !important;
+    box-shadow: none !important;
+  }
+  #top-header-container .erp-top-header .header-search-bar,
+  #top-header-container .erp-top-header #header-exit-menu-btn,
+  #top-header-container .erp-top-header #header-new-sale-btn,
+  #top-header-container .erp-top-header #header-view-as-wrap,
+  #top-header-container .erp-top-header #header-status-indicator-wrap,
+  #top-header-container .erp-top-header #header-theme-toggle-btn,
+  #top-header-container .erp-top-header .pk-hdr-role-pill,
+  #top-header-container .erp-top-header #header-undo-btn,
+  #top-header-container .erp-top-header #header-redo-btn {
+    display: none !important;
+  }
+  #top-header-container .erp-top-header #sidebar-hamburger-btn,
+  #top-header-container .erp-top-header #header-alerts-btn,
+  #top-header-container .erp-top-header #header-user-avatar-btn {
+    width: 44px !important;
+    height: 44px !important;
+    min-width: 44px !important;
+    min-height: 44px !important;
     border-radius: 999px !important;
-    padding: 0 8px !important;
-    background: rgba(255, 255, 255, 0.90) !important;
-    backdrop-filter: blur(18px) saturate(140%) !important;
-    -webkit-backdrop-filter: blur(18px) saturate(140%) !important;
-    border: 1px solid rgba(15, 23, 42, 0.12) !important;
-    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16) !important;
-    justify-content: space-evenly !important;
+    background: #ffffff !important;
+    border: none !important;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08) !important;
+    transition: transform 0.18s ease, box-shadow 0.18s ease !important;
+  }
+  #top-header-container .erp-top-header #sidebar-hamburger-btn:active,
+  #top-header-container .erp-top-header #header-alerts-btn:active,
+  #top-header-container .erp-top-header #header-user-avatar-btn:active {
+    transform: scale(0.94) !important;
+  }
+  html[data-theme="dark"] #top-header-container .erp-top-header #sidebar-hamburger-btn,
+  html[data-theme="dark"] #top-header-container .erp-top-header #header-alerts-btn,
+  html[data-theme="dark"] #top-header-container .erp-top-header #header-user-avatar-btn {
+    background: rgba(255, 255, 255, 0.09) !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45) !important;
+  }
+
+  /* Floating Pill Mobile Bottom Nav (4 items, active tab = filled accent pill) */
+  #mobile-bottom-nav.mobile-bottom-nav {
+    bottom: 14px !important;
+    left: 14px !important;
+    right: 14px !important;
+    max-width: 380px !important;
+    margin: 0 auto !important;
+    height: 58px !important;
+    border-radius: 999px !important;
+    padding: 6px 8px !important;
+    background: rgba(255, 255, 255, 0.96) !important;
+    backdrop-filter: blur(20px) saturate(150%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(150%) !important;
+    border: none !important;
+    box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(15, 23, 42, 0.06) !important;
+    justify-content: space-between !important;
+    gap: 4px !important;
   }
 
   #mobile-bottom-nav .mobile-nav-item {
-    min-width: 48px !important;
-    padding: 4px 8px !important;
-    gap: 2px !important;
+    min-width: 46px !important;
+    min-height: 44px !important;
+    height: 44px !important;
+    flex: 1 1 auto !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 0 10px !important;
+    gap: 6px !important;
     border-radius: 999px !important;
-    font-size: 9px !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
     line-height: 1 !important;
-    color: #475569 !important;
+    color: #64748b !important;
     background: transparent !important;
+    transition: background 0.2s ease, color 0.2s ease, transform 0.16s ease !important;
   }
-
+  #mobile-bottom-nav .mobile-nav-item:active {
+    transform: scale(0.95) !important;
+  }
+  #mobile-bottom-nav .mobile-nav-item span:not(.mobile-nav-badge) {
+    display: none !important;
+  }
+  #mobile-bottom-nav .mobile-nav-item.active span:not(.mobile-nav-badge) {
+    display: inline !important;
+    color: #ffffff !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+  }
   #mobile-bottom-nav .mobile-nav-item svg {
-    width: 17px !important;
-    height: 17px !important;
+    width: 20px !important;
+    height: 20px !important;
     stroke: currentColor !important;
+    flex-shrink: 0 !important;
   }
-
   #mobile-bottom-nav .mobile-nav-item.active {
-    color: #0f172a !important;
-    background: rgba(15, 23, 42, 0.08) !important;
+    flex: 1.45 1 auto !important;
+    color: #ffffff !important;
+    background: var(--ds-accent, #2563eb) !important;
+    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.34) !important;
+    padding: 0 14px !important;
+  }
+  #mobile-bottom-nav .mobile-nav-item.active::after {
+    display: none !important;
   }
 
   html[data-theme="dark"] #mobile-bottom-nav.mobile-bottom-nav {
-    background: rgba(8, 10, 14, 0.90) !important;
-    border: 1px solid rgba(255, 255, 255, 0.18) !important;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+    background: rgba(15, 23, 42, 0.94) !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65) !important;
+  }
+  html[data-theme="dark"] #mobile-bottom-nav .mobile-nav-item {
+    color: rgba(203, 213, 225, 0.85) !important;
+  }
+  html[data-theme="dark"] #mobile-bottom-nav .mobile-nav-item.active {
+    color: #ffffff !important;
+    background: var(--ds-accent, #2563eb) !important;
+  }
+  html[data-theme="dark"] #mobile-bottom-nav .mobile-nav-item.active span:not(.mobile-nav-badge) {
+    color: #ffffff !important;
   }
 
-  html[data-theme="dark"] #mobile-bottom-nav .mobile-nav-item,
-  html[data-theme="dark"] #mobile-bottom-nav .mobile-nav-item span {
-    color: rgba(255, 255, 255, 0.80) !important;
-    background: transparent !important;
+  /* Soft Grey-Blue Mobile Canvas */
+  body, .erp-viewport {
+    background-color: #eef2f7 !important;
+  }
+  html[data-theme="dark"] body,
+  html[data-theme="dark"] .erp-viewport {
+    background-color: var(--ds-bg, #070b14) !important;
+  }
+
+  /* Reusable Bottom Sheet & Skeleton Loader Utilities */
+  .ncu-bs-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 99990;
+    background: rgba(15, 23, 42, 0.45);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    animation: ncuFadeIn 0.18s ease;
+  }
+  .ncu-bs-sheet {
+    width: 100%;
+    max-width: 520px;
+    max-height: 84vh;
+    overflow-y: auto;
+    background: var(--ds-surface, #ffffff);
+    border-radius: 24px 24px 0 0;
+    padding: 12px 20px 24px;
+    box-shadow: 0 -12px 40px rgba(15, 23, 42, 0.22);
+    animation: ncuSlideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .ncu-bs-handle {
+    width: 40px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--ds-border-strong, #cbd5e1);
+    margin: 0 auto 14px;
+  }
+  @keyframes ncuFadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes ncuSlideUp { from { transform: translateY(36px); opacity: 0.6; } to { transform: translateY(0); opacity: 1; } }
+  @keyframes ncuPulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 0.95; } }
+  .ncu-skel {
+    border-radius: 14px;
+    background: linear-gradient(90deg, rgba(148,163,184,0.16), rgba(148,163,184,0.28), rgba(148,163,184,0.16));
+    animation: ncuPulse 1.2s ease-in-out infinite;
   }
 
   html[data-theme="dark"] #mobile-bottom-nav .mobile-nav-item svg {

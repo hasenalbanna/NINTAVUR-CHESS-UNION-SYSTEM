@@ -603,14 +603,40 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
                 </div>
 
                 <div style="padding-top: 0.5rem; display: flex; flex-direction: column; gap: 4px;">
+                  <button type="button" id="user-menu-theme-btn" onclick="window.__ttsToggleTheme && window.__ttsToggleTheme(event)" style="width: 100%; text-align: left; background: none; border: none; padding: 8px 10px; border-radius: 8px; font-size: 0.8rem; font-weight: 600; color: var(--ds-text, #334155); cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 40px;">
+                    ${isDark ? Icon('sun', { size: 15 }) : Icon('moon', { size: 15 })}
+                    <span>Switch to ${isDark ? 'Light' : 'Dark'} Mode</span>
+                  </button>
+                  ${!isPortalRestricted ? `
+                    <button type="button" id="user-menu-home-btn" onclick="window.switchTab && window.switchTab('dashboard')" style="width: 100%; text-align: left; background: none; border: none; padding: 8px 10px; border-radius: 8px; font-size: 0.8rem; font-weight: 600; color: var(--ds-text, #334155); cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 40px;">
+                      ${Icon('home', { size: 15 })}
+                      <span>Dashboard Home</span>
+                    </button>
+                  ` : ''}
+                  ${canPos ? `
+                    <button type="button" id="user-menu-pos-btn" onclick="window.switchTab && window.switchTab('shop_pos')" style="width: 100%; text-align: left; background: none; border: none; padding: 8px 10px; border-radius: 8px; font-size: 0.8rem; font-weight: 600; color: var(--ds-text, #334155); cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 40px;">
+                      ${Icon('plus', { size: 15 })}
+                      <span>New Fee Bill / POS</span>
+                    </button>
+                  ` : ''}
+                  ${isRealAdminOrStaff ? `
+                    <button type="button" id="user-menu-viewas-btn" onclick="document.getElementById('header-view-as-btn')?.click(); document.getElementById('header-exit-view-as-btn')?.click();" style="width: 100%; text-align: left; background: none; border: none; padding: 8px 10px; border-radius: 8px; font-size: 0.8rem; font-weight: 600; color: var(--ds-text, #334155); cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 40px;">
+                      ${Icon('eye', { size: 15 })}
+                      <span>${previewMode ? 'Exit Portal Preview' : 'Preview Student / Coach UI'}</span>
+                    </button>
+                  ` : ''}
+                  <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;font-size:0.74rem;color:#64748b;border-top:1px solid #f1f5f9;margin-top:2px;">
+                    <span style="width:8px;height:8px;border-radius:50%;background:${isOnline ? '#22c55e' : '#f97316'};display:inline-block;"></span>
+                    <span>${isOnline ? (isCloudSynced ? 'Cloud Synced (D1)' : 'Online') : 'Offline Mode'}</span>
+                  </div>
                   ${currentUser.authProvider === 'company' ? `
-                    <button id="user-menu-change-pwd-btn" style="width: 100%; text-align: left; background: none; border: none; padding: 6px 8px; border-radius: 6px; font-size: 0.78rem; font-weight: 600; color: #334155; cursor: pointer; display: flex; align-items: center; gap: 6px; transition: background 0.15s ease;">
+                    <button id="user-menu-change-pwd-btn" style="width: 100%; text-align: left; background: none; border: none; padding: 8px 10px; border-radius: 8px; font-size: 0.8rem; font-weight: 600; color: var(--ds-text, #334155); cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 40px; transition: background 0.15s ease;">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
                       <span>Change Password</span>
                     </button>
                   ` : ''}
 
-                  <button id="user-menu-logout-btn" style="width: 100%; text-align: left; background: none; border: none; padding: 6px 8px; border-radius: 6px; font-size: 0.78rem; font-weight: 700; color: #ef4444; cursor: pointer; display: flex; align-items: center; gap: 6px; transition: background 0.15s ease;">
+                  <button id="user-menu-logout-btn" style="width: 100%; text-align: left; background: none; border: none; padding: 8px 10px; border-radius: 8px; font-size: 0.8rem; font-weight: 700; color: #ef4444; cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 40px; transition: background 0.15s ease;">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
                     <span>Sign Out / Lock</span>
                   </button>

@@ -89,7 +89,11 @@ const ICON_PATHS = {
   'chess-king': '<path d="M12 2v4"/><path d="M10 4h4"/><path d="M7 17h10l1.5-6.5a3 3 0 0 0-5.2-2.5L12 9.5 10.7 8a3 3 0 0 0-5.2 2.5L7 17Z"/><path d="M5 21h14v-2a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v2Z"/>',
   'chess-pawn': '<circle cx="12" cy="7" r="3"/><path d="M9 10h6l-1 4 2 3H8l2-3-1-4Z"/><path d="M6 21h12v-2a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v2Z"/>',
   'chess-board': '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/>',
-  'snowflake': '<line x1="2" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="22"/><path d="m20 16-4-4 4-4"/><path d="m4 8 4 4-4 4"/><path d="m16 4-4 4-4-4"/><path d="m8 20 4-4 4 4"/>'
+  'snowflake': '<line x1="2" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="22"/><path d="m20 16-4-4 4-4"/><path d="m4 8 4 4-4 4"/><path d="m16 4-4 4-4-4"/><path d="m8 20 4-4 4 4"/>',
+  'sliders': '<line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/><line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/><line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/><line x1="2" x2="6" y1="14" y2="14"/><line x1="10" x2="14" y1="8" y2="8"/><line x1="18" x2="22" y1="16" y2="16"/>',
+  'arrow-right': '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+  'arrow-left': '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+  'upload': '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>'
 };
 
 export function Icon(name, { size = 18, color = 'currentColor', strokeWidth = 1.65, className = '' } = {}) {

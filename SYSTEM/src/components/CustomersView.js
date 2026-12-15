@@ -1204,8 +1204,52 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
             </div>
           </div>
         ` : ''}
+
+        <!-- Mobile Sticky Bottom Action Bar (Car-Detail Style) -->
+        ${!isStudentReadOnlyMode ? `
+          <div class="sp-mob-sticky-bar" role="region" aria-label="Student quick actions">
+            ${canChatParents ? `<button type="button" class="ds-btn ds-btn-secondary sp-mob-act-wa" style="min-height:44px;border-radius:14px;flex:1;">${Icon('message-circle', { size: 16 })}<span>Message</span></button>` : ''}
+            ${canManageStudents ? `<button type="button" class="ds-btn ds-btn-secondary sp-mob-act-edit" style="min-height:44px;border-radius:14px;flex:1;">${Icon(hasPaidProtection ? 'lock' : 'edit', { size: 16 })}<span>Edit</span></button>` : ''}
+            ${canBillStudents ? `<button type="button" class="ds-btn ds-btn-primary sp-mob-act-bill" style="min-height:44px;border-radius:14px;flex:1.35;">${Icon('wallet', { size: 16 })}<span>Record Payment</span></button>` : ''}
+          </div>
+        ` : ''}
+        <style>
+          .sp-mob-sticky-bar { display: none; }
+          @media (max-width: 768px) {
+            .sp-root { padding: 8px 12px 156px !important; }
+            .sp-header { flex-direction: column !important; align-items: stretch !important; gap: 8px !important; }
+            .sp-header .sp-actions { display: none !important; }
+            .sp-page-title { font-size: 24px !important; font-weight: 800 !important; }
+            .sp-hero-card { border-radius: 22px !important; border: none !important; box-shadow: 0 10px 28px rgba(15,23,42,0.12) !important; }
+            .sp-hero-kpis { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
+            .sp-mob-sticky-bar {
+              position: fixed;
+              left: 12px;
+              right: 12px;
+              bottom: 84px;
+              z-index: 950;
+              display: flex;
+              align-items: center;
+              gap: 8px;
+              padding: 8px;
+              border-radius: 18px;
+              background: rgba(255,255,255,0.96);
+              backdrop-filter: blur(16px);
+              box-shadow: 0 10px 30px rgba(15,23,42,0.16);
+            }
+            html[data-theme="dark"] .sp-mob-sticky-bar {
+              background: rgba(15,23,42,0.95);
+              border: 1px solid rgba(255,255,255,0.1);
+              box-shadow: 0 10px 30px rgba(0,0,0,0.55);
+            }
+          }
+        </style>
       </div>
     `;
+
+    container.querySelector('.sp-mob-act-wa')?.addEventListener('click', () => container.querySelector('#stu-prof-wa-report')?.click());
+    container.querySelector('.sp-mob-act-edit')?.addEventListener('click', () => container.querySelector('#stu-prof-edit')?.click());
+    container.querySelector('.sp-mob-act-bill')?.addEventListener('click', () => container.querySelector('#stu-prof-bill')?.click());
 
     container.querySelector('#stu-back-dir')?.addEventListener('click', () => {
       activeStudentId = null;
@@ -1467,7 +1511,252 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
   const hasActiveFilters = Boolean(searchQuery.trim() || filterBranch !== 'ALL' || filterBatch !== 'ALL' || filterStatus !== 'ALL' || sortBy !== 'DEFAULT');
 
   container.innerHTML = `
-    <div class="ds-page">
+    <style>
+      .stu-mob-only { display: none; }
+      .stu-desk-only { display: block; }
+      .stu-page-wrap { padding-bottom: 96px; }
+      .stu-m-title-block { padding: 4px 2px 12px; }
+      .stu-m-title { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.02em; color: var(--ds-text); line-height: 1.15; }
+      .stu-m-subtitle { margin: 4px 0 0; font-size: 13px; font-weight: 500; color: var(--ds-text-muted); }
+      .stu-m-search-card {
+        background: var(--ds-surface, #ffffff);
+        border-radius: 22px;
+        padding: 8px 8px 8px 14px;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 14px;
+      }
+      html[data-theme="dark"] .stu-m-search-card { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); border: 1px solid rgba(255,255,255,0.08); }
+      .stu-m-search-input {
+        flex: 1; min-width: 0; height: 44px; border: none !important; background: transparent !important;
+        font-size: 14px; font-weight: 500; color: var(--ds-text); outline: none; padding: 0 4px;
+      }
+      .stu-m-add-round {
+        width: 44px; height: 44px; min-width: 44px; border-radius: 999px; border: none;
+        background: var(--ds-accent, #2563eb); color: #ffffff;
+        display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+        box-shadow: 0 6px 16px rgba(37, 99, 235, 0.32); transition: transform 0.16s ease, box-shadow 0.16s ease;
+      }
+      .stu-m-add-round:active { transform: scale(0.93); }
+      .stu-m-act-round {
+        width: 44px; height: 44px; min-width: 44px; border-radius: 999px; border: none;
+        background: var(--ds-surface, #ffffff); color: var(--ds-text-muted);
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+        display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+        transition: transform 0.16s ease;
+      }
+      .stu-m-act-round:active { transform: scale(0.93); }
+      html[data-theme="dark"] .stu-m-act-round { background: rgba(255,255,255,0.08); }
+      .stu-m-stats-row {
+        display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 12px; scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+      }
+      .stu-m-stats-row::-webkit-scrollbar { display: none; }
+      .stu-m-stat-chip {
+        flex: 0 0 auto; min-width: 112px; min-height: 62px; padding: 10px 14px; border-radius: 20px;
+        background: var(--ds-surface, #ffffff); border: none; text-align: left;
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
+        display: flex; align-items: center; gap: 10px; transition: transform 0.16s ease, box-shadow 0.16s ease;
+      }
+      html[data-theme="dark"] .stu-m-stat-chip { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32); border: 1px solid rgba(255,255,255,0.07); }
+      .stu-m-stat-chip.is-clickable { cursor: pointer; }
+      .stu-m-stat-chip.is-clickable:active { transform: scale(0.96); }
+      .stu-m-stat-chip.is-active-due { box-shadow: 0 0 0 2px #ef4444, 0 8px 18px rgba(239, 68, 68, 0.18); }
+      .stu-m-stat-ico {
+        width: 34px; height: 34px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+      }
+      .stu-m-pills-row {
+        display: flex; align-items: center; gap: 8px; overflow-x: auto; padding: 0 2px 12px; scrollbar-width: none;
+      }
+      .stu-m-pills-row::-webkit-scrollbar { display: none; }
+      .stu-m-pill {
+        flex: 0 0 auto; min-height: 44px; padding: 0 15px; border-radius: 999px; border: none;
+        background: var(--ds-surface, #ffffff); color: var(--ds-text-secondary, #475569);
+        font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05); transition: all 0.18s ease;
+      }
+      .stu-m-pill:active { transform: scale(0.95); }
+      .stu-m-pill.is-selected {
+        background: #0f172a; color: #ffffff; box-shadow: 0 6px 16px rgba(15, 23, 42, 0.22);
+      }
+      html[data-theme="dark"] .stu-m-pill { background: rgba(255,255,255,0.08); color: #cbd5e1; }
+      html[data-theme="dark"] .stu-m-pill.is-selected { background: #ffffff; color: #0f172a; }
+      .stu-m-list { display: flex; flex-direction: column; gap: 10px; }
+      .stu-m-list.is-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .stu-m-card {
+        background: var(--ds-surface, #ffffff); border-radius: 22px; padding: 14px;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06); border: none; cursor: pointer;
+        display: flex; align-items: center; gap: 12px; min-height: 74px; min-width: 0;
+        transition: transform 0.16s ease, box-shadow 0.16s ease;
+      }
+      .stu-m-card:active { transform: scale(0.98); }
+      html[data-theme="dark"] .stu-m-card { box-shadow: 0 8px 24px rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.08); }
+      .stu-m-list.is-grid .stu-m-card { flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; }
+      .stu-m-avatar {
+        width: 46px; height: 46px; min-width: 46px; border-radius: 16px; object-fit: cover;
+        background: var(--ds-accent-soft, rgba(37,99,235,0.12)); color: var(--ds-accent, #2563eb);
+        display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex-shrink: 0;
+      }
+      .stu-m-empty {
+        background: var(--ds-surface, #ffffff); border-radius: 24px; padding: 34px 20px; text-align: center;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+      }
+      @media (max-width: 768px) {
+        .stu-mob-only { display: block !important; }
+        .stu-desk-only { display: none !important; }
+        .stu-page-wrap { padding: 4px 12px 104px !important; }
+      }
+    </style>
+
+    <div class="ds-page stu-page-wrap">
+      <!-- MOBILE-FIRST STUDENTS DIRECTORY (<= 768px) -->
+      <div class="stu-mob-only">
+        <div class="stu-m-title-block">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+            <div>
+              <h1 class="stu-m-title">${isCoachView ? 'Students' : 'Students'}</h1>
+              <p class="stu-m-subtitle">${pluralize(students.length, 'student')} · ${branches.length} ${branches.length === 1 ? 'branch' : 'branches'}</p>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button type="button" class="stu-m-act-round stu-m-view-toggle" data-mode="${viewMode === 'cards' ? 'table' : 'cards'}" aria-label="Switch list or grid view" title="${viewMode === 'cards' ? 'Switch to List' : 'Switch to Grid'}">
+                ${Icon(viewMode === 'cards' ? 'list' : 'grid', { size: 18 })}
+              </button>
+              ${!isStudentReadOnlyMode ? `
+                <button type="button" id="stu-m-actions-btn" class="stu-m-act-round" aria-label="Student actions menu" title="Actions">
+                  ${Icon('more-vertical', { size: 18 })}
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        </div>
+
+        ${renderAdminNameRequestsBannerHtml(store.profileChangeRequests, 'student')}
+
+        <!-- White Rounded Search Card + Round Accent Register Button -->
+        <div class="stu-m-search-card">
+          <span style="color:var(--ds-text-muted);display:inline-flex;flex-shrink:0;">${Icon('search', { size: 18 })}</span>
+          <input id="stu-m-search" class="stu-m-search-input" value="${escapeHtml(searchQuery)}" placeholder="Search name, contact, FIDE ID..." aria-label="Search students by name, contact number, or FIDE ID" />
+          ${searchQuery ? `<button type="button" id="stu-m-search-clear" style="width:34px;height:34px;border:none;background:transparent;color:var(--ds-text-muted);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;" aria-label="Clear search">${Icon('x', { size: 16 })}</button>` : ''}
+          ${!isStudentReadOnlyMode ? `
+            <button type="button" id="stu-m-add-btn" class="stu-m-add-round" aria-label="Register Student" title="Register Student">
+              ${Icon('plus', { size: 20, color: '#ffffff' })}
+            </button>
+          ` : ''}
+        </div>
+
+        <!-- Horizontally Scrollable White Stat Chips -->
+        <div class="stu-m-stats-row" role="region" aria-label="Student summary stats">
+          <div class="stu-m-stat-chip">
+            <span class="stu-m-stat-ico" style="background:rgba(37,99,235,0.12);color:#2563eb;">${Icon('users', { size: 16 })}</span>
+            <div>
+              <div class="ds-num" style="font-size:17px;font-weight:800;color:var(--ds-text);line-height:1.1;">${students.length}</div>
+              <div style="font-size:11px;color:var(--ds-text-muted);font-weight:600;">Total</div>
+            </div>
+          </div>
+          <div class="stu-m-stat-chip">
+            <span class="stu-m-stat-ico" style="background:rgba(14,165,233,0.12);color:#0284c7;">${Icon('trophy', { size: 16 })}</span>
+            <div>
+              <div class="ds-num" style="font-size:17px;font-weight:800;color:var(--ds-text);line-height:1.1;">${avgRating}</div>
+              <div style="font-size:11px;color:var(--ds-text-muted);font-weight:600;">Avg FIDE</div>
+            </div>
+          </div>
+          <div class="stu-m-stat-chip">
+            <span class="stu-m-stat-ico" style="background:rgba(16,185,129,0.12);color:#059669;">${Icon('calendar-check', { size: 16 })}</span>
+            <div>
+              <div class="ds-num" style="font-size:17px;font-weight:800;color:var(--ds-text);line-height:1.1;">${avgAttendance}%</div>
+              <div style="font-size:11px;color:var(--ds-text-muted);font-weight:600;">Attendance</div>
+            </div>
+          </div>
+          ${!isCoachView ? `
+            <button type="button" id="stu-m-kpi-fees-due" class="stu-m-stat-chip is-clickable ${filterStatus === 'fees_due' ? 'is-active-due' : ''}" aria-pressed="${filterStatus === 'fees_due' ? 'true' : 'false'}" aria-label="Filter by fees due (${feesDueCount} students)">
+              <span class="stu-m-stat-ico" style="background:rgba(239,68,68,0.12);color:#dc2626;">${Icon('wallet', { size: 16 })}</span>
+              <div>
+                <div class="ds-num" style="font-size:17px;font-weight:800;color:${feesDueCount > 0 ? '#dc2626' : 'var(--ds-text)'};line-height:1.1;">${feesDueCount}</div>
+                <div style="font-size:11px;color:var(--ds-text-muted);font-weight:600;">Fees due</div>
+              </div>
+            </button>
+          ` : ''}
+        </div>
+
+        <!-- Horizontal Filter Pills + Filters Bottom Sheet Trigger -->
+        <div class="stu-m-pills-row" role="tablist" aria-label="Quick student filters">
+          <button type="button" class="stu-m-pill ${filterStatus === 'ALL' && filterBranch === 'ALL' ? 'is-selected' : ''}" data-m-status="ALL">All</button>
+          <button type="button" class="stu-m-pill ${filterStatus === 'active' ? 'is-selected' : ''}" data-m-status="active">Active</button>
+          ${!isCoachView ? `<button type="button" class="stu-m-pill ${filterStatus === 'fees_due' ? 'is-selected' : ''}" data-m-status="fees_due">Fees due (${feesDueCount})</button>` : ''}
+          ${branches.length > 0 ? `
+            <button type="button" id="stu-m-branch-pill" class="stu-m-pill ${filterBranch !== 'ALL' ? 'is-selected' : ''}">
+              ${Icon('building', { size: 14 })}<span>${filterBranch !== 'ALL' ? escapeHtml((branches.find(b => b.id === filterBranch)?.name || 'Branch').slice(0, 14)) : 'Branch'}</span>
+            </button>
+          ` : ''}
+          <button type="button" id="stu-m-filters-btn" class="stu-m-pill ${(filterBatch !== 'ALL' || sortBy !== 'DEFAULT' || ['paid','free','frozen','inactive'].includes(filterStatus)) ? 'is-selected' : ''}" aria-label="Open batch and sort filters">
+            ${Icon('sliders', { size: 14 })}<span>Filters</span>
+          </button>
+        </div>
+
+        <!-- Mobile Student Cards / Empty State -->
+        ${!store.isCloudSynced && students.length === 0 ? `
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <div class="ncu-skel" style="height:76px;border-radius:22px;"></div>
+            <div class="ncu-skel" style="height:76px;border-radius:22px;"></div>
+            <div class="ncu-skel" style="height:76px;border-radius:22px;"></div>
+          </div>
+        ` : filtered.length === 0 ? `
+          <div class="stu-m-empty">
+            <div style="width:60px;height:60px;margin:0 auto 12px;border-radius:20px;background:rgba(37,99,235,0.1);color:var(--ds-accent,#2563eb);display:flex;align-items:center;justify-content:center;">
+              ${Icon('chess-knight', { size: 30 })}
+            </div>
+            <h3 style="margin:0 0 6px;font-size:18px;font-weight:800;color:var(--ds-text);">${students.length === 0 ? 'No students yet' : 'No matches'}</h3>
+            <p style="margin:0 0 18px;font-size:13px;color:var(--ds-text-muted);">${students.length === 0 ? 'Add your first chess academy student to start tracking attendance, FIDE ratings, and fees.' : 'No students match your current search or filter settings.'}</p>
+            ${students.length === 0 && !isStudentReadOnlyMode
+              ? `<button type="button" id="stu-m-empty-add" class="ds-btn ds-btn-primary" style="min-height:44px;border-radius:14px;padding:0 20px;">Add your first student</button>`
+              : `<button type="button" id="stu-m-empty-clear" class="ds-btn ds-btn-primary" style="min-height:44px;border-radius:14px;padding:0 20px;">Clear filters</button>`
+            }
+          </div>
+        ` : `
+          <div class="stu-m-list ${viewMode === 'cards' ? 'is-grid' : ''}">
+            ${pageItems.map(s => {
+              const isFree = s.feeStatus === 'Free';
+              const isFrozen = s.feeStatus === 'Frozen';
+              const isDue = !isFree && !isFrozen && hasFeesDue(s, orders);
+              const tagBg = isFree ? 'rgba(124,58,237,0.12)' : isFrozen ? 'rgba(2,132,199,0.12)' : isDue ? 'rgba(239,68,68,0.12)' : 'rgba(16,185,129,0.12)';
+              const tagCol = isFree ? '#7c3aed' : isFrozen ? '#0284c7' : isDue ? '#dc2626' : '#059669';
+              const tagTxt = isFree ? 'Free' : isFrozen ? 'Frozen' : isDue ? 'Due' : 'Paid';
+              return `
+                <article class="stu-m-card stu-row-card" data-id="${escapeHtml(s.id)}" role="button" tabindex="0" aria-label="Open ${escapeHtml(s.name)} profile">
+                  ${s.photoUrl
+                    ? `<img src="${escapeHtml(s.photoUrl)}" alt="${escapeHtml(s.name)}" class="stu-m-avatar" />`
+                    : `<div class="stu-m-avatar">${escapeHtml(getInitials(s.name))}</div>`
+                  }
+                  <div style="min-width:0;flex:1;width:100%;">
+                    <div style="font-size:15px;font-weight:800;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.name)}</div>
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:3px;font-size:12px;color:var(--ds-text-muted);">
+                      <span class="ds-num" style="font-weight:700;color:var(--ds-text);">★ ${Number(s.rating) || 1200}</span>
+                      <span>·</span>
+                      <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px;">${escapeHtml(s.batch || 'Foundation')}</span>
+                    </div>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;${viewMode === 'cards' ? 'width:100%;justify-content:space-between;margin-top:2px;' : ''}">
+                    ${!isCoachView ? `<span style="padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:800;background:${tagBg};color:${tagCol};">${tagTxt}</span>` : ''}
+                    <span style="color:var(--ds-text-muted);display:inline-flex;">${Icon('chevron-right', { size: 16 })}</span>
+                  </div>
+                </article>
+              `;
+            }).join('')}
+          </div>
+          ${totalPages > 1 ? `
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding:10px 14px;border-radius:18px;background:var(--ds-surface);box-shadow:0 4px 14px rgba(15,23,42,0.05);">
+              <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm stu-m-prev-page" style="min-height:40px;border-radius:12px;" ${currentPage <= 1 ? 'disabled' : ''}>Prev</button>
+              <span class="ds-caption ds-num" style="font-weight:700;">Page ${currentPage} of ${totalPages}</span>
+              <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm stu-m-next-page" style="min-height:40px;border-radius:12px;" ${currentPage >= totalPages ? 'disabled' : ''}>Next</button>
+            </div>
+          ` : ''}
+        `}
+      </div>
+
+      <!-- DESKTOP DIRECTORY (preserved cleanly for > 768px) -->
+      <div class="stu-desk-only">
       ${renderPageHeader({
         title: isCoachView ? 'Students & Attendance' : 'Students',
         description: isCoachView ? 'Read-only student roster, ratings, and real branch attendance.' : 'Manage academy enrollments, FIDE ratings, attendance, and parent contacts.',
@@ -1758,6 +2047,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
           </div>
         </div>
       ` : ''}
+      </div>
     </div>
 
     <!-- Register / Edit Student Right Drawer -->
@@ -2352,6 +2642,153 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
   };
   container.querySelector('#stu-clear-filters')?.addEventListener('click', clearAllFilters);
   container.querySelector('#stu-empty-clear')?.addEventListener('click', clearAllFilters);
+  container.querySelector('#stu-m-empty-clear')?.addEventListener('click', clearAllFilters);
+  container.querySelector('#stu-m-empty-add')?.addEventListener('click', () => container.querySelector('#stu-toggle-form')?.click());
+  container.querySelector('#stu-m-add-btn')?.addEventListener('click', () => container.querySelector('#stu-toggle-form')?.click());
+  container.querySelector('#stu-m-kpi-fees-due')?.addEventListener('click', () => {
+    filterStatus = filterStatus === 'fees_due' ? 'ALL' : 'fees_due';
+    currentPage = 1;
+    renderCustomersView(container, store, switchTab);
+  });
+  container.querySelector('#stu-m-search')?.addEventListener('input', (e) => {
+    searchQuery = e.target.value;
+    currentPage = 1;
+    renderCustomersView(container, store, switchTab);
+    const inp = container.querySelector('#stu-m-search');
+    if (inp) { inp.focus(); inp.setSelectionRange(searchQuery.length, searchQuery.length); }
+  });
+  container.querySelector('#stu-m-search-clear')?.addEventListener('click', () => {
+    searchQuery = '';
+    currentPage = 1;
+    renderCustomersView(container, store, switchTab);
+  });
+  container.querySelectorAll('.stu-m-pill[data-m-status]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const st = btn.dataset.mStatus || 'ALL';
+      if (st === 'ALL') { filterStatus = 'ALL'; filterBranch = 'ALL'; }
+      else { filterStatus = filterStatus === st ? 'ALL' : st; }
+      currentPage = 1;
+      renderCustomersView(container, store, switchTab);
+    });
+  });
+  container.querySelector('.stu-m-view-toggle')?.addEventListener('click', (e) => {
+    viewMode = e.currentTarget.dataset.mode === 'cards' ? 'cards' : 'table';
+    renderCustomersView(container, store, switchTab);
+  });
+  container.querySelector('.stu-m-prev-page')?.addEventListener('click', () => {
+    if (currentPage > 1) { currentPage--; renderCustomersView(container, store, switchTab); }
+  });
+  container.querySelector('.stu-m-next-page')?.addEventListener('click', () => {
+    if (currentPage < totalPages) { currentPage++; renderCustomersView(container, store, switchTab); }
+  });
+
+  // Mobile Filters Bottom Sheet (Branch, Batch, Status, Sort)
+  const openStudentFiltersSheet = () => {
+    document.getElementById('stu-filters-sheet-backdrop')?.remove();
+    const sheet = document.createElement('div');
+    sheet.id = 'stu-filters-sheet-backdrop';
+    sheet.className = 'ncu-bs-backdrop';
+    sheet.innerHTML = `
+      <div class="ncu-bs-sheet" role="dialog" aria-modal="true" aria-label="Student filters">
+        <div class="ncu-bs-handle"></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+          <h3 style="margin:0;font-size:18px;font-weight:800;color:var(--ds-text);">Filters &amp; Sort</h3>
+          <button type="button" id="stu-bs-close" class="ds-btn ds-btn-ghost ds-btn-icon" style="min-width:44px;min-height:44px;" aria-label="Close filters">${Icon('x', { size: 18 })}</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <div>
+            <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:6px;">Branch</label>
+            <select id="stu-bs-branch" class="ds-select" style="height:44px;border-radius:14px;">
+              <option value="ALL">All branches</option>
+              ${branches.map(b => `<option value="${escapeHtml(b.id)}" ${filterBranch === b.id ? 'selected' : ''}>${escapeHtml(b.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:6px;">Batch / Level</label>
+            <select id="stu-bs-batch" class="ds-select" style="height:44px;border-radius:14px;">
+              <option value="ALL">All batches</option>
+              <option value="Beginner / Foundation" ${filterBatch === 'Beginner / Foundation' ? 'selected' : ''}>Beginner / Foundation</option>
+              <option value="Intermediate / FIDE Rated" ${filterBatch === 'Intermediate / FIDE Rated' ? 'selected' : ''}>Intermediate / FIDE Rated</option>
+              <option value="Advanced / Master Squad" ${filterBatch === 'Advanced / Master Squad' ? 'selected' : ''}>Advanced / Master Squad</option>
+            </select>
+          </div>
+          <div>
+            <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:6px;">Status &amp; Fee</label>
+            <select id="stu-bs-status" class="ds-select" style="height:44px;border-radius:14px;">
+              <option value="ALL" ${filterStatus === 'ALL' ? 'selected' : ''}>All status</option>
+              ${!isCoachView ? `
+                <option value="paid" ${filterStatus === 'paid' ? 'selected' : ''}>Paid Only</option>
+                <option value="free" ${filterStatus === 'free' ? 'selected' : ''}>Free Studying</option>
+                <option value="frozen" ${filterStatus === 'frozen' ? 'selected' : ''}>Frozen (Ice)</option>
+                <option value="fees_due" ${filterStatus === 'fees_due' ? 'selected' : ''}>Fees due</option>
+              ` : ''}
+              <option value="active" ${filterStatus === 'active' ? 'selected' : ''}>Active</option>
+              <option value="inactive" ${filterStatus === 'inactive' ? 'selected' : ''}>Inactive</option>
+            </select>
+          </div>
+          <div>
+            <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:6px;">Sort By</label>
+            <select id="stu-bs-sort" class="ds-select" style="height:44px;border-radius:14px;">
+              <option value="DEFAULT" ${sortBy === 'DEFAULT' ? 'selected' : ''}>Default Order</option>
+              ${!isCoachView ? `
+                <option value="MONEY_DESC" ${sortBy === 'MONEY_DESC' ? 'selected' : ''}>Money: High → Low</option>
+                <option value="MONEY_ASC" ${sortBy === 'MONEY_ASC' ? 'selected' : ''}>Money: Low → High</option>
+                <option value="FREE_FIRST" ${sortBy === 'FREE_FIRST' ? 'selected' : ''}>Free Studying First</option>
+                <option value="PAID_FIRST" ${sortBy === 'PAID_FIRST' ? 'selected' : ''}>Paid First</option>
+                <option value="DUE_FIRST" ${sortBy === 'DUE_FIRST' ? 'selected' : ''}>Fees Due First</option>
+              ` : ''}
+              <option value="NAME_ASC" ${sortBy === 'NAME_ASC' ? 'selected' : ''}>Name (A → Z)</option>
+            </select>
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:20px;">
+          <button type="button" id="stu-bs-reset" class="ds-btn ds-btn-secondary" style="flex:1;min-height:46px;border-radius:14px;">Reset</button>
+          <button type="button" id="stu-bs-apply" class="ds-btn ds-btn-primary" style="flex:1.5;min-height:46px;border-radius:14px;">Apply</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(sheet);
+    const close = () => sheet.remove();
+    sheet.addEventListener('click', (e) => { if (e.target === sheet) close(); });
+    sheet.querySelector('#stu-bs-close')?.addEventListener('click', close);
+    sheet.querySelector('#stu-bs-reset')?.addEventListener('click', () => { close(); clearAllFilters(); });
+    sheet.querySelector('#stu-bs-apply')?.addEventListener('click', () => {
+      filterBranch = sheet.querySelector('#stu-bs-branch')?.value || 'ALL';
+      filterBatch = sheet.querySelector('#stu-bs-batch')?.value || 'ALL';
+      filterStatus = sheet.querySelector('#stu-bs-status')?.value || 'ALL';
+      sortBy = sheet.querySelector('#stu-bs-sort')?.value || 'DEFAULT';
+      currentPage = 1;
+      close();
+      renderCustomersView(container, store, switchTab);
+    });
+  };
+  container.querySelector('#stu-m-filters-btn')?.addEventListener('click', openStudentFiltersSheet);
+  container.querySelector('#stu-m-branch-pill')?.addEventListener('click', openStudentFiltersSheet);
+
+  // Mobile Actions Bottom Sheet (Export CSV, Help, Register)
+  container.querySelector('#stu-m-actions-btn')?.addEventListener('click', () => {
+    document.getElementById('stu-actions-sheet-backdrop')?.remove();
+    const sheet = document.createElement('div');
+    sheet.id = 'stu-actions-sheet-backdrop';
+    sheet.className = 'ncu-bs-backdrop';
+    sheet.innerHTML = `
+      <div class="ncu-bs-sheet" role="dialog" aria-modal="true" aria-label="Student actions">
+        <div class="ncu-bs-handle"></div>
+        <h3 style="margin:0 0 12px;font-size:17px;font-weight:800;color:var(--ds-text);">Student Actions</h3>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <button type="button" id="stu-act-bs-add" class="ds-btn ds-btn-primary" style="justify-content:flex-start;min-height:46px;border-radius:14px;">${Icon('plus', { size: 17 })}<span>Register New Student</span></button>
+          <button type="button" id="stu-act-bs-export" class="ds-btn ds-btn-secondary" style="justify-content:flex-start;min-height:46px;border-radius:14px;">${Icon('download', { size: 17 })}<span>Export Students CSV (${filtered.length})</span></button>
+          <button type="button" id="stu-act-bs-help" class="ds-btn ds-btn-secondary" style="justify-content:flex-start;min-height:46px;border-radius:14px;">${Icon('help-circle', { size: 17 })}<span>About Students Directory</span></button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(sheet);
+    const close = () => sheet.remove();
+    sheet.addEventListener('click', (e) => { if (e.target === sheet) close(); });
+    sheet.querySelector('#stu-act-bs-add')?.addEventListener('click', () => { close(); container.querySelector('#stu-toggle-form')?.click(); });
+    sheet.querySelector('#stu-act-bs-export')?.addEventListener('click', () => { close(); exportCsv(filtered); });
+    sheet.querySelector('#stu-act-bs-help')?.addEventListener('click', () => { close(); container.querySelector('#stu-help-btn')?.click(); });
+  });
 
   container.querySelector('#stu-view-table')?.addEventListener('click', () => {
     viewMode = 'table';
