@@ -2009,7 +2009,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                       </div>
                       <div class="ds-caption ds-num" style="margin-top:2px;">${stuM.monthHours}h mo · ${stuM.dailyHours}h/day</div>
                     </td>
-                    <td onclick="event.stopPropagation()">
+                    <td>
                       ${!isCoachView ? (() => {
                         const isFree = s.feeStatus === 'Free';
                         const isFrozen = s.feeStatus === 'Frozen';
@@ -2028,7 +2028,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                       })() : ''}
                       <div class="ds-caption ds-num" style="${!isCoachView ? 'margin-top:4px;' : 'font-weight:600;'}">${pluralize(evCount, 'event')} · ${s.tournamentPoints ?? 0} pts</div>
                     </td>
-                    <td class="is-num" onclick="event.stopPropagation()" style="position:relative;">
+                    <td class="is-num" style="position:relative;">
                       <div style="display:inline-flex;align-items:center;gap:4px;">
                         <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm stu-open-btn" data-id="${escapeHtml(s.id)}">${isCoachView ? 'View Attendance' : 'View profile'}</button>
                         ${canChatParents ? `<button type="button" class="ds-btn ds-btn-ghost ds-btn-icon stu-wa-btn" data-id="${escapeHtml(s.id)}" title="Send WhatsApp Report" aria-label="Send WhatsApp Report">${Icon('message-circle', { size: 15 })}</button>` : ''}
@@ -2869,8 +2869,17 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     renderCustomersView(container, store, switchTab);
   };
 
-  container.querySelectorAll('.stu-table-row, .stu-row-card, .stu-open-btn').forEach(el => {
-    el.addEventListener('click', () => openProfile(el.dataset.id));
+  container.querySelectorAll('.stu-table-row, .stu-row-card').forEach(el => {
+    el.addEventListener('click', (e) => {
+      if (e.target.closest('.stu-quick-fee-btn, .stu-menu-btn, .stu-wa-btn, .stu-sms-btn, .stu-open-btn, .stu-row-check, button, input, a')) return;
+      openProfile(el.dataset.id);
+    });
+  });
+  container.querySelectorAll('.stu-open-btn').forEach(el => {
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openProfile(el.dataset.id);
+    });
   });
   container.querySelectorAll('.stu-edit-btn').forEach(btn => {
     btn.addEventListener('click', () => openDrawer(btn.dataset.id));
@@ -2898,7 +2907,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
 
       const backdrop = document.createElement('div');
       backdrop.id = 'stu-quick-fee-modal';
-      backdrop.style.cssText = 'position:fixed;inset:0;z-index:3200;background:rgba(15,23,42,0.72);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:14px;';
+      backdrop.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.72);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:14px;';
       backdrop.innerHTML = `
         <div class="ds-card" role="dialog" aria-modal="true" aria-label="Confirm Student Fee Payment" style="width:100%;max-width:420px;padding:20px;border-radius:20px;display:flex;flex-direction:column;gap:14px;">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
@@ -3053,7 +3062,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
       closeFloatingRowMenu();
       if (wasOpen) return;
 
-      const stu = students.find(s => s.id === stuId);
+      const stu = students.find(s => String(s.id) === String(stuId));
       if (!stu) return;
       openRowMenuId = stuId;
 
@@ -3115,7 +3124,8 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
         openDeleteStudentConfirm(stu);
       });
 
-      const onOutsideClick = () => {
+      const onOutsideClick = (ev) => {
+        if (menu.contains(ev.target) || btn.contains(ev.target)) return;
         closeFloatingRowMenu();
         document.removeEventListener('click', onOutsideClick);
         window.removeEventListener('keydown', onEsc);
@@ -3130,7 +3140,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
       setTimeout(() => {
         document.addEventListener('click', onOutsideClick);
         window.addEventListener('keydown', onEsc);
-      }, 0);
+      }, 30);
     });
   });
   container.querySelectorAll('.stu-wa-btn').forEach(btn => {

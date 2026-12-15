@@ -1,18 +1,240 @@
 // ==========================================================================
-// NINTAVUR CHESS UNION — DEDICATED COACHES & PROFILE REQUESTS ADMIN HUB
+// NINTAVUR CHESS UNION — DEDICATED COACHES & PROFILE REQUESTS SUPER ADMIN HUB
 // Centralizes:
 // 1. All Student & Coach Name Change / Profile Change Requests (Pending + History)
-// 2. Full Academy Coaches Directory (Search, Branch Filter, Add, Edit, 360° Profile)
+// 2. Full Academy Coaches Directory (Search, Branch Filter, Add, Edit Everything, Delete)
+// 3. Inline 360° Coach Profile & Super Admin Full Coach Editor Modal
 // ==========================================================================
 import { escapeHtml, showToast } from '../utils/helpers.js';
-import { Icon, renderPageHeader, renderEmptyState } from '../utils/uiSystem.js';
-import { renderAdminNameRequestsBannerHtml, bindAdminNameRequestsHandlers } from '../utils/profileSelfService.js';
+import { Icon, renderPageHeader, renderEmptyState, bindSafeBackdropClose } from '../utils/uiSystem.js';
+import { renderAdminNameRequestsBannerHtml, bindAdminNameRequestsHandlers, openProfilePhotoCropModal } from '../utils/profileSelfService.js';
 import { COACH_SECTION_STYLES, renderCoachLuxuryCardHtml } from './CoachProfileSection.js';
 
 let coachesSearchQuery = '';
 let coachesBranchFilter = 'ALL';
 let reqStatusFilter = 'ALL'; // 'ALL' | 'Pending' | 'Approved' | 'Rejected'
 let reqRoleFilter = 'ALL'; // 'ALL' | 'coach' | 'student'
+
+const FIDE_TITLE_OPTIONS = [
+  'None / Executive Official',
+  'ACM (Arena Candidate Master)',
+  'AFM (Arena FIDE Master)',
+  'AIM (Arena International Master)',
+  'AGM (Arena Grandmaster)',
+  'CM (Candidate Master)',
+  'FM (FIDE Master)',
+  'IM (International Master)',
+  'GM (Grandmaster)',
+  'WCM (Woman Candidate Master)',
+  'WFM (Woman FIDE Master)',
+  'WIM (Woman International Master)',
+  'WGM (Woman Grandmaster)',
+  'FI (FIDE Instructor)',
+  'NI (National Instructor)',
+  'DI (Developmental Instructor)',
+  'FA (FIDE Arbiter)',
+  'IA (International Arbiter)'
+];
+
+function openCoachFullEditModal(coach, store, onSaved) {
+  document.getElementById('ch-edit-coach-modal')?.remove();
+  const isNew = !coach;
+  const c = coach || {
+    name: '',
+    post: 'FIDE Coach',
+    fideTitle: 'FI (FIDE Instructor)',
+    fideRating: '',
+    fideId: '',
+    email: '',
+    phone: '',
+    whatsapp: '',
+    branchId: (store.branches || [])[0]?.id || '',
+    branchName: (store.branches || [])[0]?.name || '',
+    baseSalary: 1000,
+    experienceYears: 1,
+    specialization: 'Chess Coaching & Tactics',
+    qualifications: '',
+    towerFloor: 2,
+    photoUrl: ''
+  };
+  let draftPhotoUrl = String(c.photoUrl || c.photo || '');
+  const branches = Array.isArray(store.branches) ? store.branches : [];
+
+  const backdrop = document.createElement('div');
+  backdrop.id = 'ch-edit-coach-modal';
+  backdrop.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.74);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box;';
+
+  backdrop.innerHTML = `
+    <div class="ds-card" role="dialog" aria-modal="true" aria-label="${isNew ? 'Add New Coach' : 'Edit Coach Profile'}" style="width:100%;max-width:600px;max-height:90dvh;padding:0;border-radius:20px;display:flex;flex-direction:column;overflow:hidden;">
+      <div style="flex-shrink:0;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--ds-border);background:var(--ds-surface);">
+        <div>
+          <h3 style="margin:0;font-size:17px;font-weight:900;color:var(--ds-text);">${isNew ? 'Add New Academy Coach' : `Edit Coach: ${escapeHtml(c.name)}`}</h3>
+          <p class="ds-caption" style="margin:2px 0 0;">Super Admin full control — edit name, profile photo, FIDE title, branch, Gmail &amp; salary.</p>
+        </div>
+        <button type="button" id="ch-ec-close" class="ds-btn ds-btn-secondary" style="min-height:38px;padding:0 12px;border-radius:10px;font-weight:800;">${Icon('x', { size: 15 })}<span>Close</span></button>
+      </div>
+
+      <form id="ch-ec-form" style="display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow:hidden;">
+        <div style="flex:1 1 auto;overflow-y:auto;padding:16px 18px;display:flex;flex-direction:column;gap:14px;">
+          <!-- Profile Photo -->
+          <div style="display:flex;align-items:center;gap:14px;padding:12px;border-radius:14px;background:var(--ds-surface-2);border:1px solid var(--ds-border);flex-wrap:wrap;">
+            <div id="ch-ec-photo-prev" style="width:76px;height:76px;border-radius:16px;overflow:hidden;border:2px solid var(--ds-accent);background:#0f172a;display:flex;align-items:center;justify-content:center;color:#fde047;font-size:22px;font-weight:900;flex-shrink:0;">
+              ${draftPhotoUrl ? `<img src="${escapeHtml(draftPhotoUrl)}" alt="Coach" style="width:100%;height:100%;object-fit:cover;" />` : escapeHtml(String(c.name || 'NC').slice(0, 2).toUpperCase())}
+            </div>
+            <div style="flex:1;min-width:180px;">
+              <div style="font-size:13px;font-weight:800;color:var(--ds-text);">Coach Profile Picture</div>
+              <div class="ds-caption" style="margin:2px 0 8px;">Crop &amp; fit portrait — updates visibly across all Student &amp; Coach views.</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <label for="ch-ec-photo-inp" class="ds-btn ds-btn-primary ds-btn-sm" style="cursor:pointer;">${Icon('camera', { size: 13 })}<span>${draftPhotoUrl ? 'Change Photo' : 'Upload Photo'}</span></label>
+                <input id="ch-ec-photo-inp" type="file" accept="image/*" style="display:none;" />
+                <button type="button" id="ch-ec-photo-rm" class="ds-btn ds-btn-secondary ds-btn-sm" ${!draftPhotoUrl ? 'style="display:none;"' : ''}>Remove</button>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;">
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Full Name *</label>
+              <input id="ch-ec-name" type="text" class="ds-input" required value="${escapeHtml(c.name || '')}" placeholder="e.g., AR. ABDUL ALTHAF" />
+            </div>
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Post / Role</label>
+              <input id="ch-ec-post" type="text" class="ds-input" value="${escapeHtml(c.post || 'FIDE Coach')}" placeholder="FIDE Coach / Head Coach" />
+            </div>
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">FIDE / Arena Title</label>
+              <select id="ch-ec-title" class="ds-select">
+                ${FIDE_TITLE_OPTIONS.map(t => `<option value="${escapeHtml(t)}" ${c.fideTitle === t ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Assigned Branch</label>
+              <select id="ch-ec-branch" class="ds-select">
+                ${branches.map(b => `<option value="${escapeHtml(b.id)}" ${String(c.branchId) === String(b.id) ? 'selected' : ''}>${escapeHtml(b.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Gmail / Portal Email</label>
+              <input id="ch-ec-email" type="email" class="ds-input" value="${escapeHtml(c.email || '')}" placeholder="coach@gmail.com" />
+            </div>
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Phone / WhatsApp</label>
+              <input id="ch-ec-phone" type="text" class="ds-input" value="${escapeHtml(c.phone || c.whatsapp || '')}" placeholder="0771234567" />
+            </div>
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">FIDE Rating (Optional)</label>
+              <input id="ch-ec-rating" type="number" class="ds-input ds-num" value="${Number(c.fideRating) > 0 ? Number(c.fideRating) : ''}" placeholder="Leave blank if unrated" />
+            </div>
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">FIDE ID</label>
+              <input id="ch-ec-fideid" type="text" class="ds-input ds-num" value="${escapeHtml(c.fideId || '')}" placeholder="Optional FIDE ID" />
+            </div>
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Base Salary (LKR)</label>
+              <input id="ch-ec-salary" type="number" class="ds-input ds-num" value="${c.baseSalary ?? 1000}" min="0" step="500" />
+            </div>
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Experience (Years)</label>
+              <input id="ch-ec-exp" type="number" class="ds-input ds-num" value="${c.experienceYears ?? 1}" min="0" />
+            </div>
+          </div>
+
+          <div>
+            <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Specialization / Teaches</label>
+            <input id="ch-ec-spec" type="text" class="ds-input" value="${escapeHtml(c.specialization || '')}" placeholder="Opening Theory, Endgames, Beginner Coaching" />
+          </div>
+          <div>
+            <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Qualifications / Bio</label>
+            <textarea id="ch-ec-qual" class="ds-textarea" rows="2" placeholder="FIDE Instructor certifications, achievements...">${escapeHtml(c.qualifications || '')}</textarea>
+          </div>
+        </div>
+
+        <div style="flex-shrink:0;display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid var(--ds-border);background:var(--ds-surface);">
+          <button type="button" id="ch-ec-cancel" class="ds-btn ds-btn-secondary">Cancel</button>
+          <button type="submit" id="ch-ec-save" class="ds-btn ds-btn-primary">${Icon('check', { size: 14 })}<span>${isNew ? 'Create Coach' : 'Save Coach Changes'}</span></button>
+        </div>
+      </form>
+    </div>
+  `;
+
+  document.body.appendChild(backdrop);
+
+  const closeModal = () => {
+    document.removeEventListener('keydown', onEsc);
+    backdrop.remove();
+  };
+  const onEsc = (e) => { if (e.key === 'Escape') closeModal(); };
+  document.addEventListener('keydown', onEsc);
+  bindSafeBackdropClose(backdrop, closeModal);
+  backdrop.querySelector('#ch-ec-close')?.addEventListener('click', closeModal);
+  backdrop.querySelector('#ch-ec-cancel')?.addEventListener('click', closeModal);
+
+  backdrop.querySelector('#ch-ec-photo-inp')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    try {
+      draftPhotoUrl = await openProfilePhotoCropModal(file, { title: 'Crop & Fit Coach Photo' });
+      const prev = backdrop.querySelector('#ch-ec-photo-prev');
+      if (prev) prev.innerHTML = `<img src="${escapeHtml(draftPhotoUrl)}" alt="Coach" style="width:100%;height:100%;object-fit:cover;" />`;
+      const rm = backdrop.querySelector('#ch-ec-photo-rm');
+      if (rm) rm.style.display = 'inline-flex';
+    } catch (err) {
+      if (err?.message !== 'CANCELLED') showToast(err?.message || 'Could not process photo.', 'error');
+    }
+  });
+  backdrop.querySelector('#ch-ec-photo-rm')?.addEventListener('click', () => {
+    draftPhotoUrl = '';
+    const prev = backdrop.querySelector('#ch-ec-photo-prev');
+    if (prev) prev.textContent = String(backdrop.querySelector('#ch-ec-name')?.value || 'NC').slice(0, 2).toUpperCase();
+    const rm = backdrop.querySelector('#ch-ec-photo-rm');
+    if (rm) rm.style.display = 'none';
+  });
+
+  backdrop.querySelector('#ch-ec-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = backdrop.querySelector('#ch-ec-name')?.value?.trim();
+    if (!name) return showToast('Coach name is required.', 'error');
+    const branchId = backdrop.querySelector('#ch-ec-branch')?.value || '';
+    const branchObj = branches.find(b => String(b.id) === String(branchId));
+    const ratingRaw = String(backdrop.querySelector('#ch-ec-rating')?.value || '').trim();
+    const parsedRating = ratingRaw === '' ? '' : (Number(ratingRaw) > 0 ? Number(ratingRaw) : '');
+    const phone = backdrop.querySelector('#ch-ec-phone')?.value?.trim() || '';
+    const payload = {
+      ...c,
+      name,
+      post: backdrop.querySelector('#ch-ec-post')?.value?.trim() || 'FIDE Coach',
+      fideTitle: backdrop.querySelector('#ch-ec-title')?.value || 'None / Executive Official',
+      fideRating: parsedRating,
+      fideId: backdrop.querySelector('#ch-ec-fideid')?.value?.trim() || '',
+      email: backdrop.querySelector('#ch-ec-email')?.value?.trim().toLowerCase() || '',
+      phone,
+      whatsapp: phone,
+      branchId,
+      branchName: branchObj?.name || c.branchName || 'Main Academy',
+      baseSalary: Number(backdrop.querySelector('#ch-ec-salary')?.value) || 0,
+      experienceYears: Number(backdrop.querySelector('#ch-ec-exp')?.value) || 0,
+      specialization: backdrop.querySelector('#ch-ec-spec')?.value?.trim() || '',
+      qualifications: backdrop.querySelector('#ch-ec-qual')?.value?.trim() || '',
+      photoUrl: draftPhotoUrl,
+      photo: draftPhotoUrl,
+      updatedAt: new Date().toISOString()
+    };
+
+    if (isNew) {
+      store.saveCoach?.(payload);
+      showToast(`Created coach "${name}"!`, 'success');
+    } else if (typeof store.updateCoach === 'function') {
+      store.updateCoach(c.id, payload);
+      showToast(`Updated coach "${name}"!`, 'success');
+    } else {
+      store.saveCoach?.(payload);
+      showToast(`Saved coach "${name}"!`, 'success');
+    }
+    closeModal();
+    if (typeof onSaved === 'function') onSaved();
+  });
+}
 
 export function renderCoachesManagementView(container, store, switchTab) {
   const coaches = Array.isArray(store.coaches) ? store.coaches.filter(c => c && c.name) : [];
@@ -25,7 +247,13 @@ export function renderCoachesManagementView(container, store, switchTab) {
 
   const pendingReqs = allRequests.filter(r => r.status === 'Pending');
   const approvedReqs = allRequests.filter(r => r.status === 'Approved');
-  const canManageCoaches = !store.can || store.can('coaches.manage');
+  const realRole = String(store.currentUser?.role || '').toLowerCase().trim();
+  const isSuperAdmin = Boolean(
+    !store.isBranchAdmin?.() &&
+    store.currentUser &&
+    (['admin', 'super_admin', 'master_owner', 'primary_owner', 'root'].includes(realRole) || store.isSuperAdmin?.(store.currentUser.email))
+  );
+  const canManageCoaches = isSuperAdmin || !store.can || store.can('coaches.manage');
 
   const q = coachesSearchQuery.trim().toLowerCase();
   const filteredCoaches = coaches.filter(c => {
@@ -45,13 +273,6 @@ export function renderCoachesManagementView(container, store, switchTab) {
     return true;
   });
 
-  const getCoachBranchLabel = (c) => {
-    const br = branches.find(b => b.id === c.branchId);
-    return br?.name || c.branchName || 'Main Academy';
-  };
-  const getCoachStudentCount = (c) => students.filter(s => s.coachId === c.id || (c.branchId && s.branchId === c.branchId)).length;
-  const getCoachSessionCount = (c) => coachLogs.filter(l => l.coachId === c.id && l.status === 'Present').length;
-
   container.innerHTML = `
     <div class="ds-page" style="display:flex;flex-direction:column;gap:16px;">
       <style>
@@ -63,7 +284,7 @@ export function renderCoachesManagementView(container, store, switchTab) {
         }
         .ncu-ch-cards-grid {
           display: grid;
-          grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+          grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
           gap: 14px;
         }
         .ncu-ch-req-table {
@@ -98,12 +319,12 @@ export function renderCoachesManagementView(container, store, switchTab) {
 
       ${renderPageHeader({
         title: 'Coaches & Profile Change Requests',
-        description: 'Manage academy coaches, FIDE faculty, and review all Student & Coach name and profile change requests in one place.',
+        description: 'Super Admin control center for all Academy Coaches, their profiles, editing details, and approving Student & Coach name/profile change requests.',
         breadcrumbs: ['Main', 'Coaches & Requests'],
         actionsHtml: `
           ${canManageCoaches ? `
             <button type="button" id="ch-add-coach-btn" class="ds-btn ds-btn-primary ds-btn-sm">
-              ${Icon('user-plus', { size: 15 })}<span>Add New Coach</span>
+              ${Icon('user-plus', { size: 15 })}<span>+ Add New Coach</span>
             </button>
           ` : ''}
           <button type="button" id="ch-open-branches-btn" class="ds-btn ds-btn-secondary ds-btn-sm">
@@ -122,7 +343,7 @@ export function renderCoachesManagementView(container, store, switchTab) {
         <div class="ds-card" style="padding:14px 16px;${pendingReqs.length > 0 ? 'border:1.5px solid rgba(245,158,11,0.55);' : ''}">
           <div class="ds-caption">Pending Name / Profile Requests</div>
           <div class="ds-num" style="font-size:24px;font-weight:900;color:${pendingReqs.length > 0 ? '#d97706' : 'var(--ds-text)'};margin-top:2px;">${pendingReqs.length}</div>
-          <div class="ds-caption" style="margin-top:2px;">${pendingReqs.length > 0 ? 'Awaiting Admin review' : 'All caught up'}</div>
+          <div class="ds-caption" style="margin-top:2px;">${pendingReqs.length > 0 ? 'Awaiting Super Admin review' : 'All caught up'}</div>
         </div>
         <div class="ds-card" style="padding:14px 16px;">
           <div class="ds-caption">Approved Profile Changes</div>
@@ -144,7 +365,7 @@ export function renderCoachesManagementView(container, store, switchTab) {
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
           <div>
             <h2 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);">All Name &amp; Profile Change Requests (${filteredRequests.length})</h2>
-            <p class="ds-caption" style="margin:2px 0 0;">Complete audit trail of name change and profile update requests from both Coaches and Students.</p>
+            <p class="ds-caption" style="margin:2px 0 0;">Review, approve, or reject name change &amp; profile update requests from both Coaches and Students.</p>
           </div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             ${['ALL', 'Pending', 'Approved', 'Rejected'].map(st => `
@@ -217,7 +438,7 @@ export function renderCoachesManagementView(container, store, switchTab) {
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
           <div>
             <h2 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);">Academy Coaches &amp; Faculty (${filteredCoaches.length})</h2>
-            <p class="ds-caption" style="margin:2px 0 0;">Click any coach card to open their full 360° profile, attendance log, and payroll.</p>
+            <p class="ds-caption" style="margin:2px 0 0;">Click any coach card to view their 360° profile, or click Edit to modify name, photo, FIDE title, branch &amp; salary right here.</p>
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <div style="position:relative;min-width:210px;">
@@ -239,12 +460,7 @@ export function renderCoachesManagementView(container, store, switchTab) {
             : 'Try clearing your search or selecting All Branches.'
         }) : `
           <div class="ncu-ch-cards-grid">
-            ${filteredCoaches.map(c => renderCoachLuxuryCardHtml(c, {
-              branchLabel: getCoachBranchLabel(c),
-              studentCount: getCoachStudentCount(c),
-              sessionCount: getCoachSessionCount(c),
-              readOnly: !canManageCoaches
-            })).join('')}
+            ${filteredCoaches.map(c => renderCoachLuxuryCardHtml(c, branches, students, coachLogs)).join('')}
           </div>
         `}
       </section>
@@ -312,9 +528,9 @@ export function renderCoachesManagementView(container, store, switchTab) {
     }
   });
 
-  // Navigation actions
+  // Add New Coach opens full Super Admin modal right here
   container.querySelector('#ch-add-coach-btn')?.addEventListener('click', () => {
-    if (typeof switchTab === 'function') switchTab('branches_coaches', { subTab: 'coaches', openAddCoach: true });
+    openCoachFullEditModal(null, store, () => renderCoachesManagementView(container, store, switchTab));
   });
   container.querySelector('#ch-open-branches-btn')?.addEventListener('click', () => {
     if (typeof switchTab === 'function') switchTab('branches_coaches');
@@ -324,22 +540,35 @@ export function renderCoachesManagementView(container, store, switchTab) {
   container.querySelectorAll('.ncu-coa-lux-card').forEach(card => {
     card.addEventListener('click', (e) => {
       if (e.target.closest('button, a')) return;
-      const cid = card.dataset.coachId || card.dataset.id;
+      const cid = card.dataset.id || card.dataset.coachId;
       if (cid && typeof switchTab === 'function') {
         switchTab('branches_coaches', { coachId: cid });
       }
     });
   });
-  container.querySelectorAll('.bc-edit-coach-btn').forEach(btn => {
+  // Clicking WhatsApp icon on a Coach card opens WhatsApp
+  container.querySelectorAll('.coa-wa-btn').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const rawPhone = String(btn.dataset.phone || '').replace(/\D/g, '');
+      if (!rawPhone) return showToast('No WhatsApp / phone number saved for this coach yet.', 'info');
+      const intl = rawPhone.startsWith('0') ? `94${rawPhone.slice(1)}` : rawPhone;
+      window.open(`https://wa.me/${intl}`, '_blank', 'noopener');
+    });
+  });
+  // Clicking Edit icon on a Coach card opens the full Super Admin Edit Modal right here
+  container.querySelectorAll('.bc-edit-coach-btn, .coa-edit-btn').forEach(btn => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       const cid = btn.dataset.id;
-      if (cid && typeof switchTab === 'function') {
-        switchTab('branches_coaches', { coachId: cid, editCoach: true });
+      const co = coaches.find(x => String(x.id) === String(cid));
+      if (co) {
+        openCoachFullEditModal(co, store, () => renderCoachesManagementView(container, store, switchTab));
       }
     });
   });
-  container.querySelectorAll('.bc-del-coach-btn').forEach(btn => {
+  // Clicking Delete icon on a Coach card permanently deletes via store.deleteCoach
+  container.querySelectorAll('.bc-del-coach-btn, .coa-del-btn').forEach(btn => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       const cid = btn.dataset.id;
