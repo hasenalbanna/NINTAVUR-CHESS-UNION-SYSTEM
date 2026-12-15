@@ -134,6 +134,7 @@ export function renderStudentPortalView(container, store, opts = {}) {
   const latestPendingReq = myNameRequests.find(r => r.status === 'Pending') || null;
 
   const studentHeroBg = student ? getPortalHeroGradient('student', student) : 'linear-gradient(135deg, #07131f 0%, #0b2434 55%, #071722 100%)';
+  const myChildren = store.getMyStudentProfiles ? store.getMyStudentProfiles() : (student ? [student] : []);
 
   const KID_CHESS_TIPS = [
     'Control the center squares (d4, d5, e4, e5) — your Knight loves jumping from the middle! ♞',
@@ -182,6 +183,64 @@ export function renderStudentPortalView(container, store, opts = {}) {
         align-items: center;
         justify-content: space-between;
         gap: 10px;
+      }
+      .ncu-sp-child-switcher {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 11px 14px;
+        border-radius: 20px;
+        background: var(--ds-surface);
+        border: 1.5px solid rgba(37, 99, 235, 0.22);
+        box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+      }
+      .ncu-sp-child-pills {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        overflow-x: auto;
+        scrollbar-width: none;
+        padding-bottom: 2px;
+      }
+      .ncu-sp-child-pills::-webkit-scrollbar { display: none; }
+      .ncu-sp-child-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 44px;
+        padding: 5px 13px 5px 6px;
+        border-radius: 999px;
+        border: 1.5px solid var(--ds-border);
+        background: var(--ds-surface-2);
+        color: var(--ds-text);
+        font-size: 12.5px;
+        font-weight: 800;
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+        transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+      }
+      .ncu-sp-child-pill:active { transform: scale(0.96); }
+      .ncu-sp-child-pill.is-active {
+        background: linear-gradient(135deg, #2563eb 0%, #059669 100%);
+        border-color: transparent;
+        color: #ffffff;
+        box-shadow: 0 6px 16px rgba(37, 99, 235, 0.28);
+      }
+      .ncu-sp-child-av {
+        width: 32px;
+        height: 32px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: linear-gradient(135deg, #0ea5e9, #10b981);
+        color: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 12px;
+        font-weight: 900;
+        flex-shrink: 0;
+        border: 2px solid rgba(255, 255, 255, 0.65);
       }
       .ncu-sp-greet-title {
         margin: 0;
@@ -358,6 +417,34 @@ export function renderStudentPortalView(container, store, opts = {}) {
         </div>
       ` : ''}
 
+      ${myChildren.length > 1 ? `
+        <section class="ncu-sp-child-switcher" aria-label="Switch child profile">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:var(--ds-accent);">👨‍👩‍👧‍👦 Switch Child Profile (${myChildren.length})</span>
+            <span class="ds-caption" style="font-size:11px;">Tap to switch</span>
+          </div>
+          <div class="ncu-sp-child-pills" role="tablist" aria-label="Linked children">
+            ${myChildren.map(ch => {
+              const isAct = student && String(ch.id) === String(student.id);
+              const chPhoto = ch.photoUrl || ch.photo || '';
+              return `
+                <button type="button" role="tab" aria-selected="${isAct ? 'true' : 'false'}" class="ncu-sp-child-pill ${isAct ? 'is-active' : ''}" data-child-id="${escapeHtml(ch.id)}">
+                  <span class="ncu-sp-child-av">
+                    ${chPhoto
+                      ? `<img src="${escapeHtml(chPhoto)}" alt="${escapeHtml(ch.name)}" style="width:100%;height:100%;object-fit:cover;" />`
+                      : escapeHtml(getStudentInitials(ch.name))}
+                  </span>
+                  <span style="display:flex;flex-direction:column;align-items:flex-start;line-height:1.15;">
+                    <span>${escapeHtml(ch.name)}${isAct ? ' ✓' : ''}</span>
+                    <span style="font-size:10px;font-weight:600;opacity:${isAct ? '0.88' : '0.7'};">${escapeHtml(ch.ageCategory || ch.branchName || 'Student')}</span>
+                  </span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </section>
+      ` : ''}
+
       <div class="ncu-sp-greet-row">
         <div style="min-width:0;">
           <h1 class="ncu-sp-greet-title">${student ? `Hi, ${escapeHtml(student.name)}! 👋` : 'Student Portal ♟️'}</h1>
@@ -527,6 +614,15 @@ export function renderStudentPortalView(container, store, opts = {}) {
       </div>
     </div>
   `;
+
+  container.querySelectorAll('.ncu-sp-child-pill[data-child-id]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const cid = btn.dataset.childId;
+      if (!cid || (student && String(student.id) === String(cid))) return;
+      store.setActiveChildStudent?.(cid);
+      renderStudentPortalView(container, store, { immediate: true });
+    });
+  });
 
   container.querySelector('#sp-exit-preview-btn')?.addEventListener('click', () => {
     store.clearViewAsPreview?.();

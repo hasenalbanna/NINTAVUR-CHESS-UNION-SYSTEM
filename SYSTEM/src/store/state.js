@@ -2776,21 +2776,76 @@ class Store {
     return 'unlinked';
   }
 
-  getMyStudentProfile() {
+  getMyStudentProfiles() {
     const list = Array.isArray(this.customers) ? this.customers : [];
     if (this.viewAsPreview?.mode === 'student') {
       const pSid = String(this.viewAsPreview.studentId || '').trim();
-      return (pSid ? list.find(c => String(c.id || '') === pSid) : null) || list[0] || null;
+      const target = (pSid ? list.find(c => String(c.id || '') === pSid) : null) || list[0] || null;
+      if (!target) return [];
+      const tEmail = String(target.email || '').toLowerCase().trim();
+      if (!tEmail) return [target];
+      const siblings = list.filter(c => c && String(c.email || '').toLowerCase().trim() === tEmail);
+      return siblings.length > 0 ? siblings : [target];
     }
-    if (!this.currentUser) return null;
-    if (this.profileLinked === false) return null;
+    if (!this.currentUser) return [];
+    if (this.profileLinked === false) return [];
     const sid = String(this.currentUser.studentId || '').trim();
     const email = String(this.currentUser.email || '').toLowerCase().trim();
-    return (
-      (sid ? list.find(c => String(c.id || '') === sid) : null) ||
-      (email ? list.find(c => String(c.email || '').toLowerCase().trim() === email) : null) ||
-      null
-    );
+    const seen = new Set();
+    const matches = [];
+    for (const c of list) {
+      if (!c) continue;
+      const cid = String(c.id || '');
+      const byId = Boolean(sid && cid === sid);
+      const byEmail = Boolean(email && String(c.email || '').toLowerCase().trim() === email);
+      if ((byId || byEmail) && !seen.has(cid)) {
+        seen.add(cid);
+        matches.push(c);
+      }
+    }
+    return matches;
+  }
+
+  setActiveChildStudent(studentId) {
+    const cleanId = String(studentId || '').trim();
+    if (!cleanId) return;
+    this._activeChildStudentId = cleanId;
+    try { localStorage.setItem('ncu__active_child_id', cleanId); } catch (_) {}
+    if (this.viewAsPreview?.mode === 'student') {
+      const child = this.getMyStudentProfiles().find(c => String(c.id || '') === cleanId);
+      if (child) {
+        this.viewAsPreview = { ...this.viewAsPreview, studentId: child.id, name: child.name };
+      }
+    }
+    const active = this.getMyStudentProfile();
+    if (active && this.currentUser && !this.viewAsPreview) {
+      const p = String(active.photoUrl || active.photo || '');
+      if (p !== (this.currentUser.photoURL || '')) {
+        this.currentUser = signSessionUser({ ...this.currentUser, photoURL: p });
+        this.saveCurrentUserSession(this.currentUser);
+      }
+    }
+    this.notify();
+  }
+
+  getMyStudentProfile() {
+    const profiles = this.getMyStudentProfiles();
+    if (profiles.length === 0) return null;
+    if (profiles.length === 1) return profiles[0];
+    let savedId = this._activeChildStudentId || '';
+    if (!savedId) {
+      try { savedId = localStorage.getItem('ncu__active_child_id') || ''; } catch (_) {}
+    }
+    if (savedId) {
+      const picked = profiles.find(c => String(c.id || '') === String(savedId));
+      if (picked) return picked;
+    }
+    if (this.viewAsPreview?.mode === 'student' && this.viewAsPreview.studentId) {
+      const pMatch = profiles.find(c => String(c.id || '') === String(this.viewAsPreview.studentId));
+      if (pMatch) return pMatch;
+    }
+    const sid = String(this.currentUser?.studentId || '').trim();
+    return (sid ? profiles.find(c => String(c.id || '') === sid) : null) || profiles[0];
   }
 
   getMyCoachProfile() {

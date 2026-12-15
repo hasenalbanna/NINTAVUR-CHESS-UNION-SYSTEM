@@ -1187,9 +1187,12 @@ export default {
           if (!d) continue;
           if (authUser.role === 'student') {
             if (targetType !== 'student') continue;
-            const byId = authUser.studentId && String(d.id || row.id) === String(authUser.studentId);
+            const rowId = String(d.id || row.id);
+            const byId = authUser.studentId && rowId === String(authUser.studentId);
             const byEmail = cleanEmail && String(d.email || '').toLowerCase().trim() === cleanEmail;
             if (byId || byEmail) {
+              // If parent has multiple children under the same email, honor the requested child's targetId
+              if (reqTargetId && rowId !== reqTargetId) continue;
               matchedRow = row;
               matchedData = d;
               break;
