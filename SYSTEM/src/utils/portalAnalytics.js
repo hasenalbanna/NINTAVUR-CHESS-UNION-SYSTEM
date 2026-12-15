@@ -596,160 +596,151 @@ export function renderAttendanceHeatmapCardHtml({
   today.setHours(0, 0, 0, 0);
   const toIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const todayIso = toIso(today);
+  const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const WDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-  // Determine earliest real start date from explicit startDate prop & logged dayMap entries
+  // Collect all valid dates to determine min/max navigable months
   const candidateDates = [];
   if (startDate && /^\d{4}-\d{2}-\d{2}/.test(String(startDate))) {
     candidateDates.push(String(startDate).slice(0, 10));
   }
+  const serializedDayMap = {};
   if (dayMap instanceof Map) {
-    dayMap.forEach((_, k) => {
-      if (k && /^\d{4}-\d{2}-\d{2}/.test(k) && k <= todayIso) candidateDates.push(k.slice(0, 10));
+    dayMap.forEach((val, k) => {
+      if (k && /^\d{4}-\d{2}-\d{2}/.test(k)) {
+        const cleanK = k.slice(0, 10);
+        if (cleanK <= todayIso) candidateDates.push(cleanK);
+        serializedDayMap[cleanK] = {
+          status: val?.status || '',
+          tooltip: val?.tooltip || '',
+          sessions: Array.isArray(val?.sessions) ? val.sessions : []
+        };
+      }
     });
   }
   candidateDates.sort();
   const effectiveStartIso = candidateDates[0] || `${todayIso.slice(0, 7)}-01`;
-  const effectiveStart = new Date(`${effectiveStartIso}T00:00:00`);
-  if (Number.isNaN(effectiveStart.getTime())) effectiveStart.setTime(today.getTime());
-  effectiveStart.setHours(0, 0, 0, 0);
+  const minYm = effectiveStartIso.slice(0, 7);
+  const maxYm = todayIso.slice(0, 7);
 
-  // Clamp if older than maxWeeks ago
-  const currentWeekMon = new Date(today);
-  currentWeekMon.setDate(today.getDate() - ((today.getDay() + 6) % 7));
-  const earliestAllowedMon = new Date(currentWeekMon);
-  earliestAllowedMon.setDate(currentWeekMon.getDate() - ((maxWeeks - 1) * 7));
+  // Default to the month of the latest active class day (or current month)
+  let latestActiveIso = '';
+  Object.keys(serializedDayMap).sort().forEach(k => {
+    if (k <= todayIso) latestActiveIso = k;
+  });
+  const initialYm = (latestActiveIso ? latestActiveIso.slice(0, 7) : maxYm);
 
-  // Start strictly from the joined / first-marked month (never pad empty months before join date!)
-  const joinMonthFirst = new Date(effectiveStart.getFullYear(), effectiveStart.getMonth(), 1);
-  joinMonthFirst.setHours(0, 0, 0, 0);
-  const startWeekMon = new Date(joinMonthFirst);
-  startWeekMon.setDate(joinMonthFirst.getDate() - ((joinMonthFirst.getDay() + 6) % 7));
-  const gridStart = startWeekMon < earliestAllowedMon ? earliestAllowedMon : startWeekMon;
-  const gridStartIso = toIso(gridStart);
+  const buildMonthGridHtml = (ym) => {
+    const [yrStr, moStr] = ym.split('-');
+    const yr = parseInt(yrStr, 10) || today.getFullYear();
+    const moIdx = (parseInt(moStr, 10) || (today.getMonth() + 1)) - 1;
+    const firstDay = new Date(yr, moIdx, 1);
+    const daysInMonth = new Date(yr, moIdx + 1, 0).getDate();
+    const startOffset = (firstDay.getDay() + 6) % 7; // Mon=0 .. Sun=6
 
-  const totalDaysSpan = Math.max(0, Math.round((currentWeekMon - gridStart) / 86400000));
-  const weeksCount = Math.max(1, Math.floor(totalDaysSpan / 7) + 1);
-  const cellPx = weeksCount <= 6 ? 26 : weeksCount <= 12 ? 20 : weeksCount <= 20 ? 17 : 15;
-
-  const weeks = [];
-  const cursor = new Date(gridStart);
-  for (let w = 0; w < weeksCount; w++) {
-    const col = [];
-    for (let d = 0; d < 7; d++) {
-      const iso = toIso(cursor);
-      const isFuture = cursor > today;
-      const isBeforeStart = cursor < effectiveStart;
-      const entry = (!isFuture && dayMap instanceof Map) ? dayMap.get(iso) : null;
-      col.push({
-        iso,
-        monthIdx: cursor.getMonth(),
-        dayNum: cursor.getDate(),
-        isFuture,
-        isBeforeStart,
-        entry
-      });
-      cursor.setDate(cursor.getDate() + 1);
+    const cells = [];
+    for (let i = 0; i < startOffset; i++) {
+      cells.push('<div style="aspect-ratio:1/1;min-height:36px;"></div>');
     }
-    weeks.push(col);
-  }
+    for (let day = 1; day <= daysInMonth; day++) {
+      const iso = `${yr}-${String(moIdx + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const isFuture = iso > todayIso;
+      const isToday = iso === todayIso;
+      const entry = !isFuture ? serializedDayMap[iso] : null;
+      const sessList = entry?.sessions || [];
+      const st = String(entry?.status || '').toLowerCase();
 
-  const getCellStyle = (cell) => {
-    if (cell.isFuture) return 'background:var(--ds-surface);border:1px dashed var(--ds-border);opacity:0.45;';
-    if (cell.entry) {
-      const st = String(cell.entry.status || '').toLowerCase();
-      if (st === 'mixed') return 'background:linear-gradient(135deg, #16a34a 48%, #ef4444 52%);border:1px solid #dc2626;';
-      if (st === 'present') return 'background:#16a34a;border:1px solid #15803d;';
-      if (st === 'special') return 'background:#7c3aed;border:1px solid #6d28d9;';
-      if (st === 'partial' || st === 'late') return 'background:#f59e0b;border:1px solid #d97706;';
-      if (st === 'absent' || st === 'unmarked') return 'background:#ef4444;border:1px solid #dc2626;';
-      return 'background:#3b82f6;border:1px solid #2563eb;';
+      let bgStyle = 'background:var(--ds-surface);border:1px solid var(--ds-border);color:var(--ds-text);';
+      if (isFuture) {
+        bgStyle = 'background:var(--ds-surface);border:1px dashed var(--ds-border);color:var(--ds-text-muted);opacity:0.45;';
+      } else if (entry) {
+        if (st === 'mixed') bgStyle = 'background:linear-gradient(135deg,#16a34a 48%,#ef4444 52%);border:1.5px solid #dc2626;color:#ffffff;';
+        else if (st === 'present') bgStyle = 'background:#16a34a;border:1.5px solid #15803d;color:#ffffff;';
+        else if (st === 'special') bgStyle = 'background:#7c3aed;border:1.5px solid #6d28d9;color:#ffffff;';
+        else if (st === 'partial' || st === 'late') bgStyle = 'background:#f59e0b;border:1.5px solid #d97706;color:#ffffff;';
+        else if (st === 'absent' || st === 'unmarked') bgStyle = 'background:#ef4444;border:1.5px solid #dc2626;color:#ffffff;';
+        else bgStyle = 'background:#3b82f6;border:1.5px solid #2563eb;color:#ffffff;';
+      }
+      if (isToday) {
+        bgStyle += 'box-shadow:0 0 0 2px var(--ds-accent,#2563eb);';
+      }
+
+      const tip = entry
+        ? `${formatPureDate(iso)} • ${entry.tooltip}`
+        : (isFuture ? '' : `${formatPureDate(iso)} • No class`);
+      const sessionsJson = sessList.length > 0 ? encodeURIComponent(JSON.stringify(sessList)) : '';
+      const isLatest = latestActiveIso && iso === latestActiveIso;
+      const multiBadge = sessList.length > 1
+        ? `<span style="position:absolute;top:2px;right:3px;font-size:8.5px;font-weight:900;line-height:1;padding:1px 3px;border-radius:99px;background:rgba(15,23,42,0.55);color:#ffffff;">${sessList.length}</span>`
+        : '';
+
+      cells.push(`
+        <button type="button" class="ncu-hm-cell ${isLatest ? 'is-latest-hm' : ''}" data-hm-iso="${iso}" data-hm-date="${escapeHtml(formatPureDate(iso))}" data-hm-tip="${escapeHtml(tip)}" data-hm-sessions="${sessionsJson}" title="${escapeHtml(tip)}" style="position:relative;width:100%;min-height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:800;cursor:${entry ? 'pointer' : 'default'};transition:transform 0.12s ease,box-shadow 0.12s ease;padding:0;${bgStyle}">
+          <span>${day}</span>${multiBadge}
+        </button>
+      `);
     }
-    if (cell.isBeforeStart) return 'background:var(--ds-surface);border:1px solid var(--ds-border);opacity:0.55;';
-    return 'background:var(--ds-surface);border:1px solid var(--ds-border);';
+    return {
+      label: `${FULL_MONTHS[moIdx]} ${yr}`,
+      gridHtml: cells.join('')
+    };
   };
 
-  let lastMonthSeen = -1;
-  // Find latest active day so the rich day-breakdown panel is pre-populated immediately
-  let latestActiveIso = '';
-  if (dayMap instanceof Map) {
-    Array.from(dayMap.keys()).sort().forEach(k => {
-      if (k <= todayIso) latestActiveIso = k;
-    });
-  }
+  const initMonth = buildMonthGridHtml(initialYm);
+  const mapPayload = encodeURIComponent(JSON.stringify(serializedDayMap));
 
   return `
-    <section class="ds-card" style="padding:18px 20px;">
-      <div style="margin-bottom:12px;">
-        <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);">${escapeHtml(title)}</h3>
-        <p class="ds-caption" style="margin:2px 0 0;">${escapeHtml(subtitle)}</p>
+    <section class="ds-card ncu-cal-card" data-cal-ym="${initialYm}" data-cal-min="${minYm}" data-cal-max="${maxYm}" data-cal-today="${todayIso}" data-cal-map="${mapPayload}" style="padding:18px 20px;">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
+        <div>
+          <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);">${escapeHtml(title)}</h3>
+          <p class="ds-caption" style="margin:2px 0 0;">${escapeHtml(subtitle)}</p>
+        </div>
+        <span style="padding:4px 10px;border-radius:999px;background:rgba(16,185,129,0.14);border:1px solid rgba(16,185,129,0.35);color:#059669;font-size:11.5px;font-weight:800;white-space:nowrap;" class="ds-num">${escapeHtml(summaryPill)}</span>
       </div>
 
       <div class="ncu-hm-shell">
+        <!-- Month Switcher Header -->
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
           <div style="display:flex;align-items:center;gap:10px;">
-            <div style="width:32px;height:32px;border-radius:9px;background:#16a34a;color:#ffffff;display:flex;align-items:center;justify-content:center;">
-              ${Icon('calendar-check', { size: 16, color: '#ffffff' })}
+            <div style="width:34px;height:34px;border-radius:10px;background:#16a34a;color:#ffffff;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+              ${Icon('calendar-check', { size: 17, color: '#ffffff' })}
             </div>
             <div>
-              <div style="font-size:13.5px;font-weight:800;color:var(--ds-text);">Daily Class Activity</div>
-              <div class="ds-caption ds-num">${escapeHtml(formatPureDate(gridStartIso))} &ndash; ${escapeHtml(formatPureDate(todayIso))} · ${escapeHtml(startLabel)} ${escapeHtml(formatPureDate(effectiveStartIso))}</div>
+              <div class="ncu-cal-month-lbl" style="font-size:15px;font-weight:800;color:var(--ds-text);">${escapeHtml(initMonth.label)}</div>
+              <div class="ds-caption ds-num">${escapeHtml(startLabel)} ${escapeHtml(formatPureDate(effectiveStartIso))}</div>
             </div>
           </div>
-          <span style="padding:4px 10px;border-radius:999px;background:rgba(16,185,129,0.14);border:1px solid rgba(16,185,129,0.35);color:#059669;font-size:11.5px;font-weight:800;" class="ds-num">${escapeHtml(summaryPill)}</span>
-        </div>
-
-        <div class="ncu-hm-scroll">
-          <div style="display:inline-flex;flex-direction:column;gap:4px;min-width:max-content;">
-            <!-- Month header row -->
-            <div class="ncu-hm-row" style="margin-bottom:2px;">
-              <span class="ncu-hm-wday"></span>
-              ${weeks.map(col => {
-                const refCell = col.find(c => !c.isBeforeStart) || col[6];
-                const mo = refCell.monthIdx;
-                const showMo = mo !== lastMonthSeen;
-                lastMonthSeen = mo;
-                return `<span style="width:${cellPx}px;flex-shrink:0;font-size:10px;font-weight:800;color:var(--ds-text-muted);white-space:nowrap;">${showMo ? MONTHS[mo] : ''}</span>`;
-              }).join('')}
-            </div>
-
-            <!-- 7 Weekday Rows -->
-            ${[0, 1, 2, 3, 4, 5, 6].map(rowIdx => {
-              const rowLabel = rowIdx === 0 ? 'Mon' : rowIdx === 2 ? 'Wed' : rowIdx === 4 ? 'Fri' : '';
-              return `
-                <div class="ncu-hm-row">
-                  <span class="ncu-hm-wday">${rowLabel}</span>
-                  ${weeks.map(col => {
-                    const cell = col[rowIdx];
-                    const tip = cell.entry
-                      ? `${formatPureDate(cell.iso)} • ${cell.entry.tooltip}`
-                      : (cell.isFuture || cell.isBeforeStart ? '' : `${formatPureDate(cell.iso)} • No class`);
-                    const sessionsJson = cell.entry && Array.isArray(cell.entry.sessions)
-                      ? encodeURIComponent(JSON.stringify(cell.entry.sessions))
-                      : '';
-                    const showNum = cellPx >= 22 && !cell.isFuture;
-                    const numColor = cell.entry ? '#ffffff' : 'var(--ds-text-muted)';
-                    const isLatest = latestActiveIso && cell.iso === latestActiveIso;
-                    return `<div class="ncu-hm-cell ${isLatest ? 'is-latest-hm' : ''}" data-hm-date="${escapeHtml(formatPureDate(cell.iso))}" data-hm-tip="${escapeHtml(tip)}" data-hm-sessions="${sessionsJson}" title="${escapeHtml(tip)}" style="width:${cellPx}px;height:${cellPx}px;flex-shrink:0;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:${numColor};cursor:${cell.entry ? 'pointer' : 'default'};transition:transform 0.1s ease;${getCellStyle(cell)}">${showNum ? cell.dayNum : ''}</div>`;
-                  }).join('')}
-                </div>
-              `;
-            }).join('')}
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm ncu-cal-prev" aria-label="Previous month" style="min-width:32px;height:32px;padding:0 8px;font-weight:800;">&lsaquo;</button>
+            <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm ncu-cal-today-btn" style="height:32px;padding:0 10px;font-size:11.5px;font-weight:700;">Today</button>
+            <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm ncu-cal-next" aria-label="Next month" style="min-width:32px;height:32px;padding:0 8px;font-weight:800;">&rsaquo;</button>
           </div>
         </div>
 
-        <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--ds-border);font-size:11px;color:var(--ds-text-muted);">
+        <!-- 7-Column Weekday Header -->
+        <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:6px;text-align:center;">
+          ${WDAYS.map(wd => `<div style="font-size:11px;font-weight:800;color:var(--ds-text-muted);text-transform:uppercase;letter-spacing:0.04em;padding:2px 0;">${wd}</div>`).join('')}
+        </div>
+
+        <!-- 7-Column Calendar Days Grid -->
+        <div class="ncu-cal-grid" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;">
+          ${initMonth.gridHtml}
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--ds-border);font-size:11px;color:var(--ds-text-muted);">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-            <span style="font-weight:700;color:var(--ds-text-muted);">Tap or hover any date to inspect branch classes</span>
+            <span style="font-weight:700;color:var(--ds-text-muted);">Tap or click any date to inspect branch classes</span>
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-              <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:2px;background:var(--ds-surface);border:1px solid var(--ds-border);"></span>None</span>
-              <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:2px;background:#16a34a;"></span>Present</span>
-              <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:2px;background:#ef4444;"></span>Absent</span>
-              <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:2px;background:linear-gradient(135deg,#16a34a 48%,#ef4444 52%);"></span>Mixed</span>
-              <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:2px;background:#7c3aed;"></span>Special</span>
+              <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:3px;background:var(--ds-surface);border:1px solid var(--ds-border);"></span>No Class</span>
+              <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:3px;background:#16a34a;"></span>Present</span>
+              <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:3px;background:#ef4444;"></span>Absent</span>
+              <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:3px;background:linear-gradient(135deg,#16a34a 48%,#ef4444 52%);"></span>Mixed</span>
+              <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:3px;background:#7c3aed;"></span>Special</span>
             </div>
           </div>
           <div class="ncu-hm-readout" style="padding:10px 12px;border-radius:10px;background:var(--ds-surface);border:1px solid var(--ds-border);min-height:42px;display:flex;flex-direction:column;gap:6px;">
-            <span style="font-size:11.5px;color:var(--ds-text-muted);">Hover or tap any square to inspect that day's classes across branches</span>
+            <span style="font-size:11.5px;color:var(--ds-text-muted);">Tap any calendar date to inspect that day's classes across branches</span>
           </div>
         </div>
       </div>
@@ -759,16 +750,15 @@ export function renderAttendanceHeatmapCardHtml({
 
 export function bindHeatmapReadout(container) {
   if (!container) return;
-  // Auto-scroll heatmap to the latest (rightmost) days on mobile & narrow screens
-  container.querySelectorAll('.ncu-hm-scroll').forEach(sc => {
-    requestAnimationFrame(() => {
-      try { sc.scrollLeft = sc.scrollWidth; } catch (_) {}
-    });
-  });
+  const card = container.querySelector('.ncu-cal-card');
   const readout = container.querySelector('.ncu-hm-readout');
   if (!readout) return;
 
+  const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
   const renderDayBreakdown = (cell) => {
+    container.querySelectorAll('.ncu-hm-cell').forEach(c => { c.style.outline = 'none'; });
+    if (cell) cell.style.outline = '2.5px solid #0f172a';
     const dateLbl = cell.dataset.hmDate || '';
     const rawSessions = cell.dataset.hmSessions || '';
     let sessions = [];
@@ -780,10 +770,10 @@ export function bindHeatmapReadout(container) {
       const absCnt = sessions.length - presCnt;
       readout.innerHTML = `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-          <span style="font-size:12px;font-weight:800;color:var(--ds-text);">${escapeHtml(dateLbl)} · ${sessions.length} ${sessions.length === 1 ? 'Class' : 'Classes'}</span>
+          <span style="font-size:12.5px;font-weight:800;color:var(--ds-text);">${escapeHtml(dateLbl)} · ${sessions.length} ${sessions.length === 1 ? 'Class' : 'Classes'}</span>
           <div style="display:flex;gap:5px;flex-wrap:wrap;">
-            ${presCnt > 0 ? `<span style="padding:1px 7px;border-radius:999px;background:rgba(22,163,74,0.14);color:#15803d;font-size:10.5px;font-weight:800;">${presCnt} Present</span>` : ''}
-            ${absCnt > 0 ? `<span style="padding:1px 7px;border-radius:999px;background:rgba(239,68,68,0.14);color:#dc2626;font-size:10.5px;font-weight:800;">${absCnt} Absent</span>` : ''}
+            ${presCnt > 0 ? `<span style="padding:2px 8px;border-radius:999px;background:rgba(22,163,74,0.14);color:#15803d;font-size:10.5px;font-weight:800;">${presCnt} Present</span>` : ''}
+            ${absCnt > 0 ? `<span style="padding:2px 8px;border-radius:999px;background:rgba(239,68,68,0.14);color:#dc2626;font-size:10.5px;font-weight:800;">${absCnt} Absent</span>` : ''}
           </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:5px;">
@@ -795,15 +785,15 @@ export function bindHeatmapReadout(container) {
             const badgeTxt = isSpec ? 'Special · Present' : (isPres ? 'Present' : (s.status === 'Not Marked' ? 'Absent / Unmarked' : 'Absent'));
             const borderCol = isSpec ? 'rgba(124,58,237,0.35)' : (isPres ? 'rgba(22,163,74,0.35)' : 'rgba(239,68,68,0.38)');
             return `
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 9px;border-radius:8px;background:var(--ds-surface-2);border:1px solid ${borderCol};">
-                <div style="display:flex;flex-direction:column;gap:1px;min-width:0;flex:1;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 10px;border-radius:8px;background:var(--ds-surface-2);border:1px solid ${borderCol};">
+                <div style="display:flex;flex-direction:column;gap:2px;min-width:0;flex:1;">
                   <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                     <span style="font-size:10px;font-weight:800;padding:1px 6px;border-radius:5px;background:rgba(15,23,42,0.08);color:var(--ds-text);">${escapeHtml(s.branchName || 'Branch')}</span>
                     <span style="font-size:11.5px;font-weight:700;color:var(--ds-text);">${escapeHtml(s.title || 'Chess Class')}</span>
                   </div>
                   ${s.timeTxt ? `<span style="font-size:10.5px;color:var(--ds-text-muted);">${escapeHtml(s.timeTxt)}</span>` : ''}
                 </div>
-                <span style="padding:2px 8px;border-radius:999px;background:${badgeBg};color:${badgeFg};font-size:10.5px;font-weight:800;white-space:nowrap;">${escapeHtml(badgeTxt)}</span>
+                <span style="padding:2px 9px;border-radius:999px;background:${badgeBg};color:${badgeFg};font-size:10.5px;font-weight:800;white-space:nowrap;">${escapeHtml(badgeTxt)}</span>
               </div>
             `;
           }).join('')}
@@ -817,14 +807,97 @@ export function bindHeatmapReadout(container) {
     }
   };
 
-  container.querySelectorAll('.ncu-hm-cell').forEach(cell => {
-    const show = () => renderDayBreakdown(cell);
-    cell.addEventListener('mouseenter', show);
-    cell.addEventListener('click', show);
-  });
+  const bindCells = () => {
+    container.querySelectorAll('.ncu-hm-cell').forEach(cell => {
+      cell.addEventListener('click', () => renderDayBreakdown(cell));
+    });
+  };
+  bindCells();
 
   const latestCell = container.querySelector('.ncu-hm-cell.is-latest-hm');
   if (latestCell) renderDayBreakdown(latestCell);
+
+  if (card) {
+    let dayMapObj = {};
+    try { dayMapObj = JSON.parse(decodeURIComponent(card.dataset.calMap || '%7B%7D')); } catch (_) {}
+    const todayIso = card.dataset.calToday || new Date().toISOString().slice(0, 10);
+    const minYm = card.dataset.calMin || '2024-01';
+    const maxYm = card.dataset.calMax || todayIso.slice(0, 7);
+
+    const renderMonth = (targetYm) => {
+      const clamped = targetYm < minYm ? minYm : (targetYm > maxYm ? maxYm : targetYm);
+      card.dataset.calYm = clamped;
+      const [yrStr, moStr] = clamped.split('-');
+      const yr = parseInt(yrStr, 10);
+      const moIdx = parseInt(moStr, 10) - 1;
+      const firstDay = new Date(yr, moIdx, 1);
+      const daysInMonth = new Date(yr, moIdx + 1, 0).getDate();
+      const startOffset = (firstDay.getDay() + 6) % 7;
+
+      const cells = [];
+      for (let i = 0; i < startOffset; i++) {
+        cells.push('<div style="aspect-ratio:1/1;min-height:36px;"></div>');
+      }
+      let lastInMo = '';
+      for (let day = 1; day <= daysInMonth; day++) {
+        const iso = `${yr}-${String(moIdx + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const isFuture = iso > todayIso;
+        const isToday = iso === todayIso;
+        const entry = !isFuture ? dayMapObj[iso] : null;
+        if (entry) lastInMo = iso;
+        const sessList = entry?.sessions || [];
+        const st = String(entry?.status || '').toLowerCase();
+
+        let bgStyle = 'background:var(--ds-surface);border:1px solid var(--ds-border);color:var(--ds-text);';
+        if (isFuture) {
+          bgStyle = 'background:var(--ds-surface);border:1px dashed var(--ds-border);color:var(--ds-text-muted);opacity:0.45;';
+        } else if (entry) {
+          if (st === 'mixed') bgStyle = 'background:linear-gradient(135deg,#16a34a 48%,#ef4444 52%);border:1.5px solid #dc2626;color:#ffffff;';
+          else if (st === 'present') bgStyle = 'background:#16a34a;border:1.5px solid #15803d;color:#ffffff;';
+          else if (st === 'special') bgStyle = 'background:#7c3aed;border:1.5px solid #6d28d9;color:#ffffff;';
+          else if (st === 'partial' || st === 'late') bgStyle = 'background:#f59e0b;border:1.5px solid #d97706;color:#ffffff;';
+          else if (st === 'absent' || st === 'unmarked') bgStyle = 'background:#ef4444;border:1.5px solid #dc2626;color:#ffffff;';
+          else bgStyle = 'background:#3b82f6;border:1.5px solid #2563eb;color:#ffffff;';
+        }
+        if (isToday) bgStyle += 'box-shadow:0 0 0 2px var(--ds-accent,#2563eb);';
+
+        const tip = entry ? `${formatPureDate(iso)} • ${entry.tooltip}` : (isFuture ? '' : `${formatPureDate(iso)} • No class`);
+        const sessionsJson = sessList.length > 0 ? encodeURIComponent(JSON.stringify(sessList)) : '';
+        const multiBadge = sessList.length > 1
+          ? `<span style="position:absolute;top:2px;right:3px;font-size:8.5px;font-weight:900;line-height:1;padding:1px 3px;border-radius:99px;background:rgba(15,23,42,0.55);color:#ffffff;">${sessList.length}</span>`
+          : '';
+        cells.push(`
+          <button type="button" class="ncu-hm-cell" data-hm-iso="${iso}" data-hm-date="${escapeHtml(formatPureDate(iso))}" data-hm-tip="${escapeHtml(tip)}" data-hm-sessions="${sessionsJson}" title="${escapeHtml(tip)}" style="position:relative;width:100%;min-height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:800;cursor:${entry ? 'pointer' : 'default'};transition:transform 0.12s ease,box-shadow 0.12s ease;padding:0;${bgStyle}">
+            <span>${day}</span>${multiBadge}
+          </button>
+        `);
+      }
+
+      const lblEl = card.querySelector('.ncu-cal-month-lbl');
+      const gridEl = card.querySelector('.ncu-cal-grid');
+      if (lblEl) lblEl.textContent = `${FULL_MONTHS[moIdx]} ${yr}`;
+      if (gridEl) gridEl.innerHTML = cells.join('');
+      bindCells();
+
+      if (lastInMo) {
+        const targetBtn = card.querySelector(`.ncu-hm-cell[data-hm-iso="${lastInMo}"]`);
+        if (targetBtn) renderDayBreakdown(targetBtn);
+      } else {
+        readout.innerHTML = `<span style="font-size:11.5px;color:var(--ds-text-muted);">No classes logged in ${escapeHtml(FULL_MONTHS[moIdx])} ${yr}</span>`;
+      }
+    };
+
+    const stepMonth = (delta) => {
+      const cur = card.dataset.calYm || maxYm;
+      const [y, m] = cur.split('-').map(Number);
+      const d = new Date(y, (m - 1) + delta, 1);
+      renderMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+    };
+
+    card.querySelector('.ncu-cal-prev')?.addEventListener('click', () => stepMonth(-1));
+    card.querySelector('.ncu-cal-next')?.addEventListener('click', () => stepMonth(1));
+    card.querySelector('.ncu-cal-today-btn')?.addEventListener('click', () => renderMonth(maxYm));
+  }
 }
 
 export function renderProgressiveSkeletonSlot(kind = 'bento') {

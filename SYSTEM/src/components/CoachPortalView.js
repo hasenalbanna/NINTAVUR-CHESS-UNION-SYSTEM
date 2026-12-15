@@ -916,8 +916,8 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
     const heatmapSlot = container.querySelector('#cp-slot-heatmap');
     if (heatmapSlot) {
       heatmapSlot.innerHTML = `<div class="${immediate ? '' : 'ncu-stream-in'}">${renderAttendanceHeatmapCardHtml({
-        title: 'Daily Coaching Activity Heatmap',
-        subtitle: `Showing all days from 1st class started in ${branchLabel}`,
+        title: 'Coaching Attendance Calendar',
+        subtitle: `Monthly attendance across ${branchLabel}`,
         summaryPill: `${coachAttendedCount} / ${branchTotalClasses} attended`,
         dayMap: heatmapDays,
         startDate: branchFirstClassDate,

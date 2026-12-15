@@ -1016,8 +1016,8 @@ export function renderStudentPortalView(container, store, opts = {}) {
     const heatmapSlot = container.querySelector('#sp-slot-heatmap');
     if (heatmapSlot) {
       heatmapSlot.innerHTML = `<div class="${immediate ? '' : 'ncu-stream-in'}">${renderAttendanceHeatmapCardHtml({
-        title: 'Daily Attendance Activity Heatmap',
-        subtitle: `Visualize your attended classes from start date across ${student.branchName || 'Nintavur Chess Union'}`,
+        title: 'Attendance Calendar',
+        subtitle: `Monthly class attendance across ${student.branchName || 'Nintavur Chess Union'}`,
         summaryPill: `${realPresentAtt} attended`,
         dayMap: heatmapDays,
         startDate: student.enrolledDate || (student.createdAt ? String(student.createdAt).slice(0, 10) : '')
