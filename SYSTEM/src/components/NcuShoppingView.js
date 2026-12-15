@@ -246,6 +246,9 @@ export function renderNcuShoppingView(container, store) {
         transition: transform 0.2s ease, box-shadow 0.2s ease;
         cursor: pointer;
         min-height: 360px;
+        min-width: 0;
+        overflow: hidden;
+        box-sizing: border-box;
       }
       [data-theme="dark"] .ncu-shop-card {
         background: #111827;
@@ -344,15 +347,73 @@ export function renderNcuShoppingView(container, store) {
         border-color: #10b981;
         color: #052e16;
       }
+      .ncu-shop-card-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-top: 14px;
+        padding-top: 10px;
+        border-top: 1px solid var(--ds-border);
+        min-width: 0;
+      }
+      .ncu-shop-card-acts {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+        min-width: 0;
+      }
+      .ncu-shop-direct-wa {
+        background: #16a34a;
+        color: #fff;
+        border: none;
+        border-radius: 999px;
+        padding: 5px 10px;
+        font-size: 11px;
+        font-weight: 800;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        white-space: nowrap;
+        min-width: 0;
+        box-sizing: border-box;
+      }
       @media (max-width: 680px) {
         .ncu-shop-root { padding: 8px 8px 78px; gap: 12px; }
         .ncu-shop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-        .ncu-shop-card { min-height: 270px; padding: 10px; border-radius: 16px; }
-        .ncu-shop-stage { height: 125px; padding: 6px; border-radius: 12px; }
-        .ncu-shop-promo-card { min-height: 270px; padding: 14px 12px; border-radius: 16px; grid-column: span 2; }
+        .ncu-shop-card { min-height: 255px; padding: 10px; border-radius: 16px; }
+        .ncu-shop-card h3 { font-size: 13.5px !important; }
+        .ncu-shop-stage { height: 120px; padding: 6px; border-radius: 12px; }
+        .ncu-shop-card-foot {
+          flex-direction: column;
+          align-items: stretch;
+          gap: 7px;
+          margin-top: 10px;
+          padding-top: 8px;
+        }
+        .ncu-shop-card-acts {
+          width: 100%;
+          gap: 5px;
+        }
+        .ncu-shop-direct-wa {
+          flex: 1 1 auto;
+          padding: 6px 8px;
+          min-height: 32px;
+          font-size: 11px;
+        }
+        .ncu-shop-arrow-btn {
+          width: 30px;
+          height: 30px;
+        }
+        .ncu-shop-promo-card { min-height: 240px; padding: 14px 12px; border-radius: 16px; grid-column: span 2; }
         .ncu-shop-cat-strip { flex-wrap: nowrap !important; overflow-x: auto !important; width: 100%; scrollbar-width: none; padding-bottom: 2px; }
         .ncu-shop-cat-strip::-webkit-scrollbar { display: none; }
         .ncu-shop-chip { font-size: 10.5px; padding: 4px 10px; flex-shrink: 0; }
+        .ncu-shop-support-btn { width: 100%; justify-content: center; }
+        .ncu-shop-search-wrap { min-width: 0 !important; width: 100% !important; max-width: 100% !important; }
       }
     </style>
 
@@ -375,14 +436,14 @@ export function renderNcuShoppingView(container, store) {
           <h1 style="margin:2px 0 0;font-size:24px;font-weight:900;color:var(--ds-text);">NCU Shopping</h1>
           <p class="ds-caption" style="margin:3px 0 0;">Live inventory products available to Students &amp; Coaches · Direct WhatsApp order to <strong class="ds-num">${NCU_SHOP_WHATSAPP_DISPLAY}</strong></p>
         </div>
-        <a href="${escapeHtml(generalWaUrl)}" target="_blank" rel="noopener noreferrer" class="ds-btn ds-btn-primary" style="background:#16a34a;border-color:#16a34a;color:#fff;text-decoration:none;">
+        <a href="${escapeHtml(generalWaUrl)}" target="_blank" rel="noopener noreferrer" class="ds-btn ds-btn-primary ncu-shop-support-btn" style="background:#16a34a;border-color:#16a34a;color:#fff;text-decoration:none;">
           ${Icon('message-circle', { size: 16, color: '#fff' })}<span>WhatsApp Store Support</span>
         </a>
       </div>
 
       <!-- Search & Category Filter Row -->
       <div class="ds-card" style="padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-        <div style="position:relative;flex:1;min-width:210px;max-width:380px;">
+        <div class="ncu-shop-search-wrap" style="position:relative;flex:1;min-width:210px;max-width:380px;">
           <span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--ds-text-muted);display:flex;pointer-events:none;z-index:2;">${Icon('search', { size: 15 })}</span>
           <input type="text" id="ncu-shop-search" class="ds-input" value="${escapeHtml(shopSearchQuery)}" placeholder="Search chess boards, clocks, books, SKU..." style="padding-left:38px !important;height:36px;" />
         </div>
@@ -452,18 +513,18 @@ export function renderNcuShoppingView(container, store) {
                   </div>
                 </div>
 
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:14px;padding-top:10px;border-top:1px solid var(--ds-border);">
-                  <div>
-                    <div class="ds-num" style="font-size:15px;font-weight:800;color:var(--ds-text);">
+                <div class="ncu-shop-card-foot">
+                  <div style="min-width:0;">
+                    <div class="ds-num" style="font-size:14.5px;font-weight:800;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
                       ${escapeHtml(formatCurrency(priceVal, cur))}
                     </div>
                   </div>
-                  <div style="display:flex;align-items:center;gap:6px;">
-                    <a class="ncu-shop-direct-wa ds-btn ds-btn-sm" href="${escapeHtml(waUrl)}" target="_blank" rel="noopener noreferrer" title="Ask about this product on WhatsApp (+94 761123832)" style="background:#16a34a;color:#fff;border:none;border-radius:999px;padding:5px 10px;font-size:11px;font-weight:800;text-decoration:none;display:inline-flex;align-items:center;gap:4px;">
+                  <div class="ncu-shop-card-acts">
+                    <a class="ncu-shop-direct-wa ds-btn ds-btn-sm" href="${escapeHtml(waUrl)}" target="_blank" rel="noopener noreferrer" title="Ask about this product on WhatsApp (+94 761123832)">
                       ${Icon('message-circle', { size: 12, color: '#fff' })}<span>WhatsApp</span>
                     </a>
                     <span class="ncu-shop-arrow-btn" aria-hidden="true">
-                      ${Icon('chevron-right', { size: 16 })}
+                      ${Icon('chevron-right', { size: 15 })}
                     </span>
                   </div>
                 </div>
