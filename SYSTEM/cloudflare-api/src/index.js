@@ -1320,7 +1320,7 @@ export default {
             if (targetType !== 'student') continue;
             const rowId = String(d.id || row.id);
             const byId = authUser.studentId && rowId === String(authUser.studentId);
-            const byEmail = cleanEmail && String(d.email || '').toLowerCase().trim() === cleanEmail;
+            const byEmail = cleanEmail && String(d.email || d.studentEmail || '').toLowerCase().trim() === cleanEmail;
             if (byId || byEmail) {
               // If parent has multiple children under the same email, honor the requested child's targetId
               if (reqTargetId && rowId !== reqTargetId) continue;
@@ -1339,7 +1339,10 @@ export default {
               break;
             }
           } else {
-            if (reqTargetId && String(d.id || row.id) === reqTargetId) {
+            const rowId = String(d.id || row.id);
+            const byReq = reqTargetId && rowId === reqTargetId;
+            const byOwnCoach = targetType === 'coach' && ((authUser.coachId && rowId === String(authUser.coachId)) || (cleanEmail && String(d.email || '').toLowerCase().trim() === cleanEmail));
+            if (byReq || byOwnCoach) {
               matchedRow = row;
               matchedData = d;
               break;

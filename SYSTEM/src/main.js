@@ -1159,8 +1159,8 @@ function renderShell(forceFullRebuild = false) {
         e.stopPropagation();
         return;
       }
-      // Always allow student & coach self-service profile editing, photo upload, name requests, NCU Shopping, and Feedback & Chat
-      if (isPortalSelfUser && (t.closest('#ncu-self-edit-modal') || t.closest('#ncu-name-req-modal') || t.closest('#ncu-shop-detail-modal') || t.closest('.ncu-shop-root') || t.closest('.ncu-fb-root'))) {
+      // Always allow student & coach self-service profile editing, photo upload & crop modal, name requests, NCU Shopping, and Feedback & Chat
+      if (isPortalSelfUser && (t.closest('#ncu-self-edit-modal') || t.closest('#ncu-photo-crop-modal') || t.closest('#ncu-name-req-modal') || t.closest('#ncu-shop-detail-modal') || t.closest('.ncu-shop-root') || t.closest('.ncu-fb-root'))) {
         return;
       }
       const btn = t.closest('button, label');
