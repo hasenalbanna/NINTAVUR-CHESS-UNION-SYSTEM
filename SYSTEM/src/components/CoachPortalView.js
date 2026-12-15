@@ -866,18 +866,34 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
 
     const heatmapDays = new Map();
     branchClassDays.forEach(cls => {
-      const existing = heatmapDays.get(cls.date);
-      const statusKey = cls.status === 'Present'
+      const isPresent = cls.status === 'Present';
+      const statusKey = isPresent
         ? (cls.isSpecialClass ? 'special' : 'present')
         : 'absent';
       const timeTxt = (cls.timeFrom && cls.timeTo) ? `${cls.timeFrom}–${cls.timeTo}` : (cls.timeFrom || 'Time N/A');
       const note = `${cls.branchName ? `${cls.branchName} · ` : ''}${cls.title} (${timeTxt}) · ${cls.status}`;
+      const sessionObj = {
+        branchName: cls.branchName || branchLabel || 'Branch',
+        title: cls.title || 'Chess Class',
+        timeTxt,
+        status: cls.status || 'Absent',
+        isPresent,
+        isSpecial: Boolean(cls.isSpecialClass)
+      };
+      const existing = heatmapDays.get(cls.date);
       if (!existing) {
-        heatmapDays.set(cls.date, { status: statusKey, tooltip: note });
+        heatmapDays.set(cls.date, { status: statusKey, tooltip: note, sessions: [sessionObj] });
       } else {
+        const nextSessions = [...existing.sessions, sessionObj];
+        const hasPres = nextSessions.some(x => x.isPresent);
+        const hasAbs = nextSessions.some(x => !x.isPresent);
+        const combinedStatus = (hasPres && hasAbs)
+          ? 'mixed'
+          : (hasPres ? (nextSessions.every(x => x.isSpecial) ? 'special' : 'present') : 'absent');
         heatmapDays.set(cls.date, {
-          status: existing.status === 'present' || statusKey === 'present' ? 'present' : statusKey,
-          tooltip: `${existing.tooltip} | ${note}`
+          status: combinedStatus,
+          tooltip: `${existing.tooltip} | ${note}`,
+          sessions: nextSessions
         });
       }
     });

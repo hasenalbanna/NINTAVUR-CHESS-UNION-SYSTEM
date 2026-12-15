@@ -967,15 +967,33 @@ export function renderStudentPortalView(container, store, opts = {}) {
     const heatmapDays = new Map();
     attendanceEvents.forEach(ev => {
       if (!ev?.date) return;
-      const stKey = ev.present ? (ev.isSpecialClass ? 'special' : 'present') : 'absent';
-      const tip = `${ev.topic || 'Chess Class'} (${ev.present ? `${ev.hours}h` : ev.status})`;
+      const isPresent = Boolean(ev.present);
+      const stKey = isPresent ? (ev.isSpecialClass ? 'special' : 'present') : 'absent';
+      const evBranch = ev.branchName || branchLabel || 'Branch';
+      const evTime = ev.present ? `${ev.hours || 2}h attended` : (ev.status || 'Absent');
+      const tip = `${evBranch} · ${ev.topic || 'Chess Class'} (${evTime})`;
+      const sessionObj = {
+        branchName: evBranch,
+        title: ev.topic || (ev.isSpecialClass ? 'Special Chess Class' : 'Chess Class'),
+        timeTxt: evTime,
+        status: isPresent ? 'Present' : (ev.status || 'Absent'),
+        isPresent,
+        isSpecial: Boolean(ev.isSpecialClass)
+      };
       const prev = heatmapDays.get(ev.date);
       if (!prev) {
-        heatmapDays.set(ev.date, { status: stKey, tooltip: tip });
+        heatmapDays.set(ev.date, { status: stKey, tooltip: tip, sessions: [sessionObj] });
       } else {
+        const nextSessions = [...prev.sessions, sessionObj];
+        const hasPres = nextSessions.some(x => x.isPresent);
+        const hasAbs = nextSessions.some(x => !x.isPresent);
+        const combinedStatus = (hasPres && hasAbs)
+          ? 'mixed'
+          : (hasPres ? (nextSessions.every(x => x.isSpecial) ? 'special' : 'present') : 'absent');
         heatmapDays.set(ev.date, {
-          status: prev.status === 'present' || stKey === 'present' ? 'present' : stKey,
-          tooltip: `${prev.tooltip} | ${tip}`
+          status: combinedStatus,
+          tooltip: `${prev.tooltip} | ${tip}`,
+          sessions: nextSessions
         });
       }
     });
