@@ -143,6 +143,7 @@ export function createCampusUI(root, api) {
                 <button class="c3-btn active" data-v="campus">${Icon('compass', { size: 12 })}<span>Full Campus</span></button>
                 <button class="c3-btn" data-v="walls">${Icon('layers', { size: 12 })}<span>Left Walls</span></button>
                 <button class="c3-btn" data-v="tower">${Icon('building', { size: 12 })}<span>NCU Glass Tower</span></button>
+                <button class="c3-btn" data-v="hq">${Icon('home', { size: 12 })}<span>HQ Building</span></button>
               </div>
 
               <div class="c3-seg" title="Switch Left Branch Walls">

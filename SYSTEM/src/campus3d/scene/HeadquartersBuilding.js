@@ -1,512 +1,387 @@
 // ==========================================================================
-// NINTAVUR CHESS UNION — FLAGSHIP 3D HEADQUARTERS BUILDING (v2)
-// Unmistakable, 60fps procedural modern chess headquarters architecture:
-// - Black & White Marble Checkerboard Grand Courtyard Plaza
-// - Double-Height Illuminated Golden Archway Entrance + Heroic Chess Statues
-// - Cantilevered Wrap-Around Glass Balconies + Dark Bronze Structural Fins
-// - 5 Live Data-Driven Transparent Glass Floors (Rooms, Golden Boards, 3D Avatars)
-// - Illuminated Panoramic Glass Elevator Shaft with Glowing Cabin
-// - Rooftop Chess Sky-Pavilion, Giant Golden Crown Emblem & Spire Beacon
+// HEADQUARTERS BUILDING — cutaway 3D module for the Nintavur Chess Union campus
+//
+// Put this file in:  SYSTEM/src/campus3d/scene/HeadquartersBuilding.js
+//
+// Matches the existing project: vanilla ES modules, Three.js ^0.187, no shadows,
+// no post-processing, demand-driven render loop.
+//
+// PERFORMANCE DESIGN (the whole building is ~14 draw calls):
+//  - ONE InstancedMesh holds every wall, table, step, hedge, planter, pillar...
+//    (per-instance colour, so different colours still cost 1 draw call)
+//  - ONE InstancedMesh for all glass, ONE for all glowing parts (screens, LED)
+//  - ONE InstancedMesh for all ~120 chairs (merged chair geometry)
+//  - Palms = 2 InstancedMeshes (trunks + crowns)
+//  - No shadows, no per-frame updates, no textures except one tiny 256x96 canvas
+//  - Nothing here is added to `pickables`, so raycasting/hover cost stays zero
 // ==========================================================================
 import * as THREE from 'three';
-import {
-  makeTowerCrownTexture,
-  makeFloorBadgeTexture,
-  makeTowerRoomPlaqueTexture
-} from '../utils/three-helpers.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-export const HQ_TOWER_X = 23;
-export const HQ_TOWER_Z = 0;
+// Where the building sits on the campus (right of the glass tower, which ends ~x=39).
+export const HQ_X = 108;
+export const HQ_Z = 0;
+// Aerial camera view, similar to your reference picture. Use with scene.fly(pos, target).
+export const HQ_VIEW = { pos: [HQ_X, 58, 54], target: [HQ_X, 0, -2] };
 
-/**
- * Generates a crisp checkerboard marble courtyard texture for the HQ front plaza
- */
-function makeCheckerboardPlazaTexture(isDark = true) {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 512;
-  const ctx = c.getContext('2d');
-  const cells = 8;
-  const size = c.width / cells;
-  for (let y = 0; y < cells; y++) {
-    for (let x = 0; x < cells; x++) {
-      const light = (x + y) % 2 === 0;
-      ctx.fillStyle = light
-        ? (isDark ? '#cbd5e1' : '#f8fafc')
-        : (isDark ? '#0f172a' : '#1e293b');
-      ctx.fillRect(x * size, y * size, size, size);
-      ctx.strokeStyle = isDark ? 'rgba(245,158,11,0.18)' : 'rgba(245,158,11,0.22)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(x * size + 1, y * size + 1, size - 2, size - 2);
-    }
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(3, 2);
-  return tex;
-}
+// ---- Dimensions (local units, building centre = origin, entrance faces +z) ----
+const W = 60;
+const D = 38;
+const HW = W / 2;
+const HD = D / 2;
+const FLOOR = 0.4;      // top of the base plinth
+const FY = 0.44;        // top of the interior floor (things stand on this)
+const WALL_H = 3.6;
+const WALL_T = 0.28;
 
-/**
- * Builds a stylized 3D Executive / Coach Avatar Figure inside a Transparent HQ Room
- */
-function buildAvatarFigure(isExecutive = false, accentHex = '#38bdf8') {
-  const fig = new THREE.Group();
-  const suitMat = new THREE.MeshStandardMaterial({
-    color: isExecutive ? 0x0f172a : 0x1e3a8a,
-    roughness: 0.45,
-    metalness: 0.18
-  });
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.68 });
-  const badgeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(accentHex) });
+// ---- Colours: tweak here if the building looks too bright/dark under the day/night light ----
+const COL = {
+  stone: 0xd6dbe2,
+  floor: 0xe6e8ec,
+  wall: 0xf1f3f6,
+  cap: 0x161a21,
+  wood: 0x9c6b3c,
+  woodDark: 0x5a3b22,
+  dark: 0x1a1d25,
+  pave: 0x9aa0a8,
+  lawn: 0x4a9a4e,
+  hedge: 0x2c6b33,
+  planter: 0xf0f2f4,
+  chair: 0x15171c,
+  trunk: 0x6a4a2b,
+  palm: 0x2f8a3c,
+  glowWarm: 0xfff0c4,
+  screen: 0x2f7cf6,
+  glass: 0x9fd6ff
+};
 
-  const legs = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.22, 0.25, 0.95, 10),
-    new THREE.MeshStandardMaterial({ color: 0x090f1f, roughness: 0.7 })
-  );
-  legs.position.y = 0.48;
-  fig.add(legs);
+// ---------- helpers ----------
 
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.68, 5, 10), suitMat);
-  torso.position.y = 1.42;
-  fig.add(torso);
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.27, 12, 10), skinMat);
-  head.position.y = 2.12;
-  fig.add(head);
-
-  const tie = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.46, 0.06), badgeMat);
-  tie.position.set(0, 1.46, 0.31);
-  fig.add(tie);
-
-  return { group: fig, pickMeshes: [torso, head] };
-}
-
-/**
- * Builds a tall heroic 3D Chess Rook Statue on a marble pedestal
- */
-function buildHeroicRookStatue(stoneMat, goldMat, glowMat) {
-  const g = new THREE.Group();
-  const ped = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.9, 1.8), stoneMat);
-  ped.position.y = 0.45;
-  const pedTrim = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.1, 1.86), glowMat);
-  pedTrim.position.y = 0.92;
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.82, 0.45, 14), goldMat);
-  base.position.y = 1.18;
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.58, 1.85, 14), stoneMat);
-  shaft.position.y = 2.3;
-  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.46, 0.26, 14), goldMat);
-  collar.position.y = 3.35;
-  const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.64, 0.56, 0.52, 14), goldMat);
-  turret.position.y = 3.72;
-  g.add(ped, pedTrim, base, shaft, collar, turret);
-
-  const merlonGeo = new THREE.BoxGeometry(0.26, 0.28, 0.26);
-  [
-    [0.42, 0], [-0.42, 0], [0, 0.42], [0, -0.42]
-  ].forEach(([mx, mz]) => {
-    const m = new THREE.Mesh(merlonGeo, goldMat);
-    m.position.set(mx, 4.1, mz);
-    g.add(m);
-  });
-  return g;
-}
-
-/**
- * Builds the complete Flagship 5-Floor Nintavur Chess Union Headquarters Building
- */
-export function buildHeadquartersBuilding(ctx, d) {
-  const {
-    parentGroup,
-    maxAnisotropy = 4,
-    isDark = true,
-    tagPick,
-    officialNodes,
-    floorNodes
-  } = ctx;
-
-  const towerGroup = new THREE.Group();
-  towerGroup.name = 'NCU_Headquarters_Building_v2';
-  towerGroup.position.set(HQ_TOWER_X, 0, HQ_TOWER_Z);
-  parentGroup.add(towerGroup);
-
-  const towerW = 28.0;
-  const towerD = 14.6;
-  const floorH = 4.25;
-  const numFloors = 5;
-  const totalH = floorH * numFloors;
-  const baseH = 1.0;
-
-  // Shared Architectural Materials
-  const obsidianMat = new THREE.MeshStandardMaterial({
-    color: isDark ? 0x091022 : 0x111827,
-    roughness: 0.36,
-    metalness: 0.45
-  });
-  const marbleMat = new THREE.MeshStandardMaterial({
-    color: isDark ? 0xe2e8f0 : 0xf8fafc,
-    roughness: 0.28,
-    metalness: 0.12
-  });
-  const bronzeSteelMat = new THREE.MeshStandardMaterial({
-    color: isDark ? 0x1e293b : 0x334155,
-    roughness: 0.32,
-    metalness: 0.72
-  });
-  const goldMat = new THREE.MeshStandardMaterial({
-    color: 0xf59e0b,
-    roughness: 0.22,
-    metalness: 0.82
-  });
-  const goldGlowMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
-  const cyanGlowMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
-
-  // Crystal-Clear Transparent Architectural Glass
-  const outerGlassMat = new THREE.MeshStandardMaterial({
-    color: isDark ? 0x7dd3fc : 0xbae6fd,
-    roughness: 0.06,
-    metalness: 0.22,
-    transparent: true,
-    opacity: isDark ? 0.14 : 0.19,
-    depthWrite: false,
-    side: THREE.DoubleSide
-  });
-  const innerGlassPartitionMat = new THREE.MeshStandardMaterial({
-    color: 0xbae6fd,
-    roughness: 0.08,
-    metalness: 0.12,
-    transparent: true,
-    opacity: 0.18,
-    depthWrite: false,
-    side: THREE.DoubleSide
-  });
-  const elevatorGlassMat = new THREE.MeshStandardMaterial({
-    color: 0x38bdf8,
-    roughness: 0.08,
-    metalness: 0.28,
-    transparent: true,
-    opacity: 0.24,
-    depthWrite: false,
-    side: THREE.DoubleSide
-  });
-  const slabMat = new THREE.MeshStandardMaterial({
-    color: isDark ? 0x0f1d3d : 0x1e3a8a,
-    roughness: 0.42,
-    metalness: 0.32,
-    transparent: true,
-    opacity: 0.9
-  });
-  const deskMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.42 });
-  const chairMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.55 });
-  const boardAccentMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-
-  // ------------------------------------------------------------------------
-  // 1. CHECKERBOARD MARBLE GRAND COURTYARD & STEPPED PODIUM
-  // ------------------------------------------------------------------------
-  const checkerTex = makeCheckerboardPlazaTexture(isDark);
-  checkerTex.anisotropy = maxAnisotropy;
-  const courtyard = new THREE.Mesh(
-    new THREE.BoxGeometry(towerW + 12.0, 0.26, towerD + 12.5),
-    new THREE.MeshStandardMaterial({ map: checkerTex, roughness: 0.45, metalness: 0.14 })
-  );
-  courtyard.position.set(1.2, 0.13, 2.2);
-  towerGroup.add(courtyard);
-
-  // Illuminated Golden Perimeter Frame around the Checkerboard Courtyard
-  const plazaRimFront = new THREE.Mesh(new THREE.BoxGeometry(towerW + 12.2, 0.12, 0.22), goldGlowMat);
-  plazaRimFront.position.set(1.2, 0.28, 2.2 + (towerD + 12.5) / 2);
-  towerGroup.add(plazaRimFront);
-
-  // Elevated Obsidian & Marble Building Plinth
-  const foundation = new THREE.Mesh(new THREE.BoxGeometry(towerW + 4.4, baseH - 0.26, towerD + 4.8), obsidianMat);
-  foundation.position.set(0.4, 0.26 + (baseH - 0.26) / 2, 0.4);
-  towerGroup.add(foundation);
-
-  // Grand White Marble Front Stairs
-  const step1 = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.32, 3.2), marbleMat);
-  step1.position.set(0, 0.42, towerD / 2 + 2.9);
-  const step2 = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.32, 2.0), marbleMat);
-  step2.position.set(0, 0.72, towerD / 2 + 2.3);
-  const stepGlow = new THREE.Mesh(new THREE.BoxGeometry(10.7, 0.08, 0.12), goldGlowMat);
-  stepGlow.position.set(0, 0.6, towerD / 2 + 4.52);
-  towerGroup.add(step1, step2, stepGlow);
-
-  // Grand Double-Height Golden Entrance Portico Archway
-  const porticoTop = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.48, 4.2), obsidianMat);
-  porticoTop.position.set(0, baseH + 4.2, towerD / 2 + 2.1);
-  const porticoGoldTrim = new THREE.Mesh(new THREE.BoxGeometry(11.0, 0.16, 0.22), goldGlowMat);
-  porticoGoldTrim.position.set(0, baseH + 4.42, towerD / 2 + 4.22);
-  towerGroup.add(porticoTop, porticoGoldTrim);
-
-  const pilGeo = new THREE.CylinderGeometry(0.24, 0.28, 4.2, 14);
-  [-4.6, 4.6].forEach((px) => {
-    const pil = new THREE.Mesh(pilGeo, goldMat);
-    pil.position.set(px, baseH + 2.1, towerD / 2 + 3.6);
-    towerGroup.add(pil);
-  });
-
-  // Flanking Heroic 3D Chess Rook Statues on Marble Pedestals
-  [-7.2, 7.2].forEach((rx) => {
-    const rook = buildHeroicRookStatue(obsidianMat, goldMat, goldGlowMat);
-    rook.position.set(rx, 0.26, towerD / 2 + 4.4);
-    towerGroup.add(rook);
-  });
-
-  // ------------------------------------------------------------------------
-  // 2. ARCHITECTURAL EXOSKELETON COLUMNS & VERTICAL GOLD LIGHT FINS
-  // ------------------------------------------------------------------------
-  const colGeo = new THREE.BoxGeometry(0.75, totalH + 1.0, 0.75);
-  [
-    [-towerW / 2, -towerD / 2],
-    [towerW / 2, -towerD / 2],
-    [-towerW / 2, towerD / 2],
-    [towerW / 2, towerD / 2]
-  ].forEach(([cx, cz]) => {
-    const col = new THREE.Mesh(colGeo, bronzeSteelMat);
-    col.position.set(cx, baseH + (totalH + 1.0) / 2, cz);
-    towerGroup.add(col);
-  });
-
-  // Glowing Vertical Golden Architectural Corner Blades
-  const finGeo = new THREE.BoxGeometry(0.2, totalH + 0.8, 0.36);
-  [-towerW / 2 - 0.38, towerW / 2 + 0.38].forEach((fx) => {
-    const fin = new THREE.Mesh(finGeo, goldGlowMat);
-    fin.position.set(fx, baseH + totalH / 2 + 0.2, towerD / 2 + 0.3);
-    towerGroup.add(fin);
-  });
-
-  // ------------------------------------------------------------------------
-  // 3. PANORAMIC GLASS ELEVATOR TOWER (EAST WING)
-  // ------------------------------------------------------------------------
-  const elevW = 3.8;
-  const elevD = 4.2;
-  const elevX = towerW / 2 + elevW / 2 + 0.35;
-  const elevGlass = new THREE.Mesh(new THREE.BoxGeometry(elevW, totalH + 0.6, elevD), elevatorGlassMat);
-  elevGlass.position.set(elevX, baseH + (totalH + 0.6) / 2, 0);
-  towerGroup.add(elevGlass);
-
-  const railGeo = new THREE.BoxGeometry(0.18, totalH + 1.0, 0.18);
-  [
-    [elevX - elevW / 2, -elevD / 2],
-    [elevX + elevW / 2, -elevD / 2],
-    [elevX - elevW / 2, elevD / 2],
-    [elevX + elevW / 2, elevD / 2]
-  ].forEach(([rx, rz]) => {
-    const rail = new THREE.Mesh(railGeo, bronzeSteelMat);
-    rail.position.set(rx, baseH + (totalH + 1.0) / 2, rz);
-    towerGroup.add(rail);
-  });
-
-  // Glowing Sky-Bridge Connector Bands linking Elevator Shaft to each Floor
-  const elevCab = new THREE.Mesh(new THREE.BoxGeometry(elevW - 0.6, 3.2, elevD - 0.6), obsidianMat);
-  elevCab.position.set(elevX, baseH + floorH * 2.5, 0);
-  const elevCabTop = new THREE.Mesh(new THREE.BoxGeometry(elevW - 0.45, 0.26, elevD - 0.45), cyanGlowMat);
-  elevCabTop.position.set(elevX, baseH + floorH * 2.5 + 1.65, 0);
-  const elevCabBot = new THREE.Mesh(new THREE.BoxGeometry(elevW - 0.45, 0.2, elevD - 0.45), goldGlowMat);
-  elevCabBot.position.set(elevX, baseH + floorH * 2.5 - 1.65, 0);
-  towerGroup.add(elevCab, elevCabTop, elevCabBot);
-
-  // ------------------------------------------------------------------------
-  // 4. FLOORS 1..5 — CANTILEVERED BALCONIES, GLASS ROOMS & LIVE 3D AVATARS
-  // ------------------------------------------------------------------------
-  const floors = Array.isArray(d.towerFloors) ? d.towerFloors : [];
-  floors.forEach((fl) => {
-    const fIdx = fl.floor - 1;
-    const y0 = baseH + fIdx * floorH;
-    const accentColor = new THREE.Color(fl.accent || '#38bdf8');
-    const accentGlowMat = new THREE.MeshBasicMaterial({ color: accentColor });
-
-    // Cantilevered Floor Slab (extends slightly forward as sleek balcony ledge)
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(towerW + 1.2, 0.28, towerD + 1.2), slabMat);
-    slab.position.set(0, y0 + 0.14, 0.2);
-    towerGroup.add(slab);
-
-    // Glowing Wrap-Around Architectural Floor Trim
-    const frontRim = new THREE.Mesh(new THREE.BoxGeometry(towerW + 1.3, 0.16, 0.2), accentGlowMat);
-    frontRim.position.set(0, y0 + 0.22, towerD / 2 + 0.82);
-    towerGroup.add(frontRim);
-
-    // Exterior Transparent Glass Curtain Walls
-    const frontGlass = new THREE.Mesh(new THREE.PlaneGeometry(towerW - 0.5, floorH - 0.3), outerGlassMat);
-    frontGlass.position.set(0, y0 + floorH / 2 + 0.06, towerD / 2);
-    const backGlass = new THREE.Mesh(new THREE.PlaneGeometry(towerW - 0.5, floorH - 0.3), outerGlassMat);
-    backGlass.position.set(0, y0 + floorH / 2 + 0.06, -towerD / 2);
-    const leftGlass = new THREE.Mesh(new THREE.PlaneGeometry(towerD - 0.5, floorH - 0.3), outerGlassMat);
-    leftGlass.rotation.y = Math.PI / 2;
-    leftGlass.position.set(-towerW / 2, y0 + floorH / 2 + 0.06, 0);
-    const rightGlass = new THREE.Mesh(new THREE.PlaneGeometry(towerD - 0.5, floorH - 0.3), outerGlassMat);
-    rightGlass.rotation.y = Math.PI / 2;
-    rightGlass.position.set(towerW / 2, y0 + floorH / 2 + 0.06, 0);
-    towerGroup.add(frontGlass, backGlass, leftGlass, rightGlass);
-
-    // Side Floor Directory Badge (F1..F5)
-    const badgeTex = makeFloorBadgeTexture({
-      code: fl.code,
-      title: fl.title,
-      accent: fl.accent
+/** Splits the run [a,b] into solid segments, leaving out the door gaps. */
+function segments(a, b, gaps) {
+  const out = [];
+  let cur = a;
+  [...gaps]
+    .sort((g1, g2) => g1[0] - g2[0])
+    .forEach(([g0, g1]) => {
+      if (g0 > cur) out.push([cur, g0]);
+      cur = Math.max(cur, g1);
     });
-    badgeTex.anisotropy = maxAnisotropy;
-    const badgeMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(5.2, 1.62),
-      new THREE.MeshBasicMaterial({ map: badgeTex })
+  if (cur < b) out.push([cur, b]);
+  return out;
+}
+
+/** Builds one InstancedMesh from a list of {x,y,z,ry,sx,sy,sz,color}. */
+function makeInstanced(geo, mat, list) {
+  const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length));
+  mesh.count = list.length;
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  const p = new THREE.Vector3();
+  const s = new THREE.Vector3();
+  const c = new THREE.Color();
+  list.forEach((it, i) => {
+    q.setFromEuler(e.set(0, it.ry || 0, 0));
+    p.set(it.x, it.y, it.z);
+    s.set(it.sx ?? 1, it.sy ?? 1, it.sz ?? 1);
+    m.compose(p, q, s);
+    mesh.setMatrixAt(i, m);
+    if (it.color !== undefined) mesh.setColorAt(i, c.set(it.color));
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  return mesh;
+}
+
+/** Small gradient "display" texture (one 256x96 canvas, created once). */
+function makeScreenTexture(maxAnisotropy) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 96;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 256, 96);
+  grad.addColorStop(0, '#0b2a7a');
+  grad.addColorStop(0.5, '#1d6fe8');
+  grad.addColorStop(1, '#59b4ff');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 96);
+  g.strokeStyle = 'rgba(255,255,255,0.65)';
+  g.lineWidth = 3;
+  g.beginPath();
+  g.moveTo(0, 70);
+  g.bezierCurveTo(70, 10, 140, 110, 256, 30);
+  g.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = maxAnisotropy;
+  return t;
+}
+
+// ---------- main builder ----------
+
+export function createHeadquartersBuilding({ maxAnisotropy = 4 } = {}) {
+  const group = new THREE.Group();
+  group.name = 'HeadquartersBuilding';
+  group.position.set(HQ_X, 0, HQ_Z);
+
+  const solid = []; // walls, tables, steps, hedges ... (1 draw call)
+  const glow = [];  // screens + LED strips             (1 draw call)
+  const glass = []; // windows + doors                 (1 draw call)
+  const chairs = [];
+  const palms = [];
+
+  // y = BOTTOM of the box, (x,z) = centre
+  const box = (list, x, y, z, w, h, d, color) =>
+    list.push({ x, y: y + h / 2, z, sx: w, sy: h, sz: d, color });
+
+  // Wall running along X at depth z, from xa to xb (with optional door gaps)
+  const wallX = (z, xa, xb, gaps = [], h = WALL_H) => {
+    segments(xa, xb, gaps).forEach(([a, b]) => {
+      box(solid, (a + b) / 2, FLOOR, z, b - a, h, WALL_T, COL.wall);
+      box(solid, (a + b) / 2, FLOOR + h, z, b - a, 0.07, WALL_T + 0.08, COL.cap);
+    });
+  };
+  // Wall running along Z at position x, from za to zb
+  const wallZ = (x, za, zb, gaps = [], h = WALL_H) => {
+    segments(za, zb, gaps).forEach(([a, b]) => {
+      box(solid, x, FLOOR, (a + b) / 2, WALL_T, h, b - a, COL.wall);
+      box(solid, x, FLOOR + h, (a + b) / 2, WALL_T + 0.08, 0.07, b - a, COL.cap);
+    });
+  };
+
+  // ===== 1. Base, floor, forecourt, steps =====
+  box(solid, 0, 0, 0, W + 3, FLOOR, D + 3, COL.stone);
+  box(solid, 0, FLOOR, 0, W - 0.4, FY - FLOOR, D - 0.4, COL.floor);
+  // entrance steps (3 treads) + paved forecourt
+  box(solid, 0, 0, 21.05, 14, 0.27, 1.1, COL.stone);
+  box(solid, 0, 0, 22.15, 14, 0.14, 1.1, COL.stone);
+  box(solid, 0, 0, 23.25, 14, 0.06, 1.1, COL.stone);
+  box(solid, 0, 0, 28.5, 22, 0.06, 10.2, COL.pave);
+
+  // ===== 2. Outer walls (cutaway height, no roof) =====
+  wallX(-HD, -HW, HW);                 // back
+  wallZ(-HW, -HD, HD);                 // left
+  wallZ(HW, -HD, HD);                  // right
+  wallX(HD, -HW, HW, [[-6, 6]], 1.0);  // front: low wall with entrance gap
+  // front glazing above the low wall
+  [[-HW, -6], [6, HW]].forEach(([a, b]) => {
+    box(glass, (a + b) / 2, FLOOR + 1.0, HD, b - a, WALL_H - 1.0, 0.06, COL.glass);
+  });
+  for (let x = -27.5; x <= 27.5; x += 5) {
+    if (Math.abs(x) < 6.5) continue;
+    box(solid, x, FLOOR + 1.0, HD, 0.25, WALL_H - 1.0, 0.3, COL.wall);
+  }
+  box(solid, 0, FLOOR + WALL_H, HD, W, 0.12, 0.4, COL.cap); // front top beam
+  box(glass, 0, FLOOR, HD, 12, 3.0, 0.05, COL.glass);       // entrance glass doors
+  box(solid, 0, FLOOR + 3.0, HD, 12.4, 0.6, 0.35, COL.wall); // lintel
+
+  // ===== 3. Side wings: 4 meeting rooms each side =====
+  const roomZ = [-15.25, -7.75, -0.25, 7.25];
+  const doorGaps = roomZ.map((z) => [z - 1.1, z + 1.1]);
+  [-1, 1].forEach((s) => {
+    const x0 = Math.min(s * 14.5, s * HW);
+    const x1 = Math.max(s * 14.5, s * HW);
+    wallZ(s * 14.5, -HD, 11, doorGaps);          // corridor wall with doors
+    [-11.5, -4, 3.5, 11].forEach((z) => wallX(z, x0, x1)); // room dividers
+    const cx = s * 22.25;
+    roomZ.forEach((rz) => {
+      // table
+      box(solid, cx, FY, rz, 6, 0.72, 0.7, COL.woodDark);
+      box(solid, cx, FY + 0.72, rz, 8.4, 0.1, 2.2, COL.wood);
+      // 12 chairs (6 per side)
+      for (let i = 0; i < 6; i++) {
+        const x = cx + (i - 2.5) * 1.35;
+        chairs.push({ x, y: FY, z: rz + 1.75, ry: Math.PI });
+        chairs.push({ x, y: FY, z: rz - 1.75, ry: 0 });
+      }
+      // wall display
+      box(glow, s * (HW - 0.22), FY + 1.0, rz, 0.06, 1.5, 3.2, COL.screen);
+    });
+  });
+
+  // ===== 4. Lobby: reception desk + planters =====
+  box(solid, 0, FY, 14.5, 8, 1.1, 1.3, COL.wood);
+  box(solid, 0, FY + 1.1, 14.5, 8.2, 0.08, 1.5, COL.dark);
+  box(glow, 0, FY + 0.05, 15.2, 7.6, 0.07, 0.06, COL.glowWarm);
+  [[-11, 15.5], [11, 15.5], [-5, 9.6], [5, 9.6], [-26.5, 15], [26.5, 15]].forEach(([px, pz]) => {
+    box(solid, px, FY, pz, 1.1, 0.7, 1.1, COL.planter);
+    box(solid, px, FY + 0.7, pz, 0.9, 1.0, 0.9, COL.hedge);
+  });
+
+  // ===== 5. Entrance canopy + columns =====
+  const canopyY = FLOOR + 4.6;
+  box(solid, 0, canopyY, 24, 17, 0.7, 9.5, COL.wall);
+  box(solid, 0, canopyY + 0.7, 24, 17.2, 0.08, 9.7, COL.cap);
+  box(glow, 0, canopyY - 0.05, 28.7, 16.6, 0.06, 0.08, COL.glowWarm);
+  [[-7, 19.8], [7, 19.8], [-7, 27.7], [7, 27.7]].forEach(([x, z]) => {
+    const base = z > 25 ? 0.06 : FLOOR;
+    box(solid, x, base, z, 1.0, canopyY - base, 1.0, COL.wall);
+  });
+
+  // ===== 6. Landscaping (all instanced) =====
+  [-1, 1].forEach((s) => {
+    const cx = s * 19;
+    box(solid, cx, 0, 26, 21.6, 0.2, 9.8, COL.stone);          // curb
+    box(solid, cx, 0.2, 26, 21, 0.06, 9.2, COL.lawn);          // lawn bed
+    box(solid, cx, 0.26, 22.4, 20, 0.9, 1.3, COL.hedge);       // inner hedge row
+    box(solid, cx, 0.26, 29.6, 20, 0.9, 1.3, COL.hedge);       // outer hedge row
+    [13, 19, 25].forEach((px) => palms.push([s * px, 26, 0.26]));
+    box(solid, s * (HW + 2.2), 0, 0, 1.3, 1.0, D, COL.hedge);  // side hedge
+    for (let z = -17; z <= 17; z += 6.8) palms.push([s * (HW + 4.8), z, 0]);
+  });
+  [-24, -8, 8, 24].forEach((x) => palms.push([x, -HD - 2.5, 0]));
+
+  // ===== 7. Turn batches into instanced meshes =====
+  const solidMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, metalness: 0.04 });
+  const glowMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff, roughness: 0.05, metalness: 0.1,
+    transparent: true, opacity: 0.22, depthWrite: false
+  });
+  const unitBox = new THREE.BoxGeometry(1, 1, 1);
+
+  group.add(makeInstanced(unitBox, solidMat, solid));
+  group.add(makeInstanced(unitBox, glowMat, glow));
+  const glassMesh = makeInstanced(unitBox, glassMat, glass);
+  glassMesh.renderOrder = 2; // draw after opaque things so it blends correctly
+  group.add(glassMesh);
+
+  // chairs: one merged geometry, one draw call for ~120 chairs
+  const chairGeo = mergeGeometries([
+    new THREE.BoxGeometry(0.62, 0.08, 0.62).translate(0, 0.46, 0),
+    new THREE.BoxGeometry(0.62, 0.75, 0.08).translate(0, 0.88, -0.3),
+    new THREE.BoxGeometry(0.1, 0.42, 0.1).translate(0, 0.21, 0)
+  ]);
+
+  // ===== 8. Central round chamber =====
+  const RZ = -3;   // rotunda centre z
+  const R = 10.5;  // rotunda radius
+
+  // chairs around the round table, all facing the centre
+  const nCh = 26;
+  for (let i = 0; i < nCh; i++) {
+    const th = (i / nCh) * Math.PI * 2;
+    const dx = -Math.cos(th);
+    const dz = -Math.sin(th);
+    chairs.push({ x: Math.cos(th) * 7.2, y: FY, z: RZ + Math.sin(th) * 7.2, ry: Math.atan2(dx, dz) });
+  }
+  group.add(makeInstanced(chairGeo, new THREE.MeshStandardMaterial({ color: COL.chair, roughness: 0.6 }), chairs));
+
+  // ring wall: solid back half + glass front half
+  const ringSolid = new THREE.Mesh(
+    new THREE.CylinderGeometry(R, R, WALL_H, 64, 1, true, Math.PI / 2, Math.PI),
+    new THREE.MeshStandardMaterial({ color: COL.wall, roughness: 0.7, side: THREE.DoubleSide })
+  );
+  ringSolid.position.set(0, FLOOR + WALL_H / 2, RZ);
+  const ringGlass = new THREE.Mesh(
+    new THREE.CylinderGeometry(R, R, WALL_H, 64, 1, true, -Math.PI / 2, Math.PI),
+    new THREE.MeshStandardMaterial({
+      color: COL.glass, roughness: 0.05, transparent: true, opacity: 0.2,
+      side: THREE.DoubleSide, depthWrite: false
+    })
+  );
+  ringGlass.position.copy(ringSolid.position);
+  ringGlass.renderOrder = 2;
+  const ringCap = new THREE.Mesh(
+    new THREE.TorusGeometry(R, 0.05, 6, 64),
+    new THREE.MeshBasicMaterial({ color: COL.cap })
+  );
+  ringCap.rotation.x = Math.PI / 2;
+  ringCap.position.set(0, FLOOR + WALL_H, RZ);
+
+  // floor disc, emblem, glowing ring
+  const discMat = new THREE.MeshStandardMaterial({ color: 0xf3f4f6, roughness: 0.5 });
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(R - 0.2, 48), discMat);
+  disc.rotation.x = -Math.PI / 2;
+  disc.position.set(0, FY + 0.01, RZ);
+  const emblem = new THREE.Mesh(
+    new THREE.CircleGeometry(3.3, 40),
+    new THREE.MeshStandardMaterial({ color: 0xece8dc, roughness: 0.5 })
+  );
+  emblem.rotation.x = -Math.PI / 2;
+  emblem.position.set(0, FY + 0.02, RZ);
+  const emblemCore = new THREE.Mesh(
+    new THREE.CircleGeometry(1.2, 32),
+    new THREE.MeshStandardMaterial({ color: 0xd8d1bf, roughness: 0.5 })
+  );
+  emblemCore.rotation.x = -Math.PI / 2;
+  emblemCore.position.set(0, FY + 0.03, RZ);
+  const glowRing = new THREE.Mesh(
+    new THREE.RingGeometry(3.4, 3.55, 56),
+    new THREE.MeshBasicMaterial({ color: COL.glowWarm, toneMapped: false })
+  );
+  glowRing.rotation.x = -Math.PI / 2;
+  glowRing.position.set(0, FY + 0.04, RZ);
+
+  // big round table (lathe ring + base ring)
+  const lathe = (r0, r1, h) =>
+    new THREE.LatheGeometry(
+      [new THREE.Vector2(r0, 0), new THREE.Vector2(r1, 0), new THREE.Vector2(r1, h), new THREE.Vector2(r0, h), new THREE.Vector2(r0, 0)],
+      56
     );
-    badgeMesh.position.set(-towerW / 2 - 3.3, y0 + floorH * 0.52, towerD / 2 - 0.3);
-    towerGroup.add(badgeMesh);
-    tagPick(badgeMesh, { type: 'tower_floor', floorData: fl });
+  const tableTop = new THREE.Mesh(
+    lathe(3.8, 6.4, 0.12),
+    new THREE.MeshStandardMaterial({ color: COL.wood, roughness: 0.5, side: THREE.DoubleSide })
+  );
+  tableTop.position.set(0, FY + 0.72, RZ);
+  const tableBase = new THREE.Mesh(
+    lathe(4.4, 5.6, 0.72),
+    new THREE.MeshStandardMaterial({ color: COL.woodDark, roughness: 0.6, side: THREE.DoubleSide })
+  );
+  tableBase.position.set(0, FY, RZ);
 
-    // Transparent Interior Rooms across this Floor
-    const rooms = fl.rooms || [];
-    const roomCount = Math.max(2, rooms.length);
-    const roomW = (towerW - 0.8) / roomCount;
+  // big display on the back of the chamber
+  const bigScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(7, 2.6),
+    new THREE.MeshBasicMaterial({ map: makeScreenTexture(maxAnisotropy), toneMapped: false })
+  );
+  bigScreen.position.set(0, FY + 1.9, RZ - R + 0.25);
 
-    for (let div = 1; div < roomCount; div++) {
-      const dx = -towerW / 2 + 0.4 + div * roomW;
-      const part = new THREE.Mesh(new THREE.PlaneGeometry(towerD - 0.8, floorH - 0.35), innerGlassPartitionMat);
-      part.rotation.y = Math.PI / 2;
-      part.position.set(dx, y0 + floorH / 2 + 0.06, 0);
-      towerGroup.add(part);
+  group.add(ringSolid, ringGlass, ringCap, disc, emblem, emblemCore, glowRing, tableTop, tableBase, bigScreen);
 
-      const mul = new THREE.Mesh(new THREE.BoxGeometry(0.09, floorH - 0.3, 0.09), accentGlowMat);
-      mul.position.set(dx, y0 + floorH / 2 + 0.06, towerD / 2 + 0.04);
-      towerGroup.add(mul);
-    }
+  // ===== 9. Palms (2 draw calls for all palms) =====
+  const trunkList = [];
+  const crownList = [];
+  palms.forEach(([x, z, gy], i) => {
+    const sc = 0.85 + (i % 4) * 0.12;
+    trunkList.push({ x, y: gy + 2.25 * sc, z, sx: sc, sy: sc, sz: sc });
+    crownList.push({
+      x, y: gy + 4.6 * sc, z, ry: i * 1.3,
+      sx: 1.35 * sc, sy: 0.5 * sc, sz: 1.35 * sc
+    });
+  });
+  group.add(
+    makeInstanced(
+      new THREE.CylinderGeometry(0.16, 0.26, 4.5, 6),
+      new THREE.MeshStandardMaterial({ color: COL.trunk, roughness: 0.9 }),
+      trunkList
+    ),
+    makeInstanced(
+      new THREE.DodecahedronGeometry(1.6, 0),
+      new THREE.MeshStandardMaterial({ color: COL.palm, roughness: 0.8 }),
+      crownList
+    )
+  );
 
-    rooms.forEach((rm, rIdx) => {
-      const rx = -towerW / 2 + 0.4 + roomW * (rIdx + 0.5);
+  // Static building: freeze matrices so Three.js does zero per-frame work for it.
+  group.updateMatrixWorld(true);
+  group.traverse((o) => { o.matrixAutoUpdate = false; });
 
-      const ceilLight = new THREE.Mesh(
-        new THREE.PlaneGeometry(Math.min(4.2, roomW * 0.55), 1.8),
-        new THREE.MeshBasicMaterial({ color: 0xe0f2fe, side: THREE.DoubleSide })
-      );
-      ceilLight.rotation.x = Math.PI / 2;
-      ceilLight.position.set(rx, y0 + floorH - 0.06, 0);
-      towerGroup.add(ceilLight);
-
-      const deskW = Math.min(3.6, roomW * 0.52);
-      const desk = new THREE.Mesh(new THREE.BoxGeometry(deskW, 0.82, 1.5), deskMat);
-      desk.position.set(rx, y0 + 0.28 + 0.41, 0.6);
-      towerGroup.add(desk);
-
-      const miniBoard = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.05, 0.88), boardAccentMat);
-      miniBoard.position.set(rx, y0 + 0.28 + 0.85, 0.6);
-      towerGroup.add(miniBoard);
-
-      const chair = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.25, 0.9), chairMat);
-      chair.position.set(rx, y0 + 0.28 + 0.62, -0.85);
-      towerGroup.add(chair);
-
-      const plaqueW = Math.min(6.2, roomW * 0.84);
-      const plaqueH = plaqueW * (230 / 560);
-      const plaqueTex = makeTowerRoomPlaqueTexture({
-        roomNumber: rm.roomNumber,
-        occupant: rm.occupant,
-        suggestedPost: rm.suggestedPost,
-        accent: fl.accent,
-        maxAnisotropy
-      });
-      const plaqueMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(plaqueW, plaqueH),
-        new THREE.MeshBasicMaterial({ map: plaqueTex, transparent: true })
-      );
-      plaqueMesh.position.set(rx, y0 + floorH - plaqueH / 2 - 0.24, towerD / 2 + 0.16);
-      towerGroup.add(plaqueMesh);
-
-      const roomHit = new THREE.Mesh(
-        new THREE.BoxGeometry(roomW - 0.25, floorH - 0.35, 1.2),
-        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
-      );
-      roomHit.position.set(rx, y0 + floorH / 2, towerD / 2 - 0.2);
-      roomHit.userData.frameMesh = plaqueMesh;
-      towerGroup.add(roomHit);
-
-      const worldRoomPos = new THREE.Vector3(HQ_TOWER_X + rx, y0 + floorH * 0.5, HQ_TOWER_Z + towerD / 2);
-
-      if (rm.occupant) {
-        const { group: avatarGrp, pickMeshes } = buildAvatarFigure(rm.occupant.isExecutive, fl.accent);
-        avatarGrp.position.set(rx, y0 + 0.28, -0.35);
-        towerGroup.add(avatarGrp);
-
-        const occPayload = {
-          type: 'tower_occupant',
-          occupant: rm.occupant,
-          floorData: fl,
-          room: rm,
-          worldPos: worldRoomPos
-        };
-        tagPick(plaqueMesh, occPayload);
-        tagPick(roomHit, occPayload);
-        pickMeshes.forEach((m) => tagPick(m, occPayload));
-        officialNodes.set(rm.occupant.id, { pos: worldRoomPos, occupant: rm.occupant, floor: fl.floor });
-      } else {
-        const vacPayload = {
-          type: 'tower_vacant_room',
-          floorData: fl,
-          room: rm,
-          worldPos: worldRoomPos
-        };
-        tagPick(plaqueMesh, vacPayload);
-        tagPick(roomHit, vacPayload);
+  const dispose = () => {
+    group.traverse((o) => {
+      if (o.isInstancedMesh) o.dispose();
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) {
+        const ms = Array.isArray(o.material) ? o.material : [o.material];
+        ms.forEach((m) => {
+          if (m.map) m.map.dispose();
+          m.dispose();
+        });
       }
     });
+    group.clear();
+  };
 
-    floorNodes.set(fl.floor, {
-      floor: fl.floor,
-      pos: new THREE.Vector3(HQ_TOWER_X, y0 + floorH * 0.5, HQ_TOWER_Z),
-      floorData: fl
-    });
-  });
-
-  // ------------------------------------------------------------------------
-  // 5. ROOFTOP SKY-PAVILION, GIANT GOLDEN CHESS CROWN & SPIRE BEACON
-  // ------------------------------------------------------------------------
-  const roofY = baseH + totalH;
-  const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(towerW + 2.2, 0.58, towerD + 2.2), obsidianMat);
-  roofSlab.position.set(0, roofY + 0.29, 0.2);
-  towerGroup.add(roofSlab);
-
-  // Elevator penthouse cap with cyan beacon ring
-  const elevCap = new THREE.Mesh(new THREE.BoxGeometry(elevW + 0.6, 1.1, elevD + 0.6), obsidianMat);
-  elevCap.position.set(elevX, roofY + 0.55, 0);
-  const elevCapRing = new THREE.Mesh(new THREE.BoxGeometry(elevW + 0.7, 0.16, elevD + 0.7), cyanGlowMat);
-  elevCapRing.position.set(elevX, roofY + 1.12, 0);
-  towerGroup.add(elevCap, elevCapRing);
-
-  // Glass Sky-Terrace Balustrades
-  const railH = 1.25;
-  const frontRail = new THREE.Mesh(new THREE.PlaneGeometry(towerW + 1.8, railH), outerGlassMat);
-  frontRail.position.set(0, roofY + 0.58 + railH / 2, towerD / 2 + 1.0);
-  const backRail = new THREE.Mesh(new THREE.PlaneGeometry(towerW + 1.8, railH), outerGlassMat);
-  backRail.position.set(0, roofY + 0.58 + railH / 2, -towerD / 2 - 0.6);
-  towerGroup.add(frontRail, backRail);
-
-  const roofGold = new THREE.Mesh(new THREE.BoxGeometry(towerW + 2.3, 0.2, 0.24), goldGlowMat);
-  roofGold.position.set(0, roofY + 0.62, towerD / 2 + 1.28);
-  towerGroup.add(roofGold);
-
-  // Giant Rooftop Golden Chess King Crown Spire (Iconic Landmark Silhouette!)
-  const spireBase = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.8, 1.4, 16), obsidianMat);
-  spireBase.position.set(0, roofY + 1.25, -2.6);
-  const crownCup = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 1.15, 1.6, 16), goldMat);
-  crownCup.position.set(0, roofY + 2.75, -2.6);
-  const spireMast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.3, 6.2, 12), goldMat);
-  spireMast.position.set(0, roofY + 6.4, -2.6);
-  const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.7, 0.32), goldGlowMat);
-  crossV.position.set(0, roofY + 9.9, -2.6);
-  const crossH = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.32, 0.32), goldGlowMat);
-  crossH.position.set(0, roofY + 10.15, -2.6);
-  towerGroup.add(spireBase, crownCup, spireMast, crossV, crossH);
-
-  // Monumental NINTAVUR CHESS UNION Crown Signboard
-  const crownTex = makeTowerCrownTexture(d.company || 'NINTAVUR CHESS UNION', (d.officials || []).length);
-  crownTex.anisotropy = maxAnisotropy;
-  const crownBoard = new THREE.Mesh(
-    new THREE.PlaneGeometry(25.4, 5.1),
-    new THREE.MeshBasicMaterial({ map: crownTex })
-  );
-  crownBoard.position.set(0, roofY + 3.25, towerD / 2 + 0.45);
-  towerGroup.add(crownBoard);
-  tagPick(crownBoard, { type: 'tower_root' });
-
-  return towerGroup;
+  return { group, dispose };
 }
