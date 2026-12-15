@@ -327,12 +327,6 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
                   tooltip: 'View & edit your Coach Profile, attendance & photo'
                 },
                 {
-                  id: 'dashboard',
-                  label: 'Dashboard',
-                  icon: 'layout-dashboard',
-                  tooltip: 'Branch Overview & 3D Arena'
-                },
-                {
                   id: 'branches_coaches',
                   label: 'My Branch & Attendance',
                   icon: 'building',

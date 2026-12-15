@@ -3423,6 +3423,9 @@ html:not([data-theme="dark"]) .kpi-card-creative:nth-child(4n + 4)::before {
   #top-header-container .erp-top-header #header-user-avatar-btn:active {
     transform: scale(0.94) !important;
   }
+  #top-header-container .erp-top-header.is-portal-restricted #sidebar-hamburger-btn {
+    display: none !important;
+  }
   html[data-theme="dark"] #top-header-container .erp-top-header #sidebar-hamburger-btn,
   html[data-theme="dark"] #top-header-container .erp-top-header #header-alerts-btn,
   html[data-theme="dark"] #top-header-container .erp-top-header #header-user-avatar-btn {

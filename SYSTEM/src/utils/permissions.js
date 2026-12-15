@@ -76,7 +76,7 @@ export const ROLE_PRESETS = {
   },
   branch_admin: {
     label: 'Branch Admin (Assigned Branch Only)',
-    pages: ['coach_portal', 'dashboard', 'branches_coaches', 'customers', 'tournaments', 'feedback_chat', 'ncu_coaches', 'ncu_shopping'],
+    pages: ['coach_portal', 'branches_coaches', 'customers', 'tournaments', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'],
     actions: ['customers.manage', 'branches.manage', 'coaches.manage', 'tournaments.manage']
   },
   coach: {
@@ -170,7 +170,7 @@ export function getAllowedPages(user) {
     return ['coach_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];
   }
   if (isBranchAdminRole(user)) {
-    return ['coach_portal', 'dashboard', 'branches_coaches', 'customers', 'tournaments', 'feedback_chat', 'ncu_coaches', 'ncu_shopping'];
+    return ['coach_portal', 'branches_coaches', 'customers', 'tournaments', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];
   }
   const r = String(user.role || '').toLowerCase().trim();
   if (Array.isArray(user.allowedPages) && (user.allowedPages.length > 0 || user.explicitPermissions || r === 'custom')) {
@@ -204,7 +204,7 @@ export function getAllowedActions(user) {
 export function getDefaultPageForUser(user) {
   if (!user) return 'dashboard';
   if (isStudentRole(user)) return 'student_portal';
-  if (isCoachRole(user)) {
+  if (isCoachRole(user) || isBranchAdminRole(user)) {
     const allowedCoach = getAllowedPages(user);
     return allowedCoach.includes('coach_portal') ? 'coach_portal' : (allowedCoach[0] || 'coach_portal');
   }

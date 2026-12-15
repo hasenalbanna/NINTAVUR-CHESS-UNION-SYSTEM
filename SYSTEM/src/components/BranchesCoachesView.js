@@ -149,6 +149,9 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
   if (!selectedBranchId || !branches.some(b => b.id === selectedBranchId)) {
     selectedBranchId = branches[0]?.id || null;
   }
+  if (!tabOptions.subTab && store.isBranchAdmin?.() && branches.length === 1 && activeSubTab === 'branches') {
+    activeSubTab = 'attendance';
+  }
 
   const activeBranch = branches.find(b => b.id === selectedBranchId) || branches[0] || null;
   const allBranchStudents = activeBranch
@@ -243,7 +246,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         }
         ${COACH_SECTION_STYLES}
       </style>
-      ${renderPageHeader({
+      ${activeSubTab !== 'attendance' ? renderPageHeader({
         title: 'Branches, Coaches & Chess Tables',
         description: 'Manage academy branches, FIDE coaches, and mark face-to-face double-sided table attendance.',
         breadcrumbs: ['Main', 'Branches, Coaches & Tables'],
@@ -254,7 +257,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             <button type="button" class="ds-tab ${activeSubTab === 'coaches' ? 'is-active' : ''}" id="bc-tab-coaches">${Icon('users', { size: 14 })}<span class="bc-lbl-full">Coaches &amp; Leadership (${coaches.length})</span><span class="bc-lbl-short">Coaches (${coaches.length})</span></button>
           </div>
         `
-      })}
+      }) : ''}
 
       ${activeSubTab === 'attendance' ? `
         <style>
@@ -460,20 +463,21 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               height: 12px !important;
             }
           }
-          /* Chess Cover Hero Banner (Light & Dark Mode Fade) */
+          /* Chess Cover Hero Banner (Light & Dark Mode Fade) — Starts from very top */
           .ncu-br-cover {
             position: relative;
-            border-radius: 16px;
+            margin: -12px 0 4px;
+            border-radius: 0 0 22px 22px;
             overflow: hidden;
-            min-height: 168px;
+            min-height: 205px;
             display: flex;
             flex-direction: column;
-            justify-content: flex-end;
-            padding: 18px 18px 14px;
+            justify-content: space-between;
+            padding: 16px 20px 16px;
             background-image: url('/assets/ncu_branch_chess_cover.jpg');
             background-size: cover;
-            background-position: center 38%;
-            border: 1px solid var(--ds-border);
+            background-position: center 35%;
+            border-bottom: 1px solid var(--ds-border);
             box-shadow: 0 12px 32px rgba(2, 6, 23, 0.16);
           }
           .ncu-br-cover::before {
@@ -547,7 +551,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             .ncu-br-mini-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
           }
           @media (max-width: 640px) {
-            .ncu-br-cover { min-height: 148px; padding: 14px 12px 12px; }
+            .ncu-br-cover { margin: -10px 0 4px; min-height: 185px; padding: 12px 12px 12px; border-radius: 0 0 20px 20px; }
             .ncu-br-cover-title { font-size: 16.5px; }
           }
         </style>
@@ -555,6 +559,18 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         <div class="pk-branch-sections" style="width:100%;max-width:100%;min-width:0;overflow-x:hidden;">
         <!-- Chess Cover Hero Banner + Clean Branch Switcher -->
         <section class="ncu-br-cover" aria-label="Branch cover header">
+          ${!store.isBranchAdmin?.() || branches.length > 1 ? `
+            <div style="position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:14px;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <button type="button" id="bc-tab-branches" style="display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;background:rgba(15,23,42,0.68);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,0.22);color:#ffffff;font-size:11.5px;font-weight:700;cursor:pointer;">
+                  ${Icon('chevron-left', { size: 13 })}<span>Branches (${branches.length})</span>
+                </button>
+                <button type="button" id="bc-tab-coaches" style="display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;background:rgba(15,23,42,0.58);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,0.2);color:#f1f5f9;font-size:11.5px;font-weight:700;cursor:pointer;">
+                  ${Icon('users', { size: 13 })}<span>Coaches (${coaches.length})</span>
+                </button>
+              </div>
+            </div>
+          ` : '<div style="height:24px;"></div>'}
           <div class="ncu-br-cover-content">
             <div class="ncu-br-cover-top">
               <div style="min-width:0;">

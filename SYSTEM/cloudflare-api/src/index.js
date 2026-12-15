@@ -1080,6 +1080,25 @@ export default {
               (cleanAuthEmail && String(c.email || '').toLowerCase().trim() === cleanAuthEmail);
           });
           const myCoachIds = new Set(myCoaches.map(c => String(c.id || '')));
+          const allCoachesForBranchAdmin = (collections.coaches || []).filter(Boolean).map(c => {
+            if (myCoachIds.has(String(c.id || ''))) return c;
+            return {
+              id: c.id,
+              name: c.name,
+              post: c.post || 'FIDE Coach',
+              fideTitle: c.fideTitle || '',
+              fideRating: c.fideRating,
+              fideId: c.fideId || '',
+              branchId: c.branchId || '',
+              branchName: c.branchName || '',
+              photoUrl: c.photoUrl || c.photo || '',
+              specialization: c.specialization || '',
+              experienceYears: c.experienceYears,
+              qualifications: c.qualifications || '',
+              towerFloor: c.towerFloor || 2,
+              createdAt: c.createdAt || ''
+            };
+          });
 
           const myStudents = (collections.customers || []).filter(s =>
             s && (allowedSet.has(String(s.branchId || '')) || myBranchNames.has(String(s.branchName || '').toLowerCase().trim()))
@@ -1088,7 +1107,7 @@ export default {
 
           const scopedCollections = {
             branches: myBranches,
-            coaches: myCoaches,
+            coaches: allCoachesForBranchAdmin,
             customers: myStudents,
             classSchedules: (collections.classSchedules || []).filter(cs =>
               cs && (allowedSet.has(String(cs.branchId || '')) || myBranchNames.has(String(cs.branchName || '').toLowerCase().trim()))
