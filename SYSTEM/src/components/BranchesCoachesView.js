@@ -125,6 +125,12 @@ function countUnpaidMonths(stu) {
 
 export function renderBranchesCoachesView(container, tabOptions = {}) {
   if (tabOptions.subTab) activeSubTab = tabOptions.subTab;
+  if (tabOptions.openAddCoach) {
+    activeSubTab = 'coaches';
+    editingCoachId = null;
+    selectedCoachProfileId = null;
+    showCoachForm = true;
+  }
   if (tabOptions.coachId) {
     activeSubTab = 'coaches';
     if (tabOptions.editCoach) {

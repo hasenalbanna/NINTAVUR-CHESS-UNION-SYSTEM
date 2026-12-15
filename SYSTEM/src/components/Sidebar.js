@@ -70,6 +70,20 @@ export const NAV_GROUPS = [
         }
       },
       {
+        id: 'coaches_hub',
+        label: 'Coaches',
+        tooltip: 'Coaches Directory & All Name / Profile Change Requests',
+        icon: 'award',
+        getBadge: (store) => {
+          const pending = (store?.profileChangeRequests || []).filter(r => r && r.status === 'Pending').length;
+          const count = (store?.coaches || []).filter(c => c && c.name).length;
+          if (pending > 0) {
+            return { count: pending, type: 'danger', title: `${pending} Pending Name / Profile Change Requests (${count} Coaches)` };
+          }
+          return count > 0 ? { count, type: 'neutral', title: `${count} Academy Coaches` } : null;
+        }
+      },
+      {
         id: 'branches_coaches',
         label: 'Branches & Coaches',
         tooltip: 'Branches, Coaches & Chess Tables',

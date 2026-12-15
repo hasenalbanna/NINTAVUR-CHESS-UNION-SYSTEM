@@ -11,6 +11,7 @@ export const ALL_SYSTEM_PAGES = [
   { id: 'ncu_shopping', label: 'NCU Shopping Store' },
   { id: 'feedback_chat', label: 'Feedback, Suggestions & Chat' },
   { id: 'branches_coaches', label: 'Branches, Coaches & Tables' },
+  { id: 'coaches_hub', label: 'Coaches & Profile Requests' },
   { id: 'tournaments', label: 'Tournaments & Pairings' },
   { id: 'customers', label: 'Students & FIDE CRM' },
   { id: 'quotations', label: 'Quotations & Estimates' },
@@ -156,8 +157,8 @@ export function getAllowedPages(user) {
   if (isAdminRole(user)) {
     if (user.explicitPermissions === true && Array.isArray(user.allowedPages)) {
       const legacyAllCount = user.allowedPages.length;
-      if (legacyAllCount >= 17 && (!user.allowedPages.includes('feedback_chat') || !user.allowedPages.includes('activity_monitor'))) {
-        return [...new Set([...user.allowedPages, 'ncu_shopping', 'feedback_chat', 'activity_monitor'])];
+      if (legacyAllCount >= 17 && (!user.allowedPages.includes('feedback_chat') || !user.allowedPages.includes('activity_monitor') || !user.allowedPages.includes('coaches_hub'))) {
+        return [...new Set([...user.allowedPages, 'ncu_shopping', 'feedback_chat', 'activity_monitor', 'coaches_hub'])];
       }
       return user.allowedPages;
     }

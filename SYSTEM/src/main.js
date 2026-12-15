@@ -6,6 +6,7 @@ import './style.css';
 import './styles/design-system.css';
 import { installGlobalStorageInterceptor } from './utils/storageGuard.js';
 import { openCommandPalette } from './utils/uiSystem.js';
+import { syncAnthemDynamicIsland } from './components/AnthemDynamicIsland.js';
 
 // Install 5MB localStorage Quota Sentinel immediately before any storage access
 installGlobalStorageInterceptor();
@@ -123,6 +124,7 @@ const VIEW_LOADERS = {
   feedback_chat: () => import('./components/FeedbackChatView.js'),
   shop_pos: () => import('./components/ShopSalesView.js'),
   branches_coaches: () => import('./components/BranchesCoachesView.js'),
+  coaches_hub: () => import('./components/CoachesManagementView.js'),
   tournaments: () => import('./components/TournamentsView.js'),
   add_purchase: () => import('./components/AddPurchaseView.js'),
   inventory: () => import('./components/InventoryView.js'),
@@ -203,6 +205,7 @@ const VALID_TABS = [
   'feedback_chat',
   'shop_pos',
   'branches_coaches',
+  'coaches_hub',
   'tournaments',
   'add_purchase',
   'inventory',
@@ -228,6 +231,7 @@ const PAGE_LABELS = {
   ncu_shopping: 'NCU Shopping Store',
   feedback_chat: 'Feedback & Admin Chat',
   branches_coaches: 'Branches & Coaches',
+  coaches_hub: 'Coaches & Profile Requests',
   tournaments: 'Tournaments & Pairings',
   customers: 'Students Directory',
   shop_pos: 'Fee Billing & POS',
@@ -975,6 +979,10 @@ function renderActiveView() {
       runViewMod('branches_coaches', m => m.renderBranchesCoachesView(viewportContainer, tabOptions || {}));
       break;
 
+    case 'coaches_hub':
+      runViewMod('coaches_hub', m => m.renderCoachesManagementView(viewportContainer, store, switchTab));
+      break;
+
     case 'tournaments':
       runViewMod('tournaments', m => m.renderTournamentsView(viewportContainer, tabOptions || {}));
       break;
@@ -1186,6 +1194,7 @@ function renderShell(forceFullRebuild = false) {
     if (headerContainer) {
       renderTopHeader(headerContainer, toggleSidebar, (q) => {}, store, () => renderShell(true));
     }
+    syncAnthemDynamicIsland(store);
     renderActiveView();
     return;
   }
@@ -1231,6 +1240,7 @@ function renderShell(forceFullRebuild = false) {
     store,
     () => renderShell(true)
   );
+  syncAnthemDynamicIsland(store);
 
   // Render Active Viewport View
   renderActiveView();
