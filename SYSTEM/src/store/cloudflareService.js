@@ -8,12 +8,16 @@ const CF_JWT_KEY = 'ncu_cf_jwt';
 
 function readSessionToken() {
   try {
-    // Migrate/remove any legacy localStorage JWT immediately
-    if (typeof localStorage !== 'undefined' && localStorage.getItem(CF_JWT_KEY)) {
-      localStorage.removeItem(CF_JWT_KEY);
+    if (typeof localStorage !== 'undefined') {
+      const ls = (localStorage.getItem(CF_JWT_KEY) || '').trim();
+      if (ls) return ls;
     }
     if (typeof sessionStorage !== 'undefined') {
-      return (sessionStorage.getItem(CF_JWT_KEY) || '').trim();
+      const ss = (sessionStorage.getItem(CF_JWT_KEY) || '').trim();
+      if (ss) {
+        try { if (typeof localStorage !== 'undefined') localStorage.setItem(CF_JWT_KEY, ss); } catch (_) {}
+        return ss;
+      }
     }
   } catch (_) {}
   return '';
@@ -21,7 +25,10 @@ function readSessionToken() {
 
 function writeSessionToken(token) {
   try {
-    if (typeof localStorage !== 'undefined') localStorage.removeItem(CF_JWT_KEY);
+    if (typeof localStorage !== 'undefined') {
+      if (token) localStorage.setItem(CF_JWT_KEY, String(token));
+      else localStorage.removeItem(CF_JWT_KEY);
+    }
     if (typeof sessionStorage !== 'undefined') {
       if (token) sessionStorage.setItem(CF_JWT_KEY, String(token));
       else sessionStorage.removeItem(CF_JWT_KEY);

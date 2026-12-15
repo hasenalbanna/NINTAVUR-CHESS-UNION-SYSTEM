@@ -613,20 +613,36 @@ class Store {
 
   loadCurrentUserSession() {
     try {
-      // Security: Clear any legacy localStorage user session keys
+      const sources = [];
       if (typeof localStorage !== 'undefined') {
-        localStorage.removeItem('tech_tribe_current_user');
-        localStorage.removeItem('ncu_current_user');
+        const lsRaw = localStorage.getItem('ncu_current_user') || localStorage.getItem('tech_tribe_current_user');
+        if (lsRaw) sources.push(lsRaw);
       }
       if (typeof sessionStorage !== 'undefined') {
-        const raw = sessionStorage.getItem('ncu_current_user') || sessionStorage.getItem('tech_tribe_current_user');
-        if (raw) {
+        const ssRaw = sessionStorage.getItem('ncu_current_user') || sessionStorage.getItem('tech_tribe_current_user');
+        if (ssRaw) sources.push(ssRaw);
+      }
+      for (const raw of sources) {
+        try {
           const parsed = JSON.parse(raw);
           const verified = verifySessionUser(parsed);
-          if (verified) return verified;
-          sessionStorage.removeItem('ncu_current_user');
-          sessionStorage.removeItem('tech_tribe_current_user');
-        }
+          if (verified) {
+            // Ensure both localStorage and sessionStorage hold the persistent 30-day session
+            try {
+              if (typeof localStorage !== 'undefined') localStorage.setItem('ncu_current_user', raw);
+              if (typeof sessionStorage !== 'undefined') sessionStorage.setItem('ncu_current_user', raw);
+            } catch (_) {}
+            return verified;
+          }
+        } catch (_) {}
+      }
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem('ncu_current_user');
+        localStorage.removeItem('tech_tribe_current_user');
+      }
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.removeItem('ncu_current_user');
+        sessionStorage.removeItem('tech_tribe_current_user');
       }
     } catch (e) {}
     return null;
@@ -634,16 +650,23 @@ class Store {
 
   saveCurrentUserSession(user) {
     try {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.removeItem('tech_tribe_current_user');
-        localStorage.removeItem('ncu_current_user');
-      }
-      if (typeof sessionStorage !== 'undefined') {
-        if (user) {
-          const signed = signSessionUser(user);
-          sessionStorage.setItem('ncu_current_user', JSON.stringify(signed));
+      if (user) {
+        const signed = signSessionUser(user);
+        const serialized = JSON.stringify(signed);
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem('ncu_current_user', serialized);
+          localStorage.removeItem('tech_tribe_current_user');
+        }
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.setItem('ncu_current_user', serialized);
           sessionStorage.removeItem('tech_tribe_current_user');
-        } else {
+        }
+      } else {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.removeItem('ncu_current_user');
+          localStorage.removeItem('tech_tribe_current_user');
+        }
+        if (typeof sessionStorage !== 'undefined') {
           sessionStorage.removeItem('ncu_current_user');
           sessionStorage.removeItem('tech_tribe_current_user');
         }
