@@ -4688,14 +4688,22 @@ class Store {
       updatedAt: nowIso
     };
 
-    const existingIdx = this.customers.findIndex(c => c.id === normalized.id || (normalized.studentNo && c.studentNo === normalized.studentNo));
+    const cleanInputId = studentData.id && String(studentData.id).trim() ? String(studentData.id).trim() : '';
+    const existingIdx = this.customers.findIndex(c =>
+      c && (
+        (cleanInputId && String(c.id || '') === cleanInputId) ||
+        (normalized.studentNo && String(c.studentNo || '') === String(normalized.studentNo))
+      )
+    );
     let saved = null;
     if (existingIdx >= 0) {
       this.recordSnapshot('Update Student');
       const prev = this.customers[existingIdx];
+      const safeId = cleanInputId || (prev.id && String(prev.id).trim()) || (`stu-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
       saved = {
         ...prev,
         ...normalized,
+        id: safeId,
         portalEnabled: normalized.portalEnabled !== undefined ? normalized.portalEnabled : (prev.portalEnabled !== false && Boolean(normalized.email || prev.email)),
         portalAllowGoogle: normalized.portalAllowGoogle !== undefined ? normalized.portalAllowGoogle : (prev.portalAllowGoogle !== false),
         hoursPerDay: normalized.hoursPerDay !== undefined ? normalized.hoursPerDay : (Number(prev.hoursPerDay ?? prev.dailyHours) > 0 ? Number(prev.hoursPerDay ?? prev.dailyHours) : 2),
@@ -4712,12 +4720,13 @@ class Store {
       this.customers[existingIdx] = saved;
     } else {
       this.recordSnapshot('Add Student');
+      const newId = cleanInputId || (`stu-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
       saved = {
-        id: normalized.id || ('stu-' + Date.now()),
         totalSpent: 0,
         ordersCount: 0,
         createdAt: nowIso,
         ...normalized,
+        id: newId,
         enrolledDate: normalized.enrolledDate || nowIso.slice(0, 10),
         addedFeeMonths: normalized.addedFeeMonths || [],
         hoursPerDay: normalized.hoursPerDay !== undefined ? normalized.hoursPerDay : 2
@@ -4735,6 +4744,30 @@ class Store {
   ensureStudentMonthlyFeeHistory() {
     try {
       if (!Array.isArray(this.customers) || this.customers.length === 0) return;
+      // Auto-heal & deduplicate any legacy students saved without an id (prevents broken buttons & duplicate rows)
+      const seenKeys = new Set();
+      const healedCustomers = [];
+      let healedAny = false;
+      this.customers.forEach((stu, idx) => {
+        if (!stu || typeof stu !== 'object') return;
+        const hasValidId = Boolean(stu.id && String(stu.id).trim());
+        const dedupKey = hasValidId
+          ? `id:${String(stu.id).trim()}`
+          : (stu.studentNo ? `no:${String(stu.studentNo).trim().toLowerCase()}` : `nm:${String(stu.name || '').trim().toLowerCase()}|${String(stu.branchId || '')}`);
+        if (seenKeys.has(dedupKey)) {
+          healedAny = true;
+          return;
+        }
+        seenKeys.add(dedupKey);
+        if (!hasValidId) {
+          healedAny = true;
+          const slug = String(stu.studentNo || stu.name || idx).replace(/[^a-z0-9]/gi, '').toLowerCase() || String(idx);
+          healedCustomers.push({ ...stu, id: `stu-fix-${slug}`, updatedAt: stu.updatedAt || new Date().toISOString() });
+        } else {
+          healedCustomers.push(stu);
+        }
+      });
+      if (healedAny) this.customers = healedCustomers;
       const curYM = new Date().toISOString().slice(0, 7);
       const ordersList = Array.isArray(this.orders) ? this.orders : [];
       this.customers = this.customers.map((stu) => {
