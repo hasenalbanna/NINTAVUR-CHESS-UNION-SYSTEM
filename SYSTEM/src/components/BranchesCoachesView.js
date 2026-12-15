@@ -1072,7 +1072,29 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         </div>
         `) : ''}
 
-        ${activeBranchSection === 'coaches' ? renderBranchCoachesAttendanceTabHtml(getCoachesForBranch(coaches, activeBranch), activeBranch, selectedDate, coachLogs, classSchedules, selectedBranchCoachScheduleMap, { canOpenProfile: !isBranchAdminUser }) : ''}
+        ${activeBranchSection === 'coaches' ? (() => {
+          const lockedIds = [];
+          const lockedEmails = [];
+          if (isBranchAdminUser) {
+            const myOwnCoach = store.getMyCoachProfile?.();
+            if (myOwnCoach?.id) lockedIds.push(String(myOwnCoach.id));
+            if (store.currentUser?.coachId) lockedIds.push(String(store.currentUser.coachId));
+            if (store.currentUser?.email) lockedEmails.push(String(store.currentUser.email).toLowerCase().trim());
+            (Array.isArray(store.users) ? store.users : []).forEach(u => {
+              if (!u) return;
+              const r = String(u.role || '').toLowerCase().trim();
+              if (r === 'branch_admin' || (r !== 'admin' && Array.isArray(u.allowedBranchIds) && u.allowedBranchIds.length > 0)) {
+                if (u.coachId) lockedIds.push(String(u.coachId));
+                if (u.email) lockedEmails.push(String(u.email).toLowerCase().trim());
+              }
+            });
+          }
+          return renderBranchCoachesAttendanceTabHtml(getCoachesForBranch(coaches, activeBranch), activeBranch, selectedDate, coachLogs, classSchedules, selectedBranchCoachScheduleMap, {
+            canOpenProfile: !isBranchAdminUser,
+            lockedCoachIds: lockedIds,
+            lockedCoachEmails: lockedEmails
+          });
+        })() : ''}
 
         ${activeBranchSection === 'payroll' ? `
         <!-- SECTION 2 (FULL WIDTH): ADMIN-DEFINED BRANCH COACH PAYROLL & LEDGER -->
@@ -2322,7 +2344,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         const teaches = container.querySelector('#br-coa-global-teach')?.value?.trim() || globalOpt?.dataset?.teaches || cObj.specialization || 'Chess Coaching';
         const status = btn.dataset.status || 'Present';
         if (schedId) selectedBranchCoachScheduleMap.__global = schedId;
-        store.saveCoachAttendance({
+        const saved = store.saveCoachAttendance({
           id: btn.dataset.logId || undefined,
           scheduleId: schedId,
           coachId: cObj.id,
@@ -2336,6 +2358,10 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           teaches,
           status
         });
+        if (!saved) {
+          showToast('Only a Super Admin can mark attendance for a Branch Admin.', 'warning');
+          return;
+        }
         showToast(`Marked ${cObj.name} ${status} (${dateVal} · ${timeFrom}–${timeTo})`, status === 'Absent' ? 'info' : 'success');
         renderBranchesCoachesView(container);
       });

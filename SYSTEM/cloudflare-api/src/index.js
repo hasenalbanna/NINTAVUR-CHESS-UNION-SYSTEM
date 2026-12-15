@@ -1540,6 +1540,29 @@ export default {
         const now = new Date().toISOString();
         const isBranchScopedWriter = authUser.role === 'branch_admin' || (authUser.role !== 'admin' && Array.isArray(authUser.allowedBranchIds) && authUser.allowedBranchIds.length > 0);
         const writerBranchSet = new Set((authUser.allowedBranchIds || []).map(String).filter(Boolean));
+        const lockedBranchAdminCoachIds = new Set();
+        if (isBranchScopedWriter) {
+          if (authUser.coachId) lockedBranchAdminCoachIds.add(String(authUser.coachId));
+          const lockedEmails = new Set([String(authUser.email || '').toLowerCase().trim()].filter(Boolean));
+          const { results: brAdmUsers } = await env.DB.prepare(
+            "SELECT email, coach_id, role, allowed_branch_ids FROM users WHERE role = 'branch_admin' OR (role != 'admin' AND allowed_branch_ids IS NOT NULL AND allowed_branch_ids != '' AND allowed_branch_ids != '[]')"
+          ).all();
+          for (const u of brAdmUsers || []) {
+            if (u.coach_id) lockedBranchAdminCoachIds.add(String(u.coach_id));
+            if (u.email) lockedEmails.add(String(u.email).toLowerCase().trim());
+          }
+          if (lockedEmails.size > 0) {
+            const { results: coachRows } = await env.DB.prepare("SELECT id, data FROM records WHERE collection = 'coaches' AND deleted = 0").all();
+            for (const r of coachRows || []) {
+              try {
+                const cd = JSON.parse(r.data || '{}');
+                if (cd.email && lockedEmails.has(String(cd.email).toLowerCase().trim())) {
+                  lockedBranchAdminCoachIds.add(String(r.id));
+                }
+              } catch {}
+            }
+          }
+        }
         const branchAdminAllowedCols = new Set([
           'customers', 'attendanceSessions', 'coachAttendanceLogs', 'classSchedules',
           'orders', 'payments', 'quotations', 'tournaments', 'feedbackMessages',
@@ -1557,7 +1580,10 @@ export default {
             if (col === 'customers' && item.data?.branchId && !writerBranchSet.has(String(item.data.branchId))) continue;
             if (col === 'attendanceSessions' && item.data?.branchId && !writerBranchSet.has(String(item.data.branchId))) continue;
             if (col === 'classSchedules' && item.data?.branchId && !writerBranchSet.has(String(item.data.branchId))) continue;
-            if (col === 'coachAttendanceLogs' && item.data?.branchId && !writerBranchSet.has(String(item.data.branchId))) continue;
+            if (col === 'coachAttendanceLogs') {
+              if (item.data?.branchId && !writerBranchSet.has(String(item.data.branchId))) continue;
+              if (item.data?.coachId && lockedBranchAdminCoachIds.has(String(item.data.coachId))) continue;
+            }
           }
           if (col === 'auditLogs' || (isBranchScopedWriter && col === 'coaches')) {
             stmts.push(

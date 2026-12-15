@@ -5930,10 +5930,33 @@ class Store {
     return sessionObj;
   }
 
+  _isTargetCoachABranchAdmin(coachId, coachObj = null) {
+    const cid = String(coachId || coachObj?.id || '').trim();
+    const myOwnCoach = this.getMyCoachProfile?.();
+    if (cid && myOwnCoach?.id && String(myOwnCoach.id) === cid) return true;
+    if (cid && this.currentUser?.coachId && String(this.currentUser.coachId) === cid) return true;
+    const cEmail = String(coachObj?.email || '').toLowerCase().trim();
+    const myEmail = String(this.currentUser?.email || '').toLowerCase().trim();
+    if (cEmail && myEmail && cEmail === myEmail) return true;
+    const users = Array.isArray(this.users) ? this.users : [];
+    return users.some(u => {
+      if (!u) return false;
+      const r = String(u.role || '').toLowerCase().trim();
+      const isBrAdm = r === 'branch_admin' || (r !== 'admin' && Array.isArray(u.allowedBranchIds) && u.allowedBranchIds.length > 0);
+      if (!isBrAdm) return false;
+      if (cid && u.coachId && String(u.coachId) === cid) return true;
+      if (cEmail && u.email && String(u.email).toLowerCase().trim() === cEmail) return true;
+      return false;
+    });
+  }
+
   saveCoachAttendance(entry = {}) {
     if (!Array.isArray(this.coachAttendanceLogs)) this.coachAttendanceLogs = [];
     const nowIso = new Date().toISOString();
     const coachObj = (this.coaches || []).find(c => c.id === entry.coachId) || {};
+    if (this.isBranchAdmin?.() && this._isTargetCoachABranchAdmin(entry.coachId, coachObj)) {
+      return null;
+    }
     const branchObj = (this.branches || []).find(b => b.id === (entry.branchId || coachObj.branchId)) || {};
     const id = entry.id || `catt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const dateStr = String(entry.date || nowIso.slice(0, 10)).slice(0, 10);
@@ -5984,6 +6007,11 @@ class Store {
 
   deleteCoachAttendance(logId) {
     if (!Array.isArray(this.coachAttendanceLogs)) return false;
+    if (this.isBranchAdmin?.()) {
+      const targetLog = this.coachAttendanceLogs.find(x => x && x.id === logId);
+      const targetCoach = targetLog ? (this.coaches || []).find(c => c.id === targetLog.coachId) : null;
+      if (targetLog && this._isTargetCoachABranchAdmin(targetLog.coachId, targetCoach)) return false;
+    }
     const prev = this.coachAttendanceLogs.length;
     this.coachAttendanceLogs = this.coachAttendanceLogs.filter(x => x && x.id !== logId);
     if (this.coachAttendanceLogs.length === prev) return false;

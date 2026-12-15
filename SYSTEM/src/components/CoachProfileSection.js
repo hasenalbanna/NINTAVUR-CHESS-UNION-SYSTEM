@@ -815,6 +815,8 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
 
 export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, selectedDate, coachLogs = [], classSchedules = [], selectedScheduleByCoach = {}, options = {}) {
   const canOpenProfile = options.canOpenProfile !== false;
+  const lockedCoachIds = new Set((Array.isArray(options.lockedCoachIds) ? options.lockedCoachIds : []).map(String).filter(Boolean));
+  const lockedCoachEmails = new Set((Array.isArray(options.lockedCoachEmails) ? options.lockedCoachEmails : []).map(e => String(e || '').toLowerCase().trim()).filter(Boolean));
   const dateStr = selectedDate || new Date().toISOString().slice(0, 10);
   const branchIdStr = String(activeBranch?.id || '');
   const branchNameLow = String(activeBranch?.name || '').toLowerCase().trim();
@@ -908,6 +910,7 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
           ${coachRows.map(({ coach: c, matchedLog, isMarked, status }) => {
             const isPres = isMarked && status === 'Present';
             const isAbs = isMarked && status === 'Absent';
+            const isLockedBranchAdmin = lockedCoachIds.has(String(c.id || '')) || (c.email && lockedCoachEmails.has(String(c.email).toLowerCase().trim()));
             return `
               <div class="br-coa-att-row" data-coach-id="${escapeHtml(c.id)}" style="padding:10px 12px;border-radius:12px;border:1px solid ${isPres ? 'rgba(16,185,129,0.45)' : isAbs ? 'rgba(239,68,68,0.42)' : 'var(--ds-border)'};background:${isPres ? 'rgba(16,185,129,0.06)' : isAbs ? 'rgba(239,68,68,0.05)' : 'var(--ds-surface-2)'};display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;">
                 <div style="display:flex;align-items:center;gap:9px;min-width:0;flex:1;">
@@ -925,12 +928,18 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
                   </div>
                 </div>
                 <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
-                  <button type="button" class="br-coa-act-btn" data-coach-id="${escapeHtml(c.id)}" data-status="Present" data-log-id="${escapeHtml(matchedLog?.id || '')}" title="Mark Present" aria-label="Mark ${escapeHtml(c.name)} Present" style="width:32px;height:32px;border-radius:8px;font-size:12px;font-weight:900;cursor:pointer;border:1.5px solid #10b981;background:${isPres ? '#10b981' : 'rgba(16,185,129,0.1)'};color:${isPres ? '#ffffff' : '#10b981'};transition:all 0.14s ease;">
-                    P
-                  </button>
-                  <button type="button" class="br-coa-act-btn" data-coach-id="${escapeHtml(c.id)}" data-status="Absent" data-log-id="${escapeHtml(matchedLog?.id || '')}" title="Mark Absent" aria-label="Mark ${escapeHtml(c.name)} Absent" style="width:32px;height:32px;border-radius:8px;font-size:12px;font-weight:900;cursor:pointer;border:1.5px solid #ef4444;background:${isAbs ? '#ef4444' : 'rgba(239,68,68,0.1)'};color:${isAbs ? '#ffffff' : '#ef4444'};transition:all 0.14s ease;">
-                    A
-                  </button>
+                  ${isLockedBranchAdmin ? `
+                    <span title="Only a Super Admin can mark a Branch Admin's attendance" style="display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:8px;font-size:10.5px;font-weight:700;background:rgba(100,116,139,0.12);border:1px solid var(--ds-border);color:var(--ds-text-muted);white-space:nowrap;">
+                      ${Icon('lock', { size: 11 })}<span>Super Admin Only</span>
+                    </span>
+                  ` : `
+                    <button type="button" class="br-coa-act-btn" data-coach-id="${escapeHtml(c.id)}" data-status="Present" data-log-id="${escapeHtml(matchedLog?.id || '')}" title="Mark Present" aria-label="Mark ${escapeHtml(c.name)} Present" style="width:32px;height:32px;border-radius:8px;font-size:12px;font-weight:900;cursor:pointer;border:1.5px solid #10b981;background:${isPres ? '#10b981' : 'rgba(16,185,129,0.1)'};color:${isPres ? '#ffffff' : '#10b981'};transition:all 0.14s ease;">
+                      P
+                    </button>
+                    <button type="button" class="br-coa-act-btn" data-coach-id="${escapeHtml(c.id)}" data-status="Absent" data-log-id="${escapeHtml(matchedLog?.id || '')}" title="Mark Absent" aria-label="Mark ${escapeHtml(c.name)} Absent" style="width:32px;height:32px;border-radius:8px;font-size:12px;font-weight:900;cursor:pointer;border:1.5px solid #ef4444;background:${isAbs ? '#ef4444' : 'rgba(239,68,68,0.1)'};color:${isAbs ? '#ffffff' : '#ef4444'};transition:all 0.14s ease;">
+                      A
+                    </button>
+                  `}
                   ${canOpenProfile ? `
                     <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm br-coa-open-profile-btn" data-coach-id="${escapeHtml(c.id)}" title="Open Coach Profile" aria-label="Open ${escapeHtml(c.name)} Profile" style="width:32px;height:32px;padding:0;justify-content:center;">
                       ${Icon('user', { size: 13 })}
