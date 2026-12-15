@@ -470,7 +470,8 @@ function getCoachScheduledOptions(coach, branch, classSchedules = [], coachLogs 
   });
 }
 
-export function renderCoachLuxuryCardHtml(c, branches, students, coachLogs = []) {
+export function renderCoachLuxuryCardHtml(c, branches, students, coachLogs = [], options = {}) {
+  const canEditCoaches = options.canEditCoaches !== false;
   const cStudents = students.filter(s => s.coachId === c.id);
   const estPay = Number(c.baseSalary ?? 1000);
   const payLabel = estPay >= 1000 ? `${Math.round((estPay / 1000) * 10) / 10}k` : `${estPay}`;
@@ -512,8 +513,10 @@ export function renderCoachLuxuryCardHtml(c, branches, students, coachLogs = [])
       <div class="ncu-coa-lux-right">
         <div class="ncu-coa-lux-actions" onclick="event.stopPropagation()">
           <button type="button" class="NCU-br-icon-btn coa-wa-btn" data-phone="${escapeHtml(c.whatsapp || c.phone || '')}" data-name="${escapeHtml(c.name)}" title="WhatsApp" aria-label="WhatsApp">${Icon('message-circle', { size: 12 })}</button>
-          <button type="button" class="NCU-br-icon-btn coa-edit-btn" data-id="${escapeHtml(c.id)}" title="Edit profile &amp; photo" aria-label="Edit">${Icon('edit', { size: 12 })}</button>
-          <button type="button" class="NCU-br-icon-btn NCU-br-icon-del coa-del-btn" data-id="${escapeHtml(c.id)}" title="Delete" aria-label="Delete">${Icon('trash', { size: 12 })}</button>
+          ${canEditCoaches ? `
+            <button type="button" class="NCU-br-icon-btn coa-edit-btn" data-id="${escapeHtml(c.id)}" title="Edit profile &amp; photo" aria-label="Edit">${Icon('edit', { size: 12 })}</button>
+            <button type="button" class="NCU-br-icon-btn NCU-br-icon-del coa-del-btn" data-id="${escapeHtml(c.id)}" title="Delete" aria-label="Delete">${Icon('trash', { size: 12 })}</button>
+          ` : ''}
         </div>
         <div class="ncu-coa-lux-photo">
           ${c.photoUrl
@@ -529,7 +532,9 @@ export function renderCoachLuxuryCardHtml(c, branches, students, coachLogs = [])
   `;
 }
 
-export function renderCoachProfileViewHtml(coach, branches, students, coachLogs = [], selectedDate = '', classSchedules = [], selectedScheduleId = '') {
+export function renderCoachProfileViewHtml(coach, branches, students, coachLogs = [], selectedDate = '', classSchedules = [], selectedScheduleId = '', options = {}) {
+  const canEditCoaches = options.canEditCoaches !== false;
+  const canViewAs = options.canViewAs !== false;
   const assignedBranch = branches.find(b => b.id === coach.branchId);
   const branchLabel = assignedBranch?.name || coach.branchName || 'Nintavur Chess Union HQ';
   const floorNum = Number(coach.towerFloor) >= 1 && Number(coach.towerFloor) <= 5 ? Number(coach.towerFloor) : 2;
@@ -561,9 +566,11 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
           <span class="ds-caption">Coach Profile · ${escapeHtml(coach.code || 'NCU-STAFF')}</span>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <button type="button" id="coa-prof-view-as-btn" class="ds-btn ds-btn-secondary ds-btn-sm" title="Preview Coach Portal as this coach sees it">
-            ${Icon('eye', { size: 14 })}<span>View as Coach</span>
-          </button>
+          ${canViewAs ? `
+            <button type="button" id="coa-prof-view-as-btn" class="ds-btn ds-btn-secondary ds-btn-sm" title="Preview Coach Portal as this coach sees it">
+              ${Icon('eye', { size: 14 })}<span>View as Coach</span>
+            </button>
+          ` : ''}
           ${coach.phone || coach.whatsapp ? `
             <button type="button" id="coa-prof-wa" class="ds-btn ds-btn-secondary ds-btn-sm" style="color:#059669;border-color:rgba(16,185,129,0.4);">
               ${Icon('message-circle', { size: 14 })}<span>WhatsApp</span>
@@ -574,9 +581,11 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
               ${Icon('calendar-check', { size: 14 })}<span>Branch Attendance</span>
             </button>
           ` : ''}
-          <button type="button" id="coa-prof-edit" class="ds-btn ds-btn-primary ds-btn-sm" style="font-weight:700;">
-            ${Icon('edit', { size: 14 })}<span>Edit Profile &amp; Photo</span>
-          </button>
+          ${canEditCoaches ? `
+            <button type="button" id="coa-prof-edit" class="ds-btn ds-btn-primary ds-btn-sm" style="font-weight:700;">
+              ${Icon('edit', { size: 14 })}<span>Edit Profile &amp; Photo</span>
+            </button>
+          ` : ''}
         </div>
       </div>
 
@@ -804,7 +813,8 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
   `;
 }
 
-export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, selectedDate, coachLogs = [], classSchedules = [], selectedScheduleByCoach = {}) {
+export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, selectedDate, coachLogs = [], classSchedules = [], selectedScheduleByCoach = {}, options = {}) {
+  const canOpenProfile = options.canOpenProfile !== false;
   const dateStr = selectedDate || new Date().toISOString().slice(0, 10);
   const branchIdStr = String(activeBranch?.id || '');
   const branchNameLow = String(activeBranch?.name || '').toLowerCase().trim();
@@ -853,6 +863,9 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
           <span class="ds-badge success" style="font-size:10.5px;">${presentCoaCount} Present</span>
           <span class="ds-badge danger" style="font-size:10.5px;">${absentCoaCount} Absent</span>
           ${unmarkedCoaCount > 0 ? `<span class="ds-badge neutral" style="font-size:10.5px;">${unmarkedCoaCount} Pending</span>` : ''}
+          <button type="button" id="br-add-assign-coach-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="height:28px;font-size:11.5px;font-weight:700;padding:0 10px;">
+            ${Icon('user-plus', { size: 13 })}<span>Add / Assign Coach</span>
+          </button>
         </div>
       </div>
 
@@ -918,9 +931,11 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
                   <button type="button" class="br-coa-act-btn" data-coach-id="${escapeHtml(c.id)}" data-status="Absent" data-log-id="${escapeHtml(matchedLog?.id || '')}" title="Mark Absent" aria-label="Mark ${escapeHtml(c.name)} Absent" style="width:32px;height:32px;border-radius:8px;font-size:12px;font-weight:900;cursor:pointer;border:1.5px solid #ef4444;background:${isAbs ? '#ef4444' : 'rgba(239,68,68,0.1)'};color:${isAbs ? '#ffffff' : '#ef4444'};transition:all 0.14s ease;">
                     A
                   </button>
-                  <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm br-coa-open-profile-btn" data-coach-id="${escapeHtml(c.id)}" title="Open Coach Profile" aria-label="Open ${escapeHtml(c.name)} Profile" style="width:32px;height:32px;padding:0;justify-content:center;">
-                    ${Icon('user', { size: 13 })}
-                  </button>
+                  ${canOpenProfile ? `
+                    <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm br-coa-open-profile-btn" data-coach-id="${escapeHtml(c.id)}" title="Open Coach Profile" aria-label="Open ${escapeHtml(c.name)} Profile" style="width:32px;height:32px;padding:0;justify-content:center;">
+                      ${Icon('user', { size: 13 })}
+                    </button>
+                  ` : ''}
                 </div>
               </div>
             `;

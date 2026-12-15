@@ -38,29 +38,67 @@ function computeDurationHours(fromStr, toStr) {
   return diffMin > 0 ? Math.round((diffMin / 60) * 10) / 10 : 0;
 }
 
-function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoachLogs, assignedBranch, branchLabel, todayIso) {
+function getCoachAssignedBranches(coach, branches = [], allCoachLogs = []) {
   if (!coach) return [];
+  const list = Array.isArray(branches) ? branches.filter(Boolean) : [];
+  const logs = Array.isArray(allCoachLogs) ? allCoachLogs.filter(l => l && String(l.coachId) === String(coach.id)) : [];
+  const idSet = new Set();
+  const nameSet = new Set();
+  if (coach.branchId) idSet.add(String(coach.branchId));
+  if (Array.isArray(coach.branchIds)) coach.branchIds.forEach(id => { if (id) idSet.add(String(id)); });
+  if (coach.branchName) nameSet.add(String(coach.branchName).toLowerCase().trim());
+  logs.forEach(l => {
+    if (l.branchId) idSet.add(String(l.branchId));
+    if (l.branchName) nameSet.add(String(l.branchName).toLowerCase().trim());
+  });
+  const matched = list.filter(b => {
+    const bId = String(b.id || '');
+    const bName = String(b.name || '').toLowerCase().trim();
+    const hasHead = String(b.headCoachId || '') === String(coach.id);
+    const hasInList = Array.isArray(b.coachIds) && b.coachIds.map(String).includes(String(coach.id));
+    return hasHead || hasInList || (bId && idSet.has(bId)) || (bName && nameSet.has(bName));
+  });
+  return matched;
+}
+
+function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoachLogs, assignedBranchesInput, branchLabel, todayIso) {
+  if (!coach) return [];
+  const assignedList = Array.isArray(assignedBranchesInput)
+    ? assignedBranchesInput.filter(Boolean)
+    : (assignedBranchesInput ? [assignedBranchesInput] : []);
+  const branchIdSet = new Set(assignedList.map(b => String(b.id || '')).filter(Boolean));
+  const branchNameSet = new Set(assignedList.map(b => String(b.name || '').toLowerCase().trim()).filter(Boolean));
+  if (coach.branchId) branchIdSet.add(String(coach.branchId));
+  if (Array.isArray(coach.branchIds)) coach.branchIds.forEach(id => { if (id) branchIdSet.add(String(id)); });
+  if (coach.branchName) branchNameSet.add(String(coach.branchName).toLowerCase().trim());
+
+  const myLogs = allCoachLogs.filter(l => l && String(l.coachId) === String(coach.id));
+  myLogs.forEach(l => {
+    if (l.branchId) branchIdSet.add(String(l.branchId));
+    if (l.branchName) branchNameSet.add(String(l.branchName).toLowerCase().trim());
+  });
+
+  const branchNameById = new Map(assignedList.map(b => [String(b.id || ''), b.name || '']));
+  const resolveBranchName = (bId, bName) => bName || (bId && branchNameById.get(String(bId))) || branchLabel || 'Nintavur Chess Union HQ';
+
   const matchesCoachBranch = (item) => {
     if (!item) return false;
-    if (coach.branchId && item.branchId && String(item.branchId) === String(coach.branchId)) return true;
-    if (assignedBranch?.id && item.branchId && String(item.branchId) === String(assignedBranch.id)) return true;
+    if (item.branchId && branchIdSet.has(String(item.branchId))) return true;
     const iName = String(item.branchName || '').toLowerCase().trim();
-    const bName = String(assignedBranch?.name || coach.branchName || '').toLowerCase().trim();
-    return Boolean(iName && bName && iName === bName);
+    return Boolean(iName && branchNameSet.has(iName));
   };
 
   const mySchedules = allSchedules
-    .filter(cs => cs.coachId === coach.id || matchesCoachBranch(cs))
+    .filter(cs => String(cs.coachId || '') === String(coach.id) || matchesCoachBranch(cs))
     .sort((a, b) => `${a.date || ''} ${a.startTime || ''}`.localeCompare(`${b.date || ''} ${b.startTime || ''}`));
 
-  const myLogs = allCoachLogs.filter(l => l && l.coachId === coach.id);
   const logBySchedId = new Map();
-  const logByDateKey = new Map();
+  const logByDateBranchKey = new Map();
   myLogs.forEach(l => {
     if (l.scheduleId && !logBySchedId.has(String(l.scheduleId))) logBySchedId.set(String(l.scheduleId), l);
     if (l.date) {
       const k = `${String(l.date).slice(0, 10)}__${String(l.branchId || '')}`;
-      if (!logByDateKey.has(k)) logByDateKey.set(k, l);
+      if (!logByDateBranchKey.has(k)) logByDateBranchKey.set(k, l);
     }
   });
 
@@ -69,9 +107,9 @@ function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoach
 
   mySchedules.forEach(cs => {
     if (!cs.date) return;
-    const matchedLog = (cs.id && logBySchedId.get(String(cs.id))) || logByDateKey.get(`${cs.date}__${cs.branchId || ''}`) || null;
+    const matchedLog = (cs.id && logBySchedId.get(String(cs.id))) || logByDateBranchKey.get(`${cs.date}__${cs.branchId || ''}`) || null;
     if (cs.date > todayIso && !matchedLog) return;
-    const k = `${cs.date}__${cs.id || cs.startTime || ''}`;
+    const k = `${cs.date}__${cs.branchId || ''}__${cs.id || cs.startTime || ''}`;
     if (seenKey.has(k)) return;
     seenKey.add(k);
 
@@ -82,8 +120,8 @@ function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoach
       date: cs.date,
       ym: cs.date.slice(0, 7),
       scheduleId: cs.id,
-      branchId: cs.branchId || assignedBranch?.id || '',
-      branchName: cs.branchName || branchLabel,
+      branchId: cs.branchId || assignedList[0]?.id || '',
+      branchName: resolveBranchName(cs.branchId, cs.branchName),
       title: matchedLog?.topic || matchedLog?.curriculum || cs.groupName || 'Branch Chess Class',
       isSpecialClass: Boolean(cs.isSpecialClass || cs.classType === 'special'),
       timeFrom,
@@ -97,8 +135,8 @@ function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoach
     if (!sess || !sess.date || !matchesCoachBranch(sess)) return;
     const dClean = String(sess.date).slice(0, 10);
     if (sess.scheduleId && rows.some(b => String(b.scheduleId) === String(sess.scheduleId))) return;
-    if (rows.some(b => b.date === dClean && (!sess.isSpecialClass && !b.isSpecialClass))) return;
-    const matchedLog = (sess.scheduleId && logBySchedId.get(String(sess.scheduleId))) || logByDateKey.get(`${dClean}__${sess.branchId || ''}`) || null;
+    if (rows.some(b => b.date === dClean && String(b.branchId || '') === String(sess.branchId || '') && (!sess.isSpecialClass && !b.isSpecialClass))) return;
+    const matchedLog = (sess.scheduleId && logBySchedId.get(String(sess.scheduleId))) || logByDateBranchKey.get(`${dClean}__${sess.branchId || ''}`) || null;
     const timeFrom = matchedLog?.timeFrom || '09:00';
     const timeTo = matchedLog?.timeTo || '11:00';
     const status = matchedLog ? (matchedLog.status || 'Present') : 'Not Marked';
@@ -106,8 +144,8 @@ function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoach
       date: dClean,
       ym: dClean.slice(0, 7),
       scheduleId: sess.scheduleId || '',
-      branchId: sess.branchId || assignedBranch?.id || '',
-      branchName: sess.branchName || branchLabel,
+      branchId: sess.branchId || assignedList[0]?.id || '',
+      branchName: resolveBranchName(sess.branchId, sess.branchName),
       title: matchedLog?.topic || sess.topic || 'Branch Training Session',
       isSpecialClass: Boolean(sess.isSpecialClass || sess.classType === 'special'),
       timeFrom,
@@ -121,14 +159,14 @@ function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoach
     const dClean = String(l.date || '').slice(0, 10);
     if (!dClean) return;
     if (l.scheduleId && rows.some(b => String(b.scheduleId) === String(l.scheduleId))) return;
-    if (rows.some(b => b.date === dClean)) return;
+    if (rows.some(b => b.date === dClean && String(b.branchId || '') === String(l.branchId || ''))) return;
     const status = l.status || 'Present';
     rows.push({
       date: dClean,
       ym: dClean.slice(0, 7),
       scheduleId: l.scheduleId || '',
-      branchId: l.branchId || assignedBranch?.id || '',
-      branchName: l.branchName || branchLabel,
+      branchId: l.branchId || assignedList[0]?.id || '',
+      branchName: resolveBranchName(l.branchId, l.branchName),
       title: l.topic || l.curriculum || coach.specialization || 'Coaching Session',
       isSpecialClass: false,
       timeFrom: l.timeFrom || '',
@@ -158,25 +196,28 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
   const allAttSessions = Array.isArray(store.attendanceSessions) ? store.attendanceSessions : [];
   const allCoachPayments = Array.isArray(store.coachPayments) ? store.coachPayments : [];
 
-  const assignedBranch = coach
-    ? branches.find(b => b.id === coach.branchId || (coach.branchName && b.name && b.name.toLowerCase().trim() === coach.branchName.toLowerCase().trim()))
-    : null;
-  const branchLabel = assignedBranch?.name || coach?.branchName || 'Nintavur Chess Union HQ';
+  const assignedBranches = getCoachAssignedBranches(coach, branches, allCoachLogs);
+  const assignedBranch = assignedBranches[0] || null;
+  const assignedBranchIds = new Set(assignedBranches.map(b => String(b.id || '')).filter(Boolean));
+  const assignedBranchNames = new Set(assignedBranches.map(b => String(b.name || '').toLowerCase().trim()).filter(Boolean));
+  if (coach?.branchId) assignedBranchIds.add(String(coach.branchId));
+  if (Array.isArray(coach?.branchIds)) coach.branchIds.forEach(id => { if (id) assignedBranchIds.add(String(id)); });
+  if (coach?.branchName) assignedBranchNames.add(String(coach.branchName).toLowerCase().trim());
+  const branchLabel = assignedBranches.length > 0
+    ? assignedBranches.map(b => b.name).filter(Boolean).join(' · ')
+    : (coach?.branchName || 'Nintavur Chess Union HQ');
 
   const matchesCoachBranch = (item) => {
     if (!item || !coach) return false;
-    if (coach.branchId && item.branchId && String(item.branchId) === String(coach.branchId)) return true;
-    if (assignedBranch?.id && item.branchId && String(item.branchId) === String(assignedBranch.id)) return true;
+    if (item.branchId && assignedBranchIds.has(String(item.branchId))) return true;
     const iName = String(item.branchName || '').toLowerCase().trim();
-    const bName = String(assignedBranch?.name || coach.branchName || '').toLowerCase().trim();
-    return Boolean(iName && bName && iName === bName);
+    return Boolean(iName && assignedBranchNames.has(iName));
   };
 
   const myBranchStudents = coach
     ? allStudents.filter(s =>
-        (assignedBranch && (s.branchId === assignedBranch.id || s.branchName === assignedBranch.name)) ||
-        (coach.branchId && s.branchId === coach.branchId) ||
-        s.coachId === coach.id
+        matchesCoachBranch(s) ||
+        String(s.coachId || '') === String(coach.id)
       )
     : [];
 
@@ -201,7 +242,7 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
   });
   const myStudents = Array.from(myStudentMap.values());
 
-  const branchClassDays = buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoachLogs, assignedBranch, branchLabel, todayIso);
+  const branchClassDays = buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoachLogs, assignedBranches, branchLabel, todayIso);
   const branchClassDatesOnly = [
     ...allSchedules.filter(cs => cs && cs.date && cs.date <= todayIso && (cs.coachId === coach?.id || matchesCoachBranch(cs))).map(cs => String(cs.date).slice(0, 10)),
     ...allAttSessions.filter(sess => sess && sess.date && sess.date <= todayIso && matchesCoachBranch(sess)).map(sess => String(sess.date).slice(0, 10)),
@@ -794,8 +835,9 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
   // Heaviest Piece Last (~340ms): Cross-coach peer comparison & 22-week calendar heatmap
   const hydrateHeavyChartsAndHeatmap = () => {
     const coachRates = allCoaches.map(ch => {
-      const br = branches.find(b => b.id === ch.branchId || (ch.branchName && b.name && b.name.toLowerCase().trim() === ch.branchName.toLowerCase().trim()));
-      const days = buildCoachBranchClassDays(ch, allSchedules, allAttSessions, allCoachLogs, br, br?.name || ch.branchName || '', todayIso);
+      const chBranches = getCoachAssignedBranches(ch, branches, allCoachLogs);
+      const chLabel = chBranches.map(b => b.name).filter(Boolean).join(' · ') || ch.branchName || '';
+      const days = buildCoachBranchClassDays(ch, allSchedules, allAttSessions, allCoachLogs, chBranches, chLabel, todayIso);
       const total = days.length;
       const pres = days.filter(d => d.status === 'Present').length;
       return {
@@ -829,7 +871,7 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
         ? (cls.isSpecialClass ? 'special' : 'present')
         : 'absent';
       const timeTxt = (cls.timeFrom && cls.timeTo) ? `${cls.timeFrom}–${cls.timeTo}` : (cls.timeFrom || 'Time N/A');
-      const note = `${cls.title} (${timeTxt}) · ${cls.status}`;
+      const note = `${cls.branchName ? `${cls.branchName} · ` : ''}${cls.title} (${timeTxt}) · ${cls.status}`;
       if (!existing) {
         heatmapDays.set(cls.date, { status: statusKey, tooltip: note });
       } else {

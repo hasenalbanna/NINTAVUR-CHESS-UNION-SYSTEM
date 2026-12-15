@@ -328,6 +328,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
   const canPreviewAsStudent = Boolean(
     !isStudentReadOnlyMode &&
     !store.isStudent?.() &&
+    !store.isBranchAdmin?.() &&
     !store.viewAsPreview &&
     ['admin', 'super_admin', 'master_owner', 'primary_owner', 'root', 'manager'].includes(realUserRole)
   );

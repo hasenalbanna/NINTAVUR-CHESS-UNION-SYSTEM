@@ -2732,6 +2732,7 @@ class Store {
     if (!preview || !preview.mode) {
       this.viewAsPreview = null;
     } else {
+      if (this.isBranchAdmin?.()) return null;
       const realRole = String(this.currentUser?.role || '').toLowerCase().trim();
       const canPreview = ['admin', 'super_admin', 'master_owner', 'primary_owner', 'root', 'manager'].includes(realRole);
       if (!canPreview) return null;
@@ -5355,6 +5356,8 @@ class Store {
     const nowIso = new Date().toISOString();
     const branchObj = (this.branches || []).find(b => b.id === coachData.branchId || b.name === coachData.branchName);
     const idx = this.coaches.findIndex(c => c.id === coachData.id);
+    // Branch Admins can create a NEW coach (idx < 0), but can NEVER edit an existing coach (idx >= 0)
+    if (idx >= 0 && this.isBranchAdmin?.()) return null;
     let saved = null;
 
     const inferDefaultFloor = (postStr) => {
@@ -5414,6 +5417,19 @@ class Store {
         updatedAt: nowIso
       };
       this.coaches.push(saved);
+      if (branchObj && Array.isArray(this.branches)) {
+        const bIdx = this.branches.findIndex(b => b && b.id === branchObj.id);
+        if (bIdx >= 0) {
+          const curIds = Array.isArray(this.branches[bIdx].coachIds) ? this.branches[bIdx].coachIds.map(String) : [];
+          if (!curIds.includes(String(saved.id))) {
+            this.branches[bIdx] = {
+              ...this.branches[bIdx],
+              coachIds: [...curIds, String(saved.id)],
+              updatedAt: nowIso
+            };
+          }
+        }
+      }
     }
 
     this.syncAllBranchCoachesToStudents();
@@ -5421,6 +5437,27 @@ class Store {
     this.persist(true, `Save ${saved.post} ${saved.name}`, true);
     this.notify();
     return saved;
+  }
+
+  assignCoachToBranch(branchId, coachId) {
+    if (!branchId || !coachId || !Array.isArray(this.branches)) return false;
+    const bIdx = this.branches.findIndex(b => b && String(b.id) === String(branchId));
+    if (bIdx < 0) return false;
+    const coachObj = (this.coaches || []).find(c => c && String(c.id) === String(coachId));
+    if (!coachObj) return false;
+    const nowIso = new Date().toISOString();
+    const curIds = Array.isArray(this.branches[bIdx].coachIds) ? this.branches[bIdx].coachIds.map(String) : [];
+    if (curIds.includes(String(coachObj.id))) return true;
+    this.branches[bIdx] = {
+      ...this.branches[bIdx],
+      coachIds: [...curIds, String(coachObj.id)],
+      updatedAt: nowIso
+    };
+    this.syncAllBranchCoachesToStudents();
+    this.logAuditAction('ASSIGN_COACH_BRANCH', `Assigned coach '${coachObj.name}' to branch '${this.branches[bIdx].name}'`, 'Branches & Coaches');
+    this.persist(true, `Assign ${coachObj.name} to ${this.branches[bIdx].name}`, true);
+    this.notify();
+    return true;
   }
 
   async updateOwnPortalProfile(targetType, targetId, rawUpdates = {}) {
@@ -5783,6 +5820,7 @@ class Store {
   }
 
   deleteCoach(coachId) {
+    if (this.isBranchAdmin?.()) return false;
     if (!Array.isArray(this.coaches)) return false;
     const co = this.coaches.find(c => String(c.id) === String(coachId));
     if (!co) return false;

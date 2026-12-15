@@ -152,11 +152,18 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
   const coachLogs = Array.isArray(store.coachAttendanceLogs) ? store.coachAttendanceLogs : [];
   const classSchedules = Array.isArray(store.classSchedules) ? store.classSchedules : [];
 
+  const isBranchAdminUser = Boolean(store.isBranchAdmin?.());
   if (!selectedBranchId || !branches.some(b => b.id === selectedBranchId)) {
     selectedBranchId = branches[0]?.id || null;
   }
-  if (!tabOptions.subTab && store.isBranchAdmin?.() && branches.length === 1 && activeSubTab === 'branches') {
+  if (isBranchAdminUser && activeSubTab === 'coaches') {
     activeSubTab = 'attendance';
+  }
+  if (isBranchAdminUser && branches.length <= 1 && activeSubTab === 'branches') {
+    activeSubTab = 'attendance';
+  }
+  if (isBranchAdminUser && ['payroll', 'prosuite', 'settings'].includes(activeBranchSection)) {
+    activeBranchSection = 'attendance';
   }
 
   const activeBranch = branches.find(b => b.id === selectedBranchId) || branches[0] || null;
@@ -259,8 +266,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         actionsHtml: `
           <div class="ds-tabs bc-top-tabs">
             <button type="button" class="ds-tab ${activeSubTab === 'attendance' ? 'is-active' : ''}" id="bc-tab-attendance">${Icon('chess-board', { size: 14 })}<span class="bc-lbl-full">Table &amp; Attendance</span><span class="bc-lbl-short">Attendance</span></button>
-            <button type="button" class="ds-tab ${activeSubTab === 'branches' ? 'is-active' : ''}" id="bc-tab-branches">${Icon('building', { size: 14 })}<span>Branches (${branches.length})</span></button>
-            <button type="button" class="ds-tab ${activeSubTab === 'coaches' ? 'is-active' : ''}" id="bc-tab-coaches">${Icon('users', { size: 14 })}<span class="bc-lbl-full">Coaches &amp; Leadership (${coaches.length})</span><span class="bc-lbl-short">Coaches (${coaches.length})</span></button>
+            ${(!isBranchAdminUser || branches.length > 1) ? `<button type="button" class="ds-tab ${activeSubTab === 'branches' ? 'is-active' : ''}" id="bc-tab-branches">${Icon('building', { size: 14 })}<span>Branches (${branches.length})</span></button>` : ''}
+            ${!isBranchAdminUser ? `<button type="button" class="ds-tab ${activeSubTab === 'coaches' ? 'is-active' : ''}" id="bc-tab-coaches">${Icon('users', { size: 14 })}<span class="bc-lbl-full">Coaches &amp; Leadership (${coaches.length})</span><span class="bc-lbl-short">Coaches (${coaches.length})</span></button>` : ''}
           </div>
         `
       }) : ''}
@@ -307,21 +314,25 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             display: inline !important;
           }
           .pk-branch-subtabs {
-            display: grid;
-            grid-template-columns: repeat(6, minmax(0, 1fr));
+            display: flex;
+            align-items: center;
             gap: 4px;
             padding: 4px;
-            border-radius: 12px;
+            border-radius: 14px;
             background: var(--ds-surface-2);
             border: 1px solid var(--ds-border);
+            width: 100%;
+            box-sizing: border-box;
           }
           .pk-branch-subtab-btn {
+            flex: 1 1 0;
+            min-width: 0;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 5px;
-            padding: 7px 6px;
-            border-radius: 8px;
+            gap: 6px;
+            padding: 8px 8px;
+            border-radius: 10px;
             border: 1px solid transparent;
             background: transparent;
             color: var(--ds-text-muted);
@@ -331,13 +342,13 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
-            transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+            transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
           }
           .pk-branch-subtab-btn.is-active {
             background: var(--ds-surface);
             color: var(--ds-text);
             border-color: var(--ds-border);
-            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
           }
           @media (max-width: 768px) {
             .pk-branch-subtabs {
@@ -544,17 +555,18 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           }
           .ncu-br-mini-grid {
             display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 8px;
+            grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+            gap: 10px;
             width: 100%;
           }
           .ncu-br-mini-grid .ds-stat-card {
-            padding: 10px 12px !important;
-            border-radius: 12px !important;
+            padding: 12px 14px !important;
+            border-radius: 14px !important;
             min-width: 0;
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
           }
           @media (max-width: 900px) {
-            .ncu-br-mini-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .ncu-br-mini-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
           }
           @media (max-width: 640px) {
             .ncu-br-cover { margin: -10px 0 4px; min-height: 185px; padding: 12px 12px 12px; border-radius: 0 0 20px 20px; }
@@ -565,18 +577,20 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         <div class="pk-branch-sections" style="width:100%;max-width:100%;min-width:0;overflow-x:hidden;">
         <!-- Chess Cover Hero Banner + Clean Branch Switcher -->
         <section class="ncu-br-cover" aria-label="Branch cover header">
-          ${!store.isBranchAdmin?.() || branches.length > 1 ? `
+          ${(!isBranchAdminUser || branches.length > 1) ? `
             <div style="position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:14px;">
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                 <button type="button" id="bc-tab-branches" style="display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;background:rgba(15,23,42,0.68);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,0.22);color:#ffffff;font-size:11.5px;font-weight:700;cursor:pointer;">
                   ${Icon('chevron-left', { size: 13 })}<span>Branches (${branches.length})</span>
                 </button>
-                <button type="button" id="bc-tab-coaches" style="display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;background:rgba(15,23,42,0.58);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,0.2);color:#f1f5f9;font-size:11.5px;font-weight:700;cursor:pointer;">
-                  ${Icon('users', { size: 13 })}<span>Coaches (${coaches.length})</span>
-                </button>
+                ${!isBranchAdminUser ? `
+                  <button type="button" id="bc-tab-coaches" style="display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;background:rgba(15,23,42,0.58);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,0.2);color:#f1f5f9;font-size:11.5px;font-weight:700;cursor:pointer;">
+                    ${Icon('users', { size: 13 })}<span>Coaches (${coaches.length})</span>
+                  </button>
+                ` : ''}
               </div>
             </div>
-          ` : '<div style="height:24px;"></div>'}
+          ` : ''}
           <div class="ncu-br-cover-content">
             <div class="ncu-br-cover-top">
               <div style="min-width:0;">
@@ -684,14 +698,16 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                 </div>
               </div>
 
-              <div class="ds-stat-card">
-                <div style="display:flex;justify-content:space-between;align-items:center;">
-                  <div class="ds-stat-label">Coach Payroll</div>
-                  <span style="font-size:10.5px;font-weight:700;color:var(--ds-text-muted);">${branchCoaches.length} coaches</span>
+              ${!isBranchAdminUser ? `
+                <div class="ds-stat-card">
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <div class="ds-stat-label">Coach Payroll</div>
+                    <span style="font-size:10.5px;font-weight:700;color:var(--ds-text-muted);">${branchCoaches.length} coaches</span>
+                  </div>
+                  <div class="ds-stat-val ds-num">${coachesPaidCount} / ${branchCoaches.length} <span style="font-size:12px;font-weight:600;color:var(--ds-text-muted);">Paid</span></div>
+                  <div style="font-size:10.5px;color:var(--ds-text-muted);margin-top:2px;">Stipends: <b style="color:var(--ds-text);">Rs. ${totalStipend.toLocaleString()}</b></div>
                 </div>
-                <div class="ds-stat-val ds-num">${coachesPaidCount} / ${branchCoaches.length} <span style="font-size:12px;font-weight:600;color:var(--ds-text-muted);">Paid</span></div>
-                <div style="font-size:10.5px;color:var(--ds-text-muted);margin-top:2px;">Stipends: <b style="color:var(--ds-text);">Rs. ${totalStipend.toLocaleString()}</b></div>
-              </div>
+              ` : ''}
             </div>
           `;
         })()}
@@ -704,18 +720,22 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           <button type="button" role="tab" aria-selected="${activeBranchSection === 'coaches'}" class="pk-branch-subtab-btn ${activeBranchSection === 'coaches' ? 'is-active' : ''}" data-section="coaches">
             ${Icon('award', { size: 13 })}<span>Coaches (${getCoachesForBranch(coaches, activeBranch).length})</span>
           </button>
-          <button type="button" role="tab" aria-selected="${activeBranchSection === 'payroll'}" class="pk-branch-subtab-btn ${activeBranchSection === 'payroll' ? 'is-active' : ''}" data-section="payroll">
-            ${Icon('wallet', { size: 13 })}<span>Payroll</span>
-          </button>
+          ${!isBranchAdminUser ? `
+            <button type="button" role="tab" aria-selected="${activeBranchSection === 'payroll'}" class="pk-branch-subtab-btn ${activeBranchSection === 'payroll' ? 'is-active' : ''}" data-section="payroll">
+              ${Icon('wallet', { size: 13 })}<span>Payroll</span>
+            </button>
+          ` : ''}
           <button type="button" role="tab" aria-selected="${activeBranchSection === 'history'}" class="pk-branch-subtab-btn ${activeBranchSection === 'history' ? 'is-active' : ''}" data-section="history">
             ${Icon('calendar-check', { size: 13 })}<span>History</span>
           </button>
-          <button type="button" role="tab" aria-selected="${activeBranchSection === 'prosuite'}" class="pk-branch-subtab-btn ${activeBranchSection === 'prosuite' ? 'is-active' : ''}" data-section="prosuite">
-            ${Icon('sparkles', { size: 13 })}<span>Pro Suite</span>
-          </button>
-          <button type="button" role="tab" aria-selected="${activeBranchSection === 'settings'}" class="pk-branch-subtab-btn ${activeBranchSection === 'settings' ? 'is-active' : ''}" data-section="settings">
-            ${Icon('settings', { size: 13 })}<span>Branch Settings</span>
-          </button>
+          ${!isBranchAdminUser ? `
+            <button type="button" role="tab" aria-selected="${activeBranchSection === 'prosuite'}" class="pk-branch-subtab-btn ${activeBranchSection === 'prosuite' ? 'is-active' : ''}" data-section="prosuite">
+              ${Icon('sparkles', { size: 13 })}<span>Pro Suite</span>
+            </button>
+            <button type="button" role="tab" aria-selected="${activeBranchSection === 'settings'}" class="pk-branch-subtab-btn ${activeBranchSection === 'settings' ? 'is-active' : ''}" data-section="settings">
+              ${Icon('settings', { size: 13 })}<span>Branch Settings</span>
+            </button>
+          ` : ''}
         </div>
 
         ${activeBranchSection === 'attendance' ? (attendanceStep === 'classes' ? `
@@ -1052,7 +1072,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         </div>
         `) : ''}
 
-        ${activeBranchSection === 'coaches' ? renderBranchCoachesAttendanceTabHtml(getCoachesForBranch(coaches, activeBranch), activeBranch, selectedDate, coachLogs, classSchedules, selectedBranchCoachScheduleMap) : ''}
+        ${activeBranchSection === 'coaches' ? renderBranchCoachesAttendanceTabHtml(getCoachesForBranch(coaches, activeBranch), activeBranch, selectedDate, coachLogs, classSchedules, selectedBranchCoachScheduleMap, { canOpenProfile: !isBranchAdminUser }) : ''}
 
         ${activeBranchSection === 'payroll' ? `
         <!-- SECTION 2 (FULL WIDTH): ADMIN-DEFINED BRANCH COACH PAYROLL & LEDGER -->
@@ -1848,11 +1868,11 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           ` : ''}
 
           ${profileCoach
-            ? renderCoachProfileViewHtml(profileCoach, branches, students, coachLogs, selectedDate, classSchedules, selectedCoachProfileScheduleId)
+            ? renderCoachProfileViewHtml(profileCoach, branches, students, coachLogs, selectedDate, classSchedules, selectedCoachProfileScheduleId, { canEditCoaches: !isBranchAdminUser, canViewAs: !isBranchAdminUser })
             : `
               <!-- Luxury Portrait Coaches Directory Grid -->
               <div class="ncu-coa-grid">
-                ${coaches.map(c => renderCoachLuxuryCardHtml(c, branches, students, coachLogs)).join('')}
+                ${coaches.map(c => renderCoachLuxuryCardHtml(c, branches, students, coachLogs, { canEditCoaches: !isBranchAdminUser })).join('')}
               </div>
             `
           }
@@ -1865,8 +1885,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
   // Sub-tab switchers
   bindAdminNameRequestsHandlers(container, store, () => renderBranchesCoachesView(container));
   container.querySelector('#bc-tab-attendance')?.addEventListener('click', () => { activeSubTab = 'attendance'; renderBranchesCoachesView(container); });
-  container.querySelector('#bc-tab-branches')?.addEventListener('click', () => { activeSubTab = 'branches'; renderBranchesCoachesView(container); });
-  container.querySelector('#bc-tab-coaches')?.addEventListener('click', () => { activeSubTab = 'coaches'; selectedCoachProfileId = null; renderBranchesCoachesView(container); });
+  container.querySelector('#bc-tab-branches')?.addEventListener('click', () => { if (isBranchAdminUser && branches.length <= 1) return; activeSubTab = 'branches'; renderBranchesCoachesView(container); });
+  container.querySelector('#bc-tab-coaches')?.addEventListener('click', () => { if (isBranchAdminUser) return; activeSubTab = 'coaches'; selectedCoachProfileId = null; renderBranchesCoachesView(container); });
 
   const openAddStudentToBranchModal = (targetBranch) => {
     const br = targetBranch || activeBranch || branches[0];
@@ -2084,10 +2104,191 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     });
     container.querySelectorAll('.br-coa-open-profile-btn').forEach(btn => {
       btn.addEventListener('click', () => {
+        if (isBranchAdminUser) return;
         selectedCoachProfileId = btn.dataset.coachId || null;
         selectedCoachProfileScheduleId = selectedBranchCoachScheduleMap[selectedCoachProfileId] || '';
         activeSubTab = 'coaches';
         renderBranchesCoachesView(container);
+      });
+    });
+
+    container.querySelector('#br-add-assign-coach-btn')?.addEventListener('click', () => {
+      if (!activeBranch) return;
+      document.getElementById('br-assign-coach-modal')?.remove();
+      const assignedInBranch = new Set(getCoachesForBranch(coaches, activeBranch).map(c => String(c.id)));
+      const availableNcuCoaches = coaches.filter(c => c && !assignedInBranch.has(String(c.id)));
+      const modal = document.createElement('div');
+      modal.id = 'br-assign-coach-modal';
+      modal.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,0.68);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:14px;';
+      modal.innerHTML = `
+        <div class="ds-card" role="dialog" aria-modal="true" aria-label="Add or Assign Coach to Branch" style="width:100%;max-width:540px;max-height:90vh;overflow-y:auto;padding:18px 20px;border-radius:18px;box-shadow:0 24px 64px rgba(0,0,0,0.35);display:flex;flex-direction:column;gap:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--ds-border);">
+            <div>
+              <h3 style="margin:0;font-size:15.5px;font-weight:800;color:var(--ds-text);">Add / Assign Coach — ${escapeHtml(activeBranch.name)}</h3>
+              <div class="ds-caption" style="margin-top:2px;">Assign an existing NCU coach or create a new coach for this branch.</div>
+            </div>
+            <button type="button" id="br-ac-close" class="ds-btn ds-btn-secondary ds-btn-sm" aria-label="Close">${Icon('x', { size: 15 })}</button>
+          </div>
+
+          <div style="display:flex;gap:6px;padding:4px;border-radius:12px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
+            <button type="button" class="br-ac-tab ds-btn ds-btn-sm" data-tab="existing" style="flex:1;justify-content:center;font-weight:700;background:var(--ds-surface);color:var(--ds-text);border-color:var(--ds-border);">
+              Existing NCU Coaches (${availableNcuCoaches.length})
+            </button>
+            <button type="button" class="br-ac-tab ds-btn ds-btn-sm" data-tab="create" style="flex:1;justify-content:center;font-weight:700;background:transparent;color:var(--ds-text-muted);border-color:transparent;">
+              + Create New Coach
+            </button>
+          </div>
+
+          <!-- TAB 1: ASSIGN EXISTING NCU COACH -->
+          <div id="br-ac-panel-existing" style="display:flex;flex-direction:column;gap:10px;">
+            <input type="text" id="br-ac-search" class="ds-input" placeholder="Search NCU coaches by name, title, or post..." style="height:36px;font-size:12.5px;" />
+            ${availableNcuCoaches.length === 0 ? `
+              <div style="padding:18px;text-align:center;color:var(--ds-text-muted);font-size:12.5px;border:1px dashed var(--ds-border);border-radius:12px;">
+                All existing NCU coaches are already assigned to this branch. Switch to <b>Create New Coach</b> to add someone new.
+              </div>
+            ` : `
+              <div id="br-ac-list" style="display:flex;flex-direction:column;gap:8px;max-height:320px;overflow-y:auto;">
+                ${availableNcuCoaches.map(c => `
+                  <div class="br-ac-row" data-search="${escapeHtml(`${c.name} ${c.post || ''} ${c.fideTitle || ''} ${c.branchName || ''}`.toLowerCase())}" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;border-radius:12px;border:1px solid var(--ds-border);background:var(--ds-surface-2);">
+                    <div style="min-width:0;flex:1;">
+                      <div style="font-size:13px;font-weight:800;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.name)}</div>
+                      <div class="ds-caption" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.post || 'FIDE Coach')}${c.fideTitle ? ` · ${escapeHtml(c.fideTitle)}` : ''}${c.branchName ? ` · ${escapeHtml(c.branchName)}` : ''}</div>
+                    </div>
+                    <button type="button" class="br-ac-assign-btn ds-btn ds-btn-primary ds-btn-sm" data-coach-id="${escapeHtml(c.id)}" style="flex-shrink:0;font-weight:700;">
+                      + Assign
+                    </button>
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </div>
+
+          <!-- TAB 2: CREATE NEW COACH -->
+          <div id="br-ac-panel-create" style="display:none;flex-direction:column;gap:10px;">
+            ${isBranchAdminUser ? `
+              <div style="padding:9px 11px;border-radius:10px;background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.35);color:#b45309;font-size:11.5px;font-weight:600;">
+                Please double-check details before saving. After creation, only a Super Admin can edit or delete coach profiles.
+              </div>
+            ` : ''}
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <div style="grid-column:span 2;">
+                <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:3px;">Full Name *</label>
+                <input type="text" id="br-nc-name" class="ds-input" placeholder="e.g. AFM A.R. Abdul Althaf" style="height:36px;font-size:12.5px;" />
+              </div>
+              <div>
+                <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:3px;">Gmail / Email (for Portal Login)</label>
+                <input type="email" id="br-nc-email" class="ds-input" placeholder="coach@gmail.com" style="height:36px;font-size:12.5px;" />
+              </div>
+              <div>
+                <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:3px;">Phone / WhatsApp</label>
+                <input type="tel" id="br-nc-phone" class="ds-input" placeholder="07X XXX XXXX" style="height:36px;font-size:12.5px;" />
+              </div>
+              <div>
+                <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:3px;">Post / Role</label>
+                <select id="br-nc-post" class="ds-select" style="height:36px;font-size:12.5px;">
+                  <option value="FIDE Coach">FIDE Coach</option>
+                  <option value="Head Coach">Head Coach</option>
+                  <option value="Senior Coach">Senior Coach</option>
+                  <option value="Assistant Coach">Assistant Coach</option>
+                  <option value="Chief Arbiter">Chief Arbiter</option>
+                </select>
+              </div>
+              <div>
+                <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:3px;">FIDE Title</label>
+                <select id="br-nc-title" class="ds-select" style="height:36px;font-size:12.5px;">
+                  <option value="FI (FIDE Instructor)">FI (FIDE Instructor)</option>
+                  <option value="NI (National Instructor)">NI (National Instructor)</option>
+                  <option value="ACM (Arena Candidate Master)">ACM (Arena Candidate Master)</option>
+                  <option value="AFM (Arena FIDE Master)">AFM (Arena FIDE Master)</option>
+                  <option value="AIM (Arena International Master)">AIM (Arena International Master)</option>
+                  <option value="AGM (Arena Grandmaster)">AGM (Arena Grandmaster)</option>
+                  <option value="CM (Candidate Master)">CM (Candidate Master)</option>
+                  <option value="FM (FIDE Master)">FM (FIDE Master)</option>
+                  <option value="IM (International Master)">IM (International Master)</option>
+                  <option value="GM (Grandmaster)">GM (Grandmaster)</option>
+                  <option value="None / Executive Official">None / Coach</option>
+                </select>
+              </div>
+              <div style="grid-column:span 2;">
+                <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:3px;">Specialization</label>
+                <input type="text" id="br-nc-spec" class="ds-input" placeholder="e.g. Openings, Endgames & Youth Training" style="height:36px;font-size:12.5px;" />
+              </div>
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:8px;border-top:1px solid var(--ds-border);">
+              <button type="button" id="br-nc-cancel" class="ds-btn ds-btn-secondary ds-btn-sm">Cancel</button>
+              <button type="button" id="br-nc-save" class="ds-btn ds-btn-primary ds-btn-sm" style="font-weight:800;">Create &amp; Add to Branch</button>
+            </div>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+      const closeModal = () => modal.remove();
+      modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+      modal.querySelector('#br-ac-close')?.addEventListener('click', closeModal);
+      modal.querySelector('#br-nc-cancel')?.addEventListener('click', closeModal);
+
+      modal.querySelectorAll('.br-ac-tab').forEach(tabBtn => {
+        tabBtn.addEventListener('click', () => {
+          const isCreate = tabBtn.dataset.tab === 'create';
+          modal.querySelector('#br-ac-panel-existing').style.display = isCreate ? 'none' : 'flex';
+          modal.querySelector('#br-ac-panel-create').style.display = isCreate ? 'flex' : 'none';
+          modal.querySelectorAll('.br-ac-tab').forEach(b => {
+            const act = b === tabBtn;
+            b.style.background = act ? 'var(--ds-surface)' : 'transparent';
+            b.style.color = act ? 'var(--ds-text)' : 'var(--ds-text-muted)';
+            b.style.borderColor = act ? 'var(--ds-border)' : 'transparent';
+          });
+        });
+      });
+
+      modal.querySelector('#br-ac-search')?.addEventListener('input', (e) => {
+        const q = String(e.target.value || '').trim().toLowerCase();
+        modal.querySelectorAll('.br-ac-row').forEach(row => {
+          row.style.display = (!q || (row.dataset.search || '').includes(q)) ? 'flex' : 'none';
+        });
+      });
+
+      modal.querySelectorAll('.br-ac-assign-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cid = btn.dataset.coachId;
+          if (!cid) return;
+          const ok = store.assignCoachToBranch?.(activeBranch.id, cid);
+          if (ok) {
+            showToast('Coach assigned to branch successfully.', 'success');
+            closeModal();
+            renderBranchesCoachesView(container);
+          }
+        });
+      });
+
+      modal.querySelector('#br-nc-save')?.addEventListener('click', () => {
+        const name = modal.querySelector('#br-nc-name')?.value?.trim() || '';
+        if (!name) {
+          showToast('Please enter the coach full name.', 'warning');
+          return;
+        }
+        const email = modal.querySelector('#br-nc-email')?.value?.trim() || '';
+        const phone = modal.querySelector('#br-nc-phone')?.value?.trim() || '';
+        const post = modal.querySelector('#br-nc-post')?.value || 'FIDE Coach';
+        const fideTitle = modal.querySelector('#br-nc-title')?.value || 'FI (FIDE Instructor)';
+        const specialization = modal.querySelector('#br-nc-spec')?.value?.trim() || 'Chess Coaching & Strategy';
+        const created = store.saveCoach({
+          name,
+          email,
+          phone,
+          whatsapp: phone,
+          post,
+          fideTitle,
+          specialization,
+          branchId: activeBranch.id,
+          branchName: activeBranch.name,
+          baseSalary: 1000
+        });
+        if (created) {
+          showToast(`Coach "${created.name}" created and added to ${activeBranch.name}.`, 'success');
+          closeModal();
+          renderBranchesCoachesView(container);
+        }
       });
     });
     container.querySelector('#br-coa-global-sched-sel')?.addEventListener('change', (e) => {
@@ -3821,6 +4022,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
 
     // Coach Profile View Handlers
     container.querySelector('#coa-prof-view-as-btn')?.addEventListener('click', () => {
+      if (isBranchAdminUser) return;
       const target = coaches.find(x => x.id === selectedCoachProfileId);
       if (!target) return;
       store.setViewAsPreview?.({ mode: 'coach', coachId: target.id, name: target.name });
@@ -3833,6 +4035,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       renderBranchesCoachesView(container);
     });
     container.querySelector('#coa-prof-edit')?.addEventListener('click', () => {
+      if (isBranchAdminUser) return;
       if (!selectedCoachProfileId) return;
       editingCoachId = selectedCoachProfileId;
       showCoachForm = true;
@@ -3929,6 +4132,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
 
     container.querySelectorAll('.coa-edit-btn').forEach(btn => {
       btn.addEventListener('click', () => {
+        if (isBranchAdminUser) return;
         const c = coaches.find(x => x.id === btn.dataset.id);
         if (!c) return;
         editingCoachId = c.id;
@@ -3940,6 +4144,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     container.querySelectorAll('.coa-del-btn').forEach(btn => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
+        if (isBranchAdminUser) return;
         if (confirm('Delete this coach permanently?')) {
           store.deleteCoach(btn.dataset.id);
           showToast('Coach deleted permanently.', 'info');

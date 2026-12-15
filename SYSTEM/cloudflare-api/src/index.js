@@ -1074,6 +1074,21 @@ export default {
 
           const cleanAuthEmail = String(authUser.email || '').toLowerCase().trim();
           const authCoachId = String(authUser.coachId || '').trim();
+          const myOwnCoach = (collections.coaches || []).find(c =>
+            c && ((authCoachId && String(c.id || '') === authCoachId) || (cleanAuthEmail && String(c.email || '').toLowerCase().trim() === cleanAuthEmail))
+          ) || null;
+          const myOwnCoachId = String(myOwnCoach?.id || authCoachId || '');
+          const myOwnCoachBranchIds = new Set(allowedBranchIds);
+          if (myOwnCoach?.branchId) myOwnCoachBranchIds.add(String(myOwnCoach.branchId));
+          if (Array.isArray(myOwnCoach?.branchIds)) myOwnCoach.branchIds.forEach(id => { if (id) myOwnCoachBranchIds.add(String(id)); });
+          if (myOwnCoachId) {
+            (collections.branches || []).forEach(b => {
+              if (!b) return;
+              if (String(b.headCoachId || '') === myOwnCoachId || (Array.isArray(b.coachIds) && b.coachIds.map(String).includes(myOwnCoachId))) {
+                myOwnCoachBranchIds.add(String(b.id));
+              }
+            });
+          }
           const myCoaches = (collections.coaches || []).filter(c => {
             if (!c) return false;
             const cIds = Array.isArray(c.branchIds) ? c.branchIds.map(String) : [];
@@ -1117,13 +1132,26 @@ export default {
             coaches: allCoachesForBranchAdmin,
             customers: myStudents,
             classSchedules: (collections.classSchedules || []).filter(cs =>
-              cs && (allowedSet.has(String(cs.branchId || '')) || myBranchNames.has(String(cs.branchName || '').toLowerCase().trim()))
+              cs && (
+                allowedSet.has(String(cs.branchId || '')) ||
+                myBranchNames.has(String(cs.branchName || '').toLowerCase().trim()) ||
+                (myOwnCoachId && String(cs.coachId || '') === myOwnCoachId) ||
+                myOwnCoachBranchIds.has(String(cs.branchId || ''))
+              )
             ),
             attendanceSessions: (collections.attendanceSessions || []).filter(sess =>
-              sess && (allowedSet.has(String(sess.branchId || '')) || myBranchNames.has(String(sess.branchName || '').toLowerCase().trim()))
+              sess && (
+                allowedSet.has(String(sess.branchId || '')) ||
+                myBranchNames.has(String(sess.branchName || '').toLowerCase().trim()) ||
+                myOwnCoachBranchIds.has(String(sess.branchId || ''))
+              )
             ),
             coachAttendanceLogs: (collections.coachAttendanceLogs || []).filter(log =>
-              log && (allowedSet.has(String(log.branchId || '')) || myCoachIds.has(String(log.coachId || '')))
+              log && (
+                allowedSet.has(String(log.branchId || '')) ||
+                myCoachIds.has(String(log.coachId || '')) ||
+                (myOwnCoachId && String(log.coachId || '') === myOwnCoachId)
+              )
             ),
             coachPayments: (collections.coachPayments || []).filter(p =>
               p && (allowedSet.has(String(p.branchId || '')) || myCoachIds.has(String(p.coachId || '')))
@@ -1531,7 +1559,7 @@ export default {
             if (col === 'classSchedules' && item.data?.branchId && !writerBranchSet.has(String(item.data.branchId))) continue;
             if (col === 'coachAttendanceLogs' && item.data?.branchId && !writerBranchSet.has(String(item.data.branchId))) continue;
           }
-          if (col === 'auditLogs') {
+          if (col === 'auditLogs' || (isBranchScopedWriter && col === 'coaches')) {
             stmts.push(
               env.DB.prepare('INSERT OR IGNORE INTO records (collection, id, data, updated_at, deleted) VALUES (?, ?, ?, ?, 0)')
                 .bind(col, String(item.id), JSON.stringify(item.data || {}), item.updatedAt || now)

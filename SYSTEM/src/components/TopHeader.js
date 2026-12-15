@@ -121,7 +121,7 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
   const isCoachPortal = previewMode === 'coach' || (!previewMode && Boolean(store?.isCoach?.() || store?.currentUser?.role === 'coach'));
   const isBranchAdmin = !previewMode && !isStudent && !isCoachPortal && Boolean(store?.isBranchAdmin?.());
   const isPortalRestricted = isStudent || isCoachPortal || isBranchAdmin;
-  const isRealAdminOrStaff = Boolean(store?.currentUser && !['student', 'coach', 'viewer'].includes(String(store.currentUser.role || '').toLowerCase().trim()));
+  const isRealAdminOrStaff = Boolean(store?.currentUser && !['student', 'coach', 'viewer', 'branch_admin'].includes(String(store.currentUser.role || '').toLowerCase().trim()) && !store?.isBranchAdmin?.());
   const isViewer = store?.currentUser?.role === 'viewer';
   const canPos = !isPortalRestricted && !previewMode && !isViewer && (!store?.hasPermission || (store.hasPermission('shop_pos') && (!store?.can || store.can('pos.sell'))));
   const canRecycle = !isPortalRestricted && !previewMode && !isViewer && (store?.can ? store.can('recycle.manage') : store?.currentUser?.role === 'admin');
