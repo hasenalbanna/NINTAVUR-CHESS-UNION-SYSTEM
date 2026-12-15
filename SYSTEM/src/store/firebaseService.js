@@ -183,6 +183,7 @@ export async function fetchFromFirestore() {
     return {
       ...cols,
       ...(typeof res.profileLinked === 'boolean' ? { profileLinked: res.profileLinked } : {}),
+      ...(typeof res.globalMaxStudentNum === 'number' ? { globalMaxStudentNum: res.globalMaxStudentNum } : {}),
       ...(res.user ? { currentUser: res.user } : {}),
       ...(kv.settings ? { settings: kv.settings } : {}),
       ...(Array.isArray(kv.superAdmins) ? { superAdmins: kv.superAdmins } : {}),

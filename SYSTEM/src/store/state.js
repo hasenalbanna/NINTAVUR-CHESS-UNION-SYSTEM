@@ -1327,10 +1327,23 @@ class Store {
         }
       } catch (_) {}
     }
+    if (typeof cloudData.globalMaxStudentNum === 'number' && cloudData.globalMaxStudentNum > 0) {
+      this._globalMaxStudentNum = Math.max(this._globalMaxStudentNum || 0, cloudData.globalMaxStudentNum);
+    }
     if (cloudData.customers !== undefined) {
-      const rawCustomers = ((this.isStudent() || this.isCoach() || this.isBranchAdmin()) && !this.viewAsPreview && isCloudflareConfigured())
-        ? toArray(cloudData.customers)
-        : mergeById(this.customers, cloudData.customers, tombs, 'cust');
+      let rawCustomers;
+      if ((this.isStudent() || this.isCoach()) && !this.viewAsPreview && isCloudflareConfigured()) {
+        rawCustomers = toArray(cloudData.customers);
+      } else if (this.isBranchAdmin() && !this.viewAsPreview && isCloudflareConfigured()) {
+        const mergedBrCustomers = mergeById(this.customers, cloudData.customers, tombs, 'cust');
+        const allowedIds = new Set((this.getAllowedBranchIds?.() || []).map(String).filter(Boolean));
+        const allowedNames = new Set((this.branches || []).filter(b => b && allowedIds.has(String(b.id))).map(b => String(b.name || '').toLowerCase().trim()).filter(Boolean));
+        rawCustomers = allowedIds.size > 0
+          ? mergedBrCustomers.filter(s => s && (allowedIds.has(String(s.branchId || '')) || (s.branchName && allowedNames.has(String(s.branchName).toLowerCase().trim()))))
+          : mergedBrCustomers;
+      } else {
+        rawCustomers = mergeById(this.customers, cloudData.customers, tombs, 'cust');
+      }
       this.customers = rawCustomers.map(s => {
         if (!s || typeof s !== 'object') return s;
         const p = s.photoUrl || s.photo || '';
@@ -1409,7 +1422,7 @@ class Store {
       if (mergedBranches.length > 0 || this.isBranchAdmin()) this.branches = mergedBranches;
     }
     if (cloudData.coaches !== undefined) {
-      const mergedCoaches = ((this.isStudent() || this.isCoach() || this.isBranchAdmin()) && !this.viewAsPreview && isCloudflareConfigured())
+      const mergedCoaches = ((this.isStudent() || this.isCoach()) && !this.viewAsPreview && isCloudflareConfigured())
         ? toArray(cloudData.coaches)
         : mergeById(this.coaches, cloudData.coaches, tombs, 'coa');
       const normCoaches = mergedCoaches.map(c => {
@@ -4644,7 +4657,7 @@ class Store {
   }
 
   getNextStudentNumber() {
-    let maxSeq = 0;
+    let maxSeq = Number(this._globalMaxStudentNum) || 0;
     (this.customers || []).forEach(c => {
       const m = String(c?.studentNo || '').match(/(\d+)$/);
       if (m) {
@@ -4653,6 +4666,7 @@ class Store {
       }
     });
     const next = Math.max(maxSeq + 1, (this.customers || []).length + 1);
+    this._globalMaxStudentNum = next;
     return `NCU-STU-${String(next).padStart(4, '0')}`;
   }
 
@@ -4759,8 +4773,16 @@ class Store {
     if (!Array.isArray(this.customers)) this.customers = [];
     const nowIso = new Date().toISOString();
     const branchObj = (this.branches || []).find(b => b.id === studentData.branchId || b.name === studentData.branchName);
-    const finalBranchId = branchObj ? branchObj.id : (studentData.branchId || (this.branches?.[0]?.id || ''));
-    const finalBranchName = branchObj ? branchObj.name : (studentData.branchName || (this.branches?.[0]?.name || ''));
+    let finalBranchId = branchObj ? branchObj.id : (studentData.branchId || (this.branches?.[0]?.id || ''));
+    let finalBranchName = branchObj ? branchObj.name : (studentData.branchName || (this.branches?.[0]?.name || ''));
+    if (this.isBranchAdmin?.()) {
+      const allowedIds = (this.getAllowedBranchIds?.() || []).map(String).filter(Boolean);
+      if (allowedIds.length > 0 && !allowedIds.includes(String(finalBranchId || ''))) {
+        const fallbackBr = (this.branches || []).find(b => b && allowedIds.includes(String(b.id))) || this.branches?.[0];
+        finalBranchId = fallbackBr?.id || allowedIds[0];
+        finalBranchName = fallbackBr?.name || finalBranchName;
+      }
+    }
     const branchCoaches = this._getCoachesForBranch(finalBranchId, finalBranchName);
     const explicitCoach = (this.coaches || []).find(c => c.id === studentData.coachId || c.name === studentData.coachName);
     const rawCoachName = studentData.coachName && studentData.coachName !== 'FM Kavindu Perera'

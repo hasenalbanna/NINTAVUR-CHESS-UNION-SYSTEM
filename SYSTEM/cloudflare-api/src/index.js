@@ -507,13 +507,24 @@ export default {
       }
 
       if (path === '/api/users' && request.method === 'POST') {
-        if (authUser.role !== 'admin') return json({ error: 'Admin access required.' }, 403, secHeaders);
+        const isBranchAdminCaller = authUser.role === 'branch_admin' || (authUser.role !== 'admin' && Array.isArray(authUser.allowedBranchIds) && authUser.allowedBranchIds.length > 0);
         const body = await request.json();
         const cleanEmail = String(body.email || '').toLowerCase().trim();
         if (!cleanEmail) return json({ error: 'Email is required.' }, 400, secHeaders);
 
         const existing = await env.DB.prepare('SELECT * FROM users WHERE email = ? OR id = ?').bind(cleanEmail, body.id || '').first();
-        const nextRole = body.role || existing?.role || 'viewer';
+        const requestedRole = String(body.role || existing?.role || 'viewer').toLowerCase().trim();
+
+        if (authUser.role !== 'admin') {
+          if (!isBranchAdminCaller || requestedRole !== 'student') {
+            return json({ error: 'Admin access required.' }, 403, secHeaders);
+          }
+          if (existing && String(existing.role || '').toLowerCase().trim() !== 'student') {
+            return json({ error: `Email "${cleanEmail}" belongs to an existing ${existing.role} account and cannot be modified by a Branch Admin.` }, 403, secHeaders);
+          }
+        }
+
+        const nextRole = isBranchAdminCaller && authUser.role !== 'admin' ? 'student' : (body.role || existing?.role || 'viewer');
         const nextActive = body.active === undefined ? (existing ? Number(existing.active) : 1) : (body.active ? 1 : 0);
 
         if (existing && existing.id === authUser.id && (nextRole !== 'admin' || nextActive !== 1)) {
@@ -534,14 +545,21 @@ export default {
 
         const now = new Date().toISOString();
         const id = existing?.id || body.id || `user-${Date.now()}`;
-        const permsJson = JSON.stringify({
-          allowedPages: Array.isArray(body.allowedPages) ? body.allowedPages : undefined,
-          allowedActions: Array.isArray(body.allowedActions) ? body.allowedActions : undefined,
-          explicitPermissions: body.explicitPermissions === true ? true : undefined,
-          studentId: body.studentId ? String(body.studentId) : undefined,
-          coachId: body.coachId ? String(body.coachId) : undefined,
-          allowedBranchIds: Array.isArray(body.allowedBranchIds) ? body.allowedBranchIds.map(String).filter(Boolean) : undefined
-        });
+        const permsJson = isBranchAdminCaller && authUser.role !== 'admin'
+          ? JSON.stringify({
+              allowedPages: ['student_portal'],
+              allowedActions: [],
+              explicitPermissions: true,
+              studentId: body.studentId ? String(body.studentId) : undefined
+            })
+          : JSON.stringify({
+              allowedPages: Array.isArray(body.allowedPages) ? body.allowedPages : undefined,
+              allowedActions: Array.isArray(body.allowedActions) ? body.allowedActions : undefined,
+              explicitPermissions: body.explicitPermissions === true ? true : undefined,
+              studentId: body.studentId ? String(body.studentId) : undefined,
+              coachId: body.coachId ? String(body.coachId) : undefined,
+              allowedBranchIds: Array.isArray(body.allowedBranchIds) ? body.allowedBranchIds.map(String).filter(Boolean) : undefined
+            });
 
         if (existing) {
           await env.DB.prepare(
@@ -1180,11 +1198,32 @@ export default {
               r && (myStudentIds.has(String(r.targetId || '')) || myCoachIds.has(String(r.targetId || '')))
             )
           };
+          const computeGlobalMaxStudentNum = (list) => {
+            let maxSeq = 0;
+            (list || []).forEach(s => {
+              const m = String(s?.studentNo || '').match(/(\d+)$/);
+              if (m) {
+                const n = parseInt(m[1], 10) || 0;
+                if (n > maxSeq) maxSeq = n;
+              }
+            });
+            return Math.max(maxSeq, (list || []).length);
+          };
+          const globalMaxStudentNum = computeGlobalMaxStudentNum(collections.customers);
           const scopedSettings = settings.settings ? { settings: settings.settings } : {};
-          return json({ ok: true, profileLinked: true, user: authUser, collections: scopedCollections, settings: scopedSettings, ts: new Date().toISOString() }, 200, secHeaders);
+          return json({ ok: true, profileLinked: true, globalMaxStudentNum, user: authUser, collections: scopedCollections, settings: scopedSettings, ts: new Date().toISOString() }, 200, secHeaders);
         }
 
-        return json({ ok: true, profileLinked: true, user: authUser, collections, settings, ts: new Date().toISOString() }, 200, secHeaders);
+        let adminGlobalMaxStudentNum = 0;
+        (collections.customers || []).forEach(s => {
+          const m = String(s?.studentNo || '').match(/(\d+)$/);
+          if (m) {
+            const n = parseInt(m[1], 10) || 0;
+            if (n > adminGlobalMaxStudentNum) adminGlobalMaxStudentNum = n;
+          }
+        });
+        adminGlobalMaxStudentNum = Math.max(adminGlobalMaxStudentNum, (collections.customers || []).length);
+        return json({ ok: true, profileLinked: true, globalMaxStudentNum: adminGlobalMaxStudentNum, user: authUser, collections, settings, ts: new Date().toISOString() }, 200, secHeaders);
       }
 
       // 6B. Self-Service Profile Edit & Photo Upload + Name Change Requests (Coach & Student)
@@ -1568,6 +1607,27 @@ export default {
           'orders', 'payments', 'quotations', 'tournaments', 'feedbackMessages',
           'profileChangeRequests', 'coachPayments', 'auditLogs', 'branches', 'coaches'
         ]);
+        const hasCustomerUpserts = upserts.some(it => it && String(it.collection) === 'customers' && it.id);
+        const usedStudentNos = new Map();
+        let globalMaxStuSeq = 0;
+        if (hasCustomerUpserts) {
+          const { results: existingCustRows } = await env.DB.prepare("SELECT id, data FROM records WHERE collection = 'customers' AND deleted = 0").all();
+          for (const r of existingCustRows || []) {
+            try {
+              const cd = JSON.parse(r.data || '{}');
+              const no = String(cd.studentNo || '').trim().toUpperCase();
+              if (no) {
+                usedStudentNos.set(no, String(r.id));
+                const m = no.match(/(\d+)$/);
+                if (m) {
+                  const n = parseInt(m[1], 10) || 0;
+                  if (n > globalMaxStuSeq) globalMaxStuSeq = n;
+                }
+              }
+            } catch {}
+          }
+          globalMaxStuSeq = Math.max(globalMaxStuSeq, (existingCustRows || []).length);
+        }
         const stmts = [];
         for (const item of upserts) {
           if (!item?.collection || !item?.id) continue;
@@ -1585,16 +1645,38 @@ export default {
               if (item.data?.coachId && lockedBranchAdminCoachIds.has(String(item.data.coachId))) continue;
             }
           }
+          let payloadData = item.data || {};
+          if (col === 'customers') {
+            const rawNo = String(payloadData.studentNo || '').trim().toUpperCase();
+            const ownerOfNo = rawNo ? usedStudentNos.get(rawNo) : null;
+            if (!rawNo || (ownerOfNo && ownerOfNo !== String(item.id))) {
+              globalMaxStuSeq += 1;
+              let nextNo = `NCU-STU-${String(globalMaxStuSeq).padStart(4, '0')}`;
+              while (usedStudentNos.has(nextNo)) {
+                globalMaxStuSeq += 1;
+                nextNo = `NCU-STU-${String(globalMaxStuSeq).padStart(4, '0')}`;
+              }
+              payloadData = { ...payloadData, studentNo: nextNo };
+              usedStudentNos.set(nextNo, String(item.id));
+            } else {
+              usedStudentNos.set(rawNo, String(item.id));
+              const m = rawNo.match(/(\d+)$/);
+              if (m) {
+                const n = parseInt(m[1], 10) || 0;
+                if (n > globalMaxStuSeq) globalMaxStuSeq = n;
+              }
+            }
+          }
           if (col === 'auditLogs' || (isBranchScopedWriter && col === 'coaches')) {
             stmts.push(
               env.DB.prepare('INSERT OR IGNORE INTO records (collection, id, data, updated_at, deleted) VALUES (?, ?, ?, ?, 0)')
-                .bind(col, String(item.id), JSON.stringify(item.data || {}), item.updatedAt || now)
+                .bind(col, String(item.id), JSON.stringify(payloadData), item.updatedAt || now)
             );
           } else {
             stmts.push(
               env.DB.prepare(
                 'INSERT INTO records (collection, id, data, updated_at, deleted) VALUES (?, ?, ?, ?, 0) ON CONFLICT(collection, id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at, deleted=0'
-              ).bind(col, String(item.id), JSON.stringify(item.data || {}), item.updatedAt || now)
+              ).bind(col, String(item.id), JSON.stringify(payloadData), item.updatedAt || now)
             );
           }
         }
