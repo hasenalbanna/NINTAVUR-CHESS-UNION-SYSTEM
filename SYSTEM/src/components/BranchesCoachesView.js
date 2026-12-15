@@ -474,11 +474,11 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             flex-direction: column;
             justify-content: space-between;
             padding: 16px 20px 16px;
-            background-image: url('/assets/ncu_branch_chess_cover.jpg');
+            background-image: url('/assets/ncu_branch_chess_cover.jpg?v=snow2');
             background-size: cover;
-            background-position: center 35%;
+            background-position: center 42%;
             border-bottom: 1px solid var(--ds-border);
-            box-shadow: 0 12px 32px rgba(2, 6, 23, 0.16);
+            box-shadow: 0 12px 32px rgba(2, 6, 23, 0.12);
           }
           .ncu-br-cover::before {
             content: '';
@@ -486,9 +486,9 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             inset: 0;
             background: linear-gradient(
               180deg,
-              rgba(7, 11, 20, 0.24) 0%,
-              rgba(7, 11, 20, 0.56) 52%,
-              rgba(248, 250, 252, 0.96) 94%,
+              rgba(255, 255, 255, 0.08) 0%,
+              rgba(248, 250, 252, 0.36) 52%,
+              rgba(248, 250, 252, 0.92) 90%,
               var(--ds-bg, #f8fafc) 100%
             );
             pointer-events: none;
@@ -497,9 +497,9 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           body.dark-theme .ncu-br-cover::before {
             background: linear-gradient(
               180deg,
-              rgba(2, 6, 23, 0.22) 0%,
-              rgba(7, 11, 20, 0.68) 52%,
-              rgba(7, 11, 20, 0.96) 92%,
+              rgba(2, 6, 23, 0.32) 0%,
+              rgba(7, 11, 20, 0.66) 54%,
+              rgba(7, 11, 20, 0.95) 90%,
               var(--ds-bg, #070b14) 100%
             );
           }
