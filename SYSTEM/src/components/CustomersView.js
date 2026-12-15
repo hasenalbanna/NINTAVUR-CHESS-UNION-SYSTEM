@@ -694,7 +694,15 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
               <span>·</span>
               <span>${escapeHtml(activeStudent.branchName || 'Main Academy')}</span>
               <span>·</span>
-              <span>${realCoachName.includes(',') ? 'Coaches' : 'Coach'}: <strong style="color:var(--sp-text);">${escapeHtml(realCoachName)}</strong></span>
+              <span>${(() => {
+                const list = String(realCoachName || '').split(',').map(x => x.trim()).filter(Boolean);
+                if (list.length <= 2) {
+                  return `${list.length > 1 ? 'Coaches' : 'Coach'}: <strong style="color:var(--sp-text);">${escapeHtml(realCoachName)}</strong>`;
+                }
+                const shortTxt = list.slice(0, 2).join(', ');
+                const restCount = list.length - 2;
+                return `Coaches: <strong id="sp-coaches-text" data-short="${escapeHtml(shortTxt)}" data-full="${escapeHtml(list.join(', '))}" data-expanded="0" style="color:var(--sp-text);">${escapeHtml(shortTxt)}</strong> <button type="button" id="sp-coaches-toggle" data-rest="${restCount}" style="border:none;background:rgba(37,99,235,0.1);color:#2563eb;font-size:11px;font-weight:800;padding:1px 7px;border-radius:999px;cursor:pointer;margin-left:3px;">+${restCount} more</button>`;
+              })()}</span>
             </div>
           </div>
           <div class="sp-actions">
@@ -1267,6 +1275,21 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     container.querySelector('#stu-back-dir')?.addEventListener('click', () => {
       activeStudentId = null;
       renderCustomersView(container, store, switchTab);
+    });
+    container.querySelector('#sp-coaches-toggle')?.addEventListener('click', (ev) => {
+      const btn = ev.currentTarget;
+      const txtEl = container.querySelector('#sp-coaches-text');
+      if (!txtEl) return;
+      const expanded = txtEl.dataset.expanded === '1';
+      if (expanded) {
+        txtEl.textContent = txtEl.dataset.short || '';
+        txtEl.dataset.expanded = '0';
+        btn.textContent = `+${btn.dataset.rest || ''} more`;
+      } else {
+        txtEl.textContent = txtEl.dataset.full || '';
+        txtEl.dataset.expanded = '1';
+        btn.textContent = 'Show less';
+      }
     });
     container.querySelectorAll('.stu-prof-tab').forEach(tab => {
       tab.addEventListener('click', () => {

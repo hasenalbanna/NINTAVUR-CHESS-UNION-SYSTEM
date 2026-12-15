@@ -25,19 +25,78 @@ export const PORTAL_ANALYTICS_STYLES = `
     border: 1px solid var(--ds-border, rgba(148,163,184,0.25));
     animation: ncuShimmerPulse 1.15s ease-in-out infinite;
   }
+  @keyframes ncuCardShineSweep {
+    0% { transform: translateX(-140%) skewX(-22deg); }
+    42%, 100% { transform: translateX(240%) skewX(-22deg); }
+  }
+  @keyframes ncuCardBorderGlow {
+    0%, 100% {
+      box-shadow:
+        0 22px 48px -14px rgba(2, 6, 23, 0.58),
+        0 0 0 1px rgba(255, 255, 255, 0.22),
+        0 0 26px -4px rgba(251, 191, 36, 0.22),
+        inset 0 1px 0 rgba(255, 255, 255, 0.36);
+    }
+    50% {
+      box-shadow:
+        0 24px 52px -12px rgba(2, 6, 23, 0.64),
+        0 0 0 1px rgba(255, 255, 255, 0.36),
+        0 0 36px -2px rgba(56, 189, 248, 0.32),
+        inset 0 1px 0 rgba(255, 255, 255, 0.5);
+    }
+  }
   .ncu-portal-hero {
     position: relative;
     overflow: hidden;
     border-radius: 18px;
     padding: 22px 24px;
     color: #f8fafc;
-    box-shadow: 0 22px 48px -14px rgba(2, 6, 23, 0.55);
+    box-shadow:
+      0 22px 48px -14px rgba(2, 6, 23, 0.58),
+      0 0 0 1px rgba(255, 255, 255, 0.22),
+      0 0 26px -4px rgba(251, 191, 36, 0.22),
+      inset 0 1px 0 rgba(255, 255, 255, 0.36);
+    animation: ncuCardBorderGlow 5.5s ease-in-out infinite;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 20px;
     flex-wrap: wrap;
     box-sizing: border-box;
+    isolation: isolate;
+  }
+  .ncu-portal-hero::before {
+    content: '';
+    position: absolute;
+    top: -20%;
+    left: 0;
+    width: 48%;
+    height: 140%;
+    background: linear-gradient(
+      110deg,
+      rgba(255, 255, 255, 0) 0%,
+      rgba(255, 255, 255, 0.06) 32%,
+      rgba(255, 255, 255, 0.3) 50%,
+      rgba(255, 255, 255, 0.06) 68%,
+      rgba(255, 255, 255, 0) 100%
+    );
+    transform: translateX(-140%) skewX(-22deg);
+    animation: ncuCardShineSweep 4.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    pointer-events: none;
+    z-index: 3;
+  }
+  .ncu-portal-hero::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(120% 70% at 15% 0%, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 58%);
+    pointer-events: none;
+    z-index: 1;
+  }
+  .ncu-portal-hero > * {
+    position: relative;
+    z-index: 2;
   }
   .ncu-hero-left {
     display: flex;
@@ -57,7 +116,10 @@ export const PORTAL_ANALYTICS_STYLES = `
     flex-shrink: 0;
     padding: 0;
     cursor: pointer;
-    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+    box-shadow:
+      0 12px 28px rgba(0, 0, 0, 0.38),
+      0 0 0 2px rgba(255, 255, 255, 0.26),
+      0 0 18px rgba(251, 191, 36, 0.24);
   }
   .ncu-hero-meta {
     flex: 1;
@@ -272,6 +334,37 @@ export const PORTAL_ANALYTICS_STYLES = `
     font-size: 9.5px;
     font-weight: 600;
     color: var(--ds-text-muted);
+  }
+  .ncu-cal-weekdays,
+  .ncu-cal-grid {
+    display: grid !important;
+    grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  .ncu-cal-weekdays {
+    margin-bottom: 6px;
+    text-align: center;
+  }
+  @media (max-width: 680px) {
+    .ncu-cal-card {
+      padding: 13px 12px !important;
+    }
+    .ncu-cal-weekdays,
+    .ncu-cal-grid {
+      grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
+      gap: 4px !important;
+    }
+    .ncu-cal-weekdays > div {
+      font-size: 9.5px !important;
+      letter-spacing: 0 !important;
+    }
+    .ncu-cal-grid .ncu-hm-cell {
+      min-height: 34px !important;
+      font-size: 11px !important;
+      border-radius: 8px !important;
+    }
   }
   .ncu-table-wrap {
     width: 100%;
@@ -719,12 +812,12 @@ export function renderAttendanceHeatmapCardHtml({
         </div>
 
         <!-- 7-Column Weekday Header -->
-        <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:6px;text-align:center;">
+        <div class="ncu-cal-weekdays">
           ${WDAYS.map(wd => `<div style="font-size:11px;font-weight:800;color:var(--ds-text-muted);text-transform:uppercase;letter-spacing:0.04em;padding:2px 0;">${wd}</div>`).join('')}
         </div>
 
         <!-- 7-Column Calendar Days Grid -->
-        <div class="ncu-cal-grid" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;">
+        <div class="ncu-cal-grid">
           ${initMonth.gridHtml}
         </div>
 
