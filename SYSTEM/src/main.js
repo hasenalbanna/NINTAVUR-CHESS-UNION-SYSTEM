@@ -675,6 +675,7 @@ function renderMobileBottomNav() {
   const pMode = store.viewAsPreview?.mode || '';
   const isStu = pMode === 'student' || (!pMode && Boolean(store.isStudent && store.isStudent()));
   const isCoa = pMode === 'coach' || (!pMode && Boolean(store.isCoach && store.isCoach()));
+  const isBrAdm = !pMode && !isStu && !isCoa && Boolean(store.isBranchAdmin && store.isBranchAdmin());
   nav.classList.toggle('is-instagram-portal', Boolean(isStu || isCoa));
 
   const cleanMyEmail = String(store.currentUser?.email || '').toLowerCase().trim();
@@ -687,6 +688,7 @@ function renderMobileBottomNav() {
   const coachesTab = { id: 'ncu_coaches', label: 'Coaches', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>' };
   const shopTab = { id: 'ncu_shopping', label: 'Shop', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>' };
   const chatTab = { id: 'feedback_chat', label: 'Chat', badge: unreadReplies, svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>' };
+  const tournamentsTab = { id: 'tournaments', label: 'Events', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>' };
 
   const tabs = isStu
     ? [
@@ -702,13 +704,21 @@ function renderMobileBottomNav() {
           shopTab,
           chatTab
         ]
-      : [
-          { id: 'dashboard',        label: 'Home',     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>' },
-          { id: 'shop_pos',         label: 'POS',      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>' },
-          { id: 'branches_coaches', label: 'Branches', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>' },
-          { id: 'feedback_chat',    label: 'Chat',     badge: unreadReplies, svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>' },
-          { id: 'customers',        label: 'Students', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>' }
-        ];
+      : isBrAdm
+        ? [
+            { id: 'coach_portal',     label: 'Profile',  svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>' },
+            { id: 'branches_coaches', label: 'Branch',   svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>' },
+            { id: 'customers',        label: 'Students', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>' },
+            tournamentsTab,
+            chatTab
+          ]
+        : [
+            { id: 'dashboard',        label: 'Home',     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>' },
+            { id: 'branches_coaches', label: 'Branches', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>' },
+            { id: 'customers',        label: 'Students', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>' },
+            tournamentsTab,
+            chatTab
+          ];
   const visibleTabs = tabs.filter(t => t.id.startsWith('__') || store.viewAsPreview || !store.hasPermission || store.hasPermission(t.id));
   nav.innerHTML = visibleTabs.map(t => `
     <button class="mobile-nav-item${activeTab === t.id ? ' active' : ''}" data-tab="${t.id}" aria-label="${t.label}" style="position:relative;">

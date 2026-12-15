@@ -244,6 +244,7 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
   const previewMode = store?.viewAsPreview?.mode || '';
   const isStu = previewMode === 'student' || (!previewMode && Boolean(store?.isStudent?.()));
   const isCoa = previewMode === 'coach' || (!previewMode && Boolean(store?.isCoach?.()));
+  const isBrAdm = !previewMode && !isStu && !isCoa && Boolean(store?.isBranchAdmin?.());
   const coachesNavItem = {
     id: 'ncu_coaches',
     label: 'Available Coaches',
@@ -313,7 +314,56 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
             ]
           }
         ]
-      : permittedGroups;
+      : isBrAdm
+        ? [
+            {
+              id: 'branch_admin',
+              label: 'BRANCH ADMIN',
+              items: [
+                {
+                  id: 'coach_portal',
+                  label: 'My Profile',
+                  icon: 'crown',
+                  tooltip: 'View & edit your Coach Profile, attendance & photo'
+                },
+                {
+                  id: 'dashboard',
+                  label: 'Dashboard',
+                  icon: 'layout-dashboard',
+                  tooltip: 'Branch Overview & 3D Arena'
+                },
+                {
+                  id: 'branches_coaches',
+                  label: 'My Branch & Attendance',
+                  icon: 'building',
+                  tooltip: 'Manage Students, Coaches & Attendance for your branch'
+                },
+                {
+                  id: 'customers',
+                  label: 'Students',
+                  icon: 'users',
+                  tooltip: 'Add, Edit & Manage Students in your branch'
+                },
+                {
+                  id: 'tournaments',
+                  label: 'Tournaments',
+                  icon: 'trophy',
+                  tooltip: 'Tournaments & Swiss Pairings'
+                },
+                {
+                  id: 'feedback_chat',
+                  label: 'Feedback & Chat',
+                  icon: 'message-square',
+                  tooltip: 'Student & Coach Messages for your branch',
+                  getBadge: (st) => {
+                    const unread = (st?.feedbackMessages || []).filter(fb => fb && (fb.unreadByAdmin || fb.status === 'New')).length;
+                    return unread > 0 ? { count: unread, type: 'danger', title: `${unread} Unread Messages` } : null;
+                  }
+                }
+              ]
+            }
+          ]
+        : permittedGroups;
 
   // Current user details
   const currentUser = store?.currentUser || {

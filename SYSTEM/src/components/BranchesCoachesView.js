@@ -460,40 +460,135 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               height: 12px !important;
             }
           }
+          /* Chess Cover Hero Banner (Light & Dark Mode Fade) */
+          .ncu-br-cover {
+            position: relative;
+            border-radius: 16px;
+            overflow: hidden;
+            min-height: 168px;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+            padding: 18px 18px 14px;
+            background-image: url('/assets/ncu_branch_chess_cover.jpg');
+            background-size: cover;
+            background-position: center 38%;
+            border: 1px solid var(--ds-border);
+            box-shadow: 0 12px 32px rgba(2, 6, 23, 0.16);
+          }
+          .ncu-br-cover::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(
+              180deg,
+              rgba(7, 11, 20, 0.24) 0%,
+              rgba(7, 11, 20, 0.56) 52%,
+              rgba(248, 250, 252, 0.96) 94%,
+              var(--ds-bg, #f8fafc) 100%
+            );
+            pointer-events: none;
+          }
+          html[data-theme="dark"] .ncu-br-cover::before,
+          body.dark-theme .ncu-br-cover::before {
+            background: linear-gradient(
+              180deg,
+              rgba(2, 6, 23, 0.22) 0%,
+              rgba(7, 11, 20, 0.68) 52%,
+              rgba(7, 11, 20, 0.96) 92%,
+              var(--ds-bg, #070b14) 100%
+            );
+          }
+          .ncu-br-cover-content {
+            position: relative;
+            z-index: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+          }
+          .ncu-br-cover-top {
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+          }
+          .ncu-br-cover-title {
+            margin: 2px 0 0;
+            font-size: 20px;
+            font-weight: 900;
+            line-height: 1.15;
+            color: var(--ds-text);
+            text-shadow: 0 1px 10px rgba(255, 255, 255, 0.45);
+          }
+          html[data-theme="dark"] .ncu-br-cover-title,
+          body.dark-theme .ncu-br-cover-title {
+            color: #ffffff;
+            text-shadow: 0 2px 14px rgba(0, 0, 0, 0.65);
+          }
+          .ncu-br-cover-controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+          }
+          .ncu-br-mini-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 8px;
+            width: 100%;
+          }
+          .ncu-br-mini-grid .ds-stat-card {
+            padding: 10px 12px !important;
+            border-radius: 12px !important;
+            min-width: 0;
+          }
+          @media (max-width: 900px) {
+            .ncu-br-mini-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+          }
+          @media (max-width: 640px) {
+            .ncu-br-cover { min-height: 148px; padding: 14px 12px 12px; }
+            .ncu-br-cover-title { font-size: 16.5px; }
+          }
         </style>
 
-        <div class="pk-branch-sections">
-        <!-- Compact Unified Branch Control Bar -->
-        <div class="ds-card pk-att-filter-card" style="padding:8px 12px;margin:0;">
-          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px;">
-            <button type="button" id="att-back-branches" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:30px;padding:0 10px;white-space:nowrap;">
-              ${Icon('chevron-left', { size: 13 })}<span>All Branches</span>
-            </button>
-            <select id="att-branch-select" class="input" style="flex:1.3;min-width:180px;height:30px;padding:0 10px;border-radius:7px;font-weight:700;font-size:12px;">
-              ${branches.map(b => `<option value="${escapeHtml(b.id)}" ${b.id === activeBranch?.id ? 'selected' : ''}>${escapeHtml(b.name)} (${students.filter(s => s.branchId === b.id).length})</option>`).join('')}
-            </select>
-            <button type="button" id="att-date-picker-btn" class="input" style="display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:7px;font-weight:700;font-size:12px;cursor:pointer;white-space:nowrap;width:auto;color:var(--ds-text);background:var(--ds-surface);" title="Open branch class calendar">
-              ${Icon('calendar', { size: 13 })}
-              <span class="ds-num">${escapeHtml(selectedDate)}</span>
-              ${daySchedulesForBranch.length > 0 ? `<span class="ds-num" style="font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;background:rgba(37,99,235,0.14);color:#2563eb;">${daySchedulesForBranch.length} cls</span>` : ''}
-            </button>
-            <select id="att-class-select" class="input" style="flex:0.8;min-width:125px;height:30px;padding:0 8px;border-radius:7px;font-weight:700;font-size:12px;">
-              <option value="ALL" ${selectedClassId === 'ALL' ? 'selected' : ''}>All Groups (${allBranchStudents.length})</option>
-              ${branchSchedules.map(c => `<option value="${escapeHtml(c.id)}" ${selectedClassId === c.id ? 'selected' : ''}>${escapeHtml(c.groupName)} (${escapeHtml(c.startTime || '')})</option>`).join('')}
-            </select>
-            <button type="button" id="att-branch-settings-btn" class="ds-btn ${activeBranchSection === 'settings' ? 'ds-btn-primary' : 'ds-btn-secondary'} ds-btn-sm" style="height:30px;padding:0 10px;white-space:nowrap;" title="Open Branch Settings & Monthly Target Hours">
-              ${Icon('settings', { size: 13 })}<span>Branch Settings</span>
-            </button>
+        <div class="pk-branch-sections" style="width:100%;max-width:100%;min-width:0;overflow-x:hidden;">
+        <!-- Chess Cover Hero Banner + Clean Branch Switcher -->
+        <section class="ncu-br-cover" aria-label="Branch cover header">
+          <div class="ncu-br-cover-content">
+            <div class="ncu-br-cover-top">
+              <div style="min-width:0;">
+                <div style="display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:999px;background:rgba(15,23,42,0.72);backdrop-filter:blur(6px);color:#f8fafc;font-size:10px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;">
+                  <span>♟ Nintavur Chess Union</span>
+                  ${activeBranch?.city ? `<span>· ${escapeHtml(activeBranch.city)}</span>` : ''}
+                </div>
+                <h2 class="ncu-br-cover-title">${escapeHtml(activeBranch?.name || 'Academy Branch')}</h2>
+                <div class="ds-caption" style="margin-top:2px;font-weight:600;">
+                  ${escapeHtml(activeBranch?.schedule || 'Scheduled Chess Classes')} · ${allBranchStudents.length} ${allBranchStudents.length === 1 ? 'Student' : 'Students'} · ${getCoachesForBranch(coaches, activeBranch).length} ${getCoachesForBranch(coaches, activeBranch).length === 1 ? 'Coach' : 'Coaches'}
+                </div>
+              </div>
+              <div class="ncu-br-cover-controls">
+                ${branches.length > 1 ? `
+                  <select id="att-branch-select" class="input" style="min-width:165px;max-width:230px;height:32px;padding:0 10px;border-radius:8px;font-weight:700;font-size:12px;background:var(--ds-surface);color:var(--ds-text);">
+                    ${branches.map(b => `<option value="${escapeHtml(b.id)}" ${b.id === activeBranch?.id ? 'selected' : ''}>${escapeHtml(b.name)} (${students.filter(s => s.branchId === b.id).length})</option>`).join('')}
+                  </select>
+                ` : ''}
+                <button type="button" id="att-date-picker-btn" class="input" style="display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 10px;border-radius:8px;font-weight:700;font-size:12px;cursor:pointer;white-space:nowrap;width:auto;color:var(--ds-text);background:var(--ds-surface);" title="Open branch class calendar">
+                  ${Icon('calendar', { size: 13 })}
+                  <span class="ds-num">${escapeHtml(selectedDate)}</span>
+                  ${daySchedulesForBranch.length > 0 ? `<span class="ds-num" style="font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;background:rgba(37,99,235,0.14);color:#2563eb;">${daySchedulesForBranch.length} cls</span>` : ''}
+                </button>
+                <select id="att-class-select" class="input" style="min-width:120px;max-width:185px;height:32px;padding:0 8px;border-radius:8px;font-weight:700;font-size:12px;background:var(--ds-surface);color:var(--ds-text);">
+                  <option value="ALL" ${selectedClassId === 'ALL' ? 'selected' : ''}>All Groups (${allBranchStudents.length})</option>
+                  ${branchSchedules.map(c => `<option value="${escapeHtml(c.id)}" ${selectedClassId === c.id ? 'selected' : ''}>${escapeHtml(c.groupName)} (${escapeHtml(c.startTime || '')})</option>`).join('')}
+                </select>
+                <button type="button" id="att-add-stu-top-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="height:32px;white-space:nowrap;background:linear-gradient(135deg,#0284c7,#2563eb);border:none;">
+                  ${Icon('user-plus', { size: 13 })}<span>+ Add Student</span>
+                </button>
+              </div>
+            </div>
           </div>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <input type="text" id="att-topic-input" class="input" value="${escapeHtml(existingSession?.topic || activeSchedule?.groupName || 'Tactical Combinations, Endgames & Practice Games')}" placeholder="Today's lesson topic..." style="flex:1;min-width:160px;height:30px;padding:0 10px;border-radius:7px;font-size:12px;" />
-            <button type="button" id="att-add-stu-top-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="height:30px;white-space:nowrap;background:linear-gradient(135deg,#0284c7,#2563eb);border:none;">
-              ${Icon('user-plus', { size: 13 })}<span>+ Add Student</span>
-            </button>
-            <button id="att-mark-all-present" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:30px;white-space:nowrap;">All Present</button>
-            <button id="att-save-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="height:30px;white-space:nowrap;padding:0 14px;">Save Session</button>
-          </div>
-        </div>
+        </section>
 
         <!-- 4 Compact Monochrome Chess-Pattern KPI Cards -->
         ${(() => {
@@ -520,7 +615,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             .filter(p => p.month === currentMonth && branchCoaches.some(c => c.id === p.coachId))
             .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
           return `
-            <div class="ds-kpi-grid pk-branch-kpi-compact" style="margin:0;gap:10px;">
+            <div class="ncu-br-mini-grid pk-branch-kpi-compact" style="margin:0;">
               <div class="ds-stat-card">
                 <div style="display:flex;justify-content:space-between;align-items:center;">
                   <div class="ds-stat-label">Branch Enrollment</div>
@@ -701,31 +796,35 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               <div>
                 <h3 class="ds-section-title" style="margin:0;">${escapeHtml(activeBranch?.name || 'Academy Branch')}${activeSchedule ? ` — ${escapeHtml(activeSchedule.groupName)}` : ''} (${escapeHtml(selectedDate)})</h3>
                 <div class="ds-caption">${(() => {
-                  const brCoaches = coaches.filter(c => (activeBranch?.headCoachId && c.id === activeBranch.headCoachId) || (activeBranch?.id && c.branchId === activeBranch.id));
+                  const brCoaches = getCoachesForBranch(coaches, activeBranch);
                   const names = brCoaches.map(c => (c.fideTitle && c.fideTitle !== 'None / Executive Official' ? `${c.fideTitle.split(' ')[0]} ${c.name}` : c.name)).join(', ');
                   const label = activeSchedule?.coachName || names || activeBranch?.headCoachName || 'Assigned Coach';
                   return `${brCoaches.length > 1 && !activeSchedule?.coachName ? 'Coaches' : 'Coach'}: <b>${escapeHtml(label)}</b>`;
                 })()} · ${branchStudents.length} ${branchStudents.length === 1 ? 'student' : 'students'} · Tick Present / Absent or send WhatsApp reminders.</div>
               </div>
             </div>
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
               ${isActiveSpecialClass ? `
                 <button type="button" id="att-edit-special-students-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="border-color:rgba(139,92,246,0.45);color:#7c3aed;font-weight:700;">
                   ${Icon('users', { size: 13 })}<span>Edit Special Class Students (${branchStudents.length})</span>
                 </button>
               ` : ''}
-              <button type="button" id="att-add-stu-table-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="background:linear-gradient(135deg,#0284c7,#2563eb);border:none;">
-                ${Icon('user-plus', { size: 13 })}<span>+ Add Student</span>
-              </button>
               <button type="button" id="att-remind-absent-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="color:var(--ds-warning);border-color:rgba(245,158,11,0.35);">
                 ${Icon('message-circle', { size: 14 })}
                 <span>Remind Absent (<span id="att-absent-count-badge">${absentCount}</span>)</span>
               </button>
               <button type="button" id="att-remind-all-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="background:linear-gradient(135deg,#16a34a,#15803d);border:none;">
                 ${Icon('send', { size: 14 })}
-                <span>Send WhatsApp to All Parents (${branchStudents.length})</span>
+                <span>WhatsApp All (${branchStudents.length})</span>
               </button>
             </div>
+          </div>
+
+          <!-- Session Topic, All Present & Save Bar (Inside Students Attendance) -->
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;padding:8px 10px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
+            <input type="text" id="att-topic-input" class="ds-input" value="${escapeHtml(existingSession?.topic || activeSchedule?.groupName || 'Tactical Combinations, Endgames & Practice Games')}" placeholder="Today's lesson topic..." style="flex:1;min-width:160px;height:32px;font-size:12px;" />
+            <button type="button" id="att-mark-all-present" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:32px;white-space:nowrap;">All Present</button>
+            <button type="button" id="att-save-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="height:32px;white-space:nowrap;padding:0 14px;">Save Session</button>
           </div>
 
           ${branchStudents.length === 0 ? `
@@ -1969,6 +2068,14 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         renderBranchesCoachesView(container);
       });
     });
+    container.querySelector('#br-coa-global-sched-sel')?.addEventListener('change', (e) => {
+      selectedBranchCoachScheduleMap.__global = e.target.value || '';
+      renderBranchesCoachesView(container);
+    });
+    container.querySelector('#br-coa-global-date-inp')?.addEventListener('change', (e) => {
+      if (e.target.value) selectedDate = e.target.value;
+      renderBranchesCoachesView(container);
+    });
     container.querySelectorAll('.br-coa-sched-sel').forEach(sel => {
       sel.addEventListener('change', () => {
         const cid = sel.dataset.coachId;
@@ -1982,17 +2089,18 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         const coachId = btn.dataset.coachId;
         const cObj = coaches.find(x => x.id === coachId);
         if (!row || !cObj) return;
-        const schedSel = row.querySelector('.br-coa-sched-sel');
-        const selOpt = schedSel?.selectedOptions?.[0];
-        const schedId = schedSel?.value || '';
-        const dateVal = selOpt?.dataset?.date || selectedDate;
-        const timeFrom = row.querySelector('.br-coa-from-inp')?.value || '16:00';
-        const timeTo = row.querySelector('.br-coa-to-inp')?.value || '18:00';
-        const teaches = row.querySelector('.br-coa-teach-inp')?.value?.trim() || cObj.specialization || 'Chess Coaching';
+        const globalSchedSel = container.querySelector('#br-coa-global-sched-sel');
+        const globalOpt = globalSchedSel?.selectedOptions?.[0];
+        const globalDateInp = container.querySelector('#br-coa-global-date-inp');
+        const schedId = globalSchedSel?.value || '';
+        const dateVal = globalOpt?.dataset?.date || globalDateInp?.value || selectedDate;
+        const timeFrom = container.querySelector('#br-coa-global-from')?.value || globalOpt?.dataset?.from || '16:00';
+        const timeTo = container.querySelector('#br-coa-global-to')?.value || globalOpt?.dataset?.to || '18:00';
+        const teaches = container.querySelector('#br-coa-global-teach')?.value?.trim() || globalOpt?.dataset?.teaches || cObj.specialization || 'Chess Coaching';
         const status = btn.dataset.status || 'Present';
-        if (coachId && schedId) selectedBranchCoachScheduleMap[coachId] = schedId;
+        if (schedId) selectedBranchCoachScheduleMap.__global = schedId;
         store.saveCoachAttendance({
-          id: selOpt?.dataset?.logId || btn.dataset.logId || undefined,
+          id: btn.dataset.logId || undefined,
           scheduleId: schedId,
           coachId: cObj.id,
           coachName: cObj.name,
@@ -2964,8 +3072,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       btn.disabled = true;
       try {
         const existingUser = (store.users || []).find(u => String(u.email || '').toLowerCase().trim() === email);
-        const branchAdminPages = ['dashboard', 'branches_coaches', 'customers', 'shop_pos', 'payments', 'purchase_history', 'feedback_chat', 'tournaments'];
-        const branchAdminActions = ['pos.sell', 'pos.discount', 'customers.manage', 'branches.manage', 'coaches.manage', 'invoice.edit', 'tournaments.manage'];
+        const branchAdminPages = ['coach_portal', 'dashboard', 'branches_coaches', 'customers', 'tournaments', 'feedback_chat'];
+        const branchAdminActions = ['customers.manage', 'branches.manage', 'coaches.manage', 'tournaments.manage'];
         if (existingUser) {
           const prevBranchIds = Array.isArray(existingUser.allowedBranchIds) ? existingUser.allowedBranchIds.map(String) : [];
           const nextBranchIds = Array.from(new Set([...prevBranchIds, String(activeBranch.id)]));

@@ -76,8 +76,8 @@ export const ROLE_PRESETS = {
   },
   branch_admin: {
     label: 'Branch Admin (Assigned Branch Only)',
-    pages: ['dashboard', 'branches_coaches', 'customers', 'shop_pos', 'payments', 'purchase_history', 'feedback_chat', 'tournaments'],
-    actions: ['pos.sell', 'pos.discount', 'customers.manage', 'branches.manage', 'coaches.manage', 'invoice.edit', 'tournaments.manage']
+    pages: ['coach_portal', 'dashboard', 'branches_coaches', 'customers', 'tournaments', 'feedback_chat'],
+    actions: ['customers.manage', 'branches.manage', 'coaches.manage', 'tournaments.manage']
   },
   coach: {
     label: 'FIDE Coach / Instructor',
@@ -167,6 +167,9 @@ export function getAllowedPages(user) {
   }
   if (isCoachRole(user)) {
     return ['coach_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];
+  }
+  if (isBranchAdminRole(user)) {
+    return ['coach_portal', 'dashboard', 'branches_coaches', 'customers', 'tournaments', 'feedback_chat'];
   }
   const r = String(user.role || '').toLowerCase().trim();
   if (Array.isArray(user.allowedPages) && (user.allowedPages.length > 0 || user.explicitPermissions || r === 'custom')) {
