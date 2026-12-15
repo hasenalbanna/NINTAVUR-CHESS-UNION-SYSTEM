@@ -65,13 +65,16 @@ export function normalizeCloudData(data) {
   return data;
 }
 
+let _pendingSyncData = null;
+
 export async function syncToFirestore(data) {
   const { workerUrl, token } = getCloudflareConfig();
   if (!workerUrl || !token || !data) {
     return { ok: false, skipped: true, reason: 'cloudflare-not-authenticated' };
   }
   if (_syncInFlight) {
-    return { ok: false, skipped: true, reason: 'sync-in-flight' };
+    _pendingSyncData = data;
+    return { ok: true, queued: true };
   }
   _syncInFlight = true;
   try {
@@ -160,6 +163,11 @@ export async function syncToFirestore(data) {
     return false;
   } finally {
     _syncInFlight = false;
+    if (_pendingSyncData) {
+      const nextData = _pendingSyncData;
+      _pendingSyncData = null;
+      syncToFirestore(nextData).catch(() => {});
+    }
   }
 }
 

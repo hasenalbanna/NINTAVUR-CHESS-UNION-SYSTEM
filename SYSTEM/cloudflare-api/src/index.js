@@ -1583,11 +1583,15 @@ export default {
         if (isBranchScopedWriter) {
           if (authUser.coachId) lockedBranchAdminCoachIds.add(String(authUser.coachId));
           const lockedEmails = new Set([String(authUser.email || '').toLowerCase().trim()].filter(Boolean));
-          const { results: brAdmUsers } = await env.DB.prepare(
-            "SELECT email, coach_id, role, allowed_branch_ids FROM users WHERE role = 'branch_admin' OR (role != 'admin' AND allowed_branch_ids IS NOT NULL AND allowed_branch_ids != '' AND allowed_branch_ids != '[]')"
+          const { results: allUserRows } = await env.DB.prepare(
+            'SELECT email, role, permissions_json FROM users'
           ).all();
-          for (const u of brAdmUsers || []) {
-            if (u.coach_id) lockedBranchAdminCoachIds.add(String(u.coach_id));
+          for (const u of allUserRows || []) {
+            let perms = {};
+            try { perms = JSON.parse(u.permissions_json || '{}') || {}; } catch {}
+            const isBrAdm = u.role === 'branch_admin' || (u.role !== 'admin' && Array.isArray(perms.allowedBranchIds) && perms.allowedBranchIds.length > 0);
+            if (!isBrAdm) continue;
+            if (perms.coachId) lockedBranchAdminCoachIds.add(String(perms.coachId));
             if (u.email) lockedEmails.add(String(u.email).toLowerCase().trim());
           }
           if (lockedEmails.size > 0) {
