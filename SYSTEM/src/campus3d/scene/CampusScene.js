@@ -1,9 +1,9 @@
 // ==========================================================================
-// NINTAVUR CHESS UNION — ULTRA-SMOOTH 60FPS 3D GRASS CAMPUS
-// - Grass Campus Floor + Stone Walkways + Trees & Lamps (Instanced = fast!)
-// - LEFT SIDE: Monumental 20-Student Branch Walls (Name, Contact No, Percentage %)
-// - RIGHT SIDE: 5-Floor Nintavur Chess Union Transparent Glass Tower
-//   (Every room 100% transparent glass — reflects President, CEO & Coaches by Floor)
+// NINTAVUR CHESS UNION — 3D VERSAILLES ROYAL CHESS PALACE SCENE
+// - Single Main Building: Cutaway Versailles Royal Chess Palace at (0, 0, 0)
+// - Central Round Council Table: Seated 3D Officials, CEO, President & Coaches
+// - 8 Branch Classrooms (4 West + 4 East): Seated 3D Students per Branch
+// - Interactive Rideable 3D Royal Horse inside the Palace (Auto-Tour + WASD)
 // ==========================================================================
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -11,68 +11,56 @@ import {
   disposeObject,
   ease,
   makeGrassTexture,
-  makeStoneWalkwayTexture,
-  makeWallHeaderTexture,
-  makeStudentPlaqueTexture,
-  makeEmptySlotPlaqueTexture,
-  makeTowerCrownTexture,
-  makeFloorBadgeTexture,
-  makeTowerRoomPlaqueTexture
+  makeStoneWalkwayTexture
 } from '../utils/three-helpers.js';
-import { createHeadquartersBuilding, HQ_VIEW } from './HeadquartersBuilding.js';
-
-const WALL_START_X = -25;
-const WALL_SPACING_X = 38.5;
-const TOWER_X = 23;
-const TOWER_Z = 0;
+import {
+  createHeadquartersBuilding,
+  populatePalacePeople,
+  createPalaceHorse,
+  HQ_X,
+  HQ_Z,
+  HQ_VIEW,
+  COUNCIL_VIEW
+} from './HeadquartersBuilding.js';
 
 const TIME_PRESETS = {
   day: {
     bgTop: new THREE.Color(0x1d4ed8),
     bgMid: new THREE.Color(0x60a5fa),
     bgBot: new THREE.Color(0xe0f2fe),
-    ambient: 1.55,
-    keyIntensity: 2.15,
+    ambient: 1.6,
+    keyIntensity: 2.2,
     keyColor: new THREE.Color(0xfffbeb),
     rimColor: new THREE.Color(0x93c5fd),
-    rimIntensity: 0.65,
+    rimIntensity: 0.7,
     fogColor: new THREE.Color(0xcbd5e1),
-    fogDensity: 0.0011,
-    wallBody: 0x132347,
-    plinthColor: 0x0f172a,
-    pillarColor: 0x1e3a6e,
+    fogDensity: 0.001,
     exposure: 1.06
   },
   sunset: {
     bgTop: new THREE.Color(0x16194a),
     bgMid: new THREE.Color(0x7c3468),
     bgBot: new THREE.Color(0xf98c48),
-    ambient: 1.38,
-    keyIntensity: 2.1,
+    ambient: 1.4,
+    keyIntensity: 2.15,
     keyColor: new THREE.Color(0xffc994),
     rimColor: new THREE.Color(0xf59e0b),
     rimIntensity: 0.95,
     fogColor: new THREE.Color(0x4c2f4f),
-    fogDensity: 0.0014,
-    wallBody: 0x131c38,
-    plinthColor: 0x0b1024,
-    pillarColor: 0x1c274c,
+    fogDensity: 0.0013,
     exposure: 1.1
   },
   night: {
     bgTop: new THREE.Color(0x030921),
     bgMid: new THREE.Color(0x0a1e4d),
     bgBot: new THREE.Color(0x133170),
-    ambient: 1.4,
-    keyIntensity: 1.95,
+    ambient: 1.45,
+    keyIntensity: 2.0,
     keyColor: new THREE.Color(0xe0f2fe),
     rimColor: new THREE.Color(0x38bdf8),
     rimIntensity: 0.95,
     fogColor: new THREE.Color(0x06122e),
-    fogDensity: 0.0014,
-    wallBody: 0x0b1633,
-    plinthColor: 0x060d21,
-    pillarColor: 0x0f1f47,
+    fogDensity: 0.0013,
     exposure: 1.14
   }
 };
@@ -100,6 +88,9 @@ const SKY_FRAG = `
   }
 `;
 
+const HORSE_HOME_POS = new THREE.Vector3(HQ_X, 0.44, HQ_Z + 19.5);
+const HORSE_HOME_YAW = Math.PI; // Facing -Z into the Palace lobby
+
 export class CampusScene {
   constructor(host, handlers = {}) {
     this.host = host;
@@ -117,10 +108,32 @@ export class CampusScene {
     this._hoveredMesh = null;
     this._lowQuality = false;
     this._initialFramed = false;
-    this._wallBodyMeshes = [];
-    this._plinthMeshes = [];
-    this._pillarMeshes = [];
-    this._awakeUntil = performance.now() + 900;
+    this._awakeUntil = performance.now() + 1200;
+
+    // Horse ride state
+    this._ridingHorse = false;
+    this._horseAutoTour = true;
+    this._horseTourT = 0;
+    this._horsePhase = 0;
+    this._horseYaw = HORSE_HOME_YAW;
+    this._horseSteer = { forward: false, back: false, left: false, right: false };
+    this._horseCurve = new THREE.CatmullRomCurve3(
+      [
+        new THREE.Vector3(HQ_X + 0, 0.44, HQ_Z + 30.5),
+        new THREE.Vector3(HQ_X + 0, 0.44, HQ_Z + 19.0),
+        new THREE.Vector3(HQ_X + 0, 0.44, HQ_Z + 11.2),
+        new THREE.Vector3(HQ_X + 12.6, 0.44, HQ_Z + 9.2),
+        new THREE.Vector3(HQ_X + 12.6, 0.44, HQ_Z - 14.5),
+        new THREE.Vector3(HQ_X + 0, 0.44, HQ_Z - 16.5),
+        new THREE.Vector3(HQ_X - 12.6, 0.44, HQ_Z - 14.5),
+        new THREE.Vector3(HQ_X - 12.6, 0.44, HQ_Z + 9.2),
+        new THREE.Vector3(HQ_X + 0, 0.44, HQ_Z + 11.2),
+        new THREE.Vector3(HQ_X + 0, 0.44, HQ_Z + 22.5)
+      ],
+      true,
+      'catmullrom',
+      0.35
+    );
 
     const w = host.clientWidth || 960;
     const hgt = host.clientHeight || 620;
@@ -131,7 +144,6 @@ export class CampusScene {
       : 'dark';
     this._timeMode = initTheme === 'dark' ? 'night' : 'day';
 
-    // Direct WebGLRenderer (no heavy multi-pass bloom composer = zero input delay & 60fps)
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this._lowQuality,
       alpha: false,
@@ -151,17 +163,17 @@ export class CampusScene {
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(p.fogColor.getHex(), p.fogDensity);
 
-    this.camera = new THREE.PerspectiveCamera(44, w / hgt, 0.5, 950);
-    this.camera.position.set(-2, 16, 58);
+    this.camera = new THREE.PerspectiveCamera(44, w / hgt, 0.4, 950);
+    this.camera.position.set(...HQ_VIEW.pos);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.target.set(-2, 10.5, 0);
+    this.controls.target.set(...HQ_VIEW.target);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.09;
     this.controls.screenSpacePanning = true;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.025;
-    this.controls.minDistance = 6;
-    this.controls.maxDistance = 280;
+    this.controls.minDistance = 5;
+    this.controls.maxDistance = 210;
     this.controls.autoRotate = false;
     this.controls.update();
 
@@ -175,9 +187,17 @@ export class CampusScene {
     this.scene.add(this.staticGroup, this.dataGroup);
 
     this._buildSkyAndLights();
-    this._buildGrassCampusEnvironment();
+    this._buildPalaceGrounds();
+
+    // Sole Main Building: Versailles Royal Chess Palace
     this._hq = createHeadquartersBuilding({ maxAnisotropy: this._maxAnisotropy });
     this.scene.add(this._hq.group);
+
+    // Interactive Rideable 3D Royal Horse standing in the Palace Lobby
+    this._horse = createPalaceHorse();
+    this._horse.group.position.copy(HORSE_HOME_POS);
+    this._horse.group.rotation.y = HORSE_HOME_YAW;
+    this.scene.add(this._horse.group);
 
     this._onResize = () => {
       this.resize();
@@ -205,6 +225,31 @@ export class CampusScene {
     if (this._themeObs) {
       this._themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     }
+
+    // Keyboard controls for riding the Royal Horse
+    this._onKeyDown = (e) => {
+      if (!this._ridingHorse) return;
+      const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'Escape') {
+        this.stopHorseRide();
+        return;
+      }
+      const k = e.key.toLowerCase();
+      if (k === 'w' || e.key === 'ArrowUp') { this._horseSteer.forward = true; this._horseAutoTour = false; e.preventDefault(); }
+      else if (k === 's' || e.key === 'ArrowDown') { this._horseSteer.back = true; this._horseAutoTour = false; e.preventDefault(); }
+      else if (k === 'a' || e.key === 'ArrowLeft') { this._horseSteer.left = true; this._horseAutoTour = false; e.preventDefault(); }
+      else if (k === 'd' || e.key === 'ArrowRight') { this._horseSteer.right = true; this._horseAutoTour = false; e.preventDefault(); }
+    };
+    this._onKeyUp = (e) => {
+      const k = e.key.toLowerCase();
+      if (k === 'w' || e.key === 'ArrowUp') this._horseSteer.forward = false;
+      else if (k === 's' || e.key === 'ArrowDown') this._horseSteer.back = false;
+      else if (k === 'a' || e.key === 'ArrowLeft') this._horseSteer.left = false;
+      else if (k === 'd' || e.key === 'ArrowRight') this._horseSteer.right = false;
+    };
+    window.addEventListener('keydown', this._onKeyDown);
+    window.addEventListener('keyup', this._onKeyUp);
 
     const el = this.renderer.domElement;
     this._isDragging = false;
@@ -282,22 +327,22 @@ export class CampusScene {
     );
     this.scene.add(sky);
 
-    this._hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x2d4f28, p.ambient);
+    this._hemiLight = new THREE.HemisphereLight(0xfff7ed, 0x2d4f28, p.ambient);
     this.scene.add(this._hemiLight);
 
     this._keyLight = new THREE.DirectionalLight(p.keyColor.getHex(), p.keyIntensity);
-    this._keyLight.position.set(28, 45, 52);
+    this._keyLight.position.set(32, 52, 48);
     this.scene.add(this._keyLight);
 
     this._rimLight = new THREE.DirectionalLight(p.rimColor.getHex(), p.rimIntensity);
-    this._rimLight.position.set(-34, 24, -36);
+    this._rimLight.position.set(-36, 26, -34);
     this.scene.add(this._rimLight);
   }
 
   /**
-   * Lush Green Grass Campus Ground + Paved Stone Promenade + Trees & Lamps
+   * Lush Versailles Estate Gardens, Grand Approach Boulevard, Perimeter Trees & Golden Lamps
    */
-  _buildGrassCampusEnvironment() {
+  _buildPalaceGrounds() {
     disposeObject(this.staticGroup);
     this.staticGroup.clear();
 
@@ -306,7 +351,7 @@ export class CampusScene {
     grassTex.anisotropy = this._maxAnisotropy;
 
     const grass = new THREE.Mesh(
-      new THREE.PlaneGeometry(640, 420),
+      new THREE.PlaneGeometry(520, 420),
       new THREE.MeshStandardMaterial({
         map: grassTex,
         roughness: 0.92,
@@ -316,7 +361,7 @@ export class CampusScene {
     grass.rotation.x = -Math.PI / 2;
     this.staticGroup.add(grass);
 
-    // Paved Stone Campus Promenade connecting Left Branch Walls <-> Right NCU Glass Tower
+    // Grand Royal Approach Avenue leading up to the Versailles Golden Gate
     const stoneTex = makeStoneWalkwayTexture(isDark);
     stoneTex.anisotropy = this._maxAnisotropy;
     const stoneMat = new THREE.MeshStandardMaterial({
@@ -324,72 +369,50 @@ export class CampusScene {
       roughness: 0.72,
       metalness: 0.06
     });
+    const avenue = new THREE.Mesh(new THREE.BoxGeometry(18, 0.05, 42), stoneMat);
+    avenue.position.set(HQ_X, 0.025, HQ_Z + 52);
+    this.staticGroup.add(avenue);
 
-    const promenade = new THREE.Mesh(new THREE.BoxGeometry(280, 0.1, 14), stoneMat);
-    promenade.position.set(-55, 0.05, 8.5);
-    this.staticGroup.add(promenade);
-
-    // Central Chess Courtyard connecting Left Walls & Right Glass Tower
-    const centerPlaza = new THREE.Mesh(new THREE.BoxGeometry(16, 0.12, 18), stoneMat);
-    centerPlaza.position.set(0, 0.06, 6.5);
-    this.staticGroup.add(centerPlaza);
-
-    // Golden Chess King Monument between Left Walls & Right NCU Tower
-    const kingMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.28, metalness: 0.72 });
-    const ped = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.7, 2.1, 0.9, 16),
-      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 })
-    );
-    ped.position.set(0, 0.5, 5.5);
-    const kBody = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.98, 2.8, 16), kingMat);
-    kBody.position.set(0, 2.35, 5.5);
-    const kCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.52, 0.72, 16), kingMat);
-    kCrown.position.set(0, 4.05, 5.5);
-    const kCrossV = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.88, 0.2), kingMat);
-    kCrossV.position.set(0, 4.82, 5.5);
-    const kCrossH = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.2, 0.2), kingMat);
-    kCrossH.position.set(0, 4.96, 5.5);
-    this.staticGroup.add(ped, kBody, kCrown, kCrossV, kCrossH);
-
-    // Instanced Campus Trees (2 draw calls total)
+    // Instanced Perimeter Estate Trees (well outside the Palace footprint)
     const treeCoords = [
-      [-150, -28], [-115, -30], [-78, -28], [-42, -30], [-6, -28], [24, -30], [56, -26],
-      [-140, 36], [-95, 42], [-50, 40], [0, 38], [46, 36], [66, 12], [64, -14]
+      [-52, -32], [-28, -34], [0, -35], [28, -34], [52, -32],
+      [-52, -10], [-52, 12], [-50, 34], [-34, 46], [-18, 52],
+      [52, -10], [52, 12], [50, 34], [34, 46], [18, 52]
     ];
     const trunkInst = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(0.35, 0.52, 3.4, 8),
+      new THREE.CylinderGeometry(0.35, 0.52, 3.6, 8),
       new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.9 }),
       treeCoords.length
     );
     const crownInst = new THREE.InstancedMesh(
-      new THREE.DodecahedronGeometry(2.7, 1),
+      new THREE.DodecahedronGeometry(2.8, 1),
       new THREE.MeshStandardMaterial({ color: isDark ? 0x1f5129 : 0x2e6f38, roughness: 0.82 }),
       treeCoords.length
     );
     const dummy = new THREE.Object3D();
     treeCoords.forEach(([tx, tz], i) => {
-      const sc = 0.88 + (i % 3) * 0.2;
-      dummy.position.set(tx, 1.7 * sc, tz);
+      const sc = 0.9 + (i % 3) * 0.18;
+      dummy.position.set(tx, 1.8 * sc, tz);
       dummy.scale.setScalar(sc);
       dummy.updateMatrix();
       trunkInst.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(tx, 4.4 * sc, tz);
+      dummy.position.set(tx, 4.6 * sc, tz);
       dummy.scale.set(sc, sc * 1.15, sc);
       dummy.updateMatrix();
       crownInst.setMatrixAt(i, dummy.matrix);
     });
     this.staticGroup.add(trunkInst, crownInst);
 
-    // Instanced Walkway Lamp Posts (2 draw calls total)
-    const lampCoords = [[-96, 15], [-64, 15], [-32, 15], [-8, 15], [8, 15], [38, 15]];
+    // Instanced Versailles Avenue Lamp Posts along the Royal Approach
+    const lampCoords = [[-10.5, 42], [10.5, 42], [-10.5, 56], [10.5, 56]];
     const poleInst = new THREE.InstancedMesh(
       new THREE.CylinderGeometry(0.11, 0.16, 4.8, 8),
-      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.5 }),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.6 }),
       lampCoords.length
     );
     const bulbInst = new THREE.InstancedMesh(
-      new THREE.SphereGeometry(0.38, 10, 8),
+      new THREE.SphereGeometry(0.4, 10, 8),
       new THREE.MeshBasicMaterial({ color: isDark ? 0xfef08a : 0xfffbeb }),
       lampCoords.length
     );
@@ -399,7 +422,7 @@ export class CampusScene {
       dummy.updateMatrix();
       poleInst.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(lx, 4.95, lz);
+      dummy.position.set(lx, 5.0, lz);
       dummy.updateMatrix();
       bulbInst.setMatrixAt(i, dummy.matrix);
     });
@@ -424,10 +447,7 @@ export class CampusScene {
     this.scene.fog.density = p.fogDensity;
     this.renderer.toneMappingExposure = p.exposure;
 
-    this._wallBodyMeshes.forEach((m) => m.material.color.setHex(p.wallBody));
-    this._plinthMeshes.forEach((m) => m.material.color.setHex(p.plinthColor));
-    this._pillarMeshes.forEach((m) => m.material.color.setHex(p.pillarColor));
-    this._buildGrassCampusEnvironment();
+    this._buildPalaceGrounds();
     this.wake(1000);
   }
 
@@ -444,9 +464,6 @@ export class CampusScene {
     this.branchNodes.clear();
     this.floorNodes.clear();
     this.wallNodes = [];
-    this._wallBodyMeshes = [];
-    this._plinthMeshes = [];
-    this._pillarMeshes = [];
     this._hoveredMesh = null;
     disposeObject(this.dataGroup);
     this.dataGroup.clear();
@@ -468,20 +485,37 @@ export class CampusScene {
     const d = this.data;
     if (!d) return;
 
-    const walls = Array.isArray(d.walls) && d.walls.length > 0 ? d.walls : [];
-    const p = TIME_PRESETS[this._timeMode];
-
-    // 1. LEFT SIDE OF GRASS CAMPUS: Monumental 20-Student Branch Walls
-    walls.forEach((wall, wIdx) => {
-      const centerX = WALL_START_X - wIdx * WALL_SPACING_X;
-      this._buildSingleBranchWall(wall, wIdx, centerX, p);
+    // Populate Versailles Royal Palace with Seated 3D Officials/Coaches + Seated Branch Students
+    populatePalacePeople({
+      parentGroup: this.dataGroup,
+      layout: this._hq,
+      data: d,
+      maxAnisotropy: this._maxAnisotropy,
+      tagPick: (m, info) => this._tagPick(m, info),
+      officialNodes: this.officialNodes,
+      studentNodes: this.studentNodes,
+      branchNodes: this.branchNodes,
+      highlightStudentId: d.highlightStudentId || '',
+      privacyMode: Boolean(d.privacyMode)
     });
 
-    // 2. RIGHT SIDE OF GRASS CAMPUS: Nintavur Chess Union 5-Floor Transparent Glass Tower
-    this._buildTransparentGlassTower(d);
+    // Build wallNodes mirror from branchNodes so branch selector / stepping works seamlessly
+    this.wallNodes = Array.from(this.branchNodes.values()).map((bn, idx) => ({
+      wallId: bn.branchId,
+      branchId: bn.branchId,
+      wallIndex: idx,
+      pos: bn.pos,
+      side: bn.side,
+      branch: bn.branch
+    }));
 
-    if (this.activeWallIndex >= walls.length) {
-      this.activeWallIndex = Math.max(0, walls.length - 1);
+    // Always keep the Interactive Royal Horse clickable!
+    if (this._horse?.pickMeshes) {
+      this._horse.pickMeshes.forEach((m) => this._tagPick(m, { type: 'palace_horse' }));
+    }
+
+    if (this.activeWallIndex >= this.wallNodes.length) {
+      this.activeWallIndex = Math.max(0, this.wallNodes.length - 1);
     }
 
     if (!this._initialFramed) {
@@ -490,472 +524,127 @@ export class CampusScene {
     }
   }
 
-  /**
-   * Builds 1 Big Monumental 20-Student Branch Wall on the Left Side of the Grass Campus
-   */
-  _buildSingleBranchWall(wall, wIdx, centerX, preset) {
-    const g = new THREE.Group();
-    g.position.set(centerX, 0, 0);
-    this.dataGroup.add(g);
+  // ---------- Interactive Horse Riding Controller ----------
 
-    const accentHex = wall.themeColor || '#38bdf8';
-    const accentColor = new THREE.Color(accentHex);
+  startHorseRide() {
+    if (this._ridingHorse) return;
+    this._ridingHorse = true;
+    this._horseAutoTour = true;
+    this._horseTourT = 0.08;
+    this._fly = null;
+    this.controls.enabled = false;
+    if (this._horse?.prompt) this._horse.prompt.visible = false;
+    if (this._horse?.ring) this._horse.ring.visible = false;
+    if (this.h.onHorseRideChange) this.h.onHorseRideChange(true, this._horseAutoTour);
+    this.wake(2000);
+  }
 
-    const wallWidth = 33.4;
-    const wallHeight = 20.6;
-    const wallDepth = 1.3;
-
-    // Stone apron pad on the grass beneath the wall
-    const apron = new THREE.Mesh(
-      new THREE.BoxGeometry(wallWidth + 4.0, 0.12, 7.2),
-      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.78 })
-    );
-    apron.position.set(0, 0.06, 1.8);
-    g.add(apron);
-
-    // Base Plinth
-    const plinthMat = new THREE.MeshStandardMaterial({
-      color: preset.plinthColor,
-      roughness: 0.55,
-      metalness: 0.25
-    });
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(wallWidth + 2.2, 0.85, 3.4), plinthMat);
-    plinth.position.set(0, 0.425, 0.3);
-    g.add(plinth);
-    this._plinthMeshes.push(plinth);
-
-    const ledBase = new THREE.Mesh(
-      new THREE.BoxGeometry(wallWidth + 2.25, 0.12, 0.14),
-      new THREE.MeshBasicMaterial({ color: accentColor })
-    );
-    ledBase.position.set(0, 0.86, 2.02);
-    g.add(ledBase);
-
-    // Main Big Wall Slab
-    const wallBodyMat = new THREE.MeshStandardMaterial({
-      color: preset.wallBody,
-      roughness: 0.62,
-      metalness: 0.18
-    });
-    const wallSlab = new THREE.Mesh(new THREE.BoxGeometry(wallWidth, wallHeight, wallDepth), wallBodyMat);
-    wallSlab.position.set(0, 0.85 + wallHeight / 2, 0);
-    g.add(wallSlab);
-    this._wallBodyMeshes.push(wallSlab);
-
-    // Flanking Columns
-    const pillarMat = new THREE.MeshStandardMaterial({
-      color: preset.pillarColor,
-      roughness: 0.45,
-      metalness: 0.32
-    });
-    [-wallWidth / 2 - 0.55, wallWidth / 2 + 0.55].forEach((px) => {
-      const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.15, wallHeight + 0.5, 2.0), pillarMat);
-      pillar.position.set(px, 0.85 + (wallHeight + 0.5) / 2, 0.2);
-      g.add(pillar);
-      this._pillarMeshes.push(pillar);
-
-      const vStrip = new THREE.Mesh(
-        new THREE.BoxGeometry(0.14, wallHeight - 0.4, 0.14),
-        new THREE.MeshBasicMaterial({ color: accentColor })
-      );
-      vStrip.position.set(px, 0.85 + wallHeight / 2, 1.24);
-      g.add(vStrip);
-    });
-
-    // Top Cornice & Canopy
-    const cornice = new THREE.Mesh(new THREE.BoxGeometry(wallWidth + 2.6, 0.75, 2.8), pillarMat);
-    cornice.position.set(0, 0.85 + wallHeight + 0.35, 0.45);
-    g.add(cornice);
-    this._pillarMeshes.push(cornice);
-
-    const topGlow = new THREE.Mesh(
-      new THREE.BoxGeometry(wallWidth + 2.62, 0.14, 0.16),
-      new THREE.MeshBasicMaterial({ color: accentColor })
-    );
-    topGlow.position.set(0, 0.85 + wallHeight + 0.72, 1.86);
-    g.add(topGlow);
-
-    // Header Board
-    const headerTex = makeWallHeaderTexture({
-      title: wall.wallTitle || wall.branchName,
-      filledCount: wall.filledCount,
-      capacity: wall.capacity,
-      avgPercentage: wall.avgPercentage,
-      accentHex,
-      isVirtualStarter: wall.isVirtualStarter
-    });
-    headerTex.anisotropy = this._maxAnisotropy;
-
-    const headerFace = new THREE.Mesh(
-      new THREE.PlaneGeometry(30.3, 3.48),
-      new THREE.MeshBasicMaterial({ map: headerTex })
-    );
-    headerFace.position.set(0, 18.85, wallDepth / 2 + 0.18);
-    g.add(headerFace);
-    this._tagPick(headerFace, { type: 'wall', wall, wallIndex: wIdx });
-
-    // 20 Student Plaques (5 × 4)
-    const cols = 5;
-    const cardW = 5.55;
-    const cardH = 3.12;
-    const stepX = 6.1;
-    const stepY = 3.62;
-    const topRowY = 14.35;
-
-    const frameGeo = new THREE.BoxGeometry(cardW + 0.16, cardH + 0.16, 0.18);
-    const faceGeo = new THREE.PlaneGeometry(cardW, cardH);
-
-    for (let sIdx = 0; sIdx < 20; sIdx++) {
-      const slot = wall.slots[sIdx] || { slotIndex: sIdx, slotNumber: sIdx + 1, student: null };
-      const col = sIdx % cols;
-      const row = Math.floor(sIdx / cols);
-      const lx = (col - (cols - 1) / 2) * stepX;
-      const ly = topRowY - row * stepY;
-
-      const isFilled = Boolean(slot.student);
-      const frameMat = new THREE.MeshStandardMaterial({
-        color: isFilled ? 0x102a63 : 0x081330,
-        emissive: new THREE.Color(0x000000),
-        emissiveIntensity: 0,
-        roughness: 0.4,
-        metalness: 0.3
-      });
-      const frameMesh = new THREE.Mesh(frameGeo, frameMat);
-      frameMesh.position.set(lx, ly, wallDepth / 2 + 0.1);
-      g.add(frameMesh);
-
-      const plaqueTex = isFilled
-        ? makeStudentPlaqueTexture({
-            slotNumber: slot.slotNumber,
-            name: slot.student.name,
-            contact: slot.student.contact,
-            percentage: slot.student.percentage,
-            accentHex,
-            maxAnisotropy: this._maxAnisotropy
-          })
-        : makeEmptySlotPlaqueTexture({
-            slotNumber: slot.slotNumber,
-            accentHex,
-            maxAnisotropy: this._maxAnisotropy
-          });
-
-      const faceMesh = new THREE.Mesh(faceGeo, new THREE.MeshBasicMaterial({ map: plaqueTex }));
-      faceMesh.position.set(lx, ly, wallDepth / 2 + 0.2);
-      faceMesh.userData.frameMesh = frameMesh;
-      g.add(faceMesh);
-
-      const worldPos = new THREE.Vector3(centerX + lx, ly, wallDepth / 2 + 0.2);
-
-      if (isFilled) {
-        const payload = {
-          type: 'student',
-          student: slot.student,
-          wall,
-          wallIndex: wIdx,
-          slotNumber: slot.slotNumber,
-          worldPos
-        };
-        this._tagPick(faceMesh, payload);
-        this._tagPick(frameMesh, payload);
-        this.studentNodes.set(slot.student.id, { pos: worldPos, student: slot.student, wallIndex: wIdx, wall });
-      } else {
-        const emptyPayload = {
-          type: 'empty_slot',
-          wall,
-          wallIndex: wIdx,
-          slotNumber: slot.slotNumber,
-          worldPos
-        };
-        this._tagPick(faceMesh, emptyPayload);
-        this._tagPick(frameMesh, emptyPayload);
-      }
+  stopHorseRide() {
+    if (!this._ridingHorse) return;
+    this._ridingHorse = false;
+    this._horseSteer = { forward: false, back: false, left: false, right: false };
+    this.controls.enabled = true;
+    if (this._horse) {
+      this._horse.resetPose();
+      if (this._horse.prompt) this._horse.prompt.visible = true;
+      if (this._horse.ring) this._horse.ring.visible = true;
     }
+    if (this.h.onHorseRideChange) this.h.onHorseRideChange(false, false);
+    this.setViewPreset('campus', false);
+  }
 
-    const wallNode = {
-      wallId: wall.wallId,
-      branchId: wall.branchId,
-      wallIndex: wIdx,
-      centerX,
-      pos: new THREE.Vector3(centerX, 10.6, 0),
-      wall
-    };
-    this.wallNodes.push(wallNode);
-    if (!this.branchNodes.has(wall.branchId)) {
-      this.branchNodes.set(wall.branchId, wallNode);
+  toggleHorseRide() {
+    if (this._ridingHorse) this.stopHorseRide();
+    else this.startHorseRide();
+  }
+
+  setHorseSteer(control, pressed) {
+    if (control === 'auto') {
+      if (!this._ridingHorse) this.startHorseRide();
+      this._horseAutoTour = true;
+      this._horseSteer = { forward: false, back: false, left: false, right: false };
+      if (this.h.onHorseRideChange) this.h.onHorseRideChange(true, true);
+      return;
+    }
+    if (control in this._horseSteer) {
+      if (pressed) {
+        if (!this._ridingHorse) this.startHorseRide();
+        this._horseAutoTour = false;
+        if (this.h.onHorseRideChange) this.h.onHorseRideChange(true, false);
+      }
+      this._horseSteer[control] = Boolean(pressed);
     }
   }
 
-  /**
-   * Builds a stylized 3D Executive / Coach Avatar Figure inside a Transparent Tower Room
-   */
-  _buildTowerAvatar(isExecutive = false, accentHex = '#38bdf8') {
-    const fig = new THREE.Group();
-    const suitMat = new THREE.MeshStandardMaterial({
-      color: isExecutive ? 0x0f172a : 0x1e3a8a,
-      roughness: 0.48,
-      metalness: 0.15
-    });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.7 });
-    const badgeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(accentHex) });
+  _updateHorseRide(dt) {
+    if (!this._horse) return;
+    const hg = this._horse.group;
+    let speedFactor = 0;
 
-    const legs = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.22, 0.25, 0.95, 10),
-      new THREE.MeshStandardMaterial({ color: 0x090f1f, roughness: 0.7 })
-    );
-    legs.position.y = 0.48;
-    fig.add(legs);
-
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.68, 5, 10), suitMat);
-    torso.position.y = 1.42;
-    fig.add(torso);
-
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.27, 12, 10), skinMat);
-    head.position.y = 2.12;
-    fig.add(head);
-
-    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.46, 0.06), badgeMat);
-    tie.position.set(0, 1.46, 0.31);
-    fig.add(tie);
-
-    return { group: fig, pickMeshes: [torso, head] };
-  }
-
-  /**
-   * RIGHT SIDE OF GRASS CAMPUS:
-   * NINTAVUR CHESS UNION 5-FLOOR TRANSPARENT GLASS HEADQUARTERS TOWER
-   */
-  _buildTransparentGlassTower(d) {
-    const towerGroup = new THREE.Group();
-    towerGroup.position.set(TOWER_X, 0, TOWER_Z);
-    this.dataGroup.add(towerGroup);
-
-    const towerW = 27.0;
-    const towerD = 14.0;
-    const floorH = 4.15;
-    const numFloors = 5;
-    const totalH = floorH * numFloors;
-    const baseH = 0.7;
-
-    const foundation = new THREE.Mesh(
-      new THREE.BoxGeometry(towerW + 5.5, baseH, towerD + 6.0),
-      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.55, metalness: 0.25 })
-    );
-    foundation.position.set(0, baseH / 2, 0.5);
-    towerGroup.add(foundation);
-
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.65 });
-    const colGeo = new THREE.BoxGeometry(0.55, totalH + 0.6, 0.55);
-    [
-      [-towerW / 2, -towerD / 2],
-      [towerW / 2, -towerD / 2],
-      [-towerW / 2, towerD / 2],
-      [towerW / 2, towerD / 2]
-    ].forEach(([cx, cz]) => {
-      const col = new THREE.Mesh(colGeo, steelMat);
-      col.position.set(cx, baseH + (totalH + 0.6) / 2, cz);
-      towerGroup.add(col);
-    });
-
-    const outerGlassMat = new THREE.MeshStandardMaterial({
-      color: 0x7dd3fc,
-      roughness: 0.08,
-      metalness: 0.15,
-      transparent: true,
-      opacity: 0.13,
-      depthWrite: false,
-      side: THREE.DoubleSide
-    });
-    const innerGlassPartitionMat = new THREE.MeshStandardMaterial({
-      color: 0xbae6fd,
-      roughness: 0.1,
-      metalness: 0.1,
-      transparent: true,
-      opacity: 0.18,
-      depthWrite: false,
-      side: THREE.DoubleSide
-    });
-    const slabMat = new THREE.MeshStandardMaterial({
-      color: 0x172554,
-      roughness: 0.45,
-      metalness: 0.25,
-      transparent: true,
-      opacity: 0.86
-    });
-    const deskMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.42 });
-    const chairMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.55 });
-    const boardAccentMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-
-    const floors = Array.isArray(d.towerFloors) ? d.towerFloors : [];
-    floors.forEach((fl) => {
-      const fIdx = fl.floor - 1;
-      const y0 = baseH + fIdx * floorH;
-      const accentColor = new THREE.Color(fl.accent || '#38bdf8');
-
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(towerW + 0.4, 0.22, towerD + 0.4), slabMat);
-      slab.position.set(0, y0 + 0.11, 0);
-      towerGroup.add(slab);
-
-      const frontRim = new THREE.Mesh(
-        new THREE.BoxGeometry(towerW + 0.5, 0.14, 0.16),
-        new THREE.MeshBasicMaterial({ color: accentColor })
-      );
-      frontRim.position.set(0, y0 + 0.18, towerD / 2 + 0.22);
-      towerGroup.add(frontRim);
-
-      const frontGlass = new THREE.Mesh(new THREE.PlaneGeometry(towerW - 0.5, floorH - 0.26), outerGlassMat);
-      frontGlass.position.set(0, y0 + floorH / 2 + 0.05, towerD / 2);
-      const backGlass = new THREE.Mesh(new THREE.PlaneGeometry(towerW - 0.5, floorH - 0.26), outerGlassMat);
-      backGlass.position.set(0, y0 + floorH / 2 + 0.05, -towerD / 2);
-      const leftGlass = new THREE.Mesh(new THREE.PlaneGeometry(towerD - 0.5, floorH - 0.26), outerGlassMat);
-      leftGlass.rotation.y = Math.PI / 2;
-      leftGlass.position.set(-towerW / 2, y0 + floorH / 2 + 0.05, 0);
-      const rightGlass = new THREE.Mesh(new THREE.PlaneGeometry(towerD - 0.5, floorH - 0.26), outerGlassMat);
-      rightGlass.rotation.y = Math.PI / 2;
-      rightGlass.position.set(towerW / 2, y0 + floorH / 2 + 0.05, 0);
-      towerGroup.add(frontGlass, backGlass, leftGlass, rightGlass);
-
-      const badgeTex = makeFloorBadgeTexture({
-        code: fl.code,
-        title: fl.title,
-        accent: fl.accent
-      });
-      badgeTex.anisotropy = this._maxAnisotropy;
-      const badgeMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(5.2, 1.62),
-        new THREE.MeshBasicMaterial({ map: badgeTex })
-      );
-      badgeMesh.position.set(-towerW / 2 - 3.0, y0 + floorH * 0.52, towerD / 2 - 0.5);
-      towerGroup.add(badgeMesh);
-      this._tagPick(badgeMesh, { type: 'tower_floor', floorData: fl });
-
-      const rooms = fl.rooms || [];
-      const roomCount = Math.max(2, rooms.length);
-      const roomW = (towerW - 0.8) / roomCount;
-
-      for (let div = 1; div < roomCount; div++) {
-        const dx = -towerW / 2 + 0.4 + div * roomW;
-        const part = new THREE.Mesh(new THREE.PlaneGeometry(towerD - 0.8, floorH - 0.35), innerGlassPartitionMat);
-        part.rotation.y = Math.PI / 2;
-        part.position.set(dx, y0 + floorH / 2 + 0.05, 0);
-        towerGroup.add(part);
-
-        const mul = new THREE.Mesh(
-          new THREE.BoxGeometry(0.08, floorH - 0.3, 0.08),
-          new THREE.MeshBasicMaterial({ color: accentColor })
-        );
-        mul.position.set(dx, y0 + floorH / 2 + 0.05, towerD / 2 + 0.02);
-        towerGroup.add(mul);
+    if (this._horseAutoTour) {
+      this._horseTourT = (this._horseTourT + dt * 0.042) % 1;
+      const pos = this._horseCurve.getPointAt(this._horseTourT);
+      const ahead = this._horseCurve.getPointAt((this._horseTourT + 0.015) % 1);
+      hg.position.copy(pos);
+      this._horseYaw = Math.atan2(ahead.x - pos.x, ahead.z - pos.z);
+      hg.rotation.y = this._horseYaw;
+      speedFactor = 1.0;
+    } else {
+      const turnSpeed = 2.05;
+      const moveSpeed = 9.5;
+      if (this._horseSteer.left) this._horseYaw += turnSpeed * dt;
+      if (this._horseSteer.right) this._horseYaw -= turnSpeed * dt;
+      let dir = 0;
+      if (this._horseSteer.forward) dir += 1;
+      if (this._horseSteer.back) dir -= 0.65;
+      if (dir !== 0) {
+        const nx = hg.position.x + Math.sin(this._horseYaw) * moveSpeed * dir * dt;
+        const nz = hg.position.z + Math.cos(this._horseYaw) * moveSpeed * dir * dt;
+        hg.position.x = THREE.MathUtils.clamp(nx, HQ_X - 42, HQ_X + 42);
+        hg.position.z = THREE.MathUtils.clamp(nz, HQ_Z - 26, HQ_Z + 44);
+        speedFactor = Math.abs(dir);
       }
+      hg.rotation.y = this._horseYaw;
+    }
 
-      rooms.forEach((rm, rIdx) => {
-        const rx = -towerW / 2 + 0.4 + roomW * (rIdx + 0.5);
+    if (speedFactor > 0.05) {
+      this._horsePhase += dt * (8.5 * speedFactor);
+      this._horse.animateGait(this._horsePhase, speedFactor);
+    } else {
+      this._horse.resetPose();
+    }
 
-        const ceilLight = new THREE.Mesh(
-          new THREE.PlaneGeometry(Math.min(4.2, roomW * 0.55), 1.8),
-          new THREE.MeshBasicMaterial({ color: 0xe0f2fe, side: THREE.DoubleSide })
-        );
-        ceilLight.rotation.x = Math.PI / 2;
-        ceilLight.position.set(rx, y0 + floorH - 0.06, 0);
-        towerGroup.add(ceilLight);
-
-        const deskW = Math.min(3.6, roomW * 0.52);
-        const desk = new THREE.Mesh(new THREE.BoxGeometry(deskW, 0.82, 1.5), deskMat);
-        desk.position.set(rx, y0 + 0.22 + 0.41, 0.6);
-        towerGroup.add(desk);
-
-        const miniBoard = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.05, 0.85), boardAccentMat);
-        miniBoard.position.set(rx, y0 + 0.22 + 0.85, 0.6);
-        towerGroup.add(miniBoard);
-
-        const chair = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.25, 0.9), chairMat);
-        chair.position.set(rx, y0 + 0.22 + 0.62, -0.85);
-        towerGroup.add(chair);
-
-        const plaqueW = Math.min(6.2, roomW * 0.84);
-        const plaqueH = plaqueW * (230 / 560);
-        const plaqueTex = makeTowerRoomPlaqueTexture({
-          roomNumber: rm.roomNumber,
-          occupant: rm.occupant,
-          suggestedPost: rm.suggestedPost,
-          accent: fl.accent,
-          maxAnisotropy: this._maxAnisotropy
-        });
-        const plaqueMesh = new THREE.Mesh(
-          new THREE.PlaneGeometry(plaqueW, plaqueH),
-          new THREE.MeshBasicMaterial({ map: plaqueTex, transparent: true })
-        );
-        plaqueMesh.position.set(rx, y0 + floorH - plaqueH / 2 - 0.24, towerD / 2 + 0.12);
-        towerGroup.add(plaqueMesh);
-
-        const roomHit = new THREE.Mesh(
-          new THREE.BoxGeometry(roomW - 0.25, floorH - 0.35, 1.2),
-          new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
-        );
-        roomHit.position.set(rx, y0 + floorH / 2, towerD / 2 - 0.2);
-        roomHit.userData.frameMesh = plaqueMesh;
-        towerGroup.add(roomHit);
-
-        const worldRoomPos = new THREE.Vector3(TOWER_X + rx, y0 + floorH * 0.5, TOWER_Z + towerD / 2);
-
-        if (rm.occupant) {
-          const { group: avatarGrp, pickMeshes } = this._buildTowerAvatar(rm.occupant.isExecutive, fl.accent);
-          avatarGrp.position.set(rx, y0 + 0.22, -0.35);
-          towerGroup.add(avatarGrp);
-
-          const occPayload = {
-            type: 'tower_occupant',
-            occupant: rm.occupant,
-            floorData: fl,
-            room: rm,
-            worldPos: worldRoomPos
-          };
-          this._tagPick(plaqueMesh, occPayload);
-          this._tagPick(roomHit, occPayload);
-          pickMeshes.forEach((m) => this._tagPick(m, occPayload));
-          this.officialNodes.set(rm.occupant.id, { pos: worldRoomPos, occupant: rm.occupant, floor: fl.floor });
-        } else {
-          const vacPayload = {
-            type: 'tower_vacant_room',
-            floorData: fl,
-            room: rm,
-            worldPos: worldRoomPos
-          };
-          this._tagPick(plaqueMesh, vacPayload);
-          this._tagPick(roomHit, vacPayload);
-        }
-      });
-
-      this.floorNodes.set(fl.floor, {
-        floor: fl.floor,
-        pos: new THREE.Vector3(TOWER_X, y0 + floorH * 0.5, TOWER_Z),
-        floorData: fl
-      });
-    });
-
-    const roofY = baseH + totalH;
-    const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(towerW + 1.4, 0.5, towerD + 1.4), steelMat);
-    roofSlab.position.set(0, roofY + 0.25, 0);
-    towerGroup.add(roofSlab);
-
-    const roofGold = new THREE.Mesh(
-      new THREE.BoxGeometry(towerW + 1.5, 0.16, 0.18),
-      new THREE.MeshBasicMaterial({ color: 0xf59e0b })
+    // Smooth horseback rider camera trailing behind & above the saddle
+    const sinY = Math.sin(this._horseYaw);
+    const cosY = Math.cos(this._horseYaw);
+    const desiredCam = new THREE.Vector3(
+      hg.position.x - sinY * 5.2,
+      hg.position.y + 3.7,
+      hg.position.z - cosY * 5.2
     );
-    roofGold.position.set(0, roofY + 0.52, towerD / 2 + 0.72);
-    towerGroup.add(roofGold);
-
-    const crownTex = makeTowerCrownTexture(d.company || 'NINTAVUR CHESS UNION', (d.officials || []).length);
-    crownTex.anisotropy = this._maxAnisotropy;
-    const crownBoard = new THREE.Mesh(
-      new THREE.PlaneGeometry(24.5, 4.9),
-      new THREE.MeshBasicMaterial({ map: crownTex })
+    const lookTarget = new THREE.Vector3(
+      hg.position.x + sinY * 9.5,
+      hg.position.y + 2.0,
+      hg.position.z + cosY * 9.5
     );
-    crownBoard.position.set(0, roofY + 3.05, towerD / 2 + 0.25);
-    towerGroup.add(crownBoard);
-    this._tagPick(crownBoard, { type: 'tower_root' });
+    this.camera.position.lerp(desiredCam, Math.min(1, dt * 6.5));
+    this.controls.target.lerp(lookTarget, Math.min(1, dt * 8.0));
+    this.camera.lookAt(this.controls.target);
   }
 
-  fly(pos, target, dur = 0.75) {
+  // ---------- Camera Navigation ----------
+
+  fly(pos, target, dur = 0.78) {
+    if (this._ridingHorse) {
+      this._ridingHorse = false;
+      this.controls.enabled = true;
+      if (this._horse) {
+        this._horse.resetPose();
+        if (this._horse.prompt) this._horse.prompt.visible = true;
+        if (this._horse.ring) this._horse.ring.visible = true;
+      }
+      if (this.h.onHorseRideChange) this.h.onHorseRideChange(false, false);
+    }
     this._fly = {
       t: 0,
       dur,
@@ -968,40 +657,44 @@ export class CampusScene {
   }
 
   focusWallByIndex(idx, instant = false) {
-    if (!this.wallNodes.length) return false;
+    if (!this.wallNodes.length) {
+      this.setViewPreset('campus', instant);
+      return false;
+    }
     const clamped = Math.max(0, Math.min(this.wallNodes.length - 1, idx));
     this.activeWallIndex = clamped;
     const node = this.wallNodes[clamped];
-    const aspect = Math.max(0.75, (this.host.clientWidth || 960) / Math.max(1, this.host.clientHeight || 620));
-    const distForHeight = 23.8 / (2 * Math.tan(THREE.MathUtils.degToRad(22)));
-    const distForWidth = (36.8 / aspect) / (2 * Math.tan(THREE.MathUtils.degToRad(22)));
-    const zDist = Math.max(distForHeight, distForWidth, 27.5);
-
+    const side = node.side || (node.pos.x < 0 ? -1 : 1);
+    const camPos = [node.pos.x + side * 6.5, 13.5, node.pos.z + 10.5];
+    const tgtPos = [node.pos.x, 1.4, node.pos.z];
     if (instant) {
-      this.camera.position.set(node.centerX, 10.8, zDist);
-      this.controls.target.set(node.centerX, 10.6, 0);
+      this.camera.position.set(...camPos);
+      this.controls.target.set(...tgtPos);
       this.controls.update();
       this.wake(800);
     } else {
-      this.fly([node.centerX, 10.8, zDist], [node.centerX, 10.6, 0], 0.75);
+      this.fly(camPos, tgtPos, 0.75);
     }
     return true;
   }
 
-  focusTower(floorNum = null) {
-    if (floorNum && this.floorNodes.has(Number(floorNum))) {
-      const fn = this.floorNodes.get(Number(floorNum));
-      this.fly([TOWER_X, fn.pos.y + 0.6, 26.5], [TOWER_X, fn.pos.y, 0], 0.75);
-      return true;
-    }
-    this.fly([TOWER_X + 4, 13.5, 38], [TOWER_X - 1, 12.0, 0], 0.8);
+  focusTower() {
+    this.fly(COUNCIL_VIEW.pos, COUNCIL_VIEW.target, 0.8);
     return true;
   }
 
   flyToOfficial(officialId) {
     const node = this.officialNodes.get(officialId);
     if (!node) return false;
-    this.fly([node.pos.x, node.pos.y + 0.4, 19.5], [node.pos.x, node.pos.y, 0], 0.75);
+    const dirX = node.pos.x - HQ_X;
+    const dirZ = node.pos.z - (HQ_Z - 3);
+    const len = Math.max(0.1, Math.hypot(dirX, dirZ));
+    const camPos = [
+      node.pos.x + (dirX / len) * 6.8,
+      7.2,
+      node.pos.z + (dirZ / len) * 6.8 + 2.2
+    ];
+    this.fly(camPos, [node.pos.x, 1.6, node.pos.z], 0.75);
     return true;
   }
 
@@ -1028,29 +721,17 @@ export class CampusScene {
   flyToStudent(studentId) {
     const node = this.studentNodes.get(studentId);
     if (!node) return false;
-    this.activeWallIndex = node.wallIndex;
-    this.fly([node.pos.x, node.pos.y, 12.2], [node.pos.x, node.pos.y, 0], 0.72);
+    if (typeof node.roomIndex === 'number') this.activeWallIndex = node.roomIndex;
+    this.fly([node.pos.x, 8.2, node.pos.z + 7.5], [node.pos.x, 1.4, node.pos.z], 0.72);
     return true;
   }
 
   setViewPreset(preset, instant = false) {
-    if (preset === 'campus' || preset === 'all') {
-      // Frames BOTH the Left-Side Branch Wall(s) and the Right-Side 5-Floor Transparent NCU Glass Tower on the Grass Campus!
-      const pos = [-2, 16.5, 62];
-      const tgt = [-2, 11.2, 0];
-      if (instant) {
-        this.camera.position.set(...pos);
-        this.controls.target.set(...tgt);
-        this.controls.update();
-        this.wake(1000);
-      } else {
-        this.fly(pos, tgt, 0.85);
-      }
-    } else if (preset === 'walls' || preset === 'front' || preset === 'students') {
-      this.focusWallByIndex(this.activeWallIndex, instant);
-    } else if (preset === 'tower' || preset === 'branches') {
-      this.focusTower();
-    } else if (preset === 'hq' || preset === 'headquarters') {
+    if (preset === 'horse') {
+      this.startHorseRide();
+      return;
+    }
+    if (preset === 'campus' || preset === 'all' || preset === 'hq' || preset === 'headquarters' || preset === 'palace') {
       if (instant) {
         this.camera.position.set(...HQ_VIEW.pos);
         this.controls.target.set(...HQ_VIEW.target);
@@ -1059,12 +740,24 @@ export class CampusScene {
       } else {
         this.fly(HQ_VIEW.pos, HQ_VIEW.target, 0.85);
       }
+    } else if (preset === 'council' || preset === 'tower' || preset === 'officials') {
+      if (instant) {
+        this.camera.position.set(...COUNCIL_VIEW.pos);
+        this.controls.target.set(...COUNCIL_VIEW.target);
+        this.controls.update();
+        this.wake(1000);
+      } else {
+        this.fly(COUNCIL_VIEW.pos, COUNCIL_VIEW.target, 0.8);
+      }
+    } else if (preset === 'rooms' || preset === 'walls' || preset === 'front' || preset === 'students' || preset === 'branches') {
+      this.focusWallByIndex(this.activeWallIndex, instant);
     } else if (preset === 'top') {
-      this.fly([-2, 92, 24], [-2, 6, 0], 0.85);
+      this.fly([HQ_X, 82, HQ_Z + 16], [HQ_X, 0, HQ_Z - 2], 0.85);
     }
   }
 
   zoomBy(factor) {
+    if (this._ridingHorse) return;
     const offset = this.camera.position.clone().sub(this.controls.target);
     const nextLen = THREE.MathUtils.clamp(offset.length() * factor, this.controls.minDistance, this.controls.maxDistance);
     offset.setLength(nextLen);
@@ -1081,18 +774,14 @@ export class CampusScene {
         prevFrame.material.emissive.setHex(0x000000);
         prevFrame.material.emissiveIntensity = 0;
       }
-      prevFrame.scale.set(1, 1, 1);
-      if (this._hoveredMesh !== prevFrame) this._hoveredMesh.scale.set(1, 1, 1);
     }
     this._hoveredMesh = mesh;
     if (mesh) {
       const frame = mesh.userData?.frameMesh || mesh;
       if (frame?.material?.emissive) {
-        frame.material.emissive.setHex(0x38bdf8);
-        frame.material.emissiveIntensity = 0.6;
+        frame.material.emissive.setHex(0xfbbf24);
+        frame.material.emissiveIntensity = 0.45;
       }
-      frame.scale.set(1.025, 1.025, 1.04);
-      if (mesh !== frame) mesh.scale.set(1.025, 1.025, 1);
     }
     this.wake(350);
   }
@@ -1143,22 +832,26 @@ export class CampusScene {
     if (document.hidden || !this._isInView) return;
 
     const now = performance.now();
-    if (!this._fly && !this._isDragging && now > this._awakeUntil) {
-      return; // Demand-driven sleep when completely stationary = 0% idle GPU & instant 60fps wakeup!
+    if (!this._ridingHorse && !this._fly && !this._isDragging && now > this._awakeUntil) {
+      return;
     }
 
     const dt = Math.min(this._clock.getDelta(), 0.05);
 
-    if (this._fly) {
-      const f = this._fly;
-      f.t += dt / f.dur;
-      const k = ease(Math.min(1, f.t));
-      this.camera.position.lerpVectors(f.p0, f.p1, k);
-      this.controls.target.lerpVectors(f.t0, f.t1, k);
-      if (f.t >= 1) this._fly = null;
+    if (this._ridingHorse) {
+      this._updateHorseRide(dt);
+    } else {
+      if (this._fly) {
+        const f = this._fly;
+        f.t += dt / f.dur;
+        const k = ease(Math.min(1, f.t));
+        this.camera.position.lerpVectors(f.p0, f.p1, k);
+        this.controls.target.lerpVectors(f.t0, f.t1, k);
+        if (f.t >= 1) this._fly = null;
+      }
+      this.controls.update();
     }
 
-    this.controls.update();
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -1169,12 +862,15 @@ export class CampusScene {
     if (this._moveRaf) cancelAnimationFrame(this._moveRaf);
     window.removeEventListener('resize', this._onResize);
     window.removeEventListener('pointerup', this._onUp);
+    window.removeEventListener('keydown', this._onKeyDown);
+    window.removeEventListener('keyup', this._onKeyUp);
     if (this._ro) this._ro.disconnect();
     if (this._io) this._io.disconnect();
     if (this._themeObs) this._themeObs.disconnect();
     try { this.controls.dispose(); } catch (_) {}
     disposeObject(this.staticGroup);
     disposeObject(this.dataGroup);
+    if (this._horse?.group) disposeObject(this._horse.group);
     try { this._hq?.dispose?.(); } catch (_) {}
     try { this.renderer.dispose(); } catch (_) {}
     if (this.renderer.domElement && this.renderer.domElement.parentNode) {

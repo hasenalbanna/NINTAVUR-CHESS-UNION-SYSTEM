@@ -117,6 +117,7 @@ let _activeRenderSeq = 0;
 
 const VIEW_LOADERS = {
   dashboard: () => import('./components/DashboardView.js'),
+  palace_3d: () => import('./components/Palace3DView.js'),
   student_portal: () => import('./components/StudentPortalView.js'),
   coach_portal: () => import('./components/CoachPortalView.js'),
   ncu_coaches: () => import('./components/NcuCoachesView.js'),
@@ -199,6 +200,7 @@ function scheduleBackgroundPreload(curStore) {
 // Valid application view tabs
 const VALID_TABS = [
   'dashboard',
+  'palace_3d',
   'student_portal',
   'coach_portal',
   'ncu_coaches',
@@ -227,6 +229,7 @@ const VALID_TABS = [
 
 const PAGE_LABELS = {
   dashboard: 'Academy Dashboard & 3D',
+  palace_3d: '3D Royal Chess Palace',
   student_portal: 'Student Portal & Profile',
   coach_portal: 'Coach Portal & Classes',
   ncu_coaches: 'Available Coaches',
@@ -258,6 +261,9 @@ const TAB_ALIASES = {
   'quotes': 'quotations',
   'pos': 'shop_pos',
   'home': 'dashboard',
+  'palace': 'palace_3d',
+  '3d': 'palace_3d',
+  '3d_palace': 'palace_3d',
   'student': 'student_portal',
   'my_profile': 'student_portal',
   'coach': 'coach_portal',
@@ -613,11 +619,14 @@ function switchTab(newTab, options = {}, updateUrl = true) {
   if (activeTab === 'dashboard' && normTab !== 'dashboard') {
     unmountDashboard3D();
   }
+  if (activeTab === 'palace_3d' && normTab !== 'palace_3d') {
+    getViewMod('palace_3d').then(m => m?.unmountPalace3D?.()).catch(() => {});
+  }
   if (normTab === 'dashboard') {
     _lastDashboardDataSig = ""; // Always reset signature on navigation so dashboard renders completely fresh
   }
   _lastViewDataSig = ""; // Reset view signature so new tab renders fresh
-  const isPortalSpecialTab = normTab === 'student_portal' || normTab === 'coach_portal' || normTab === 'ncu_coaches' || normTab === 'ncu_shopping' || normTab === 'feedback_chat';
+  const isPortalSpecialTab = normTab === 'student_portal' || normTab === 'coach_portal' || normTab === 'palace_3d' || normTab === 'ncu_coaches' || normTab === 'ncu_shopping' || normTab === 'feedback_chat';
   if (store.hasPermission && !store.hasPermission(normTab) && !isPortalSpecialTab) {
     const fallback = getDefaultPageForUser(store.currentUser);
     if (fallback && fallback !== normTab && store.hasPermission(fallback)) {
@@ -694,6 +703,7 @@ function renderMobileBottomNav() {
       : (fb.unreadByAdmin || fb.status === 'New')
   )).length;
 
+  const palaceTab = { id: 'palace_3d', label: '3D Palace', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/></svg>' };
   const coachesTab = { id: 'ncu_coaches', label: 'Coaches', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>' };
   const shopTab = { id: 'ncu_shopping', label: 'Shop', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>' };
   const chatTab = { id: 'feedback_chat', label: 'Chat', badge: unreadReplies, svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>' };
@@ -702,6 +712,7 @@ function renderMobileBottomNav() {
   const tabs = isStu
     ? [
         { id: 'student_portal', label: 'Profile', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>' },
+        palaceTab,
         coachesTab,
         shopTab,
         chatTab
@@ -709,6 +720,7 @@ function renderMobileBottomNav() {
     : isCoa
       ? [
           { id: 'coach_portal', label: 'Profile', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>' },
+          palaceTab,
           coachesTab,
           shopTab,
           chatTab
@@ -717,8 +729,8 @@ function renderMobileBottomNav() {
         ? [
             { id: 'coach_portal',     label: 'Profile',  svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>' },
             { id: 'branches_coaches', label: 'Branch',   svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>' },
+            palaceTab,
             coachesTab,
-            shopTab,
             chatTab
           ]
         : [
@@ -935,6 +947,10 @@ function renderActiveView() {
   };
 
   switch (activeTab) {
+    case 'palace_3d':
+      runViewMod('palace_3d', m => m.renderPalace3DView(viewportContainer, store, switchTab));
+      break;
+
     case 'student_portal':
       runViewMod('student_portal', m => m.renderStudentPortalView(viewportContainer, store));
       break;
@@ -1159,8 +1175,8 @@ function renderShell(forceFullRebuild = false) {
         e.stopPropagation();
         return;
       }
-      // Always allow student & coach self-service profile editing, photo upload & crop modal, name requests, NCU Shopping, and Feedback & Chat
-      if (isPortalSelfUser && (t.closest('#ncu-self-edit-modal') || t.closest('#ncu-photo-crop-modal') || t.closest('#ncu-name-req-modal') || t.closest('#ncu-shop-detail-modal') || t.closest('.ncu-shop-root') || t.closest('.ncu-fb-root'))) {
+      // Always allow student & coach self-service profile editing, photo upload & crop modal, name requests, NCU Shopping, Feedback & Chat, and 3D Royal Palace navigation
+      if (isPortalSelfUser && (t.closest('#ncu-self-edit-modal') || t.closest('#ncu-photo-crop-modal') || t.closest('#ncu-name-req-modal') || t.closest('#ncu-shop-detail-modal') || t.closest('.ncu-shop-root') || t.closest('.ncu-fb-root') || t.closest('.c3'))) {
         return;
       }
       const btn = t.closest('button, label');
@@ -1185,8 +1201,8 @@ function renderShell(forceFullRebuild = false) {
 
   // Ensure user has permission for active tab
   const isPreviewPortalTab = Boolean(
-    (store.viewAsPreview?.mode === 'student' && ['student_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'].includes(activeTab)) ||
-    (store.viewAsPreview?.mode === 'coach' && ['coach_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'].includes(activeTab))
+    (store.viewAsPreview?.mode === 'student' && ['student_portal', 'palace_3d', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'].includes(activeTab)) ||
+    (store.viewAsPreview?.mode === 'coach' && ['coach_portal', 'palace_3d', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'].includes(activeTab))
   );
   if (!isPreviewPortalTab && store.hasPermission && !store.hasPermission(activeTab)) {
     activeTab = getDefaultPageForUser(store.currentUser);

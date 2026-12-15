@@ -1,18 +1,20 @@
 // ==========================================================================
-// NINTAVUR CHESS UNION — 3D GRASS CAMPUS, LEFT BRANCH WALLS & GLASS TOWER API
-// - Left Side: 1 Big 20-Student Wall per Branch (Name, Contact Number, Percentage %)
-// - Right Side: 5-Floor Transparent Nintavur Chess Union Tower (President, CEO, Coaches)
+// NINTAVUR CHESS UNION — 3D VERSAILLES ROYAL CHESS PALACE DATA API
+// - Central Round Council Table: Officials, CEO, President & Coaches
+// - 8 Branch Classrooms: Students seated in their Branch Rooms
+// - Strict Privacy Mode for Students & Coaches: ZERO student personal data
+//   (only Student Name + Branch Classroom; Coach public details visible)
 // ==========================================================================
 
 export const REFRESH_MS = 30000;
-export const WALL_SLOT_CAPACITY = 20;
+export const WALL_SLOT_CAPACITY = 12;
 
 export const TOWER_FLOOR_DEFS = [
-  { floor: 5, code: 'F5', title: 'Executive Penthouse', subtitle: 'President & CEO Suites', accent: '#f59e0b' },
-  { floor: 4, code: 'F4', title: 'Union Board Floor', subtitle: 'Vice President, Secretary & Directors', accent: '#a855f7' },
-  { floor: 3, code: 'F3', title: 'Head Coaches Floor', subtitle: 'Head Coaches & Strategy Rooms', accent: '#38bdf8' },
-  { floor: 2, code: 'F2', title: 'Coaches & Arbiters', subtitle: 'FIDE Coaches & Trainers', accent: '#10b981' },
-  { floor: 1, code: 'F1', title: 'Ground Reception & Ops', subtitle: 'Union Lobby & Coordinators', accent: '#06b6d4' }
+  { floor: 5, code: 'F5', title: 'Executive Council', subtitle: 'President & CEO', accent: '#f59e0b' },
+  { floor: 4, code: 'F4', title: 'Union Board', subtitle: 'Vice President, Secretary & Directors', accent: '#a855f7' },
+  { floor: 3, code: 'F3', title: 'Head Coaches', subtitle: 'Head Coaches & Strategy Leads', accent: '#38bdf8' },
+  { floor: 2, code: 'F2', title: 'FIDE Coaches & Arbiters', subtitle: 'Academy Coaches & Trainers', accent: '#10b981' },
+  { floor: 1, code: 'F1', title: 'Palace Coordinators', subtitle: 'Assistant Coaches & Operations', accent: '#06b6d4' }
 ];
 
 const num = (v) => {
@@ -40,25 +42,37 @@ export function inferFloorFromPost(postStr) {
 
 function readSource(store) {
   const s = store || (typeof window !== 'undefined' && window.__ttsStore) || {};
+  const isStudent = typeof s.isStudent === 'function' ? s.isStudent() : false;
+  const isCoach = typeof s.isCoach === 'function' ? s.isCoach() : false;
+  const viewAsMode = s.viewAsPreview?.mode || '';
+  const privacyMode = Boolean(isStudent || isCoach || viewAsMode === 'student' || viewAsMode === 'coach');
+  let highlightStudentId = '';
+  if (isStudent || viewAsMode === 'student') {
+    const myProfile = typeof s.getMyStudentProfile === 'function' ? s.getMyStudentProfile() : null;
+    highlightStudentId = str(myProfile?.id || '');
+  }
+  const palaceRoster = toArr(s.palaceRoster);
   return {
     settings: s.settings || {},
     students: toArr(s.customers),
+    palaceRoster,
     branches: toArr(s.branches),
-    coaches: toArr(s.coaches)
+    coaches: toArr(s.coaches),
+    privacyMode,
+    highlightStudentId
   };
 }
 
 export function dataSignature(store) {
   const s = readSource(store);
-  const stuSig = s.students.map((st) => {
-    const contact = st.phone || st.whatsappPhone || st.parentPhone || '';
-    const pct = st.attendancePct !== undefined ? num(st.attendancePct) : 100;
-    return `${st.id}:${st.name}:${st.branchId || ''}:${st.branchName || ''}:${contact}:${pct}`;
-  }).join(',');
+  const stuList = s.privacyMode && s.palaceRoster.length > 0 ? s.palaceRoster : s.students;
+  const stuSig = stuList.map((st) => `${st.id}:${st.name}:${st.branchId || ''}:${st.branchName || ''}`).join(',');
   const brSig = s.branches.map((b) => `${b.id}:${b.name}:${b.themeColor || ''}`).join(',');
-  const coSig = s.coaches.map((c) => `${c.id}:${c.name}:${c.post || ''}:${c.towerFloor || ''}:${c.branchId || ''}:${c.phone || ''}`).join(',');
+  const coSig = s.coaches.map((c) => `${c.id}:${c.name}:${c.post || ''}:${c.fideTitle || ''}:${c.branchId || ''}`).join(',');
   return [
-    s.students.length,
+    s.privacyMode ? 'P' : 'A',
+    s.highlightStudentId,
+    stuList.length,
     s.branches.length,
     s.coaches.length,
     s.settings.companyName || '',
@@ -70,8 +84,22 @@ export function dataSignature(store) {
 
 export function loadCampusData(store) {
   const src = readSource(store);
+  const privacyMode = src.privacyMode;
 
-  const students = src.students.filter(Boolean).map((st) => {
+  // Build students list: in privacyMode, strictly strip ALL personal fields (ONLY id, name, branchId, branchName)
+  const rawStudentSource = privacyMode && src.palaceRoster.length > 0
+    ? src.palaceRoster
+    : src.students;
+
+  const students = rawStudentSource.filter(Boolean).map((st) => {
+    if (privacyMode) {
+      return {
+        id: str(st.id),
+        name: str(st.name || 'Student').trim(),
+        branchId: str(st.branchId || ''),
+        branchName: str(st.branchName || 'Nintavur Main Branch')
+      };
+    }
     const contact = str(st.phone || st.whatsappPhone || st.parentPhone || '').trim();
     const rawPct = st.attendancePct !== undefined && st.attendancePct !== '' ? num(st.attendancePct) : 100;
     const percentage = Math.max(0, Math.min(100, Math.round(rawPct)));
@@ -87,19 +115,18 @@ export function loadCampusData(store) {
       branchName: str(st.branchName || 'Nintavur Main Branch'),
       createdAt: str(st.createdAt || '')
     };
-  }).sort((a, b) => {
-    if (a.createdAt && b.createdAt && a.createdAt !== b.createdAt) {
-      return a.createdAt < b.createdAt ? -1 : 1;
-    }
-    return a.studentNo.localeCompare(b.studentNo);
-  });
+  }).sort((a, b) => a.name.localeCompare(b.name));
 
-  const wallPalette = ['#38bdf8', '#f59e0b', '#10b981', '#a855f7', '#ec4899', '#06b6d4'];
+  // Always provide palaceStudents (clean array used by HeadquartersBuilding.populatePalacePeople)
+  const palaceStudents = students;
+
+  const wallPalette = ['#d4af37', '#38bdf8', '#10b981', '#a855f7', '#ec4899', '#06b6d4'];
   const assignedIds = new Set();
 
   let rawBranches = src.branches.filter(Boolean).map((br, idx) => {
     const branchStudents = students.filter(
-      (s) => (s.branchId && s.branchId === str(br.id)) || (!s.branchId && s.branchName === str(br.name))
+      (s) => (s.branchId && s.branchId === str(br.id)) ||
+             (!s.branchId && s.branchName && s.branchName.toLowerCase().trim() === str(br.name).toLowerCase().trim())
     );
     branchStudents.forEach((s) => assignedIds.add(s.id));
     return {
@@ -121,7 +148,7 @@ export function loadCampusData(store) {
         code: 'BR-01',
         name: 'Nintavur Main Branch',
         city: 'Nintavur',
-        themeColor: '#38bdf8',
+        themeColor: '#d4af37',
         isVirtualStarter: true,
         students: unassigned
       }
@@ -130,103 +157,75 @@ export function loadCampusData(store) {
     rawBranches[0].students = [...rawBranches[0].students, ...unassigned];
   }
 
-  // Left-side 20-Student Branch Walls
-  const walls = [];
-  rawBranches.forEach((br) => {
+  // Branch classroom summaries (compatible with wall tabs / branch selector)
+  const walls = rawBranches.map((br) => {
     const list = br.students || [];
-    const wallCount = Math.max(1, Math.ceil(list.length / WALL_SLOT_CAPACITY));
-    for (let wIdx = 0; wIdx < wallCount; wIdx++) {
-      const slice = list.slice(wIdx * WALL_SLOT_CAPACITY, (wIdx + 1) * WALL_SLOT_CAPACITY);
-      const avgPct = slice.length
-        ? Math.round(slice.reduce((sum, s) => sum + s.percentage, 0) / slice.length)
-        : 0;
-      const slots = Array.from({ length: WALL_SLOT_CAPACITY }, (_, sIdx) => ({
-        slotIndex: sIdx,
-        slotNumber: wIdx * WALL_SLOT_CAPACITY + sIdx + 1,
-        student: slice[sIdx] || null
-      }));
-      walls.push({
-        wallId: wallCount > 1 ? `${br.id}__w${wIdx + 1}` : br.id,
-        branchId: br.id,
-        branchName: br.name,
-        wallTitle: wallCount > 1 ? `${br.name} (Wall ${wIdx + 1})` : br.name,
-        code: br.code,
-        themeColor: br.themeColor,
-        isVirtualStarter: br.isVirtualStarter,
-        capacity: WALL_SLOT_CAPACITY,
-        filledCount: slice.length,
-        totalBranchStudents: list.length,
-        avgPercentage: avgPct,
-        slots,
-        students: slice
-      });
-    }
+    const avgPct = !privacyMode && list.length
+      ? Math.round(list.reduce((sum, s) => sum + (s.percentage || 0), 0) / list.length)
+      : 0;
+    return {
+      wallId: br.id,
+      branchId: br.id,
+      branchName: br.name,
+      wallTitle: br.name,
+      code: br.code,
+      themeColor: br.themeColor,
+      isVirtualStarter: br.isVirtualStarter,
+      capacity: WALL_SLOT_CAPACITY,
+      filledCount: list.length,
+      totalBranchStudents: list.length,
+      avgPercentage: avgPct,
+      students: list
+    };
   });
 
-  // Officials & Coaches mapped onto the 5-Floor Transparent Nintavur Chess Union Tower
+  // Officials, CEO, President & Coaches seated around the Central Round Council Table
   const officials = src.coaches.filter(Boolean).map((c) => {
     const post = str(c.post || 'FIDE Coach').trim();
     const rawFl = Number(c.towerFloor);
     const towerFloor = rawFl >= 1 && rawFl <= 5 ? Math.round(rawFl) : inferFloorFromPost(post);
-    const isExec = /president|ceo|director|secretary|treasurer/i.test(post);
+    const isExec = /president|ceo|founder|director|secretary|treasurer/i.test(post);
     return {
       id: str(c.id),
       name: str(c.name || 'Official').trim(),
       post,
       towerFloor,
       fideTitle: str(c.fideTitle || ''),
-      phone: str(c.phone || c.whatsapp || '').trim(),
-      email: str(c.email || '').trim(),
+      fideId: str(c.fideId || ''),
+      specialization: str(c.specialization || ''),
+      experienceYears: num(c.experienceYears || c.experience || 0),
+      avatarDataUrl: str(c.avatarDataUrl || ''),
+      // Never expose coach phone/email in student/coach privacy mode
+      phone: privacyMode ? '' : str(c.phone || c.whatsapp || '').trim(),
+      email: privacyMode ? '' : str(c.email || '').trim(),
       branchId: str(c.branchId || ''),
       branchName: str(c.branchName || 'Nintavur Chess Union HQ'),
       isExecutive: isExec
     };
-  });
+  }).sort((a, b) => (b.towerFloor - a.towerFloor) || a.name.localeCompare(b.name));
 
-  const towerFloors = TOWER_FLOOR_DEFS.map((def) => {
-    const occupants = officials.filter((o) => o.towerFloor === def.floor);
-    const roomCount = Math.max(2, occupants.length);
-    const rooms = Array.from({ length: roomCount }, (_, rIdx) => ({
-      roomIndex: rIdx,
-      roomNumber: `${def.floor}0${rIdx + 1}`,
-      floor: def.floor,
-      occupant: occupants[rIdx] || null,
-      suggestedPost: def.floor === 5
-        ? (rIdx === 0 ? 'President' : 'CEO')
-        : def.floor === 4
-          ? (rIdx === 0 ? 'Vice President' : 'General Secretary')
-          : def.floor === 3
-            ? 'Head Coach'
-            : def.floor === 2
-              ? 'FIDE Coach'
-              : 'Assistant Coach'
-    }));
-    return {
-      ...def,
-      occupants,
-      rooms
-    };
-  });
-
-  const avgPercentage = students.length
-    ? Math.round(students.reduce((a, s) => a + s.percentage, 0) / students.length)
-    : 0;
+  const towerFloors = TOWER_FLOOR_DEFS.map((def) => ({
+    ...def,
+    occupants: officials.filter((o) => o.towerFloor === def.floor)
+  }));
 
   return {
     loaded: true,
+    privacyMode,
+    highlightStudentId: src.highlightStudentId,
     company: str(src.settings.companyName || 'NINTAVUR CHESS UNION'),
     students,
+    palaceStudents,
     branches: rawBranches,
     officials,
     towerFloors,
     realBranchCount: src.branches.filter(Boolean).length,
     walls,
     kpis: {
-      totalBranches: src.branches.filter(Boolean).length,
+      totalBranches: rawBranches.length,
       totalWalls: walls.length,
       totalStudents: students.length,
-      totalOfficials: officials.length,
-      avgPercentage
+      totalOfficials: officials.length
     },
     refreshedAt: Date.now()
   };

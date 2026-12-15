@@ -1353,6 +1353,9 @@ class Store {
     if (typeof cloudData.globalMaxStudentNum === 'number' && cloudData.globalMaxStudentNum > 0) {
       this._globalMaxStudentNum = Math.max(this._globalMaxStudentNum || 0, cloudData.globalMaxStudentNum);
     }
+    if (Array.isArray(cloudData.palaceRoster)) {
+      this.palaceRoster = cloudData.palaceRoster;
+    }
     if (cloudData.customers !== undefined) {
       let rawCustomers;
       if ((this.isStudent() || this.isCoach()) && !this.viewAsPreview && isCloudflareConfigured()) {

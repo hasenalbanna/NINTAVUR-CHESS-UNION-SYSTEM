@@ -6,6 +6,7 @@
 
 export const ALL_SYSTEM_PAGES = [
   { id: 'dashboard', label: 'Academy Dashboard & 3D' },
+  { id: 'palace_3d', label: '3D Royal Chess Palace' },
   { id: 'shop_pos', label: 'Fee Billing & Chess POS' },
   { id: 'ncu_coaches', label: 'Academy Coaches Directory' },
   { id: 'ncu_shopping', label: 'NCU Shopping Store' },
@@ -166,13 +167,13 @@ export function getAllowedPages(user) {
     return [...ALL_PAGE_IDS];
   }
   if (isStudentRole(user)) {
-    return ['student_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];
+    return ['student_portal', 'palace_3d', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];
   }
   if (isCoachRole(user)) {
-    return ['coach_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];
+    return ['coach_portal', 'palace_3d', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];
   }
   if (isBranchAdminRole(user)) {
-    return ['coach_portal', 'branches_coaches', 'customers', 'tournaments', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];
+    return ['coach_portal', 'palace_3d', 'branches_coaches', 'customers', 'tournaments', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];
   }
   const r = String(user.role || '').toLowerCase().trim();
   if (Array.isArray(user.allowedPages) && (user.allowedPages.length > 0 || user.explicitPermissions || r === 'custom')) {

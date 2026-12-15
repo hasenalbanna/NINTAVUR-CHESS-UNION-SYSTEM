@@ -270,6 +270,14 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
   const isStu = previewMode === 'student' || (!previewMode && Boolean(store?.isStudent?.()));
   const isCoa = previewMode === 'coach' || (!previewMode && Boolean(store?.isCoach?.()));
   const isBrAdm = !previewMode && !isStu && !isCoa && Boolean(store?.isBranchAdmin?.());
+  const palaceNavItem = {
+    id: 'palace_3d',
+    label: '3D Royal Palace',
+    icon: 'building',
+    badgeText: '3D',
+    badgeType: 'pos',
+    tooltip: 'Explore the 3D Versailles Royal Chess Palace & Ride the Royal Horse'
+  };
   const coachesNavItem = {
     id: 'ncu_coaches',
     label: 'Available Coaches',
@@ -315,6 +323,7 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
               icon: 'users',
               tooltip: 'View your student profile, ratings, fee receipts & class timetable'
             },
+            palaceNavItem,
             coachesNavItem,
             shopNavItem,
             feedbackNavItem
@@ -333,6 +342,7 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
                 icon: 'crown',
                 tooltip: 'View your Coach Profile, scheduled classes & student roster'
               },
+              palaceNavItem,
               coachesNavItem,
               shopNavItem,
               feedbackNavItem
@@ -357,6 +367,7 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
                   icon: 'building',
                   tooltip: 'Manage Students, Coaches & Attendance for your branch'
                 },
+                palaceNavItem,
                 {
                   id: 'customers',
                   label: 'Students',

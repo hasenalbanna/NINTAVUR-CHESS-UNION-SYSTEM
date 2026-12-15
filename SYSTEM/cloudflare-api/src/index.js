@@ -1020,7 +1020,15 @@ export default {
               archived: Boolean(p.archived),
               updatedAt: p.updatedAt || ''
             })),
-            categories: collections.categories || []
+            categories: collections.categories || [],
+            palaceRoster: (collections.customers || [])
+              .filter(s => s && !s.archived && s.status !== 'Inactive' && s.status !== 'Left')
+              .map(s => ({
+                id: String(s.id || ''),
+                name: String(s.name || 'Student').trim(),
+                branchId: String(s.branchId || ''),
+                branchName: String(s.branchName || '')
+              }))
           };
           const stuAllowed = Array.isArray(authUser.allowedPages) ? authUser.allowedPages : [];
           if (stuAllowed.some(p => ['inventory', 'shop_pos', 'dashboard', 'analytics', 'reports'].includes(p))) {
@@ -1136,7 +1144,15 @@ export default {
               archived: Boolean(p.archived),
               updatedAt: p.updatedAt || ''
             })),
-            categories: collections.categories || []
+            categories: collections.categories || [],
+            palaceRoster: (collections.customers || [])
+              .filter(s => s && !s.archived && s.status !== 'Inactive' && s.status !== 'Left')
+              .map(s => ({
+                id: String(s.id || ''),
+                name: String(s.name || 'Student').trim(),
+                branchId: String(s.branchId || ''),
+                branchName: String(s.branchName || '')
+              }))
           };
           const scopedSettings = settings.settings ? { settings: settings.settings } : {};
           return json({ ok: true, profileLinked: true, user: authUser, collections: scopedCollections, settings: scopedSettings, ts: new Date().toISOString() }, 200, secHeaders);
@@ -1259,7 +1275,15 @@ export default {
             ),
             profileChangeRequests: (collections.profileChangeRequests || []).filter(r =>
               r && (myStudentIds.has(String(r.targetId || '')) || myCoachIds.has(String(r.targetId || '')))
-            )
+            ),
+            palaceRoster: (collections.customers || [])
+              .filter(s => s && !s.archived && s.status !== 'Inactive' && s.status !== 'Left')
+              .map(s => ({
+                id: String(s.id || ''),
+                name: String(s.name || 'Student').trim(),
+                branchId: String(s.branchId || ''),
+                branchName: String(s.branchName || '')
+              }))
           };
           const computeGlobalMaxStudentNum = (list) => {
             let maxSeq = 0;
