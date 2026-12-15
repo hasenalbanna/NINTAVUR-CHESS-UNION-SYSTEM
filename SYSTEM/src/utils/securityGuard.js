@@ -9,16 +9,17 @@ const LOGIN_GUARD_KEY = 'ncu_login_guard_v1';
 const FORCE_LOGOUT_KEY = 'ncu_force_logout_ts';
 const SECURITY_CHANNEL = 'ncu_security_bus';
 
-export const SESSION_SHIFT_MS = 10 * 60 * 60 * 1000; // 10 hours
-export const IDLE_TIMEOUT_MS = 15 * 60 * 1000;  // 15 minutes
-export const IDLE_WARN_MS = 60 * 1000;          // 60-second countdown at 14m
+export const SESSION_SHIFT_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+export const IDLE_TIMEOUT_MS = 0; // Idle auto-logout disabled (30-day persistent login)
+export const IDLE_WARN_MS = 60 * 1000;
 export const MAX_LOGIN_ATTEMPTS = 5;
 export const LOCKOUT_DURATION_MS = 5 * 60 * 1000; // 5 minutes
 
 function getSessionNonce() {
-  if (typeof sessionStorage === 'undefined') return 'NCU-fallback-nonce';
+  const storage = typeof localStorage !== 'undefined' ? localStorage : (typeof sessionStorage !== 'undefined' ? sessionStorage : null);
+  if (!storage) return 'NCU-fallback-nonce';
   try {
-    let nonce = sessionStorage.getItem(SESSION_NONCE_KEY);
+    let nonce = storage.getItem(SESSION_NONCE_KEY);
     if (!nonce) {
       const rnd = new Uint8Array(16);
       if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
@@ -27,7 +28,7 @@ function getSessionNonce() {
         for (let i = 0; i < 16; i++) rnd[i] = Math.floor(Math.random() * 256);
       }
       nonce = Array.from(rnd).map(b => b.toString(16).padStart(2, '0')).join('');
-      sessionStorage.setItem(SESSION_NONCE_KEY, nonce);
+      storage.setItem(SESSION_NONCE_KEY, nonce);
     }
     return nonce;
   } catch (_) {
@@ -320,25 +321,8 @@ export function startIdleMonitor({ getCurrentUser, onTimeout }) {
       if (typeof onTimeout === 'function') onTimeout('Session expired or invalidated.');
       return;
     }
-    const idleMs = Date.now() - lastActivityAt;
-    if (idleMs >= IDLE_TIMEOUT_MS) {
-      stopIdleMonitor();
-      if (typeof onTimeout === 'function') onTimeout('Signed out automatically after 15 minutes of inactivity.');
-      return;
-    }
-    const remainingMs = IDLE_TIMEOUT_MS - idleMs;
-    if (remainingMs <= IDLE_WARN_MS) {
-      showOrUpdateIdleBanner(
-        Math.max(1, Math.ceil(remainingMs / 1000)),
-        touchActivity,
-        () => {
-          stopIdleMonitor();
-          if (typeof onTimeout === 'function') onTimeout('Signed out by user.');
-        }
-      );
-    } else {
-      removeIdleBanner();
-    }
+    // Idle auto-logout is disabled; users stay logged in for the full 30-day session unless they manually Sign Out
+    removeIdleBanner();
   };
 
   const onWake = () => checkSessionAndIdle();
