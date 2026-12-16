@@ -4512,7 +4512,7 @@ export function renderInvoiceCustomizerBeta(container, store, switchTab) {
     '<th style="width:8%;font-weight:900;font-size:8.5pt;color:#000000;text-align:center;padding:0 2px;vertical-align:middle;line-height:1.2;border:1px solid #93c5fd;background:#dbeafe;">War.</th>' +
     '<th style="width:14%;font-weight:900;font-size:8.5pt;color:#000000;text-align:center;padding:0 4px;vertical-align:middle;line-height:1.1;border:1px solid #93c5fd;background:#dbeafe;">Discount Amount<br>(LKR)</th>' +
     '<th style="width:7.5%;font-weight:900;font-size:8.5pt;color:#000000;text-align:center;padding:0 2px;vertical-align:middle;line-height:1.2;border:1px solid #93c5fd;background:#dbeafe;">Qty</th>' +
-    '<th style="width:14%;font-weight:900;font-size:8.5pt;color:#000000;text-align:center;padding:0 4px;vertical-align:middle;line-height:1.2;border:1px solid #93c5fd;background:#dbeafe;">Sub Total (LKR)</th>' +
+    '<th style="width:14%;font-weight:900;font-size:8.5pt;color:#000000;text-align:center;padding:0 4px;vertical-align:middle;line-height:1.2;border:1px solid #93c5fd;background:#dbeafe;">Line Total (LKR)</th>' +
     '</tr></thead><tbody>' +
     GI.map((g, i) => {
       const c = 'border:1px solid #c9d3e6;padding:0 4px;height:23px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:9pt;color:#000000;background:#ffffff;';

@@ -1049,8 +1049,8 @@ export function renderBetaInvoiceHtml(order, store, activeTemplate, options = {}
         if (th.innerHTML.includes('Discount Price')) {
           th.innerHTML = th.innerHTML.replace(/Discount\s*Price/gi, 'Discount Amount');
         }
-        if (txt === 'Amount (LKR)' || txt === 'Amount') {
-          th.textContent = 'Sub Total (LKR)';
+        if (txt === 'Amount (LKR)' || txt === 'Amount' || txt === 'Sub Total (LKR)' || txt === 'Sub Total') {
+          th.textContent = 'Line Total (LKR)';
         }
       });
 
@@ -1106,7 +1106,7 @@ export function renderBetaInvoiceHtml(order, store, activeTemplate, options = {}
           else if (txt === 'War.' || txt === 'Warr') { th.textContent = 'War.'; th.style.width = '8%'; }
           else if (txt.includes('Discount') || txt.includes('DISCOUNT') || txt.includes('WAIVER')) th.style.width = '13%';
           else if (txt.includes('Qty') || txt.includes('QTY')) th.style.width = '8%';
-          else if (txt.includes('Sub Total') || txt.includes('Amount') || txt.includes('AMOUNT') || txt.includes('TOTAL')) { th.style.width = '17%'; }
+          else if (txt.includes('Line Total') || txt.includes('Sub Total') || txt.includes('Amount') || txt.includes('AMOUNT') || txt.includes('TOTAL')) { th.style.width = '17%'; }
         }
       });
 
