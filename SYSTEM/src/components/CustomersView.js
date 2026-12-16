@@ -1616,15 +1616,15 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
       }
       .stu-m-pill:active { transform: scale(0.95); }
       .stu-m-pill.is-selected {
-        background: #0f172a; color: #ffffff; box-shadow: 0 6px 16px rgba(15, 23, 42, 0.22);
+        background: var(--action-bg); color: var(--action-text); border-color: var(--action-bg);
       }
-      html[data-theme="dark"] .stu-m-pill { background: rgba(255,255,255,0.08); color: #cbd5e1; }
-      html[data-theme="dark"] .stu-m-pill.is-selected { background: #ffffff; color: #0f172a; }
+      html[data-theme="dark"] .stu-m-pill { background: var(--surface-raised); color: var(--text-secondary); }
+      html[data-theme="dark"] .stu-m-pill.is-selected { background: var(--action-bg); color: var(--action-text); }
       .stu-m-list { display: flex; flex-direction: column; gap: 10px; }
       .stu-m-list.is-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
       .stu-m-card {
-        background: var(--ds-surface, #ffffff); border-radius: 22px; padding: 14px;
-        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06); border: none; cursor: pointer;
+        background: var(--surface); border-radius: 20px; padding: 14px;
+        border: 1px solid var(--border); cursor: pointer;
         display: flex; align-items: center; gap: 12px; min-height: 74px; min-width: 0;
         transition: transform 0.16s ease, box-shadow 0.16s ease;
       }

@@ -15,64 +15,36 @@ export function renderLoginView(container, store, onLoginSuccess, onBackToHub) {
   container.innerHTML = `
     <div class="erp-login-overlay">
       <style>
-        .erp-login-overlay,
-        html[data-theme="dark"] .erp-login-overlay,
-        body.dark-theme .erp-login-overlay {
-          color-scheme: light !important;
+        .erp-login-overlay {
           position: fixed;
           inset: 0;
           z-index: 999999;
-          background: linear-gradient(160deg, #041426 0%, #0a2a4a 42%, #0e4a6e 76%, #071e38 100%) !important;
-          color: #0f172a !important;
-          font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+          background: var(--canvas, #d4d5d8);
+          color: var(--text-primary, #0e0e10);
+          font-family: var(--font-sans, 'Inter Tight Variable', sans-serif);
           display: grid;
-          grid-template-columns: 1.08fr 1fr;
+          grid-template-columns: 1.05fr 1fr;
           min-height: 100vh;
           width: 100vw;
           overflow-x: hidden;
           overflow-y: auto;
         }
-        /* Frozen Hanging Icicles Fringe across the very top of Login Screen (no falling snow) */
-        .ncu-ice-top-icicles {
-          position: fixed;
-          top: 0;
-          left: 0;
-          right: 0;
-          height: 54px;
-          pointer-events: none;
-          z-index: 10;
-          background-repeat: repeat-x;
-          background-position: top left;
-          background-size: 360px 54px;
-          background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='54' viewBox='0 0 360 54'%3E%3Cdefs%3E%3ClinearGradient id='ig' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23f8fafc' stop-opacity='0.98'/%3E%3Cstop offset='35%25' stop-color='%2393c5fd' stop-opacity='0.88'/%3E%3Cstop offset='100%25' stop-color='%230284c7' stop-opacity='0.52'/%3E%3C/linearGradient%3E%3ClinearGradient id='ih' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.96'/%3E%3Cstop offset='100%25' stop-color='%23e0f2fe' stop-opacity='0.3'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L360,0 L360,8 L350,30 L342,9 L332,44 L323,8 L314,23 L306,7 L296,51 L286,9 L277,27 L268,8 L259,40 L250,7 L241,21 L232,9 L222,48 L212,8 L203,31 L194,7 L185,37 L176,8 L167,22 L158,7 L148,53 L138,9 L129,26 L120,8 L111,42 L102,7 L93,20 L84,8 L74,47 L64,8 L55,30 L46,7 L37,39 L28,8 L19,24 L10,7 L3,35 L0,11 Z' fill='url(%23ig)'/%3E%3Cpath d='M148,53 L145,9 L151,9 Z M296,51 L293,9 L299,9 Z M222,48 L219,8 L225,8 Z M74,47 L71,8 L77,8 Z M332,44 L329,8 L335,8 Z M111,42 L108,8 L114,8 Z M259,40 L256,8 L262,8 Z M37,39 L34,8 L40,8 Z' fill='url(%23ih)'/%3E%3C/svg%3E");
-          filter: drop-shadow(0 4px 8px rgba(2, 132, 199, 0.3));
+        .ncu-ice-top-icicles,
+        .ncu-iceberg-svg,
+        .ncu-icicle-trim {
+          display: none;
         }
-        /* Left Frozen Iceberg Showcase Panel */
-        .pk-login-left,
-        html[data-theme="dark"] .erp-login-overlay .pk-login-left,
-        body.dark-theme .erp-login-overlay .pk-login-left {
+        /* Left Brand Panel (Floating Dark Editorial Surface) */
+        .pk-login-left {
           position: relative;
           overflow: hidden;
-          background: radial-gradient(circle at 24% 14%, rgba(56, 189, 248, 0.28), transparent 48%),
-                      radial-gradient(circle at 82% 22%, rgba(52, 211, 153, 0.2), transparent 44%),
-                      linear-gradient(160deg, #031120 0%, #07223d 52%, #0c3b5e 100%) !important;
-          border-right: 1px solid rgba(186, 230, 253, 0.22);
+          background: var(--sidebar, #1c1c1f);
+          border-right: 1px solid var(--border, #303036);
           padding: 40px 44px;
           display: flex;
           flex-direction: column;
           justify-content: space-between;
-          color: #f8fafc !important;
-        }
-        .ncu-iceberg-svg {
-          position: absolute;
-          left: 0;
-          right: 0;
-          bottom: 0;
-          width: 100%;
-          height: 220px;
-          pointer-events: none;
-          z-index: 1;
-          opacity: 0.72;
+          color: var(--sidebar-text, #f4f4f6);
         }
         .pk-login-left-content {
           position: relative;
@@ -83,11 +55,11 @@ export function renderLoginView(container, store, onLoginSuccess, onBackToHub) {
           min-height: 100%;
           gap: 20px;
         }
-        /* Right Frosted Ice Crystal Panel */
+        /* Right Clean Token Panel */
         .pk-login-right {
           position: relative;
           z-index: 2;
-          background: linear-gradient(180deg, rgba(224, 242, 254, 0.94) 0%, rgba(240, 249, 255, 0.95) 55%, rgba(219, 234, 254, 0.94) 100%) !important;
+          background: var(--canvas, #d4d5d8);
           padding: 28px 20px;
           display: flex;
           align-items: center;
@@ -97,25 +69,13 @@ export function renderLoginView(container, store, onLoginSuccess, onBackToHub) {
         .ncu-ice-card {
           position: relative;
           width: 100%;
-          max-width: 430px;
-          background: rgba(255, 255, 255, 0.86) !important;
-          backdrop-filter: blur(22px) saturate(160%);
-          -webkit-backdrop-filter: blur(22px) saturate(160%);
-          border: 1.5px solid rgba(255, 255, 255, 0.92) !important;
-          border-radius: 26px;
-          padding: 28px 24px 22px;
-          box-shadow: 0 24px 60px rgba(3, 35, 68, 0.18), 0 0 0 1px rgba(125, 211, 252, 0.45), inset 0 1px 0 rgba(255, 255, 255, 1);
+          max-width: 440px;
+          background: var(--surface-raised, #f2f3f5);
+          border: 1px solid var(--border, #d0d2d7);
+          border-radius: 24px;
+          padding: 28px 24px 24px;
+          color: var(--text-primary, #0e0e10);
           overflow: hidden;
-        }
-        .ncu-icicle-trim {
-          position: absolute;
-          top: 0;
-          left: 0;
-          right: 0;
-          width: 100%;
-          height: 22px;
-          pointer-events: none;
-          opacity: 0.85;
         }
         .pk-login-mobile-hdr {
           display: none;
@@ -127,49 +87,47 @@ export function renderLoginView(container, store, onLoginSuccess, onBackToHub) {
           display: inline-flex;
           align-items: center;
           gap: 6px;
-          padding: 4px 11px;
+          padding: 5px 12px;
           border-radius: 999px;
-          background: linear-gradient(135deg, rgba(14, 165, 233, 0.14), rgba(56, 189, 248, 0.22));
-          border: 1px solid rgba(56, 189, 248, 0.42);
-          color: #0369a1 !important;
-          font-size: 11px;
-          font-weight: 800;
-          letter-spacing: 0.03em;
+          background: var(--surface, #e6e7ea);
+          border: 1px solid var(--border, #d0d2d7);
+          color: var(--text-secondary, #4f515a);
+          font-size: 13px;
+          font-weight: 600;
           margin-bottom: 10px;
         }
         .pk-login-tabs {
           display: grid;
           grid-template-columns: 1fr 1fr;
-          background: rgba(186, 230, 253, 0.42);
-          border: 1px solid rgba(125, 211, 252, 0.5);
+          background: var(--surface, #e6e7ea);
+          border: 1px solid var(--border, #d0d2d7);
           padding: 4px;
-          border-radius: 14px;
+          border-radius: 999px;
           margin: 16px 0 16px;
         }
         .pk-login-tab {
           border: none;
           background: transparent;
-          padding: 9px 10px;
-          border-radius: 10px;
-          font-size: 13px;
-          font-weight: 700;
-          color: #0369a1 !important;
+          min-height: 40px;
+          padding: 8px 12px;
+          border-radius: 999px;
+          font-size: 13.5px;
+          font-weight: 600;
+          color: var(--text-secondary, #4f515a);
           cursor: pointer;
-          transition: all 0.18s ease;
+          transition: background 160ms ease, color 160ms ease;
         }
         .pk-login-tab.is-active {
-          background: #ffffff !important;
-          color: #0c4a6e !important;
-          box-shadow: 0 4px 12px rgba(14, 116, 144, 0.14);
+          background: var(--action-bg, #111113);
+          color: var(--action-text, #ffffff);
         }
-        /* Big Animated Frosted-Ice Google Sign-In Hero */
+        /* Clean Google Sign-In Hero Box */
         .ncu-google-hero-box {
           position: relative;
           padding: 18px 14px 16px;
           border-radius: 20px;
-          background: linear-gradient(145deg, rgba(224, 242, 254, 0.92) 0%, rgba(255, 255, 255, 0.96) 55%, rgba(186, 230, 253, 0.85) 100%);
-          border: 2px solid rgba(56, 189, 248, 0.55);
-          box-shadow: 0 12px 30px rgba(2, 132, 199, 0.18), 0 0 0 0 rgba(56, 189, 248, 0.45);
+          background: var(--surface, #e6e7ea);
+          border: 1px solid var(--border, #d0d2d7);
           display: flex;
           flex-direction: column;
           align-items: center;

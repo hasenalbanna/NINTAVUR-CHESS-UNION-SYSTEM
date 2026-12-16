@@ -10,33 +10,25 @@ export const COACH_SECTION_STYLES = `
     display: grid;
     grid-template-columns: minmax(0, 1.35fr) minmax(112px, 0.92fr);
     gap: 12px;
-    padding: 16px 16px 14px 20px;
+    padding: 18px;
     width: 100%;
     max-width: 100%;
     min-width: 0;
     box-sizing: border-box;
-    border-radius: 14px;
-    background: linear-gradient(135deg, #090c12 0%, #101520 65%, #161d2b 100%);
-    border: 1px solid rgba(181, 148, 91, 0.42);
-    box-shadow: 0 14px 32px rgba(2, 6, 23, 0.28);
-    color: #f4efe6;
+    border-radius: var(--radius-card, 24px);
+    background: var(--surface, #e6e7ea);
+    border: 1px solid var(--border, #d0d2d7);
+    color: var(--text-primary, #0e0e10);
     cursor: pointer;
     overflow: hidden;
-    transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    transition: border-color 160ms ease, background 160ms ease;
   }
   .ncu-coa-lux-card::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 6px;
-    background: linear-gradient(180deg, #d4af63 0%, #9b7a42 100%);
+    display: none;
   }
   .ncu-coa-lux-card:hover {
-    transform: translateY(-2px);
-    border-color: rgba(212, 175, 99, 0.8);
-    box-shadow: 0 18px 38px rgba(2, 6, 23, 0.42);
+    border-color: var(--text-secondary, #4f515a);
+    background: var(--surface-raised, #f2f3f5);
   }
   .ncu-coa-lux-left {
     display: flex;
@@ -46,20 +38,17 @@ export const COACH_SECTION_STYLES = `
     min-width: 0;
   }
   .ncu-coa-lux-brand {
-    font-size: 9.5px;
-    font-weight: 800;
-    letter-spacing: 0.14em;
-    color: #cbb07a;
-    text-transform: uppercase;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-secondary, #4f515a);
   }
   .ncu-coa-lux-name {
     margin: 2px 0 0;
     font-size: 20px;
-    font-weight: 900;
-    line-height: 1.05;
-    letter-spacing: -0.01em;
-    color: #ffffff;
-    text-transform: uppercase;
+    font-weight: 600;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    color: var(--text-primary, #0e0e10);
     word-break: break-word;
   }
   .ncu-coa-lux-meta {
@@ -67,27 +56,24 @@ export const COACH_SECTION_STYLES = `
     align-items: center;
     flex-wrap: wrap;
     gap: 8px;
-    font-size: 11px;
-    font-weight: 700;
-    color: #b4bac6;
-    letter-spacing: 0.04em;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-secondary, #4f515a);
     margin-top: 4px;
   }
   .ncu-coa-lux-star {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    color: #fbbf24;
-    font-weight: 800;
+    color: var(--warning, #8a5a00);
+    font-weight: 600;
   }
   .ncu-coa-lux-details-lbl {
     display: inline-block;
-    font-size: 10.5px;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    color: #f4efe6;
-    text-transform: uppercase;
-    border-bottom: 1.5px solid rgba(212, 175, 99, 0.65);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary, #0e0e10);
+    border-bottom: 1px solid var(--border, #d0d2d7);
     padding-bottom: 1px;
     margin-top: 2px;
   }
@@ -258,21 +244,14 @@ export const COACH_SECTION_STYLES = `
     max-width: 100%;
     min-width: 0;
     box-sizing: border-box;
-    border-radius: 16px;
-    background: linear-gradient(135deg, #080b11 0%, #101622 62%, #182030 100%);
-    border: 1px solid rgba(212, 175, 99, 0.45);
-    box-shadow: 0 18px 44px rgba(2, 6, 23, 0.34);
-    color: #f8fafc;
+    border-radius: var(--radius-card, 24px);
+    background: var(--surface, #e6e7ea);
+    border: 1px solid var(--border, #d0d2d7);
+    color: var(--text-primary, #0e0e10);
     overflow: hidden;
   }
   .ncu-coa-prof-hero::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 7px;
-    background: linear-gradient(180deg, #e2c179 0%, #9b7a42 100%);
+    display: none;
   }
   @media (max-width: 768px) {
     .ncu-coa-grid { grid-template-columns: 1fr !important; }
