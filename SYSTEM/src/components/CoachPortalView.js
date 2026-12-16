@@ -307,72 +307,38 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
 
   const coachHeroBg = coach ? getPortalHeroGradient('coach', coach) : 'linear-gradient(135deg, #090e1a 0%, #101e36 55%, #0c172b 100%)';
 
+  const coachPhoto = coach?.photoUrl || coach?.photo || '';
+  const firstStudentPhoto = myStudents.find(s => s.photoUrl || s.photo)?.photoUrl || myStudents.find(s => s.photo)?.photo || '';
+
   container.innerHTML = `
     <style>
       ${PORTAL_ANALYTICS_STYLES}
-      .ncu-cp-root { padding: 10px 16px 48px; max-width: 1320px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
-      .ncu-cp-hero {
-        background: ${escapeHtml(coachHeroBg)};
-        border: 1.5px solid rgba(212, 175, 99, 0.42);
-      }
-      @media (max-width: 768px) {
-        .ncu-cp-root { padding: 8px 8px 72px; gap: 12px; }
-      }
     </style>
 
-    <div class="ncu-cp-root">
+    <div class="pp-shell">
       ${preview ? `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 14px;border-radius:12px;background:linear-gradient(90deg,rgba(217,119,6,0.18),rgba(245,158,11,0.12));border:1px solid rgba(245,158,11,0.45);color:var(--ds-text);">
-          <div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;">
-            ${Icon('eye', { size: 16, color: '#f59e0b' })}
-            <span>Admin Preview Mode — Viewing Coach Portal as <strong>${escapeHtml(coach?.name || preview.name || 'Coach')}</strong></span>
+        <div class="pp-banner">
+          <div style="display:flex;align-items:center;gap:8px;font-weight:600;">
+            <span class="ui-status-dot ui-status-dot--warning"></span>
+            <span>Admin preview mode — viewing Coach Portal as <strong>${escapeHtml(coach?.name || preview.name || 'Coach')}</strong></span>
           </div>
-          <button type="button" id="cp-exit-preview-btn" class="ds-btn ds-btn-primary ds-btn-sm">
-            ${Icon('x', { size: 14 })}<span>Exit to Admin View</span>
+          <button type="button" id="cp-exit-preview-btn" class="ui-btn ui-btn--primary" style="min-height:36px;padding:0 14px;">
+            ${Icon('x', { size: 14 })}<span>Exit preview</span>
           </button>
         </div>
       ` : ''}
 
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-        <div>
-          <h1 style="margin:0;font-size:22px;font-weight:800;color:var(--ds-text);">${coach ? `Welcome, ${escapeHtml(coach.name)}` : 'Coach Portal'}</h1>
-          <p class="ds-caption" style="margin:2px 0 0;">
-            ${coach
-              ? `${escapeHtml(coach.post || 'FIDE Coach')} • ${escapeHtml(branchLabel)} • ${escapeHtml(coach.email || user.email || '')}`
-              : `Signed in as ${escapeHtml(user.email || 'Coach')}`}
-          </p>
-        </div>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          ${supportPhone ? `
-            <a href="https://wa.me/${escapeHtml(supportPhone)}" target="_blank" rel="noopener noreferrer" class="ds-btn ds-btn-sm" style="background:#16a34a;color:#fff;border:none;text-decoration:none;">
-              ${Icon('message-circle', { size: 14, color: '#fff' })}<span>Contact Admin</span>
-            </a>
-          ` : ''}
-          ${coach ? `
-            <button type="button" id="cp-fide-portfolio-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="border-color:rgba(217,119,6,0.45);color:#d97706;">
-              ${Icon('trophy', { size: 14 })}<span>FIDE Profile &amp; Portfolio</span>
-            </button>
-            <button type="button" id="cp-jump-students-btn" class="ds-btn ds-btn-secondary ds-btn-sm">
-              ${Icon('users', { size: 14 })}<span>My Students (${myStudents.length})</span>
-            </button>
-            <button type="button" id="cp-edit-profile-btn" class="ds-btn ds-btn-primary ds-btn-sm">
-              ${Icon('settings', { size: 14 })}<span>Settings</span>
-            </button>
-          ` : ''}
-        </div>
-      </div>
-
       ${latestPendingReq ? `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:12px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.45);font-size:13px;color:var(--ds-text);flex-wrap:wrap;">
+        <div class="pp-banner">
           <div>
-            <strong>Name Change Pending Admin Review:</strong> Requested change from <em>${escapeHtml(latestPendingReq.currentName)}</em> to <strong>"${escapeHtml(latestPendingReq.requestedName)}"</strong>.
+            <strong>Name change pending admin review:</strong> Requested change from <em>${escapeHtml(latestPendingReq.currentName)}</em> to <strong>"${escapeHtml(latestPendingReq.requestedName)}"</strong>.
           </div>
-          <span class="ds-badge warning">Pending Admin Approval</span>
+          <span class="ds-badge warning">Pending Approval</span>
         </div>
       ` : ''}
 
       ${!coach ? `
-        <div class="ds-card" style="padding:36px;text-align:center;">
+        <div class="pp-card" style="padding:36px;text-align:center;">
           ${renderEmptyState({
             icon: 'chess-king',
             title: 'Coach Profile Not Linked Yet',
@@ -380,72 +346,228 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
           })}
         </div>
       ` : `
-        <!-- Signature Hero Banner -->
-        <section class="ncu-portal-hero ncu-cp-hero" aria-label="Coach Summary Hero">
-          <div class="ncu-hero-left">
-            <button type="button" id="cp-hero-photo-btn" class="ncu-hero-avatar" title="Upload or change portrait photo" style="border:2px solid rgba(212,175,99,0.65);background:#101b33;">
-              <div style="width:100%;height:100%;border-radius:14px;overflow:hidden;display:flex;align-items:center;justify-content:center;">
-                ${coach.photoUrl
-                  ? `<img src="${escapeHtml(coach.photoUrl)}" alt="${escapeHtml(coach.name)}" style="width:100%;height:100%;object-fit:cover;" />`
-                  : `<span style="font-size:26px;font-weight:900;color:#e2c179;">${escapeHtml(getCoachInitials(coach.name))}</span>`
-                }
-              </div>
-              <span style="position:absolute;bottom:-4px;right:-4px;width:24px;height:24px;border-radius:999px;background:#10b981;border:2px solid #0b1528;display:flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 2px 6px rgba(0,0,0,0.4);" title="Add or change photo">${Icon('camera', { size: 12, color: '#fff' })}</span>
+        <!-- 1. TOP CAPSULE HEADER BAR (Matching Reference Screenshot) -->
+        <header class="pp-topbar">
+          <button type="button" id="cp-top-profile-chip" class="pp-user-chip" title="Edit coach profile & photo">
+            <span class="pp-user-chip-av">
+              ${coachPhoto
+                ? `<img src="${escapeHtml(coachPhoto)}" alt="${escapeHtml(coach.name)}" />`
+                : escapeHtml(getCoachInitials(coach.name))}
+            </span>
+            <span class="pp-user-chip-text">
+              <span class="pp-user-chip-title">${escapeHtml(coach.post || 'FIDE Coach')}</span>
+              <span class="pp-user-chip-sub">${escapeHtml(coach.fideTitle && coach.fideTitle !== 'None / Executive Official' ? coach.fideTitle.split(' ')[0] : 'NCU')} · ${Number(coach.experienceYears) || 5} yrs exp</span>
+            </span>
+          </button>
+
+          <div class="pp-topbar-actions">
+            <button type="button" id="cp-jump-cal-btn" class="pp-circle-btn" title="Attendance Calendar" aria-label="Jump to Attendance Calendar">
+              ${Icon('bar-chart-2', { size: 18 })}
             </button>
-            <div class="ncu-hero-meta" style="display:flex;flex-direction:column;gap:5px;min-width:0;">
-              <div style="font-size:9.5px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#d4af63;">Nintavur Chess Union · Coach Profile</div>
-              <h2 class="ncu-hero-name" style="margin:0;font-size:20px;font-weight:900;letter-spacing:0.02em;line-height:1.15;">${escapeHtml(coach.name)}</h2>
-              <div style="display:flex;flex-direction:column;gap:3px;margin-top:4px;font-size:10.5px;line-height:1.35;color:#cbd5e1;">
-                <div style="display:flex;align-items:baseline;gap:6px;min-width:0;">
-                  <span style="font-size:9px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#94a3b8;flex-shrink:0;">Branch</span>
-                  <span style="font-weight:600;color:#f1f5f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(branchLabel)}</span>
+            <button type="button" id="cp-edit-profile-btn" class="pp-circle-btn" title="Coach Profile Settings" aria-label="Coach Profile Settings">
+              ${Icon('settings', { size: 18 })}
+              ${latestPendingReq ? '<span class="pp-circle-btn-dot"></span>' : ''}
+            </button>
+          </div>
+        </header>
+
+        <!-- 2. SECTION HEADING + SOLID ACTION PILL -->
+        <div class="pp-section-bar">
+          <h1 class="pp-section-heading">Coach <span>profile</span></h1>
+          <div class="pp-mode-group">
+            <button type="button" id="cp-fide-portfolio-btn" class="pp-solid-pill">
+              ${Icon('trophy', { size: 14 })}
+              <span>FIDE portfolio</span>
+            </button>
+            ${supportPhone ? `
+              <a href="https://wa.me/${escapeHtml(supportPhone)}" target="_blank" rel="noopener noreferrer" class="pp-mode-icon-btn" title="Contact Admin on WhatsApp" aria-label="Contact Admin">
+                ${Icon('message-circle', { size: 17 })}
+              </a>
+            ` : `
+              <button type="button" id="cp-req-name-btn" class="pp-mode-icon-btn" title="Request Name Change" aria-label="Request Name Change">
+                ${Icon('edit-3', { size: 16 })}
+              </button>
+            `}
+          </div>
+        </div>
+
+        <!-- 3. MAIN SHOWCASE CARD + SIDE SUMMARY STACK -->
+        <div class="pp-showcase-grid">
+          <section class="pp-showcase-card" aria-label="Coach profile card">
+            <!-- Large Rounded Portrait Hero -->
+            <div class="pp-portrait-box">
+              ${coachPhoto
+                ? `<img src="${escapeHtml(coachPhoto)}" alt="${escapeHtml(coach.name)}" class="pp-portrait-bg-img" />`
+                : `<div class="pp-portrait-fallback"><span class="pp-portrait-initials">${escapeHtml(getCoachInitials(coach.name))}</span></div>`}
+              <div class="pp-portrait-scrim"></div>
+
+              <div class="pp-portrait-top">
+                <button type="button" id="cp-hero-photo-btn" class="pp-cam-btn" title="Upload or change portrait photo">
+                  ${Icon('camera', { size: 13 })}
+                  <span>Photo</span>
+                </button>
+                <span class="pp-glass-pill">
+                  <span>${escapeHtml(coach.fideTitle && coach.fideTitle !== 'None / Executive Official' ? coach.fideTitle : (coach.post || 'FIDE Coach'))}</span>
+                  ${Icon('award', { size: 13 })}
+                </span>
+              </div>
+
+              <div class="pp-portrait-bottom">
+                <div class="pp-portrait-identity">
+                  <h2 class="pp-portrait-name">${escapeHtml(coach.name)}</h2>
+                  <div class="pp-portrait-sub">
+                    <span>${escapeHtml(branchLabel)} · FIDE ${escapeHtml(coach.fideId || 'N/A')}</span>
+                  </div>
                 </div>
-                <div style="display:flex;align-items:baseline;gap:6px;min-width:0;">
-                  <span style="font-size:9px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#94a3b8;flex-shrink:0;">Email</span>
-                  <span style="font-weight:500;color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(coach.email || user.email || '')}">${escapeHtml(coach.email || user.email || 'Not linked')}</span>
-                </div>
-                <div style="display:flex;align-items:baseline;gap:6px;min-width:0;">
-                  <span style="font-size:9px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#94a3b8;flex-shrink:0;">FIDE &amp; Exp</span>
-                  <span class="ds-num" style="font-weight:600;color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">FIDE ${escapeHtml(coach.fideId || 'N/A')} · ${Number(coach.experienceYears) || 5} yrs experience</span>
+                <div class="pp-portrait-stat">
+                  <div class="pp-portrait-stat-val">${coachAttPct}%</div>
+                  <div class="pp-portrait-stat-lbl">${coachAttendedCount}/${branchTotalClasses} cls</div>
                 </div>
               </div>
             </div>
-          </div>
 
-          <!-- Classic Minimal Payroll Summary inside Hero -->
-          <div class="ncu-hero-right" style="background:rgba(15,23,42,0.58);border:1px solid rgba(212,175,99,0.38);">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
-              <span style="font-size:9.5px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#d4af63;">Payroll</span>
-              <span style="font-size:10px;font-weight:700;color:#cbd5e1;">${escapeHtml(formatYmLabel(activePayrollMonth))}</span>
-            </div>
-            <div style="font-size:16px;font-weight:800;color:#ffffff;" class="ds-num">${escapeHtml(formatCurrency(activeMonthPayrollTotal, currency))}</div>
-            <div style="margin-top:6px;padding-top:6px;border-top:1px solid rgba(255,255,255,0.1);font-size:10px;color:#94a3b8;">
-              All-Time: <strong style="color:#6ee7b7;" class="ds-num">${escapeHtml(formatCurrency(totalPayrollAllTime, currency))}</strong>
-            </div>
-          </div>
-        </section>
-
-        ${nextUpcomingClass ? `
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;border-radius:12px;background:linear-gradient(90deg,rgba(217,119,6,0.14),rgba(37,99,235,0.1));border:1px solid rgba(217,119,6,0.38);color:var(--ds-text);">
-            <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
-              <span class="ds-icon-chip" style="width:32px;height:32px;border-radius:9px;flex-shrink:0;background:rgba(217,119,6,0.18);color:#d97706;">${Icon('bell', { size: 15 })}</span>
-              <div style="min-width:0;">
-                <div style="font-size:12px;font-weight:800;color:var(--ds-text);display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                  <span>Upcoming Class Notification</span>
-                  <span class="ds-badge ${nextUpcomingClass.date === todayIso ? 'success' : 'warning'}" style="font-size:10px;">${nextUpcomingClass.date === todayIso ? 'TODAY' : (nextUpcomingClass.date ? escapeHtml(formatPureDate(nextUpcomingClass.date)) : 'Recurring')}</span>
-                </div>
-                <div class="ds-caption" style="margin-top:2px;font-size:11.5px;">
-                  <strong>Place:</strong> ${escapeHtml(nextUpcomingClass.branchName || branchLabel)}
-                  &nbsp;·&nbsp; <strong>Time:</strong> <span class="ds-num">${escapeHtml(nextUpcomingClass.startTime || 'TBA')}${nextUpcomingClass.endTime ? ` – ${escapeHtml(nextUpcomingClass.endTime)}` : ''}</span>
-                  &nbsp;·&nbsp; <strong>Session:</strong> ${escapeHtml(nextUpcomingClass.groupName || 'Branch Class')}
-                </div>
+            <!-- 3-Column Tabular Metrics Row -->
+            <div class="pp-tri-stats">
+              <div class="pp-tri-cell">
+                <span class="pp-tri-label">${Icon('calendar', { size: 12 })}<span>Classes</span></span>
+                <span class="pp-tri-value">${branchTotalClasses}</span>
+              </div>
+              <div class="pp-tri-cell">
+                <span class="pp-tri-label">${Icon('clock', { size: 12 })}<span>Hours</span></span>
+                <span class="pp-tri-value">${totalTeachingHours}h</span>
+              </div>
+              <div class="pp-tri-cell">
+                <span class="pp-tri-label">${Icon('users', { size: 12 })}<span>Students</span></span>
+                <span class="pp-tri-value">${myStudents.length}</span>
               </div>
             </div>
-            ${upcomingSchedules.length > 1 ? `<span class="ds-badge neutral" style="font-size:10.5px;">+${upcomingSchedules.length - 1} more upcoming</span>` : ''}
-          </div>
-        ` : ''}
 
-        <!-- Progressive Slots (Instant Frame Paint -> Upcoming -> Analytics -> KPIs -> Heatmap -> Tabs) -->
+            <!-- 4-Tile Rounded Square Visual Strip -->
+            <div class="pp-thumb-strip">
+              <button type="button" class="pp-thumb-tile" data-cp-jump="payroll" title="Admin Payroll">
+                <span class="pp-thumb-tile-top">${Icon('wallet', { size: 15 })}</span>
+                <div class="pp-thumb-tile-foot">
+                  <div class="pp-thumb-tile-val">${escapeHtml(formatCurrency(activeMonthPayrollTotal, currency).replace(/^LKR\s*/i, ''))}</div>
+                  <div class="pp-thumb-tile-lbl">Payroll</div>
+                </div>
+              </button>
+
+              <button type="button" class="pp-thumb-tile ${firstStudentPhoto ? 'has-media' : ''}" data-cp-jump="students" title="My Students">
+                ${firstStudentPhoto ? `<img src="${escapeHtml(firstStudentPhoto)}" alt="Students" class="pp-thumb-tile-img" /><div class="pp-thumb-tile-scrim"></div>` : ''}
+                <span class="pp-thumb-tile-top">${Icon('users', { size: 15 })}</span>
+                <div class="pp-thumb-tile-foot">
+                  <div class="pp-thumb-tile-val">${myStudents.length}</div>
+                  <div class="pp-thumb-tile-lbl">Students</div>
+                </div>
+              </button>
+
+              <button type="button" class="pp-thumb-tile" data-cp-jump="attendance" title="Attendance & From-To History">
+                <span class="pp-thumb-tile-top">${Icon('check-circle', { size: 15 })}</span>
+                <div class="pp-thumb-tile-foot">
+                  <div class="pp-thumb-tile-val">${coachAttPct}%</div>
+                  <div class="pp-thumb-tile-lbl">Attended</div>
+                </div>
+              </button>
+
+              <button type="button" class="pp-thumb-tile" id="cp-thumb-portfolio-btn" title="Open Public FIDE Portfolio">
+                <span class="pp-thumb-tile-top">${Icon('trophy', { size: 15 })}</span>
+                <div class="pp-thumb-tile-foot">
+                  <div class="pp-thumb-tile-val">${Number(coach.experienceYears) || 5} yrs</div>
+                  <div class="pp-thumb-tile-lbl">Portfolio</div>
+                </div>
+              </button>
+            </div>
+
+            <!-- Bottom Pill Action Bar (••• | Accent Circle | Primary Pill | Lock Circle) -->
+            <div class="pp-action-bar">
+              <button type="button" id="cp-more-settings-btn" class="pp-action-circle" title="Edit Profile & Name Request" aria-label="More coach options">
+                ${Icon('more-horizontal', { size: 18 })}
+              </button>
+              <button type="button" id="cp-quick-portfolio-circle" class="pp-action-circle pp-action-circle--accent" title="FIDE Profile & Portfolio" aria-label="Open FIDE Portfolio">
+                ${Icon('check', { size: 18 })}
+              </button>
+              <button type="button" id="cp-jump-students-btn" class="pp-cta-pill">
+                <span>My students (${myStudents.length})</span>
+              </button>
+              <button type="button" id="cp-change-pwd-btn" class="pp-action-circle" title="Change Password" aria-label="Change Password">
+                ${Icon('lock', { size: 16 })}
+              </button>
+            </div>
+          </section>
+
+          <!-- Right Column (Desktop) / Stacked Below (Mobile): Upcoming Class, Payroll & Details -->
+          <div class="pp-side-stack">
+            ${nextUpcomingClass ? `
+              <div class="pp-upcoming-glow">
+                <div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1;">
+                  <span class="ui-list-icon">${Icon('bell', { size: 16 })}</span>
+                  <div style="min-width:0;">
+                    <div style="font-size:14px;font-weight:600;color:var(--text-primary);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                      <span>Upcoming class</span>
+                      <span class="ds-badge ${nextUpcomingClass.date === todayIso ? 'success' : 'warning'}" style="font-size:11px;">${nextUpcomingClass.date === todayIso ? 'Today' : (nextUpcomingClass.date ? escapeHtml(formatPureDate(nextUpcomingClass.date)) : 'Recurring')}</span>
+                    </div>
+                    <div class="ui-caption" style="margin-top:3px;">
+                      <strong>${escapeHtml(nextUpcomingClass.branchName || branchLabel)}</strong>
+                      &nbsp;·&nbsp; <span class="ds-num">${escapeHtml(nextUpcomingClass.startTime || 'TBA')}${nextUpcomingClass.endTime ? ` – ${escapeHtml(nextUpcomingClass.endTime)}` : ''}</span>
+                      &nbsp;·&nbsp; ${escapeHtml(nextUpcomingClass.groupName || 'Branch Class')}
+                    </div>
+                  </div>
+                </div>
+                ${upcomingSchedules.length > 1 ? `<span class="ds-badge neutral" style="font-size:11px;">+${upcomingSchedules.length - 1} more</span>` : ''}
+              </div>
+            ` : ''}
+
+            <!-- Payroll Summary Card -->
+            <section class="pp-card">
+              <div class="pp-card-head">
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <span class="ui-stat-pill-icon">${Icon('wallet', { size: 15 })}</span>
+                  <div>
+                    <h3 class="pp-card-title">Monthly payroll</h3>
+                    <div class="ui-caption">${escapeHtml(formatYmLabel(activePayrollMonth))} · Admin verified</div>
+                  </div>
+                </div>
+                <span class="ds-badge success ds-num">${myPayrollRecords.length} payouts</span>
+              </div>
+              <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                <div style="font-size:28px;font-weight:600;color:var(--text-primary);font-variant-numeric:tabular-nums;letter-spacing:-0.02em;">
+                  ${escapeHtml(formatCurrency(activeMonthPayrollTotal, currency))}
+                </div>
+                <div class="ui-caption">
+                  All-time: <strong class="ds-num" style="color:var(--text-primary);">${escapeHtml(formatCurrency(totalPayrollAllTime, currency))}</strong>
+                </div>
+              </div>
+            </section>
+
+            <!-- Coach Credentials & Contact Card -->
+            <section class="pp-card">
+              <div class="pp-card-head">
+                <h3 class="pp-card-title">Coach details</h3>
+                <button type="button" id="cp-card-namereq-btn" class="ui-btn ui-btn--secondary" style="min-height:32px;padding:0 12px;font-size:12px;">
+                  Request rename
+                </button>
+              </div>
+              <div class="ui-list">
+                <div class="ui-list-row" style="cursor:default;">
+                  <span class="ui-list-icon">${Icon('building', { size: 15 })}</span>
+                  <div class="ui-list-main">
+                    <div class="ui-list-title">${escapeHtml(branchLabel)}</div>
+                    <div class="ui-list-meta">Assigned branch${assignedBranches.length > 1 ? 'es' : ''}</div>
+                  </div>
+                </div>
+                <div class="ui-list-row" style="cursor:default;">
+                  <span class="ui-list-icon">${Icon('mail', { size: 15 })}</span>
+                  <div class="ui-list-main">
+                    <div class="ui-list-title">${escapeHtml(coach.email || user.email || 'Not linked')}</div>
+                    <div class="ui-list-meta">FIDE ID ${escapeHtml(coach.fideId || 'N/A')} · ${Number(coach.experienceYears) || 5} yrs experience</div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- Progressive Slots (Instant Frame Paint -> Upcoming -> KPIs -> Tabs -> Analytics -> Calendar) -->
         <div id="cp-slot-bento"></div>
         <div id="cp-slot-tiles">${immediate ? '' : renderProgressiveSkeletonSlot('tiles')}</div>
         <div id="cp-slot-tabs">${immediate ? '' : renderProgressiveSkeletonSlot('table')}</div>
@@ -455,8 +577,8 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
         </div>
         <div id="cp-slot-heatmap">${immediate ? '' : renderProgressiveSkeletonSlot('heatmap')}</div>
       `}
-      <div style="text-align:center;font-size:11px;color:var(--ds-text-muted);padding:4px 0 8px;">
-        Nintavur Chess Union · Created by <strong style="color:var(--ds-text);">MOYLOXOR SYNDICATE</strong>
+      <div class="ui-caption" style="text-align:center;padding:6px 0 8px;">
+        Nintavur Chess Union · Created by <strong style="color:var(--text-primary);">MOYLOXOR SYNDICATE</strong>
       </div>
     </div>
   `;
@@ -485,13 +607,31 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
     });
   };
 
-  container.querySelector('#cp-fide-portfolio-btn')?.addEventListener('click', () => {
+  const openCoachPortfolio = () => {
     if (coach) openCoachPublicProfileModal(coach.id, store);
-  });
+  };
+  container.querySelector('#cp-fide-portfolio-btn')?.addEventListener('click', openCoachPortfolio);
+  container.querySelector('#cp-thumb-portfolio-btn')?.addEventListener('click', openCoachPortfolio);
+  container.querySelector('#cp-quick-portfolio-circle')?.addEventListener('click', openCoachPortfolio);
   container.querySelector('#cp-edit-profile-btn')?.addEventListener('click', openCoachEdit);
   container.querySelector('#cp-hero-photo-btn')?.addEventListener('click', openCoachEdit);
+  container.querySelector('#cp-top-profile-chip')?.addEventListener('click', openCoachEdit);
+  container.querySelector('#cp-more-settings-btn')?.addEventListener('click', openCoachEdit);
   container.querySelector('#cp-req-name-btn')?.addEventListener('click', openCoachNameReq);
   container.querySelector('#cp-card-namereq-btn')?.addEventListener('click', openCoachNameReq);
+  container.querySelector('#cp-jump-cal-btn')?.addEventListener('click', () => {
+    container.querySelector('#cp-slot-heatmap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  container.querySelectorAll('[data-cp-jump]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const targetTab = btn.dataset.cpJump;
+      if (targetTab) {
+        activeCoachPortalTab = targetTab;
+        renderCoachPortalView(container, store, switchTab, { immediate: true });
+        setTimeout(() => container.querySelector('#cp-slot-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 40);
+      }
+    });
+  });
   container.querySelector('#cp-jump-students-btn')?.addEventListener('click', () => {
     activeCoachPortalTab = 'students';
     renderCoachPortalView(container, store, switchTab, { immediate: true });

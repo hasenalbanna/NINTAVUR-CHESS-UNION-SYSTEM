@@ -161,282 +161,54 @@ export function renderStudentPortalView(container, store, opts = {}) {
     { emoji: '🏆', label: myTournamentCount > 0 ? `${myTournamentCount} Tourney` : 'Play Tourney', unlocked: myTournamentCount > 0, bg: 'rgba(14,165,233,0.16)', border: 'rgba(14,165,233,0.42)', color: '#0369a1', darkColor: '#7dd3fc' }
   ] : [];
 
+  const studentPhoto = student?.photoUrl || student?.photo || '';
+  const coachPhoto = primaryCoach?.photoUrl || primaryCoach?.photo || '';
+  const studentCerts = student && Array.isArray(student.achievements) ? student.achievements.filter(Boolean) : [];
+  const firstCertImg = studentCerts.find(c => c.certificateDataUrl)?.certificateDataUrl || '';
+
   container.innerHTML = `
     <style>
       ${PORTAL_ANALYTICS_STYLES}
-      .ncu-sp-root {
-        padding: 12px 18px 56px;
-        max-width: 1320px;
-        margin: 0 auto;
-        display: flex;
-        flex-direction: column;
-        gap: 14px;
-        font-family: var(--ds-font, 'Inter', sans-serif);
-      }
-      .ncu-sp-root h1, .ncu-sp-root h2, .ncu-sp-root h3 {
-        font-family: var(--ds-font, 'Inter', sans-serif) !important;
-        text-transform: none !important;
-        letter-spacing: -0.015em !important;
-      }
-      .ncu-sp-greet-row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-      }
-      .ncu-sp-child-switcher {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        padding: 11px 14px;
-        border-radius: 20px;
-        background: var(--ds-surface);
-        border: 1.5px solid rgba(37, 99, 235, 0.22);
-        box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
-      }
-      .ncu-sp-child-pills {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        overflow-x: auto;
-        scrollbar-width: none;
-        padding-bottom: 2px;
-      }
-      .ncu-sp-child-pills::-webkit-scrollbar { display: none; }
-      .ncu-sp-child-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        min-height: 44px;
-        padding: 5px 13px 5px 6px;
-        border-radius: 999px;
-        border: 1.5px solid var(--ds-border);
-        background: var(--ds-surface-2);
-        color: var(--ds-text);
-        font-size: 12.5px;
-        font-weight: 800;
-        cursor: pointer;
-        white-space: nowrap;
-        flex-shrink: 0;
-        transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease;
-      }
-      .ncu-sp-child-pill:active { transform: scale(0.96); }
-      .ncu-sp-child-pill.is-active {
-        background: linear-gradient(135deg, #2563eb 0%, #059669 100%);
-        border-color: transparent;
-        color: #ffffff;
-        box-shadow: 0 6px 16px rgba(37, 99, 235, 0.28);
-      }
-      .ncu-sp-child-av {
-        width: 32px;
-        height: 32px;
-        border-radius: 999px;
-        overflow: hidden;
-        background: linear-gradient(135deg, #0ea5e9, #10b981);
-        color: #ffffff;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 12px;
-        font-weight: 900;
-        flex-shrink: 0;
-        border: 2px solid rgba(255, 255, 255, 0.65);
-      }
-      .ncu-sp-greet-title {
-        margin: 0;
-        font-size: 22px;
-        font-weight: 900;
-        color: var(--ds-text);
-        line-height: 1.15;
-      }
-      .ncu-sp-greet-sub {
-        margin: 3px 0 0;
-        font-size: 12.5px;
-        font-weight: 600;
-        color: var(--ds-text-muted);
-      }
-      .ncu-sp-cust-btn {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        min-height: 40px;
-        padding: 0 14px;
-        border-radius: 999px;
-        border: 1.5px solid var(--ds-border);
-        background: var(--ds-surface);
-        color: var(--ds-text);
-        font-size: 12.5px;
-        font-weight: 800;
-        cursor: pointer;
-        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.07);
-        transition: transform 0.16s ease, box-shadow 0.16s ease;
-        flex-shrink: 0;
-      }
-      .ncu-sp-cust-btn:active { transform: scale(0.95); }
-      .ncu-sp-hero {
-        position: relative;
-        background: ${escapeHtml(studentHeroBg)};
-        border: 1.5px solid rgba(255, 255, 255, 0.22);
-        border-radius: 26px !important;
-        overflow: hidden;
-        box-shadow: 0 16px 38px rgba(15, 23, 42, 0.22);
-      }
-      .ncu-sp-hero::after {
-        content: '✨';
-        position: absolute;
-        top: 12px;
-        right: 16px;
-        font-size: 20px;
-        opacity: 0.72;
-        pointer-events: none;
-        animation: ncuSpTwinkle 2.8s ease-in-out infinite;
-      }
-      @keyframes ncuSpTwinkle {
-        0%, 100% { transform: scale(1) rotate(0deg); opacity: 0.65; }
-        50% { transform: scale(1.18) rotate(12deg); opacity: 1; }
-      }
-      .ncu-sp-avatar-ring {
-        padding: 3px !important;
-        background: linear-gradient(135deg, #fde047 0%, #34d399 48%, #38bdf8 100%) !important;
-        border: none !important;
-        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36), 0 0 0 3px rgba(255, 255, 255, 0.14);
-      }
-      .ncu-sp-xp-wrap {
-        margin-top: 8px;
-        background: rgba(15, 23, 42, 0.42);
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        border-radius: 14px;
-        padding: 7px 10px;
-      }
-      .ncu-sp-xp-bar {
-        height: 7px;
-        border-radius: 999px;
-        background: rgba(255, 255, 255, 0.16);
-        overflow: hidden;
-        margin-top: 5px;
-      }
-      .ncu-sp-xp-fill {
-        height: 100%;
-        border-radius: 999px;
-        background: linear-gradient(90deg, #fde047 0%, #34d399 60%, #38bdf8 100%);
-        transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
-      }
-      .ncu-sp-buddy-card {
-        display: flex;
-        flex-direction: column;
-        gap: 11px;
-        padding: 14px 16px;
-        border-radius: 22px;
-        background: linear-gradient(135deg, #fefce8 0%, #f0fdf4 52%, #eff6ff 100%);
-        border: 1.5px solid rgba(56, 189, 248, 0.25);
-        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
-      }
-      html[data-theme="dark"] .ncu-sp-buddy-card {
-        background: linear-gradient(135deg, rgba(250,204,21,0.10) 0%, rgba(16,185,129,0.10) 52%, rgba(56,189,248,0.12) 100%);
-        border-color: rgba(125, 211, 252, 0.22);
-      }
-      .ncu-sp-buddy-top {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-      }
-      .ncu-sp-mascot {
-        width: 48px;
-        height: 48px;
-        border-radius: 16px;
-        background: linear-gradient(135deg, #38bdf8, #6366f1);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
-        box-shadow: 0 6px 16px rgba(99, 102, 241, 0.28);
-      }
-      .ncu-sp-badges-strip {
-        display: flex;
-        align-items: center;
-        gap: 7px;
-        overflow-x: auto;
-        scrollbar-width: none;
-        padding-bottom: 2px;
-      }
-      .ncu-sp-badges-strip::-webkit-scrollbar { display: none; }
-      .ncu-sp-kid-badge {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        padding: 5px 11px;
-        border-radius: 999px;
-        font-size: 11.5px;
-        font-weight: 800;
-        white-space: nowrap;
-        flex-shrink: 0;
-        transition: transform 0.16s ease;
-      }
-      .ncu-sp-kid-badge.is-locked {
-        opacity: 0.56;
-        filter: grayscale(0.5);
-        border-style: dashed !important;
-      }
-      .ncu-sp-upcoming-cute {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        flex-wrap: wrap;
-        padding: 13px 15px;
-        border-radius: 22px;
-        background: linear-gradient(135deg, rgba(56,189,248,0.15), rgba(52,211,153,0.14));
-        border: 1.5px solid rgba(56, 189, 248, 0.34);
-        color: var(--ds-text);
-      }
-      .ncu-sp-root .ds-card {
-        border-radius: 22px !important;
-      }
       .ncu-sp-ice-chip {
-        background: linear-gradient(135deg, rgba(14,116,144,0.28), rgba(56,189,248,0.16));
-        border: 1px solid rgba(125,211,252,0.55); color: #0284c7;
-      }
-      [data-theme="dark"] .ncu-sp-ice-chip { color: #7dd3fc; }
-      @media (max-width: 768px) {
-        .ncu-sp-root { padding: 8px 10px 96px !important; width: 100% !important; box-sizing: border-box !important; gap: 12px !important; }
-        .ncu-sp-greet-title { font-size: 19px; }
-        .ncu-sp-greet-sub { font-size: 11.5px; }
+        background: color-mix(in srgb, var(--info) 12%, var(--surface-raised));
+        border: 1px solid color-mix(in srgb, var(--info) 45%, transparent);
+        color: var(--info);
       }
     </style>
 
-    <div class="ncu-sp-root">
+    <div class="pp-shell">
       ${preview ? `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;border-radius:16px;background:linear-gradient(90deg,rgba(16,185,129,0.16),rgba(14,165,233,0.14));border:1px solid rgba(16,185,129,0.45);color:var(--ds-text);">
-          <div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;">
-            ${Icon('eye', { size: 16, color: '#10b981' })}
-            <span>Admin Preview Mode — Viewing Student Portal as <strong>${escapeHtml(student?.name || preview.name || 'Student')}</strong></span>
+        <div class="pp-banner">
+          <div style="display:flex;align-items:center;gap:8px;font-weight:600;">
+            <span class="ui-status-dot ui-status-dot--success"></span>
+            <span>Admin preview mode — viewing Student Portal as <strong>${escapeHtml(student?.name || preview.name || 'Student')}</strong></span>
           </div>
-          <button type="button" id="sp-exit-preview-btn" class="ds-btn ds-btn-primary ds-btn-sm">
-            ${Icon('x', { size: 14 })}<span>Exit to Admin View</span>
+          <button type="button" id="sp-exit-preview-btn" class="ui-btn ui-btn--primary" style="min-height:36px;padding:0 14px;">
+            ${Icon('x', { size: 14 })}<span>Exit preview</span>
           </button>
         </div>
       ` : ''}
 
       ${myChildren.length > 1 ? `
-        <section class="ncu-sp-child-switcher" aria-label="Switch child profile">
+        <section class="pp-child-switcher" aria-label="Switch child profile">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <span style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:var(--ds-accent);">👨‍👩‍👧‍👦 Switch Child Profile (${myChildren.length})</span>
-            <span class="ds-caption" style="font-size:11px;">Tap to switch</span>
+            <span style="font-size:12px;font-weight:600;color:var(--text-secondary);">Switch child profile (${myChildren.length})</span>
+            <span class="ui-caption">Tap to switch</span>
           </div>
-          <div class="ncu-sp-child-pills" role="tablist" aria-label="Linked children">
+          <div class="pp-child-pills" role="tablist" aria-label="Linked children">
             ${myChildren.map(ch => {
               const isAct = student && String(ch.id) === String(student.id);
               const chPhoto = ch.photoUrl || ch.photo || '';
               return `
-                <button type="button" role="tab" aria-selected="${isAct ? 'true' : 'false'}" class="ncu-sp-child-pill ${isAct ? 'is-active' : ''}" data-child-id="${escapeHtml(ch.id)}">
-                  <span class="ncu-sp-child-av">
+                <button type="button" role="tab" aria-selected="${isAct ? 'true' : 'false'}" class="pp-child-pill ncu-sp-child-pill ${isAct ? 'is-active' : ''}" data-child-id="${escapeHtml(ch.id)}">
+                  <span class="pp-child-av">
                     ${chPhoto
-                      ? `<img src="${escapeHtml(chPhoto)}" alt="${escapeHtml(ch.name)}" style="width:100%;height:100%;object-fit:cover;" />`
+                      ? `<img src="${escapeHtml(chPhoto)}" alt="${escapeHtml(ch.name)}" />`
                       : escapeHtml(getStudentInitials(ch.name))}
                   </span>
                   <span style="display:flex;flex-direction:column;align-items:flex-start;line-height:1.15;">
                     <span>${escapeHtml(ch.name)}${isAct ? ' ✓' : ''}</span>
-                    <span style="font-size:10px;font-weight:600;opacity:${isAct ? '0.88' : '0.7'};">${escapeHtml(ch.ageCategory || ch.branchName || 'Student')}</span>
+                    <span style="font-size:10.5px;font-weight:500;opacity:0.78;">${escapeHtml(ch.ageCategory || ch.branchName || 'Student')}</span>
                   </span>
                 </button>
               `;
@@ -445,40 +217,17 @@ export function renderStudentPortalView(container, store, opts = {}) {
         </section>
       ` : ''}
 
-      <div class="ncu-sp-greet-row">
-        <div style="min-width:0;">
-          <h1 class="ncu-sp-greet-title">${student ? `Hi, ${escapeHtml(student.name)}! 👋` : 'Student Portal ♟️'}</h1>
-          <p class="ncu-sp-greet-sub">
-            ${student
-              ? (isClassToday ? '🎉 You have a chess class today — let’s make great moves!' : `♟️ Ready for your next chess adventure at ${escapeHtml(student.branchName || 'NCU')}?`)
-              : `Signed in as ${escapeHtml(user.email || 'Student')}`}
-          </p>
-        </div>
-        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-          ${supportPhone ? `
-            <a href="https://wa.me/${escapeHtml(supportPhone)}" target="_blank" rel="noopener noreferrer" class="ncu-sp-cust-btn" style="background:#16a34a;color:#fff;border-color:#16a34a;text-decoration:none;" aria-label="Contact Support">
-              ${Icon('message-circle', { size: 14, color: '#fff' })}<span>Help</span>
-            </a>
-          ` : ''}
-          ${student ? `
-            <button type="button" id="sp-edit-profile-btn" class="ncu-sp-cust-btn" aria-label="Customize Profile Settings">
-              ${Icon('settings', { size: 15 })}<span>Customize</span>
-            </button>
-          ` : ''}
-        </div>
-      </div>
-
       ${latestPendingReq ? `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:16px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.45);font-size:12.5px;color:var(--ds-text);flex-wrap:wrap;">
+        <div class="pp-banner">
           <div>
-            <strong>Name Change Pending:</strong> Requested rename to <strong>"${escapeHtml(latestPendingReq.requestedName)}"</strong>.
+            <strong>Name change pending:</strong> Requested rename to <strong>"${escapeHtml(latestPendingReq.requestedName)}"</strong>.
           </div>
           <span class="ds-badge warning">Waiting for Admin</span>
         </div>
       ` : ''}
 
       ${!student ? `
-        <div class="ds-card" style="padding:36px;text-align:center;">
+        <div class="pp-card" style="padding:36px;text-align:center;">
           ${renderEmptyState({
             icon: 'user',
             title: 'Student Profile Not Linked Yet',
@@ -486,130 +235,238 @@ export function renderStudentPortalView(container, store, opts = {}) {
           })}
         </div>
       ` : `
-        <!-- Cute & Vibrant Student Hero Card -->
-        <section class="ncu-portal-hero ncu-sp-hero" aria-label="Student summary banner">
-          <div class="ncu-hero-left">
-            <button type="button" id="sp-hero-photo-btn" class="ncu-hero-avatar ncu-sp-avatar-ring" title="Tap to change your photo">
-              <div style="width:100%;height:100%;border-radius:16px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#059669,#0284c7);">
-                ${(student.photoUrl || student.photo)
-                  ? `<img src="${escapeHtml(student.photoUrl || student.photo)}" alt="${escapeHtml(student.name)}" style="width:100%;height:100%;object-fit:cover;" />`
-                  : `<span style="font-size:32px;font-weight:900;color:#fff;">${escapeHtml(getStudentInitials(student.name))}</span>`
-                }
-              </div>
-              <span style="position:absolute;bottom:-4px;right:-4px;width:28px;height:28px;border-radius:999px;background:linear-gradient(135deg,#10b981,#059669);border:2.5px solid #07131f;display:flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 3px 10px rgba(0,0,0,0.4);" title="Add or change photo">${Icon('camera', { size: 13, color: '#fff' })}</span>
+        <!-- 1. TOP CAPSULE HEADER BAR (Matching Reference Screenshot) -->
+        <header class="pp-topbar">
+          <button type="button" id="sp-top-profile-chip" class="pp-user-chip" title="Edit profile & photo">
+            <span class="pp-user-chip-av">
+              ${studentPhoto
+                ? `<img src="${escapeHtml(studentPhoto)}" alt="${escapeHtml(student.name)}" />`
+                : escapeHtml(getStudentInitials(student.name))}
+            </span>
+            <span class="pp-user-chip-text">
+              <span class="pp-user-chip-title">${escapeHtml((belt?.title || student.beltLevel || 'Champion').trim())}</span>
+              <span class="pp-user-chip-sub">${escapeHtml(student.studentNo || 'NCU-STU')} · ELO ${Number(student.rating) || 1200}</span>
+            </span>
+          </button>
+
+          <div class="pp-topbar-actions">
+            <button type="button" id="sp-jump-cal-btn" class="pp-circle-btn" title="Attendance Calendar" aria-label="Jump to Attendance Calendar">
+              ${Icon('bar-chart-2', { size: 18 })}
             </button>
-            <div class="ncu-hero-meta" style="display:flex;flex-direction:column;gap:4px;min-width:0;">
-              <div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <span style="padding:2px 9px;border-radius:999px;background:rgba(255,255,255,0.16);backdrop-filter:blur(6px);font-size:10px;font-weight:800;color:#fde047;">♞ ${escapeHtml((belt?.title || student.beltLevel || 'Chess Explorer').trim())}</span>
-                <span style="font-size:10px;font-weight:700;color:rgba(255,255,255,0.78);">${escapeHtml(student.studentNo || 'NCU-STU')}</span>
-              </div>
-              <h2 class="ncu-hero-name" style="margin:2px 0 0;font-size:21px;font-weight:900;line-height:1.15;color:#ffffff;">${escapeHtml(student.name)}</h2>
-              <div style="display:flex;flex-direction:column;gap:2.5px;margin-top:2px;font-size:11px;line-height:1.35;color:rgba(241,245,249,0.92);">
-                <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">🏫 <strong>${escapeHtml(student.branchName || 'Main Branch')}</strong></div>
-                <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">♟️ ELO <strong class="ds-num">${Number(student.rating) || 1200}</strong> · FIDE ${escapeHtml(student.fideId || 'Pending')}</div>
-                <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0.85;" title="${escapeHtml(student.email || user.email || '')}">✉️ ${escapeHtml(student.email || user.email || 'Not linked')}</div>
-              </div>
-            </div>
+            <button type="button" id="sp-edit-profile-btn" class="pp-circle-btn" title="Profile Settings & Customize" aria-label="Profile Settings">
+              ${Icon('settings', { size: 18 })}
+              ${latestPendingReq ? '<span class="pp-circle-btn-dot"></span>' : ''}
+            </button>
           </div>
+        </header>
 
-          <!-- Right Side Coach, Fee Status & Star Journey Progress -->
-          <div class="ncu-hero-right" style="background:rgba(15,23,42,0.46);border:1px solid rgba(255,255,255,0.2);border-radius:18px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
-              <span style="font-size:10px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:#fde047;">🎓 My Coach</span>
-              <span style="padding:2px 8px;border-radius:999px;background:${isFrozenStatus ? 'rgba(56,189,248,0.24)' : isPaid ? 'rgba(16,185,129,0.26)' : 'rgba(239,68,68,0.26)'};font-size:10px;font-weight:800;color:${isFrozenStatus ? '#7dd3fc' : isPaid ? '#6ee7b7' : '#fca5a5'};">${isFrozenStatus ? '❄️ Frozen' : isPaid ? '✅ Paid' : escapeHtml(curFeeStatus)}</span>
-            </div>
-            <div style="font-size:13px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(resolvedCoachesText || 'Branch Faculty')}</div>
-            <div class="ncu-sp-xp-wrap">
-              <div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;font-weight:700;color:#f8fafc;">
-                <span>⭐ Chess Star Progress</span>
-                <span class="ds-num" style="color:#fde047;">${realAttPct}% · ${realPresentAtt}/${realTotalAtt || 0} cls</span>
-              </div>
-              <div class="ncu-sp-xp-bar" role="progressbar" aria-valuenow="${realAttPct}" aria-valuemin="0" aria-valuemax="100" aria-label="Attendance star progress">
-                <div class="ncu-sp-xp-fill" style="width:${Math.max(realAttPct, realPresentAtt > 0 ? 12 : 6)}%;"></div>
-              </div>
-            </div>
+        <!-- 2. SECTION HEADING + SOLID ACTION PILL -->
+        <div class="pp-section-bar">
+          <h1 class="pp-section-heading">My <span>profile</span></h1>
+          <div class="pp-mode-group">
+            <button type="button" id="sp-discover-btn" class="pp-solid-pill">
+              ${Icon('camera', { size: 14 })}
+              <span>Edit photo</span>
+            </button>
+            ${supportPhone ? `
+              <a href="https://wa.me/${escapeHtml(supportPhone)}" target="_blank" rel="noopener noreferrer" class="pp-mode-icon-btn" title="Contact Support on WhatsApp" aria-label="Contact Support">
+                ${Icon('message-circle', { size: 17 })}
+              </a>
+            ` : `
+              <button type="button" id="sp-req-name-btn" class="pp-mode-icon-btn" title="Request Name Change" aria-label="Request Name Change">
+                ${Icon('edit-3', { size: 16 })}
+              </button>
+            `}
           </div>
-        </section>
+        </div>
 
-        <!-- Cute Chess Buddy, Daily Tip & Real Achievements Strip -->
-        <section class="ncu-sp-buddy-card" aria-label="Chess buddy tip and earned badges">
-          <div class="ncu-sp-buddy-top">
-            <div class="ncu-sp-mascot" aria-hidden="true">
-              <svg width="30" height="30" viewBox="0 0 32 32" fill="none">
-                <path d="M9 5l3 3 4-4 4 4 3-3-1.5 5h-11L9 5z" fill="#fde047"/>
-                <path d="M10 26h12v-2.2a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2V26z" fill="#ffffff"/>
-                <path d="M12 21.8c.4-3 1-4.8 2.8-6.4l-2.3.4-1.7-2.2 1.8-3.4 2.8-.9 1.3 1.3c2.4 0 4.6 2.2 4.6 5.6 0 2-.8 3.8-1.7 5.6H12z" fill="#ffffff"/>
-                <circle cx="15.2" cy="12.6" r="1.1" fill="#0f172a"/>
-                <path d="M13.8 14.9c.7.6 1.7.6 2.4 0" stroke="#0f172a" stroke-width="1.2" stroke-linecap="round"/>
-              </svg>
-            </div>
-            <div style="min-width:0;flex:1;">
-              <div style="font-size:11px;font-weight:800;color:var(--ds-accent);text-transform:uppercase;letter-spacing:0.05em;">Knight Buddy’s Daily Tip ✨</div>
-              <div style="font-size:12.5px;font-weight:700;color:var(--ds-text);line-height:1.38;margin-top:2px;">${escapeHtml(dailyChessTip)}</div>
-            </div>
-          </div>
-          <div class="ncu-sp-badges-strip" role="list" aria-label="Chess star badges">
-            ${kidBadges.map(b => `
-              <span role="listitem" class="ncu-sp-kid-badge ${b.unlocked ? '' : 'is-locked'}" style="background:${b.bg};border:1.5px solid ${b.border};color:${b.color};">
-                <span>${b.emoji}</span>
-                <span>${escapeHtml(b.label)}</span>
-              </span>
-            `).join('')}
-          </div>
-        </section>
+        <!-- 3. MAIN SHOWCASE CARD + DETAILS STACK -->
+        <div class="pp-showcase-grid">
+          <section class="pp-showcase-card" aria-label="Student profile card">
+            <!-- Large Rounded Portrait Hero -->
+            <div class="pp-portrait-box">
+              ${studentPhoto
+                ? `<img src="${escapeHtml(studentPhoto)}" alt="${escapeHtml(student.name)}" class="pp-portrait-bg-img" />`
+                : `<div class="pp-portrait-fallback"><span class="pp-portrait-initials">${escapeHtml(getStudentInitials(student.name))}</span></div>`}
+              <div class="pp-portrait-scrim"></div>
 
-        ${nextUpcomingClass ? `
-          <div class="ncu-sp-upcoming-cute">
-            <div style="display:flex;align-items:center;gap:11px;min-width:0;flex:1;">
-              <span style="width:40px;height:40px;border-radius:14px;background:linear-gradient(135deg,#0284c7,#10b981);color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;box-shadow:0 6px 14px rgba(2,132,199,0.28);">📅</span>
-              <div style="min-width:0;">
-                <div style="font-size:13px;font-weight:800;color:var(--ds-text);display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                  <span>Next Chess Class</span>
-                  <span class="ds-badge ${isClassToday ? 'success' : 'primary'}" style="font-size:10.5px;border-radius:999px;">${isClassToday ? '🎉 TODAY!' : (nextUpcomingClass.date ? escapeHtml(formatPureDate(nextUpcomingClass.date)) : 'Recurring')}</span>
-                </div>
-                <div class="ds-caption" style="margin-top:2px;font-size:12px;">
-                  📍 <strong>${escapeHtml(nextUpcomingClass.branchName || student.branchName || 'Main Branch')}</strong>
-                  &nbsp;·&nbsp; ⏰ <span class="ds-num">${escapeHtml(nextUpcomingClass.startTime || 'TBA')}${nextUpcomingClass.endTime ? ` – ${escapeHtml(nextUpcomingClass.endTime)}` : ''}</span>
-                  &nbsp;·&nbsp; ♟️ ${escapeHtml(nextUpcomingClass.groupName || student.batch || 'Chess Class')}
-                </div>
+              <div class="pp-portrait-top">
+                <button type="button" id="sp-hero-photo-btn" class="pp-cam-btn" title="Tap to change your photo">
+                  ${Icon('camera', { size: 13 })}
+                  <span>Photo</span>
+                </button>
+                <span class="pp-glass-pill">
+                  <span>${escapeHtml((belt?.title || student.beltLevel || 'Chess Player').trim())}</span>
+                  ${Icon('trophy', { size: 13 })}
+                </span>
               </div>
-            </div>
-            ${upcomingSchedules.length > 1 ? `<span class="ds-badge neutral" style="font-size:10.5px;border-radius:999px;">+${upcomingSchedules.length - 1} more</span>` : ''}
-          </div>
-        ` : ''}
 
-        <!-- Achievements & Certificates Showcase -->
-        ${(() => {
-          const certs = Array.isArray(student.achievements) ? student.achievements.filter(Boolean) : [];
-          return `
-            <section class="ds-card" style="padding:16px 18px;border-radius:18px;border:1px solid rgba(251,191,36,0.32);">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:${certs.length ? '14px' : '8px'};flex-wrap:wrap;">
-                <div style="display:flex;align-items:center;gap:8px;">
-                  <span style="font-size:20px;">🏆</span>
-                  <div>
-                    <h3 style="margin:0;font-size:15px;font-weight:900;color:var(--ds-text);">My Achievements &amp; Certificates</h3>
-                    <div class="ds-caption" style="font-size:11.5px;">Official certificates awarded by Nintavur Chess Union</div>
+              <div class="pp-portrait-bottom">
+                <div class="pp-portrait-identity">
+                  <h2 class="pp-portrait-name">${escapeHtml(student.name)}</h2>
+                  <div class="pp-portrait-sub">
+                    <span>${escapeHtml(student.branchName || 'Main Branch')} · ${escapeHtml(student.email || user.email || student.studentNo || 'Student')}</span>
                   </div>
                 </div>
-                <span class="ds-badge warning" style="font-size:11px;">${certs.length} ${certs.length === 1 ? 'Certificate' : 'Certificates'}</span>
+                <div class="pp-portrait-stat">
+                  <div class="pp-portrait-stat-val">${realAttPct}%</div>
+                  <div class="pp-portrait-stat-lbl">${realPresentAtt}/${realTotalAtt || 0} cls</div>
+                </div>
               </div>
-              ${certs.length === 0 ? `
-                <div style="padding:16px;border-radius:12px;border:1px dashed var(--ds-border);text-align:center;color:var(--ds-text-muted);font-size:12.5px;">
-                  No certificates awarded yet — keep playing &amp; practicing to earn your first NCU certificate! ♟️
+            </div>
+
+            <!-- 3-Column Tabular Metrics Row (Exact Reference Rhythm) -->
+            <div class="pp-tri-stats">
+              <div class="pp-tri-cell">
+                <span class="pp-tri-label">${Icon('calendar', { size: 12 })}<span>Next class</span></span>
+                <span class="pp-tri-value">${isClassToday ? 'Today' : (nextUpcomingClass?.date ? escapeHtml(formatPureDate(nextUpcomingClass.date)) : 'Scheduled')}</span>
+              </div>
+              <div class="pp-tri-cell">
+                <span class="pp-tri-label">${Icon('award', { size: 12 })}<span>ELO rating</span></span>
+                <span class="pp-tri-value">${Number(student.rating) || 1200}</span>
+              </div>
+              <div class="pp-tri-cell">
+                <span class="pp-tri-label">
+                  <span class="ui-status-dot ${isFrozenStatus ? 'ui-status-dot--info' : isPaid ? 'ui-status-dot--success' : 'ui-status-dot--danger'}"></span>
+                  <span>Fee status</span>
+                </span>
+                <span class="pp-tri-value">${isFrozenStatus ? 'Frozen' : escapeHtml(curFeeStatus)}</span>
+              </div>
+            </div>
+
+            <!-- 4-Tile Rounded Square Visual Strip -->
+            <div class="pp-thumb-strip">
+              <button type="button" class="pp-thumb-tile ${coachPhoto ? 'has-media' : ''}" data-sp-jump="schedule" title="My Coach">
+                ${coachPhoto ? `<img src="${escapeHtml(coachPhoto)}" alt="Coach" class="pp-thumb-tile-img" /><div class="pp-thumb-tile-scrim"></div>` : ''}
+                <span class="pp-thumb-tile-top">${Icon('user', { size: 15 })}</span>
+                <div class="pp-thumb-tile-foot">
+                  <div class="pp-thumb-tile-val">${escapeHtml((resolvedCoachesText || 'Faculty').split(',')[0].trim().split(' ').slice(0, 2).join(' '))}</div>
+                  <div class="pp-thumb-tile-lbl">Coach</div>
+                </div>
+              </button>
+
+              <button type="button" class="pp-thumb-tile ${firstCertImg ? 'has-media' : ''}" id="sp-jump-certs-btn" title="My Achievements & Certificates">
+                ${firstCertImg ? `<img src="${escapeHtml(firstCertImg)}" alt="Certificate" class="pp-thumb-tile-img" /><div class="pp-thumb-tile-scrim"></div>` : ''}
+                <span class="pp-thumb-tile-top">${Icon('trophy', { size: 15 })}</span>
+                <div class="pp-thumb-tile-foot">
+                  <div class="pp-thumb-tile-val">${studentCerts.length}</div>
+                  <div class="pp-thumb-tile-lbl">Awards</div>
+                </div>
+              </button>
+
+              <button type="button" class="pp-thumb-tile" data-sp-jump="attendance" title="Attendance History">
+                <span class="pp-thumb-tile-top">${Icon('check-circle', { size: 15 })}</span>
+                <div class="pp-thumb-tile-foot">
+                  <div class="pp-thumb-tile-val">${realPresentAtt}/${realTotalAtt || 0}</div>
+                  <div class="pp-thumb-tile-lbl">Classes</div>
+                </div>
+              </button>
+
+              <button type="button" class="pp-thumb-tile" data-sp-jump="fees" title="Monthly Fees">
+                <span class="pp-thumb-tile-top">${Icon('wallet', { size: 15 })}</span>
+                <div class="pp-thumb-tile-foot">
+                  <div class="pp-thumb-tile-val">${feeSummary.paidCount}/${feeSummary.entries.length || 1}</div>
+                  <div class="pp-thumb-tile-lbl">Fees paid</div>
+                </div>
+              </button>
+            </div>
+
+            <!-- Bottom Pill Action Bar (••• | Accent Circle | Primary Pill | Quick Circle) -->
+            <div class="pp-action-bar">
+              <button type="button" id="sp-more-settings-btn" class="pp-action-circle" title="Edit Profile & Name Request" aria-label="More profile options">
+                ${Icon('more-horizontal', { size: 18 })}
+              </button>
+              <button type="button" id="sp-quick-att-circle" class="pp-action-circle pp-action-circle--accent" title="Attendance Calendar" aria-label="View Attendance Calendar">
+                ${Icon('check', { size: 18 })}
+              </button>
+              <button type="button" id="sp-primary-cta-btn" class="pp-cta-pill">
+                <span>View attendance &amp; fees</span>
+              </button>
+              <button type="button" id="sp-change-pwd-btn" class="pp-action-circle" title="Change Password" aria-label="Change Password">
+                ${Icon('lock', { size: 16 })}
+              </button>
+            </div>
+          </section>
+
+          <!-- Right Column (Desktop) / Stacked Below (Mobile): Next Class, Buddy Tip & Certificates -->
+          <div class="pp-side-stack">
+            ${nextUpcomingClass ? `
+              <div class="pp-upcoming-glow">
+                <div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1;">
+                  <span class="ui-list-icon">${Icon('calendar', { size: 16 })}</span>
+                  <div style="min-width:0;">
+                    <div style="font-size:14px;font-weight:600;color:var(--text-primary);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                      <span>Next chess class</span>
+                      <span class="ds-badge ${isClassToday ? 'success' : 'primary'}" style="font-size:11px;">${isClassToday ? 'Today' : (nextUpcomingClass.date ? escapeHtml(formatPureDate(nextUpcomingClass.date)) : 'Recurring')}</span>
+                    </div>
+                    <div class="ui-caption" style="margin-top:3px;">
+                      <strong>${escapeHtml(nextUpcomingClass.branchName || student.branchName || 'Main Branch')}</strong>
+                      &nbsp;·&nbsp; <span class="ds-num">${escapeHtml(nextUpcomingClass.startTime || 'TBA')}${nextUpcomingClass.endTime ? ` – ${escapeHtml(nextUpcomingClass.endTime)}` : ''}</span>
+                      &nbsp;·&nbsp; ${escapeHtml(nextUpcomingClass.groupName || student.batch || 'Chess Class')}
+                    </div>
+                  </div>
+                </div>
+                ${upcomingSchedules.length > 1 ? `<span class="ds-badge neutral" style="font-size:11px;">+${upcomingSchedules.length - 1} more</span>` : ''}
+              </div>
+            ` : ''}
+
+            <!-- Daily Chess Tip & Star Badges -->
+            <section class="pp-card" aria-label="Chess buddy tip and earned badges">
+              <div style="display:flex;align-items:center;gap:12px;">
+                <span class="ui-list-icon">${Icon('sparkles', { size: 16 })}</span>
+                <div style="min-width:0;flex:1;">
+                  <div class="ui-caption" style="font-weight:600;">Knight Buddy’s daily tip</div>
+                  <div style="font-size:13.5px;font-weight:500;color:var(--text-primary);line-height:1.4;margin-top:2px;">${escapeHtml(dailyChessTip)}</div>
+                </div>
+              </div>
+              <div class="pp-badges-strip" role="list" aria-label="Chess star badges">
+                ${kidBadges.map(b => `
+                  <span role="listitem" class="pp-badge-chip ${b.unlocked ? '' : 'is-locked'}">
+                    <span>${b.emoji}</span>
+                    <span>${escapeHtml(b.label)}</span>
+                  </span>
+                `).join('')}
+              </div>
+              <div style="display:flex;flex-direction:column;gap:5px;padding-top:4px;border-top:1px solid var(--border);">
+                <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;">
+                  <span class="ui-caption">Chess star attendance progress</span>
+                  <strong class="ds-num" style="color:var(--text-primary);">${realAttPct}% · ${realPresentAtt}/${realTotalAtt || 0} classes</strong>
+                </div>
+                <div class="ui-thin-bar" role="progressbar" aria-valuenow="${realAttPct}" aria-valuemin="0" aria-valuemax="100">
+                  <div class="ui-thin-bar-fill" style="width:${Math.max(realAttPct, realPresentAtt > 0 ? 10 : 4)}%;"></div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Achievements & Certificates Showcase -->
+            <section id="sp-certs-section" class="pp-card">
+              <div class="pp-card-head">
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <span class="ui-stat-pill-icon">${Icon('trophy', { size: 15 })}</span>
+                  <div>
+                    <h3 class="pp-card-title">Achievements &amp; certificates</h3>
+                    <div class="ui-caption">Official awards from Nintavur Chess Union</div>
+                  </div>
+                </div>
+                <span class="ds-badge neutral">${studentCerts.length} ${studentCerts.length === 1 ? 'Certificate' : 'Certificates'}</span>
+              </div>
+              ${studentCerts.length === 0 ? `
+                <div class="ui-caption" style="padding:var(--space-4);border-radius:var(--radius-row);background:var(--surface-raised);text-align:center;">
+                  No certificates awarded yet — keep playing &amp; practicing to earn your first NCU certificate!
                 </div>
               ` : `
-                <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;">
-                  ${certs.map((ach) => `
-                    <div style="border-radius:14px;overflow:hidden;border:1px solid rgba(251,191,36,0.35);background:var(--ds-surface-2,rgba(255,255,255,0.03));display:flex;flex-direction:column;">
+                <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;">
+                  ${studentCerts.map((ach) => `
+                    <div style="border-radius:var(--radius-row);overflow:hidden;border:1px solid var(--border);background:var(--surface-raised);display:flex;flex-direction:column;">
                       ${ach.certificateDataUrl ? `
-                        <img src="${escapeHtml(ach.certificateDataUrl)}" alt="${escapeHtml(ach.title || 'Certificate')}" class="sp-cert-zoom" data-cert-src="${escapeHtml(ach.certificateDataUrl)}" data-cert-title="${escapeHtml(ach.title || 'Certificate')}" style="width:100%;aspect-ratio:1.41/1;object-fit:cover;cursor:zoom-in;display:block;border-bottom:1px solid rgba(251,191,36,0.22);" />
+                        <img src="${escapeHtml(ach.certificateDataUrl)}" alt="${escapeHtml(ach.title || 'Certificate')}" class="sp-cert-zoom" data-cert-src="${escapeHtml(ach.certificateDataUrl)}" data-cert-title="${escapeHtml(ach.title || 'Certificate')}" style="width:100%;aspect-ratio:1.41/1;object-fit:cover;cursor:zoom-in;display:block;border-bottom:1px solid var(--border);" />
                       ` : ''}
                       <div style="padding:10px 12px;display:flex;flex-direction:column;gap:6px;flex:1;">
-                        <div style="font-size:13px;font-weight:800;color:var(--ds-text);">${escapeHtml(ach.title || 'Certificate of Achievement')}</div>
-                        <div class="ds-caption" style="font-size:11px;">${escapeHtml(ach.date || '')}${ach.issuedBy ? ` · ${escapeHtml(ach.issuedBy)}` : ''}</div>
+                        <div style="font-size:13px;font-weight:600;color:var(--text-primary);">${escapeHtml(ach.title || 'Certificate of Achievement')}</div>
+                        <div class="ui-caption">${escapeHtml(ach.date || '')}${ach.issuedBy ? ` · ${escapeHtml(ach.issuedBy)}` : ''}</div>
                         ${ach.certificateDataUrl ? `
-                          <a href="${escapeHtml(ach.certificateDataUrl)}" download="NCU_Certificate_${escapeHtml(String(ach.title || 'Award').replace(/[^a-z0-9]+/gi, '_'))}.jpg" class="ds-btn ds-btn-primary ds-btn-sm" style="margin-top:auto;text-decoration:none;justify-content:center;">
-                            ${Icon('download', { size: 12 })}<span>Download Certificate</span>
+                          <a href="${escapeHtml(ach.certificateDataUrl)}" download="NCU_Certificate_${escapeHtml(String(ach.title || 'Award').replace(/[^a-z0-9]+/gi, '_'))}.jpg" class="ui-btn ui-btn--primary" style="margin-top:auto;min-height:34px;font-size:12px;text-decoration:none;justify-content:center;">
+                            ${Icon('download', { size: 12 })}<span>Download</span>
                           </a>
                         ` : ''}
                       </div>
@@ -618,10 +475,10 @@ export function renderStudentPortalView(container, store, opts = {}) {
                 </div>
               `}
             </section>
-          `;
-        })()}
+          </div>
+        </div>
 
-        <!-- Progressive Slots (0ms Hero Frame -> Upcoming -> Analytics -> KPIs -> Heatmap -> Tabs) -->
+        <!-- Progressive Slots (0ms Hero Frame -> Upcoming -> KPIs -> Tabs -> Analytics -> Calendar) -->
         <div id="sp-slot-bento"></div>
         <div id="sp-slot-tiles">${immediate ? '' : renderProgressiveSkeletonSlot('tiles')}</div>
         <div id="sp-slot-tabs">${immediate ? '' : renderProgressiveSkeletonSlot('table')}</div>
@@ -631,8 +488,8 @@ export function renderStudentPortalView(container, store, opts = {}) {
         </div>
         <div id="sp-slot-heatmap">${immediate ? '' : renderProgressiveSkeletonSlot('heatmap')}</div>
       `}
-      <div style="text-align:center;font-size:11px;color:var(--ds-text-muted);padding:4px 0 8px;">
-        Nintavur Chess Union · Created by <strong style="color:var(--ds-text);">MOYLOXOR SYNDICATE</strong>
+      <div class="ui-caption" style="text-align:center;padding:6px 0 8px;">
+        Nintavur Chess Union · Created by <strong style="color:var(--text-primary);">MOYLOXOR SYNDICATE</strong>
       </div>
     </div>
 
@@ -706,7 +563,30 @@ export function renderStudentPortalView(container, store, opts = {}) {
 
   container.querySelector('#sp-edit-profile-btn')?.addEventListener('click', openStuEdit);
   container.querySelector('#sp-hero-photo-btn')?.addEventListener('click', openStuEdit);
+  container.querySelector('#sp-top-profile-chip')?.addEventListener('click', openStuEdit);
+  container.querySelector('#sp-discover-btn')?.addEventListener('click', openStuEdit);
+  container.querySelector('#sp-more-settings-btn')?.addEventListener('click', openStuEdit);
   container.querySelector('#sp-req-name-btn')?.addEventListener('click', openStuNameReq);
+
+  const scrollToCal = () => container.querySelector('#sp-slot-heatmap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  container.querySelector('#sp-jump-cal-btn')?.addEventListener('click', scrollToCal);
+  container.querySelector('#sp-quick-att-circle')?.addEventListener('click', scrollToCal);
+  container.querySelector('#sp-jump-certs-btn')?.addEventListener('click', () => {
+    container.querySelector('#sp-certs-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  container.querySelector('#sp-primary-cta-btn')?.addEventListener('click', () => {
+    container.querySelector('#sp-slot-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  container.querySelectorAll('[data-sp-jump]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const targetTab = btn.dataset.spJump;
+      if (targetTab) {
+        activeStudentPortalTab = targetTab;
+        renderStudentPortalView(container, store, { immediate: true });
+        setTimeout(() => container.querySelector('#sp-slot-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 40);
+      }
+    });
+  });
 
   const pwdModal = container.querySelector('#sp-pwd-modal');
   container.querySelector('#sp-change-pwd-btn')?.addEventListener('click', () => {

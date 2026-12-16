@@ -1,0 +1,777 @@
+/* ==========================================================================
+   NINTAVUR CHESS UNION — STUDENT & COACH PROFILE SHOWCASE UI
+   Mobile-First Card-Centric Redesign • 100% Token-Driven (Light & Dark)
+   ========================================================================== */
+
+.pp-shell {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: var(--space-3) var(--space-4) 72px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  font-family: var(--font-sans);
+  color: var(--text-primary);
+  box-sizing: border-box;
+}
+
+.pp-shell h1,
+.pp-shell h2,
+.pp-shell h3 {
+  font-family: var(--font-sans);
+  text-transform: none;
+  letter-spacing: -0.02em;
+}
+
+/* 1. Top Capsule Bar (Avatar + Rank Chip Left | Two Circular Icon Buttons Right) */
+.pp-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.pp-user-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 16px 5px 5px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  min-width: 0;
+  max-width: 72%;
+  cursor: pointer;
+  transition: background var(--transition), border-color var(--transition);
+}
+
+.pp-user-chip:hover {
+  background: var(--input);
+  border-color: var(--text-secondary);
+}
+
+.pp-user-chip-av {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  background: var(--action-bg);
+  color: var(--action-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.pp-user-chip-av img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pp-user-chip-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  text-align: left;
+}
+
+.pp-user-chip-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pp-user-chip-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-topbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.pp-circle-btn {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  text-decoration: none;
+  transition: background var(--transition), color var(--transition), transform var(--transition);
+}
+
+.pp-circle-btn:hover {
+  background: var(--action-bg);
+  color: var(--action-text);
+  border-color: var(--action-bg);
+}
+
+.pp-circle-btn:active {
+  transform: scale(0.95);
+}
+
+.pp-circle-btn-dot {
+  position: absolute;
+  top: 10px;
+  right: 11px;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: var(--danger);
+  border: 1.5px solid var(--surface-raised);
+}
+
+/* 2. Section Title + Solid Action Pill Row */
+.pp-section-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.pp-section-heading {
+  margin: 0;
+  font-size: clamp(26px, 4vw, 38px);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  color: var(--text-primary);
+}
+
+.pp-section-heading span {
+  color: var(--text-secondary);
+}
+
+.pp-mode-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+}
+
+.pp-solid-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: var(--action-bg);
+  color: var(--action-text);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity var(--transition), transform var(--transition);
+}
+
+.pp-solid-pill:hover {
+  opacity: 0.9;
+}
+
+.pp-solid-pill:active {
+  transform: scale(0.97);
+}
+
+.pp-mode-icon-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background var(--transition);
+}
+
+.pp-mode-icon-btn:hover {
+  background: var(--surface);
+}
+
+/* 3. Hero Showcase Card (Matches Reference Screenshot Card Architecture) */
+.pp-showcase-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+@media (min-width: 960px) {
+  .pp-showcase-grid {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.pp-showcase-card {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: 28px;
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* Portrait Hero Media Box */
+.pp-portrait-box {
+  position: relative;
+  width: 100%;
+  min-height: 300px;
+  aspect-ratio: 4 / 3.4;
+  max-height: 380px;
+  border-radius: 22px;
+  overflow: hidden;
+  background: var(--sidebar);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: var(--space-4);
+  box-sizing: border-box;
+  isolation: isolate;
+}
+
+.pp-portrait-bg-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+  z-index: -2;
+}
+
+.pp-portrait-fallback {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background:
+    radial-gradient(circle at 22% 24%, rgba(255, 154, 61, 0.72) 0%, transparent 52%),
+    radial-gradient(circle at 82% 28%, rgba(47, 174, 122, 0.65) 0%, transparent 54%),
+    radial-gradient(circle at 50% 90%, rgba(28, 107, 104, 0.78) 0%, transparent 58%),
+    linear-gradient(155deg, #17171a 0%, #0c0c0e 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pp-portrait-initials {
+  font-size: 76px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  color: rgba(255, 255, 255, 0.28);
+  user-select: none;
+}
+
+.pp-portrait-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(
+    180deg,
+    rgba(12, 12, 14, 0.36) 0%,
+    rgba(12, 12, 14, 0.08) 42%,
+    rgba(12, 12, 14, 0.84) 100%
+  );
+  pointer-events: none;
+}
+
+.pp-portrait-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.pp-glass-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(17, 17, 19, 0.56);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pp-cam-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(17, 17, 19, 0.62);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--transition), transform var(--transition);
+}
+
+.pp-cam-btn:hover {
+  background: rgba(17, 17, 19, 0.86);
+}
+
+.pp-cam-btn:active {
+  transform: scale(0.96);
+}
+
+.pp-portrait-bottom {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.pp-portrait-identity {
+  min-width: 0;
+  flex: 1;
+}
+
+.pp-portrait-name {
+  margin: 0;
+  font-size: clamp(22px, 3vw, 28px);
+  font-weight: 600;
+  line-height: 1.12;
+  color: #ffffff;
+  letter-spacing: -0.025em;
+}
+
+.pp-portrait-sub {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.86);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pp-portrait-stat {
+  text-align: right;
+  flex-shrink: 0;
+  color: #ffffff;
+}
+
+.pp-portrait-stat-val {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-portrait-stat-lbl {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.78);
+  margin-top: 2px;
+}
+
+/* 3-Column Tabular Stats Row */
+.pp-tri-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+}
+
+.pp-tri-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.pp-tri-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pp-tri-value {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 4-Tile Rounded Square Highlight Strip */
+.pp-thumb-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.pp-thumb-tile {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-primary);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  cursor: pointer;
+  text-align: left;
+  transition: transform var(--transition), border-color var(--transition);
+}
+
+.pp-thumb-tile:hover {
+  transform: translateY(-1px);
+  border-color: var(--text-secondary);
+}
+
+.pp-thumb-tile:active {
+  transform: scale(0.97);
+}
+
+.pp-thumb-tile.has-media {
+  color: #ffffff;
+  border-color: transparent;
+}
+
+.pp-thumb-tile-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+}
+
+.pp-thumb-tile-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(12, 12, 14, 0.14) 0%, rgba(12, 12, 14, 0.78) 100%);
+  z-index: 1;
+}
+
+.pp-thumb-tile-top,
+.pp-thumb-tile-foot {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+}
+
+.pp-thumb-tile-val {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pp-thumb-tile-lbl {
+  font-size: 10.5px;
+  font-weight: 500;
+  opacity: 0.82;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Bottom Pill Action Row inside Showcase Card */
+.pp-action-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.pp-action-circle {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background var(--transition), color var(--transition), transform var(--transition);
+}
+
+.pp-action-circle:hover {
+  background: var(--input);
+}
+
+.pp-action-circle:active {
+  transform: scale(0.95);
+}
+
+.pp-action-circle--accent {
+  background: var(--info);
+  border-color: var(--info);
+  color: #ffffff;
+}
+
+.pp-action-circle--accent:hover {
+  opacity: 0.92;
+  background: var(--info);
+}
+
+.pp-cta-pill {
+  flex: 1;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition), transform var(--transition);
+}
+
+.pp-cta-pill:hover {
+  background: var(--action-bg);
+  color: var(--action-text);
+  border-color: var(--action-bg);
+}
+
+.pp-cta-pill:active {
+  transform: scale(0.98);
+}
+
+/* Right-side stacked details card on desktop / below on mobile */
+.pp-side-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.pp-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.pp-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.pp-card-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* Child Switcher Pills */
+.pp-child-switcher {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+}
+
+.pp-child-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.pp-child-pills::-webkit-scrollbar {
+  display: none;
+}
+
+.pp-child-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 5px 14px 5px 5px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background var(--transition), color var(--transition), transform var(--transition);
+}
+
+.pp-child-pill.is-active {
+  background: var(--action-bg);
+  color: var(--action-text);
+  border-color: var(--action-bg);
+}
+
+.pp-child-av {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.pp-child-av img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Badges Strip */
+.pp-badges-strip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.pp-badges-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.pp-badge-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.pp-badge-chip.is-locked {
+  opacity: 0.55;
+  border-style: dashed;
+}
+
+/* Glowing Next Class Banner */
+.pp-upcoming-glow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-row);
+  background: var(--surface-raised);
+  border: 1px solid var(--info);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--info) 16%, transparent);
+}
+
+/* Alert Banner (Admin Preview / Pending Name Req) */
+.pp-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-row);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+@media (max-width: 768px) {
+  .pp-shell {
+    padding: 10px 12px 96px;
+    gap: var(--space-3);
+  }
+  .pp-portrait-box {
+    min-height: 270px;
+  }
+  .pp-tri-value {
+    font-size: 16px;
+  }
+}

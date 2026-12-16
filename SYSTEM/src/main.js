@@ -6,6 +6,7 @@ import './styles/tokens.css';
 import './style.css';
 import './styles/design-system.css';
 import './styles/shell-redesign.css';
+import './styles/portal-profile.css';
 import { initThemeEngine, applyTheme, getSavedThemePreference } from './utils/themeEngine.js';
 import { installGlobalStorageInterceptor } from './utils/storageGuard.js';
 import { openCommandPalette } from './utils/uiSystem.js';
