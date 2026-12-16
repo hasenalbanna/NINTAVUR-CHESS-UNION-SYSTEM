@@ -45,6 +45,9 @@ export function mountCampus3D(root, store, onNavigate) {
     onToggleHorseRide: () => {
       if (scene) scene.toggleHorseRide();
     },
+    onToggleHorseFly: () => {
+      if (scene) scene.toggleHorseFly();
+    },
     onStopHorseRide: () => {
       if (scene) scene.stopHorseRide();
     },
@@ -150,7 +153,8 @@ export function mountCampus3D(root, store, onNavigate) {
   const host = root.querySelector('#c3-host');
   scene = new CampusScene(host, {
     onHover: (info, x, y) => ui.hover(info, x, y),
-    onHorseRideChange: (riding, autoTour) => ui.setHorseRideState(riding, autoTour),
+    onHorseRideChange: (riding, autoTour, flying) => ui.setHorseRideState(riding, autoTour, flying),
+    onHorseTourStop: (stopName) => ui.setHorseTourStop(stopName),
     onClick: (info) => {
       if (!info) return;
       if (info.type === 'palace_horse') {

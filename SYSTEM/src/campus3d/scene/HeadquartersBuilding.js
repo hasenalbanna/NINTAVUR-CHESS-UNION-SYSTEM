@@ -467,6 +467,42 @@ export function createPalaceHorse() {
   tailPivot.add(tail);
   bodyGrp.add(tailPivot);
 
+  // Articulated Golden-White Pegasus Wings (fold when walking, spread & flap when Flying!)
+  const wingFeatherMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0.12, emissive: 0x1e3a8a, emissiveIntensity: 0.14 });
+  const makeWing = (side) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.44, 1.82, 0.22);
+    // Main wing spar (gold)
+    const spar = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.08, 0.16), goldMat);
+    spar.position.set(side * 0.88, 0.18, -0.12);
+    spar.rotation.z = side * 0.22;
+    pivot.add(spar);
+    // 5 layered luminous white & gold feather blades
+    const bladeSpecs = [
+      { x: 0.42, z: -0.26, len: 0.95, w: 0.34 },
+      { x: 0.82, z: -0.34, len: 1.25, w: 0.36 },
+      { x: 1.22, z: -0.42, len: 1.48, w: 0.36 },
+      { x: 1.62, z: -0.46, len: 1.38, w: 0.32 },
+      { x: 1.96, z: -0.42, len: 1.08, w: 0.26 }
+    ];
+    bladeSpecs.forEach((b, idx) => {
+      const feather = new THREE.Mesh(
+        new THREE.BoxGeometry(b.w, 0.05, b.len),
+        idx % 2 === 0 ? wingFeatherMat : goldMat
+      );
+      feather.position.set(side * b.x, 0.14 + idx * 0.04, b.z);
+      feather.rotation.y = side * (-0.18 - idx * 0.05);
+      pivot.add(feather);
+    });
+    // Folded resting angle
+    pivot.rotation.z = side * -0.95;
+    pivot.rotation.y = side * -0.35;
+    bodyGrp.add(pivot);
+    return pivot;
+  };
+  const wingL = makeWing(-1);
+  const wingR = makeWing(1);
+
   // 4 Articulated Legs (shoulder/hip pivots at y = 1.28)
   const makeLeg = (lx, lz) => {
     const pivot = new THREE.Group();
@@ -514,16 +550,31 @@ export function createPalaceHorse() {
   hit.userData.frameMesh = blanket;
   root.add(hit);
 
-  const animateGait = (phase, speedFactor = 1) => {
-    const amp = 0.52 * Math.min(1.2, speedFactor);
+  const animateGait = (phase, speedFactor = 1, flying = false) => {
+    const amp = (flying ? 0.28 : 0.52) * Math.min(1.2, speedFactor);
     const s1 = Math.sin(phase) * amp;
     const s2 = Math.sin(phase + Math.PI) * amp;
-    legFL.rotation.x = s1;
-    legBR.rotation.x = s1;
-    legFR.rotation.x = s2;
-    legBL.rotation.x = s2;
-    bodyGrp.position.y = Math.abs(Math.sin(phase)) * 0.09 * speedFactor;
+    legFL.rotation.x = flying ? (-0.35 + s1 * 0.5) : s1;
+    legBR.rotation.x = flying ? (0.35 + s1 * 0.5) : s1;
+    legFR.rotation.x = flying ? (-0.35 + s2 * 0.5) : s2;
+    legBL.rotation.x = flying ? (0.35 + s2 * 0.5) : s2;
+    bodyGrp.position.y = flying
+      ? Math.sin(phase * 0.75) * 0.22
+      : Math.abs(Math.sin(phase)) * 0.09 * speedFactor;
     tailPivot.rotation.x = Math.sin(phase * 2) * 0.14;
+
+    if (flying) {
+      const flap = Math.sin(phase * 1.15) * 0.62;
+      wingL.rotation.y = 0.08;
+      wingR.rotation.y = -0.08;
+      wingL.rotation.z = -0.1 + flap;
+      wingR.rotation.z = 0.1 - flap;
+    } else {
+      wingL.rotation.y = 0.35;
+      wingR.rotation.y = -0.35;
+      wingL.rotation.z = 0.95;
+      wingR.rotation.z = -0.95;
+    }
   };
 
   const resetPose = () => {
@@ -533,6 +584,10 @@ export function createPalaceHorse() {
     legBR.rotation.x = 0;
     bodyGrp.position.y = 0;
     tailPivot.rotation.x = 0;
+    wingL.rotation.y = 0.35;
+    wingR.rotation.y = -0.35;
+    wingL.rotation.z = 0.95;
+    wingR.rotation.z = -0.95;
   };
 
   return { group: root, pickMeshes: [hit, barrel, head, blanket], prompt, ring, animateGait, resetPose };
@@ -933,13 +988,58 @@ export function createHeadquartersBuilding({ maxAnisotropy = 4 } = {}) {
   );
   tableBase.position.set(0, FY, RZ);
 
+  // Radiant Golden-White Sky Light Beacon shooting straight up to the sky from the center of the Round Table!
+  const skyBeamCore = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.45, 0.9, 170, 20, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: 0xfffbeb,
+      transparent: true,
+      opacity: 0.44,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false
+    })
+  );
+  skyBeamCore.position.set(0, FY + 85, RZ);
+  skyBeamCore.renderOrder = 3;
+
+  const skyBeamOuter = new THREE.Mesh(
+    new THREE.CylinderGeometry(3.2, 1.55, 170, 24, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: 0xfbbf24,
+      transparent: true,
+      opacity: 0.18,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false
+    })
+  );
+  skyBeamOuter.position.set(0, FY + 85, RZ);
+  skyBeamOuter.renderOrder = 3;
+
+  const skyBeamBase = new THREE.Mesh(
+    new THREE.CircleGeometry(1.85, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0xfef3c7,
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false
+    })
+  );
+  skyBeamBase.rotation.x = -Math.PI / 2;
+  skyBeamBase.position.set(0, FY + 0.05, RZ);
+
   // Ornate Golden Versailles Entrance Gate
   const goldMat = new THREE.MeshStandardMaterial({ color: COL.gold, roughness: 0.24, metalness: 0.82 });
   const gateStoneMat = new THREE.MeshStandardMaterial({ color: COL.stone, roughness: 0.62 });
   const gateGlowMat = new THREE.MeshBasicMaterial({ color: COL.goldBright, toneMapped: false });
   const versaillesGate = buildVersaillesGate(goldMat, gateStoneMat, gateGlowMat);
 
-  group.add(ringSolid, ringGlass, ringCap, chandRing, disc, emblem, glowRing, tableTop, tableBase, versaillesGate);
+  group.add(ringSolid, ringGlass, ringCap, chandRing, disc, emblem, glowRing, skyBeamCore, skyBeamOuter, skyBeamBase, tableTop, tableBase, versaillesGate);
 
   // ===== 9. Palms (2 draw calls) =====
   const trunkList = [];
@@ -1234,16 +1334,33 @@ export function populatePalacePeople({
   });
 
   // 3C. Populate the 8 Head Office Branch Classrooms with remaining Branches (Al Akeela, NCU Online, etc.)
+  // Auto-allocates an adjacent Extra Class right next to Al Akeela (or any branch) if students exceed 12 seats!
   const palaceBranches = allBranches.filter((b) => !usedBranchIds.has(b.id));
   const rooms = layout.branchRooms || [];
+  const roomAssignments = [];
+  palaceBranches.forEach((br) => {
+    const list = getBranchStudents(br);
+    const perRoom = 12;
+    const needed = Math.max(1, Math.ceil(list.length / perRoom));
+    for (let k = 0; k < needed; k++) {
+      roomAssignments.push({
+        br,
+        roomTitle: k === 0 ? br.name : `${br.name} (Extra Class ${k + 1})`,
+        isOverflow: k > 0,
+        students: list.slice(k * perRoom, (k + 1) * perRoom)
+      });
+    }
+  });
+
   rooms.forEach((room, rIdx) => {
-    const br = palaceBranches[rIdx] || null;
-    const brStudents = getBranchStudents(br);
+    const assign = roomAssignments[rIdx] || null;
+    const br = assign?.br || null;
+    const brStudents = assign?.students || [];
 
     // Branch Classroom Wall Signboard
     const signTex = makeBranchSignTexture(
-      br ? br.name : `Royal Classroom ${rIdx + 1}`,
-      br ? `${brStudents.length} ${brStudents.length === 1 ? 'Student' : 'Students'} Seated` : 'Available Branch Room',
+      assign ? assign.roomTitle : `Royal Classroom ${rIdx + 1}`,
+      assign ? `${brStudents.length} ${brStudents.length === 1 ? 'Student' : 'Students'} Seated` : 'Available Branch Room',
       maxAnisotropy
     );
     const signMesh = new THREE.Mesh(
@@ -1264,13 +1381,15 @@ export function populatePalacePeople({
         worldPos: roomCenter
       };
       tagPick(signMesh, brPayload);
-      branchNodes.set(br.id, {
-        branchId: br.id,
-        branch: br,
-        roomIndex: rIdx,
-        pos: roomCenter,
-        side: room.side
-      });
+      if (!assign.isOverflow || !branchNodes.has(br.id)) {
+        branchNodes.set(br.id, {
+          branchId: br.id,
+          branch: br,
+          roomIndex: rIdx,
+          pos: roomCenter,
+          side: room.side
+        });
+      }
     }
 
     // Seat Students in this Branch Classroom's Chairs

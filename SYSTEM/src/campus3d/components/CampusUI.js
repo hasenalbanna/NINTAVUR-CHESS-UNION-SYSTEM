@@ -79,6 +79,9 @@ const CSS = `
 .c3-horse-bar.active{display:flex}
 .c3-steer-btn{width:32px;height:32px;border-radius:50%;border:1px solid rgba(251,191,36,0.38);background:rgba(255,255,255,0.08);color:#fef3c7;font-size:13px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;user-select:none;touch-action:none}
 .c3-steer-btn:active,.c3-steer-btn:hover{background:#d97706;color:#fff}
+.c3-fly-fab{position:absolute;right:14px;bottom:64px;z-index:22;display:inline-flex;align-items:center;gap:6px;padding:10px 15px;border-radius:999px;border:1.5px solid rgba(125,211,252,0.8);background:linear-gradient(135deg,#0284c7,#2563eb);color:#ffffff;font-size:13px;font-weight:900;cursor:pointer;box-shadow:0 10px 28px rgba(2,132,199,0.55);transition:transform 0.15s ease,background 0.15s ease;touch-action:manipulation}
+.c3-fly-fab:hover,.c3-fly-fab:active{transform:scale(1.06)}
+.c3-fly-fab.flying{border-color:#fde047;background:linear-gradient(135deg,#d97706,#ea580c);box-shadow:0 10px 30px rgba(234,88,12,0.6)}
 
 .c3-drawer{position:absolute;top:62px;right:12px;bottom:54px;width:336px;z-index:18;background:rgba(10,15,36,0.98);border:1px solid rgba(212,175,55,0.38);border-radius:14px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 22px 48px rgba(0,0,0,0.68);transform:translateX(365px);opacity:0;pointer-events:none;transition:transform 0.18s ease,opacity 0.18s ease}
 .c3-drawer.open{transform:translateX(0);opacity:1;pointer-events:auto}
@@ -180,10 +183,16 @@ export function createCampusUI(root, api) {
         </div>
       </div>
 
+      <!-- Special Mobile-Friendly Floating Wing Fly Button -->
+      <button type="button" class="c3-fly-fab" id="c3-mobile-fly-fab" title="Launch Pegasus Flight Tour over All Schools & Branches">
+        <span style="font-size:16px;">🪽</span><span id="c3-mobile-fly-lbl">Fly Horse</span>
+      </button>
+
       <!-- Floating Horse Riding Controls -->
       <div class="c3-horse-bar" id="c3-horse-bar">
-        <span style="font-size:12px;font-weight:800;color:#fcd34d;white-space:nowrap;">🐎 Royal Ride</span>
+        <span id="c3-horse-stop" style="font-size:12px;font-weight:800;color:#fcd34d;white-space:nowrap;">🐎 Royal Campus Tour</span>
         <button class="c3-btn active" id="c3-horse-auto" style="border-radius:999px;padding:4px 9px;">Auto-Tour</button>
+        <button class="c3-action-btn" id="c3-horse-fly-btn" style="border-radius:999px;padding:4px 10px;">🪽 <span id="c3-horse-fly-lbl">Fly</span></button>
         <div style="display:flex;align-items:center;gap:4px;">
           <button class="c3-steer-btn" data-steer="left" title="Turn Left">◀</button>
           <button class="c3-steer-btn" data-steer="forward" title="Trot Forward">▲</button>
@@ -256,15 +265,23 @@ export function createCampusUI(root, api) {
     $('c3-views')?.querySelectorAll('.c3-btn').forEach((b) => b.classList.toggle('active', b.dataset.v === v));
   }
 
-  function setHorseRideState(riding, autoTour = true) {
+  function setHorseRideState(riding, autoTour = true, flying = false) {
     const btn = $('c3-ride-horse-btn');
     const lbl = $('c3-ride-horse-lbl');
     const bar = $('c3-horse-bar');
     const autoBtn = $('c3-horse-auto');
+    const flyBtn = $('c3-horse-fly-btn');
+    const flyLbl = $('c3-horse-fly-lbl');
+    const fab = $('c3-mobile-fly-fab');
+    const fabLbl = $('c3-mobile-fly-lbl');
     if (btn) btn.classList.toggle('riding', Boolean(riding));
     if (lbl) lbl.textContent = riding ? 'Dismount' : 'Ride Horse';
     if (bar) bar.classList.toggle('active', Boolean(riding));
     if (autoBtn) autoBtn.classList.toggle('active', Boolean(autoTour));
+    if (flyBtn) flyBtn.classList.toggle('gold', Boolean(flying));
+    if (flyLbl) flyLbl.textContent = flying ? 'Land' : 'Fly';
+    if (fab) fab.classList.toggle('flying', Boolean(flying));
+    if (fabLbl) fabLbl.textContent = flying ? 'Land Horse' : 'Fly Horse';
     if (riding) closeDrawer();
   }
 
@@ -665,6 +682,8 @@ export function createCampusUI(root, api) {
   $('c3-add-stu-btn').onclick = () => openAddStudentDrawer(getActiveWall());
   $('c3-add-official-btn').onclick = () => openAssignTowerPostDrawer({ defaultFloor: 5, defaultPost: 'President' });
   $('c3-ride-horse-btn').onclick = () => api.onToggleHorseRide && api.onToggleHorseRide();
+  $('c3-horse-fly-btn').onclick = () => api.onToggleHorseFly && api.onToggleHorseFly();
+  $('c3-mobile-fly-fab').onclick = () => api.onToggleHorseFly && api.onToggleHorseFly();
   $('c3-horse-exit').onclick = () => api.onStopHorseRide && api.onStopHorseRide();
   $('c3-horse-auto').onclick = () => api.onHorseSteer && api.onHorseSteer('auto', true);
 
@@ -847,6 +866,10 @@ export function createCampusUI(root, api) {
     },
     setViewTabActive,
     setHorseRideState,
+    setHorseTourStop(stopName) {
+      const el = $('c3-horse-stop');
+      if (el && stopName) el.textContent = `🐎 ${stopName}`;
+    },
     hover: showTip,
     openStudentDrawer,
     openAddStudentDrawer,

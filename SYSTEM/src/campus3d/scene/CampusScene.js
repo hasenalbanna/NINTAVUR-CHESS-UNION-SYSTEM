@@ -168,25 +168,49 @@ export class CampusScene {
     this._initialFramed = false;
     this._awakeUntil = performance.now() + 1200;
 
-    // Horse ride state
+    // Horse ride state (supports ground trot + Pegasus Flying mode!)
     this._ridingHorse = false;
+    this._horseFlying = false;
+    this._horseFlyAlt = 0;
     this._horseAutoTour = true;
     this._horseTourT = 0;
     this._horsePhase = 0;
     this._horseYaw = HORSE_HOME_YAW;
     this._horseSteer = { forward: false, back: false, left: false, right: false };
+    this._horseStopName = '';
     this._horseCurve = new THREE.CatmullRomCurve3(
       [
+        // 1. Grand Entrance & Versailles Golden Gate
         new THREE.Vector3(HQ_X + 0, 0.08, HQ_Z + 37.5),
-        new THREE.Vector3(HQ_X + 0, 0.25, HQ_Z + 28.0),
-        new THREE.Vector3(HQ_X + 0, 0.44, HQ_Z + 18.5),
-        new THREE.Vector3(HQ_X + 0, 0.44, HQ_Z + 11.2),
-        new THREE.Vector3(HQ_X + 12.6, 0.44, HQ_Z + 9.2),
+        new THREE.Vector3(HQ_X + 0, 0.25, HQ_Z + 26.5),
+        new THREE.Vector3(HQ_X + 0, 0.44, HQ_Z + 16.5),
+        // 2. Central Round Council Table & East Head Office Classrooms
+        new THREE.Vector3(HQ_X + 0, 0.44, HQ_Z + 10.5),
+        new THREE.Vector3(HQ_X + 12.6, 0.44, HQ_Z + 8.5),
         new THREE.Vector3(HQ_X + 12.6, 0.44, HQ_Z - 14.5),
-        new THREE.Vector3(HQ_X + 0, 0.44, HQ_Z - 16.5),
-        new THREE.Vector3(HQ_X - 12.6, 0.44, HQ_Z - 14.5),
-        new THREE.Vector3(HQ_X - 12.6, 0.44, HQ_Z + 9.2),
-        new THREE.Vector3(HQ_X + 0, 0.44, HQ_Z + 11.2),
+        // 3. East Wing Pavilions: GAZZALY CHESS UNION & ARAFA CHESS UNION
+        new THREE.Vector3(HQ_X + 35.5, 0.12, HQ_Z + 4.0),
+        new THREE.Vector3(HQ_X + 45.5, 0.44, HQ_Z + 4.0),
+        new THREE.Vector3(HQ_X + 36.5, 0.12, HQ_Z - 10.0),
+        new THREE.Vector3(HQ_X + 45.5, 0.44, HQ_Z - 24.0),
+        new THREE.Vector3(HQ_X + 36.5, 0.12, HQ_Z - 38.0),
+        // 4. SAFA CHESS UNION (100-Seat Grand Hall behind Head Office)
+        new THREE.Vector3(HQ_X + 0, 0.25, HQ_Z - 26.0),
+        new THREE.Vector3(HQ_X + 0, 0.44, HQ_Z - 38.0),
+        new THREE.Vector3(HQ_X + 0, 0.44, HQ_Z - 57.5),
+        new THREE.Vector3(HQ_X + 0, 0.44, HQ_Z - 36.0),
+        // 5. West Wing Pavilions: MAZHAR, MATHINA & ASHRAQIAN CHESS UNION
+        new THREE.Vector3(HQ_X - 36.5, 0.12, HQ_Z - 52.0),
+        new THREE.Vector3(HQ_X - 45.5, 0.44, HQ_Z - 52.0),
+        new THREE.Vector3(HQ_X - 36.5, 0.12, HQ_Z - 38.0),
+        new THREE.Vector3(HQ_X - 45.5, 0.44, HQ_Z - 24.0),
+        new THREE.Vector3(HQ_X - 36.5, 0.12, HQ_Z - 10.0),
+        new THREE.Vector3(HQ_X - 45.5, 0.44, HQ_Z + 4.0),
+        new THREE.Vector3(HQ_X - 35.5, 0.12, HQ_Z + 4.0),
+        // 6. West Head Office Classrooms (Al Akeela & NCU Online) & Return to Gate
+        new THREE.Vector3(HQ_X - 12.6, 0.44, HQ_Z - 12.0),
+        new THREE.Vector3(HQ_X - 12.6, 0.44, HQ_Z + 9.0),
+        new THREE.Vector3(HQ_X + 0, 0.44, HQ_Z + 12.5),
         new THREE.Vector3(HQ_X + 0, 0.25, HQ_Z + 27.0)
       ],
       true,
@@ -293,6 +317,11 @@ export class CampusScene {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.key === 'Escape') {
         this.stopHorseRide();
+        return;
+      }
+      if (e.code === 'Space') {
+        this.toggleHorseFly();
+        e.preventDefault();
         return;
       }
       const k = e.key.toLowerCase();
@@ -756,15 +785,29 @@ export class CampusScene {
   stopHorseRide() {
     if (!this._ridingHorse) return;
     this._ridingHorse = false;
+    this._horseFlying = false;
+    this._horseFlyAlt = 0;
     this._horseSteer = { forward: false, back: false, left: false, right: false };
     this.controls.enabled = true;
     if (this._horse) {
+      this._horse.group.position.y = HORSE_HOME_POS.y;
       this._horse.resetPose();
       if (this._horse.prompt) this._horse.prompt.visible = true;
       if (this._horse.ring) this._horse.ring.visible = true;
     }
-    if (this.h.onHorseRideChange) this.h.onHorseRideChange(false, false);
+    if (this.h.onHorseRideChange) this.h.onHorseRideChange(false, false, false);
     this.setViewPreset('campus', false);
+  }
+
+  toggleHorseFly() {
+    if (!this._ridingHorse) {
+      this.startHorseRide();
+      this._horseFlying = true;
+    } else {
+      this._horseFlying = !this._horseFlying;
+    }
+    if (this.h.onHorseRideChange) this.h.onHorseRideChange(true, this._horseAutoTour, this._horseFlying);
+    this.wake(2000);
   }
 
   toggleHorseRide() {
@@ -796,16 +839,17 @@ export class CampusScene {
     let speedFactor = 0;
 
     if (this._horseAutoTour) {
-      this._horseTourT = (this._horseTourT + dt * 0.042) % 1;
+      this._horseTourT = (this._horseTourT + dt * (this._horseFlying ? 0.024 : 0.017)) % 1;
       const pos = this._horseCurve.getPointAt(this._horseTourT);
-      const ahead = this._horseCurve.getPointAt((this._horseTourT + 0.015) % 1);
-      hg.position.copy(pos);
+      const ahead = this._horseCurve.getPointAt((this._horseTourT + 0.008) % 1);
+      hg.position.x = pos.x;
+      hg.position.z = pos.z;
       this._horseYaw = Math.atan2(ahead.x - pos.x, ahead.z - pos.z);
       hg.rotation.y = this._horseYaw;
       speedFactor = 1.0;
     } else {
       const turnSpeed = 2.05;
-      const moveSpeed = 9.5;
+      const moveSpeed = this._horseFlying ? 15.0 : 9.5;
       if (this._horseSteer.left) this._horseYaw += turnSpeed * dt;
       if (this._horseSteer.right) this._horseYaw -= turnSpeed * dt;
       let dir = 0;
@@ -814,36 +858,63 @@ export class CampusScene {
       if (dir !== 0) {
         const nx = hg.position.x + Math.sin(this._horseYaw) * moveSpeed * dir * dt;
         const nz = hg.position.z + Math.cos(this._horseYaw) * moveSpeed * dir * dt;
-        hg.position.x = THREE.MathUtils.clamp(nx, HQ_X - 72, HQ_X + 72);
-        hg.position.z = THREE.MathUtils.clamp(nz, HQ_Z - 72, HQ_Z + 46);
+        hg.position.x = THREE.MathUtils.clamp(nx, HQ_X - 78, HQ_X + 78);
+        hg.position.z = THREE.MathUtils.clamp(nz, HQ_Z - 78, HQ_Z + 52);
         speedFactor = Math.abs(dir);
       }
       hg.rotation.y = this._horseYaw;
     }
 
-    if (speedFactor > 0.05) {
-      this._horsePhase += dt * (8.5 * speedFactor);
-      this._horse.animateGait(this._horsePhase, speedFactor);
+    // Smooth Pegasus Flying Altitude transition
+    const targetAlt = this._horseFlying ? 12.5 : 0;
+    this._horseFlyAlt += (targetAlt - this._horseFlyAlt) * Math.min(1, dt * 3.8);
+    hg.position.y = 0.44 + this._horseFlyAlt;
+
+    if (speedFactor > 0.05 || this._horseFlying) {
+      this._horsePhase += dt * (this._horseFlying ? 7.2 : 8.5 * Math.max(0.5, speedFactor));
+      this._horse.animateGait(this._horsePhase, Math.max(0.7, speedFactor), this._horseFlying);
     } else {
       this._horse.resetPose();
     }
 
-    // Smooth horseback rider camera trailing behind & above the saddle
+    // Smooth horseback / Pegasus rider camera trailing behind & above the saddle
     const sinY = Math.sin(this._horseYaw);
     const cosY = Math.cos(this._horseYaw);
+    const camBack = this._horseFlying ? 8.5 : 5.2;
+    const camUp = this._horseFlying ? 5.2 : 3.7;
     const desiredCam = new THREE.Vector3(
-      hg.position.x - sinY * 5.2,
-      hg.position.y + 3.7,
-      hg.position.z - cosY * 5.2
+      hg.position.x - sinY * camBack,
+      hg.position.y + camUp,
+      hg.position.z - cosY * camBack
     );
     const lookTarget = new THREE.Vector3(
-      hg.position.x + sinY * 9.5,
-      hg.position.y + 2.0,
-      hg.position.z + cosY * 9.5
+      hg.position.x + sinY * 12.5,
+      hg.position.y + (this._horseFlying ? 0.5 : 2.0),
+      hg.position.z + cosY * 12.5
     );
     this.camera.position.lerp(desiredCam, Math.min(1, dt * 6.5));
     this.controls.target.lerp(lookTarget, Math.min(1, dt * 8.0));
     this.camera.lookAt(this.controls.target);
+
+    // Live Guided Tour Stop announcement based on horse position
+    const hx = hg.position.x - HQ_X;
+    const hz = hg.position.z - HQ_Z;
+    let stopName = 'NCU Head Office Palace';
+    if (hz > 22) stopName = 'Versailles Golden Gate';
+    else if (hz < -30 && Math.abs(hx) < 32) stopName = 'SAFA CHESS UNION (100 Seats)';
+    else if (hx > 32 && hz > -10) stopName = 'GAZZALY CHESS UNION';
+    else if (hx > 32 && hz <= -10 && hz > -38) stopName = 'ARAFA CHESS UNION';
+    else if (hx > 32) stopName = 'East Branch Pavilion';
+    else if (hx < -32 && hz <= -38) stopName = 'MAZHAR CHESS UNION';
+    else if (hx < -32 && hz > -38 && hz <= -10) stopName = 'MATHINA CHESS UNION';
+    else if (hx < -32) stopName = 'ASHRAQIAN CHESS UNION';
+    else if (Math.abs(hx) < 12 && hz <= 10 && hz >= -15) stopName = 'Central Council Round Table';
+    else stopName = 'Head Office Branch Classrooms';
+
+    if (stopName !== this._horseStopName) {
+      this._horseStopName = stopName;
+      if (this.h.onHorseTourStop) this.h.onHorseTourStop(stopName);
+    }
   }
 
   // ---------- Camera Navigation ----------
