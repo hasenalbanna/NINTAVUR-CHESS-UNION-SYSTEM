@@ -376,11 +376,11 @@ export class CampusScene {
     avenue.position.set(HQ_X, 0.025, HQ_Z + 52);
     this.staticGroup.add(avenue);
 
-    // Instanced Perimeter Estate Trees (well outside both Head Office & Safa Chess Union)
+    // Instanced Perimeter Estate Trees (cleanly outside Head Office, Safa Hall & all West/East Branch Pavilions)
     const treeCoords = [
-      [-52, -76], [-26, -78], [0, -79], [26, -78], [52, -76],
-      [-52, -52], [-52, -26], [-52, -4], [-52, 16], [-50, 36], [-34, 46], [-18, 52],
-      [52, -52], [52, -26], [52, -4], [52, 16], [50, 36], [34, 46], [18, 52]
+      [-78, -76], [-45, -78], [0, -79], [45, -78], [78, -76],
+      [-78, -48], [-78, -18], [-78, 12], [-72, 38], [-44, 48], [-18, 54],
+      [78, -48], [78, -18], [78, 12], [72, 38], [44, 48], [18, 54]
     ];
     const trunkInst = new THREE.InstancedMesh(
       new THREE.CylinderGeometry(0.35, 0.52, 3.6, 8),
@@ -508,6 +508,7 @@ export class CampusScene {
       branchId: bn.branchId,
       wallIndex: idx,
       isSafaHall: Boolean(bn.isSafaHall),
+      isPavilion: Boolean(bn.isPavilion),
       pos: bn.pos,
       side: bn.side,
       branch: bn.branch
@@ -604,8 +605,8 @@ export class CampusScene {
       if (dir !== 0) {
         const nx = hg.position.x + Math.sin(this._horseYaw) * moveSpeed * dir * dt;
         const nz = hg.position.z + Math.cos(this._horseYaw) * moveSpeed * dir * dt;
-        hg.position.x = THREE.MathUtils.clamp(nx, HQ_X - 42, HQ_X + 42);
-        hg.position.z = THREE.MathUtils.clamp(nz, HQ_Z - 72, HQ_Z + 44);
+        hg.position.x = THREE.MathUtils.clamp(nx, HQ_X - 72, HQ_X + 72);
+        hg.position.z = THREE.MathUtils.clamp(nz, HQ_Z - 72, HQ_Z + 46);
         speedFactor = Math.abs(dir);
       }
       hg.rotation.y = this._horseYaw;
@@ -676,6 +677,19 @@ export class CampusScene {
         this.wake(800);
       } else {
         this.fly(SAFA_VIEW.pos, SAFA_VIEW.target, 0.8);
+      }
+      return true;
+    }
+    if (node.isPavilion) {
+      const camPos = [node.pos.x, 22, node.pos.z + 24];
+      const tgtPos = [node.pos.x, 1.4, node.pos.z];
+      if (instant) {
+        this.camera.position.set(...camPos);
+        this.controls.target.set(...tgtPos);
+        this.controls.update();
+        this.wake(800);
+      } else {
+        this.fly(camPos, tgtPos, 0.78);
       }
       return true;
     }

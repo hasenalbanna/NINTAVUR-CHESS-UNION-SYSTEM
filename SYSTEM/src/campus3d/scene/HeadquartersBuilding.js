@@ -17,7 +17,7 @@ export const HQ_X = 0;
 export const HQ_Z = 0;
 export const SAFA_X = 0;
 export const SAFA_Z = -48;
-export const HQ_VIEW = { pos: [0, 52, 66], target: [0, 1.5, -2] };
+export const HQ_VIEW = { pos: [0, 72, 86], target: [0, 1.5, -16] };
 export const COUNCIL_VIEW = { pos: [0, 16, 17], target: [0, 2.0, -3] };
 export const SAFA_VIEW = { pos: [0, 36, -6], target: [0, 1.2, -48] };
 
@@ -213,6 +213,53 @@ function makeFloatingLabelSprite(text, { bg = 'rgba(15,23,42,0.88)', border = '#
   const sp = new THREE.Sprite(mat);
   sp.scale.set(sub ? 2.4 : 1.9, sub ? 0.72 : 0.44, 1);
   return sp;
+}
+
+function makeBuildingBannerSprite(title, sub = '', border = '#fbbf24', scaleW = 14.5) {
+  const c = document.createElement('canvas');
+  c.width = 640;
+  c.height = 160;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, c.width, c.height);
+
+  const r = 24;
+  const w = c.width - 16;
+  const h = c.height - 16;
+  g.fillStyle = 'rgba(10, 15, 36, 0.92)';
+  g.strokeStyle = border;
+  g.lineWidth = 6;
+  g.beginPath();
+  g.moveTo(8 + r, 8);
+  g.lineTo(8 + w - r, 8);
+  g.quadraticCurveTo(8 + w, 8, 8 + w, 8 + r);
+  g.lineTo(8 + w, 8 + h - r);
+  g.quadraticCurveTo(8 + w, 8 + h, 8 + w - r, 8 + h);
+  g.lineTo(8 + r, 8 + h);
+  g.quadraticCurveTo(8, 8 + h, 8, 8 + h - r);
+  g.lineTo(8, 8 + r);
+  g.quadraticCurveTo(8, 8, 8 + r, 8);
+  g.closePath();
+  g.fill();
+  g.stroke();
+
+  g.fillStyle = '#ffffff';
+  g.font = '800 34px system-ui, -apple-system, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(String(title || '').toUpperCase().slice(0, 28), c.width / 2, sub ? 58 : 80);
+
+  if (sub) {
+    g.fillStyle = '#fde68a';
+    g.font = '700 24px system-ui, -apple-system, sans-serif';
+    g.fillText(String(sub || '').slice(0, 36), c.width / 2, 112);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(scaleW, scaleW * (160 / 640), 1);
+  return sprite;
 }
 
 /**
@@ -720,6 +767,71 @@ export function createHeadquartersBuilding({ maxAnisotropy = 4 } = {}) {
     seats: safaSeats
   };
 
+  // ===== 6C. DEDICATED ROYAL BRANCH PAVILIONS (WEST & EAST CAMPUS WINGS) =====
+  // Houses ASHRAQIAN, MATHINA, MAZHAR (West Wing) & GAZZALY, ARAFA + 1 extra (East Wing)
+  const PAV_W = 24;
+  const PAV_D = 20;
+  const PAV_HW = PAV_W / 2;
+  const PAV_HD = PAV_D / 2;
+  const PAV_SPECS = [
+    { key: 'ashraqian', defaultName: 'ASHRAQIAN CHESS UNION', cx: -52, cz: 4,   side: -1, color: '#f59e0b' },
+    { key: 'mathina',   defaultName: 'MATHINA CHESS UNION',   cx: -52, cz: -24, side: -1, color: '#8b5cf6' },
+    { key: 'mazhar',    defaultName: 'MAZHAR CHESS UNION',    cx: -52, cz: -52, side: -1, color: '#06b6d4' },
+    { key: 'gazzaly',   defaultName: 'GAZZALY CHESS UNION',   cx:  52, cz: 4,   side:  1, color: '#ec4899' },
+    { key: 'arafa',     defaultName: 'ARAFA CHESS UNION',     cx:  52, cz: -24, side:  1, color: '#14b8a6' },
+    { key: 'extra',     defaultName: 'NCU BRANCH PAVILION',   cx:  52, cz: -52, side:  1, color: '#38bdf8' }
+  ];
+
+  const branchPavilions = [];
+  PAV_SPECS.forEach((spec) => {
+    const { cx, cz, side } = spec;
+    // Connecting stone walkway + crimson runner to Head Office / Safa Hall
+    const walkX = side < 0 ? (cx + PAV_HW + 5.5) : (cx - PAV_HW - 5.5);
+    box(solid, walkX, 0, cz, 12.5, 0.08, 6.2, COL.pave);
+    box(solid, walkX, 0.08, cz, 12.0, 0.03, 2.2, COL.carpet);
+
+    // Pavilion Base Plinth & Marble Floor
+    box(solid, cx, 0, cz, PAV_W + 2.4, FLOOR, PAV_D + 2.4, COL.stone);
+    box(solid, cx, FLOOR, cz, PAV_W - 0.4, FY - FLOOR, PAV_D - 0.4, COL.floor);
+    box(solid, cx, FY, cz, PAV_W - 4.0, 0.02, 2.4, COL.carpet);
+
+    // Low Cutaway Outer Walls with Crisp Red Boundary Line (doorway facing the central campus)
+    wallX(cz - PAV_HD, cx - PAV_HW, cx + PAV_HW, [], WALL_H);
+    wallX(cz + PAV_HD, cx - PAV_HW, cx + PAV_HW, [], WALL_H);
+    if (side < 0) {
+      wallZ(cx - PAV_HW, cz - PAV_HD, cz + PAV_HD, [], WALL_H);
+      wallZ(cx + PAV_HW, cz - PAV_HD, cz + PAV_HD, [[cz - 2.6, cz + 2.6]], WALL_H);
+    } else {
+      wallZ(cx + PAV_HW, cz - PAV_HD, cz + PAV_HD, [], WALL_H);
+      wallZ(cx - PAV_HW, cz - PAV_HD, cz + PAV_HD, [[cz - 2.6, cz + 2.6]], WALL_H);
+    }
+
+    // 20 Seats = 2 Long Chess Tables (North & South inside Pavilion) × 10 Seats each + 10 Chessboards
+    const seats = [];
+    [-4.6, 4.6].forEach((dz) => {
+      const rz = cz + dz;
+      box(solid, cx, FY, rz, 16.4, 0.72, 0.72, COL.woodDark);
+      box(solid, cx, FY + 0.72, rz, 17.8, 0.12, 2.1, COL.wood);
+      for (let b = 0; b < 5; b++) {
+        const bx = cx + (b - 2) * 3.3;
+        box(solid, bx, FY + 0.84, rz, 1.0, 0.04, 1.0, COL.goldBright);
+        chairs.push({ x: bx, y: FY, z: rz - 1.58, ry: 0 });
+        chairs.push({ x: bx, y: FY, z: rz + 1.58, ry: Math.PI });
+        seats.push({ x: bx, y: FY, z: rz - 1.58, ry: 0 });
+        seats.push({ x: bx, y: FY, z: rz + 1.58, ry: Math.PI });
+      }
+    });
+
+    // Corner Palms flanking outer edge of each pavilion
+    palms.push([cx + side * (PAV_HW + 3.2), cz - PAV_HD + 2, 0]);
+    palms.push([cx + side * (PAV_HW + 3.2), cz + PAV_HD - 2, 0]);
+
+    branchPavilions.push({
+      ...spec,
+      seats
+    });
+  });
+
   // ===== 7. Instanced Architecture Batches =====
   const solidMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65, metalness: 0.08 });
   const glowMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
@@ -878,6 +990,7 @@ export function createHeadquartersBuilding({ maxAnisotropy = 4 } = {}) {
     councilSeats,
     branchRooms,
     safaHall,
+    branchPavilions,
     councilCenter: { x: HQ_X, z: HQ_Z + RZ, radius: R }
   };
 }
@@ -937,12 +1050,13 @@ export function populatePalacePeople({
     officialNodes.set(occ.id, { pos: worldPos, occupant: occ, floor: occ.towerFloor || 2 });
   });
 
-  // 3. Assign SAFA CHESS UNION to the 100-Seat Hall behind Head Office & other Branches to the 8 Palace Classrooms
+  // 3. Assign Branches to:
+  //    (A) SAFA CHESS UNION -> 100-Seat Grand Hall behind Head Office
+  //    (B) ASHRAQIAN, MATHINA, MAZHAR, GAZZALY, ARAFA -> Dedicated West/East Branch Pavilions
+  //    (C) Remaining Branches (Al Akeela, NCU Online, etc.) -> Head Office Palace Classrooms
   const allBranches = Array.isArray(data.branches) ? data.branches : [];
   const allStudents = Array.isArray(data.palaceStudents) ? data.palaceStudents : [];
-  const safaBranch = allBranches.find((b) => /safa/i.test(String(b?.name || '')));
-  const palaceBranches = allBranches.filter((b) => b !== safaBranch);
-  const rooms = layout.branchRooms || [];
+  const usedBranchIds = new Set();
 
   const getBranchStudents = (br) => (br
     ? allStudents.filter(s =>
@@ -951,7 +1065,15 @@ export function populatePalacePeople({
       )
     : []);
 
+  // Overhead banner for Head Office
+  const hqBanner = makeBuildingBannerSprite(data.company || 'NINTAVUR CHESS UNION', 'HEAD OFFICE & COUNCIL PALACE', '#fbbf24', 18.5);
+  hqBanner.position.set(HQ_X, 9.2, HQ_Z - 3);
+  parentGroup.add(hqBanner);
+
   // 3A. Populate SAFA CHESS UNION 100-Seat Hall behind Head Office
+  const safaBranch = allBranches.find((b) => /safa/i.test(String(b?.name || '')));
+  if (safaBranch) usedBranchIds.add(safaBranch.id);
+
   if (layout.safaHall) {
     const sh = layout.safaHall;
     const safaStudents = getBranchStudents(safaBranch);
@@ -967,6 +1089,15 @@ export function populatePalacePeople({
     safaSign.position.set(HQ_X + sh.signPos[0], sh.signPos[1], HQ_Z + sh.signPos[2]);
     parentGroup.add(safaSign);
 
+    const safaBanner = makeBuildingBannerSprite(
+      safaBranch ? safaBranch.name : 'SAFA CHESS UNION',
+      `100-Seat Hall • ${safaStudents.length} / 100 Seated`,
+      '#dc2626',
+      17.0
+    );
+    safaBanner.position.set(HQ_X + sh.cx, 7.6, HQ_Z + sh.cz);
+    parentGroup.add(safaBanner);
+
     const safaCenter = new THREE.Vector3(HQ_X + sh.cx, FY + 1.5, HQ_Z + sh.cz);
     const safaBranchObj = safaBranch || { id: 'br-safa-chess-union', name: 'SAFA CHESS UNION', students: safaStudents };
     const safaPayload = {
@@ -977,6 +1108,7 @@ export function populatePalacePeople({
       worldPos: safaCenter
     };
     tagPick(safaSign, safaPayload);
+    tagPick(safaBanner, safaPayload);
     branchNodes.set(safaBranchObj.id, {
       branchId: safaBranchObj.id,
       branch: safaBranchObj,
@@ -1017,7 +1149,79 @@ export function populatePalacePeople({
     });
   }
 
-  // 3B. Populate the 8 Royal Palace Branch Classrooms
+  // 3B. Populate Dedicated West & East Campus Branch Pavilions (ASHRAQIAN, MATHINA, MAZHAR, GAZZALY, ARAFA)
+  const pavilions = layout.branchPavilions || [];
+  pavilions.forEach((pav, pIdx) => {
+    const matched = pav.key !== 'extra'
+      ? allBranches.find((b) => !usedBranchIds.has(b.id) && new RegExp(pav.key, 'i').test(String(b?.name || '')))
+      : null;
+    if (matched) usedBranchIds.add(matched.id);
+    if (pav.key === 'extra' && !matched) return;
+
+    const brObj = matched || { id: `br-${pav.key}-chess-union`, name: pav.defaultName, students: [] };
+    const pavStudents = getBranchStudents(matched);
+
+    const pavBanner = makeBuildingBannerSprite(
+      brObj.name,
+      `${pavStudents.length} / 20 Seated`,
+      pav.color || '#fbbf24',
+      14.5
+    );
+    pavBanner.position.set(HQ_X + pav.cx, 6.2, HQ_Z + pav.cz);
+    parentGroup.add(pavBanner);
+
+    const pavCenter = new THREE.Vector3(HQ_X + pav.cx, FY + 1.5, HQ_Z + pav.cz);
+    const pavPayload = {
+      type: 'branch_room',
+      branch: brObj,
+      roomIndex: 50 + pIdx,
+      studentCount: pavStudents.length,
+      worldPos: pavCenter
+    };
+    tagPick(pavBanner, pavPayload);
+    branchNodes.set(brObj.id, {
+      branchId: brObj.id,
+      branch: brObj,
+      roomIndex: 50 + pIdx,
+      isPavilion: true,
+      pos: pavCenter,
+      side: pav.side
+    });
+
+    pavStudents.slice(0, pav.seats.length).forEach((stu, sIdx) => {
+      const seat = pav.seats[sIdx];
+      const isSelf = Boolean(highlightStudentId && String(stu.id) === String(highlightStudentId));
+      const shortName = String(stu.name || 'Student').split(/\s+/).slice(0, 2).join(' ');
+      const { group: fig, pickMeshes } = buildSeatedHuman({
+        seed: 400 + pIdx * 23 + sIdx,
+        isOfficial: false,
+        isExecutive: false,
+        isSelfHighlight: isSelf,
+        label: shortName
+      });
+      fig.position.set(HQ_X + seat.x, seat.y, HQ_Z + seat.z);
+      fig.rotation.y = seat.ry;
+      parentGroup.add(fig);
+
+      const worldPos = new THREE.Vector3(HQ_X + seat.x, seat.y + 1.3, HQ_Z + seat.z);
+      const stuPayload = {
+        type: 'student',
+        student: privacyMode
+          ? { id: stu.id, name: stu.name, branchName: brObj.name }
+          : stu,
+        branch: brObj,
+        isSelf,
+        privacyMode,
+        worldPos
+      };
+      pickMeshes.forEach((m) => tagPick(m, stuPayload));
+      studentNodes.set(stu.id, { pos: worldPos, student: stu, branch: brObj, roomIndex: 50 + pIdx });
+    });
+  });
+
+  // 3C. Populate the 8 Head Office Branch Classrooms with remaining Branches (Al Akeela, NCU Online, etc.)
+  const palaceBranches = allBranches.filter((b) => !usedBranchIds.has(b.id));
+  const rooms = layout.branchRooms || [];
   rooms.forEach((room, rIdx) => {
     const br = palaceBranches[rIdx] || null;
     const brStudents = getBranchStudents(br);
