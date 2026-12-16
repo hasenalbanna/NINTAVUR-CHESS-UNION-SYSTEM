@@ -6,6 +6,7 @@
 // 3. Inline 360° Coach Profile & Super Admin Full Coach Editor Modal
 // ==========================================================================
 import { escapeHtml, showToast } from '../utils/helpers.js';
+import { openCoachPublicProfileModal } from './CoachPublicProfileModal.js';
 import { Icon, renderPageHeader, renderEmptyState, bindSafeBackdropClose } from '../utils/uiSystem.js';
 import { renderAdminNameRequestsBannerHtml, bindAdminNameRequestsHandlers, openProfilePhotoCropModal } from '../utils/profileSelfService.js';
 import { COACH_SECTION_STYLES, renderCoachLuxuryCardHtml } from './CoachProfileSection.js';
@@ -536,13 +537,13 @@ export function renderCoachesManagementView(container, store, switchTab) {
     if (typeof switchTab === 'function') switchTab('branches_coaches');
   });
 
-  // Clicking a Coach luxury card opens their 360° Coach Profile
+  // Clicking a Coach luxury card opens their FIDE-Style Public Profile & Portfolio (with Edit Portfolio for Super Admin)
   container.querySelectorAll('.ncu-coa-lux-card').forEach(card => {
     card.addEventListener('click', (e) => {
       if (e.target.closest('button, a')) return;
       const cid = card.dataset.id || card.dataset.coachId;
-      if (cid && typeof switchTab === 'function') {
-        switchTab('branches_coaches', { coachId: cid });
+      if (cid) {
+        openCoachPublicProfileModal(cid, store);
       }
     });
   });

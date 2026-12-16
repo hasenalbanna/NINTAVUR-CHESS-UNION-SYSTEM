@@ -6,6 +6,7 @@
 import { escapeHtml } from '../utils/helpers.js';
 import { Icon, renderEmptyState } from '../utils/uiSystem.js';
 import { COACH_SECTION_STYLES } from './CoachProfileSection.js';
+import { openCoachPublicProfileModal } from './CoachPublicProfileModal.js';
 
 let coachSearchQuery = '';
 let selectedCoachBranchId = 'ALL';
@@ -29,7 +30,7 @@ function renderDirectoryCoachCardHtml(c, branches) {
   const qualifications = String(c.qualifications || '').trim();
 
   return `
-    <article class="ncu-coa-lux-card ncu-coa-dir-card" aria-label="${escapeHtml(c.name)} coach details">
+    <article class="ncu-coa-lux-card ncu-coa-dir-card" data-coach-id="${escapeHtml(c.id)}" role="button" tabindex="0" aria-label="View ${escapeHtml(c.name)} FIDE profile">
       <div class="ncu-coa-lux-left">
         <div>
           <div class="ncu-coa-lux-brand">Nintavur Chess Union · Floor ${floorNum}</div>
@@ -47,6 +48,9 @@ function renderDirectoryCoachCardHtml(c, branches) {
             ${expYears > 0 ? `<div class="ncu-coa-lux-line">${Icon('clock', { size: 11 })}<span>${expYears} ${expYears === 1 ? 'Year' : 'Years'} Experience</span></div>` : ''}
             ${qualifications ? `<div class="ncu-coa-lux-line">${Icon('award', { size: 11 })}<span>${escapeHtml(qualifications)}</span></div>` : ''}
           </div>
+        </div>
+        <div style="margin-top:8px;font-size:11px;font-weight:800;color:#e2c179;display:inline-flex;align-items:center;gap:4px;">
+          <span>View Full FIDE Profile &amp; Tournaments →</span>
         </div>
       </div>
 
@@ -99,8 +103,8 @@ export function renderNcuCoachesView(container, store) {
         min-width: 0;
       }
       .ncu-cd-root *, .ncu-cd-root *::before, .ncu-cd-root *::after { box-sizing: border-box; }
-      .ncu-coa-dir-card { cursor: default !important; }
-      .ncu-coa-dir-card:hover { transform: none !important; box-shadow: 0 14px 32px rgba(2, 6, 23, 0.28) !important; border-color: rgba(181, 148, 91, 0.5) !important; }
+      .ncu-coa-dir-card { cursor: pointer !important; transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease !important; }
+      .ncu-coa-dir-card:hover { transform: translateY(-3px) !important; box-shadow: 0 18px 36px rgba(2, 6, 23, 0.36) !important; border-color: rgba(251, 191, 36, 0.72) !important; }
       .ncu-cd-filter-bar {
         display: flex;
         gap: 10px;
@@ -189,5 +193,16 @@ export function renderNcuCoachesView(container, store) {
   container.querySelector('#cd-branch-select')?.addEventListener('change', (e) => {
     selectedCoachBranchId = e.target.value || 'ALL';
     renderNcuCoachesView(container, store);
+  });
+
+  container.querySelectorAll('.ncu-coa-dir-card[data-coach-id]').forEach((card) => {
+    const open = () => openCoachPublicProfileModal(card.dataset.coachId, store);
+    card.addEventListener('click', open);
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        open();
+      }
+    });
   });
 }

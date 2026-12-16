@@ -7,6 +7,7 @@
 import { esc } from '../utils/three-helpers.js';
 import { TOWER_FLOOR_DEFS, inferFloorFromPost } from '../services/campusApi.js';
 import { Icon } from '../../utils/uiSystem.js';
+import { openCoachPublicProfileModal } from '../../components/CoachPublicProfileModal.js';
 
 const OFFICIAL_POSTS = [
   'President',
@@ -465,8 +466,15 @@ export function createCampusUI(root, api) {
       ${official.fideId ? `<div class="c3-stat-box"><small>FIDE ID</small><b>${esc(official.fideId)}</b></div>` : ''}
     `;
 
-    $('c3-dr-foot').innerHTML = `<button class="c3-primary-btn" id="c3-off-pub-close">Close</button>`;
+    $('c3-dr-foot').innerHTML = `
+      <button class="c3-sec-btn" id="c3-off-pub-close">Close</button>
+      <button class="c3-primary-btn" id="c3-off-pub-fide">Full FIDE Profile →</button>
+    `;
     $('c3-off-pub-close').onclick = closeDrawer;
+    $('c3-off-pub-fide').onclick = () => {
+      const st = typeof window !== 'undefined' ? (window.__store || window.__ttsStore) : null;
+      if (st) openCoachPublicProfileModal(official.id, st);
+    };
     drawerEl.classList.add('open');
     drawerEl.setAttribute('aria-hidden', 'false');
   }

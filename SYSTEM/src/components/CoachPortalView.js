@@ -7,6 +7,7 @@ import { escapeHtml, formatCurrency } from '../utils/helpers.js';
 import { Icon, renderBadge, renderEmptyState } from '../utils/uiSystem.js';
 import { getStudentMonthlyAttendanceData, formatYmLabel } from '../utils/academyMetrics.js';
 import { openPortalEditProfileModal, openNameChangeRequestModal, getPortalHeroGradient } from '../utils/profileSelfService.js';
+import { openCoachPublicProfileModal } from './CoachPublicProfileModal.js';
 import { openChangePasswordModal } from './ChangePasswordModal.js';
 import {
   PORTAL_ANALYTICS_STYLES,
@@ -348,6 +349,9 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
             </a>
           ` : ''}
           ${coach ? `
+            <button type="button" id="cp-fide-portfolio-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="border-color:rgba(217,119,6,0.45);color:#d97706;">
+              ${Icon('trophy', { size: 14 })}<span>FIDE Profile &amp; Portfolio</span>
+            </button>
             <button type="button" id="cp-jump-students-btn" class="ds-btn ds-btn-secondary ds-btn-sm">
               ${Icon('users', { size: 14 })}<span>My Students (${myStudents.length})</span>
             </button>
@@ -481,6 +485,9 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
     });
   };
 
+  container.querySelector('#cp-fide-portfolio-btn')?.addEventListener('click', () => {
+    if (coach) openCoachPublicProfileModal(coach.id, store);
+  });
   container.querySelector('#cp-edit-profile-btn')?.addEventListener('click', openCoachEdit);
   container.querySelector('#cp-hero-photo-btn')?.addEventListener('click', openCoachEdit);
   container.querySelector('#cp-req-name-btn')?.addEventListener('click', openCoachNameReq);
