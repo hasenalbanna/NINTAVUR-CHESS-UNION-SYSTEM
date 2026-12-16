@@ -15,7 +15,6 @@ import {
 import { openInvoiceModal } from './InvoiceModal.js';
 import { openStudentExcelImportModal } from './StudentExcelImportModal.js';
 import { getStudentFeeMonthEntries, getStudentMonthlyAttendanceData, formatYmLabel } from '../utils/academyMetrics.js';
-import { mountBranchLocationMap } from './BranchLocationMap.js';
 
 let _branchMapTeardown = null;
 
@@ -1659,53 +1658,53 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           </div>
           ` : ''}
 
-          <!-- Compact Glassmorphism Branches Directory Grid (2 per row on mobile, auto-fit on desktop) -->
-          <div class="NCU-branch-grid">
+          <!-- Neutral Tokenized Branches Directory Grid -->
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;">
             ${branches.map((b, idx) => {
-              const theme = BRANCH_CARD_THEMES[idx % BRANCH_CARD_THEMES.length];
+              const dotPalette = ['#2456c9', '#137a48', '#8a5a00', '#c02b22', '#7c3aed', '#0284c7', '#db2777', '#0f766e'];
+              const dotColor = dotPalette[idx % dotPalette.length];
               const bStudents = students.filter(s => s.branchId === b.id || s.branchName === b.name);
               const bCoaches = coaches.filter(c => c.branchId === b.id);
               const avgAtt = bStudents.length ? Math.round(bStudents.reduce((a, s) => a + (Number(s.attendancePct) || 0), 0) / bStudents.length) : 100;
-              const cityLabel = b.city || (b.address ? b.address.split(',').pop().trim() : 'Sri Lanka');
+              const isPinned = Number.isFinite(Number(b.locationLat)) && Number.isFinite(Number(b.locationLng)) && (Number(b.locationLat) !== 0 || Number(b.locationLng) !== 0);
+              const cityLabel = isPinned
+                ? (b.city || b.address || 'Nintavur, Sri Lanka')
+                : 'Location not set';
               return `
-                <div class="NCU-branch-glass-card br-card-clickable" data-id="${escapeHtml(b.id)}" style="background-color:${theme.c1};border-color:${theme.border};" title="Click to enter ${escapeHtml(b.name)}">
-                  ${renderChessBackdropSvg(theme, `br${idx}`)}
-                  <div class="NCU-branch-glass-inner">
-                    <!-- Top Row: Code Badge + Attendance + Compact Edit/Delete -->
-                    <div class="NCU-br-top-row">
-                      <span class="NCU-br-code ds-num">${escapeHtml(b.code || 'BR')}</span>
-                      <div class="NCU-br-actions" onclick="event.stopPropagation()">
-                        <span class="NCU-br-att ds-num">${avgAtt}%</span>
-                        <button type="button" class="NCU-br-icon-btn br-add-stu-btn" data-id="${escapeHtml(b.id)}" title="Add student to this branch" aria-label="Add student to branch" style="background:rgba(16,185,129,0.34);border-color:rgba(110,231,183,0.55);">${Icon('user-plus', { size: 12 })}</button>
-                        <button type="button" class="NCU-br-icon-btn br-settings-btn" data-id="${escapeHtml(b.id)}" title="Branch settings &amp; monthly hours" aria-label="Branch settings">${Icon('settings', { size: 12 })}</button>
-                        <button type="button" class="NCU-br-icon-btn br-edit-btn" data-id="${escapeHtml(b.id)}" title="Edit branch" aria-label="Edit branch">${Icon('edit', { size: 12 })}</button>
-                        <button type="button" class="NCU-br-icon-btn NCU-br-icon-del br-del-btn" data-id="${escapeHtml(b.id)}" title="Delete branch" aria-label="Delete branch">${Icon('trash', { size: 12 })}</button>
-                      </div>
+                <div class="ui-card br-card-clickable" data-id="${escapeHtml(b.id)}" style="padding:18px;display:flex;flex-direction:column;gap:14px;cursor:pointer;transition:border-color 160ms ease;" title="Click to open ${escapeHtml(b.name)}">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                    <span style="display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--text-secondary);">
+                      <span style="width:10px;height:10px;border-radius:9999px;background:${dotColor};flex-shrink:0;"></span>
+                      <span>${escapeHtml(b.code || 'BR')} · ${avgAtt}% att</span>
+                    </span>
+                    <div style="display:inline-flex;align-items:center;gap:6px;" onclick="event.stopPropagation()">
+                      <button type="button" class="ui-btn ui-btn--secondary ui-btn--icon br-add-stu-btn" data-id="${escapeHtml(b.id)}" title="Add student to branch" aria-label="Add student">${Icon('user-plus', { size: 15 })}</button>
+                      <button type="button" class="ui-btn ui-btn--secondary ui-btn--icon br-settings-btn" data-id="${escapeHtml(b.id)}" title="Branch settings" aria-label="Branch settings">${Icon('settings', { size: 15 })}</button>
+                      <button type="button" class="ui-btn ui-btn--secondary ui-btn--icon br-edit-btn" data-id="${escapeHtml(b.id)}" title="Edit branch" aria-label="Edit branch">${Icon('edit', { size: 15 })}</button>
+                      <button type="button" class="ui-btn ui-btn--secondary ui-btn--icon br-del-btn" data-id="${escapeHtml(b.id)}" title="Delete branch" aria-label="Delete branch" style="color:var(--danger);">${Icon('trash', { size: 15 })}</button>
                     </div>
+                  </div>
 
-                    <!-- Center: Branch Title + Location + Head Coach -->
-                    <div class="NCU-br-body">
-                      <h4 class="NCU-br-title">${escapeHtml(b.name)}</h4>
-                      <div class="NCU-br-meta">
-                        <span class="NCU-br-meta-line">${Icon('map-pin', { size: 11 })}<span>${escapeHtml(cityLabel)}</span></span>
-                        <span class="NCU-br-meta-line">${Icon('award', { size: 11 })}<span>${escapeHtml(b.headCoachName || 'Head Coach')}</span></span>
-                      </div>
+                  <div>
+                    <h4 style="margin:0;font-size:18px;font-weight:600;color:var(--text-primary);line-height:1.25;">${escapeHtml(b.name)}</h4>
+                    <div style="display:flex;flex-direction:column;gap:4px;margin-top:6px;font-size:13px;color:var(--text-secondary);">
+                      <span style="display:inline-flex;align-items:center;gap:6px;">${Icon('map-pin', { size: 13 })}<span>${escapeHtml(cityLabel)}</span></span>
+                      <span style="display:inline-flex;align-items:center;gap:6px;">${Icon('award', { size: 13 })}<span>${escapeHtml(b.headCoachName || 'Head Coach')}</span></span>
                     </div>
+                  </div>
 
-                    <!-- Bottom: Frosted 3-Stat Glass Strip -->
-                    <div class="NCU-br-stats ds-num">
-                      <div class="NCU-br-stat-pill">
-                        <span class="NCU-br-stat-val">${bStudents.length}/${b.capacity || 32}</span>
-                        <span class="NCU-br-stat-lbl">${Icon('users', { size: 10 })}Stu</span>
-                      </div>
-                      <div class="NCU-br-stat-pill">
-                        <span class="NCU-br-stat-val">${bCoaches.length}</span>
-                        <span class="NCU-br-stat-lbl">${Icon('user', { size: 10 })}Coach</span>
-                      </div>
-                      <div class="NCU-br-stat-pill">
-                        <span class="NCU-br-stat-val">${b.tablePairs || 6}</span>
-                        <span class="NCU-br-stat-lbl">${Icon('grid', { size: 10 })}Brd</span>
-                      </div>
+                  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding-top:12px;border-top:1px solid var(--border);">
+                    <div style="background:var(--surface-raised);border-radius:14px;padding:8px 10px;">
+                      <div style="font-size:13px;color:var(--text-secondary);">Students</div>
+                      <div class="ui-num" style="font-size:16px;font-weight:600;color:var(--text-primary);margin-top:2px;">${bStudents.length}/${b.capacity || 32}</div>
+                    </div>
+                    <div style="background:var(--surface-raised);border-radius:14px;padding:8px 10px;">
+                      <div style="font-size:13px;color:var(--text-secondary);">Coaches</div>
+                      <div class="ui-num" style="font-size:16px;font-weight:600;color:var(--text-primary);margin-top:2px;">${bCoaches.length}</div>
+                    </div>
+                    <div style="background:var(--surface-raised);border-radius:14px;padding:8px 10px;">
+                      <div style="font-size:13px;color:var(--text-secondary);">Boards</div>
+                      <div class="ui-num" style="font-size:16px;font-weight:600;color:var(--text-primary);margin-top:2px;">${b.tablePairs || 6}</div>
                     </div>
                   </div>
                 </div>
@@ -3725,12 +3724,21 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
   if (activeSubTab === 'branches') {
     const mapHost = container.querySelector('#bc-nintavur-map-root');
     if (mapHost) {
-      _branchMapTeardown = mountBranchLocationMap(mapHost, {
-        store,
-        branches,
-        selectedBranchId,
-        canEdit: store.currentUser?.role !== 'viewer',
-        compact: false
+      mapHost.innerHTML = `<div class="ui-card" style="padding:16px;"><div class="ui-skeleton" style="height:320px;border-radius:18px;"></div></div>`;
+      import('./BranchLocationMap.js').then(({ mountBranchLocationMap }) => {
+        if (!mapHost.isConnected) return;
+        if (_branchMapTeardown) { try { _branchMapTeardown(); } catch (_) {} }
+        _branchMapTeardown = mountBranchLocationMap(mapHost, {
+          store,
+          branches,
+          selectedBranchId,
+          canEdit: store.currentUser?.role !== 'viewer',
+          compact: false
+        });
+      }).catch((err) => {
+        if (mapHost.isConnected) {
+          mapHost.innerHTML = `<div class="ui-card" style="padding:16px;color:var(--danger);">Unable to load 3D map: ${escapeHtml(err?.message || 'Error')}</div>`;
+        }
       });
     }
     container.querySelector('#br-toggle-form-btn')?.addEventListener('click', () => {

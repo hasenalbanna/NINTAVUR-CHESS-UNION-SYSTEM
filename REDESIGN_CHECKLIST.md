@@ -1,7 +1,7 @@
 # Nintavur Chess Union — Full Visual Redesign Audit & Checklist
 
-> **Status:** Phase 2 (Tokens & Theme Engine), Phase 3 (Core Shell & Primitives), and Sample Page (**Dashboard**) implemented on branch `ui-redesign` and verified with `npm run build` (exit `0`). Pending live browser Light/Dark visual check & user approval before continuing to remaining pages.  
-> **Scope:** Visual redesign only. Zero changes to business logic, Cloudflare Worker APIs, D1 database, routes, auth, state management, validation, or permissions.
+> **Status:** Updated with free 3D MapLibre map (OpenFreeMap Liberty), Certificates Studio loading/error boundary & token restyle, Dashboard Monthly trend bar fix, Coach FIDE/Lichess/Chess.com/FOA links & Leadership Roles, neutral Branch cards, enlarged Calendar, single-primary-button POS, and global avatar initials fallback. **Pages remain unchecked below until visually verified in both Light & Dark modes.**  
+> **Scope:** Visual redesign + requested map/coach profile additions. Zero changes to billing logic, Cloudflare Worker APIs, D1 schema, auth, or permissions.
 
 ---
 

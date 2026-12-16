@@ -168,6 +168,39 @@ html.dark-theme {
   --ds-accent-soft: rgba(244, 244, 246, 0.12);
 }
 
+/* Global Typography Override: Replace any legacy serif / all-caps headings with Inter Tight */
+.erp-viewport h1,
+.erp-viewport h2,
+.erp-viewport h3,
+.erp-viewport .ds-page-title,
+.erp-viewport .ds-section-title,
+.erp-viewport .erp-page-title {
+  font-family: var(--font-sans) !important;
+  text-transform: none !important;
+}
+
+/* Minimum 40px touch height for primary form controls & buttons */
+.ds-btn:not(.ds-btn-icon),
+.ds-input,
+.ds-select {
+  min-height: 40px;
+  font-size: 13.5px;
+}
+
+/* Safe Avatar Initials Fallback Utility */
+.ui-avatar-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  background: var(--action-bg);
+  color: var(--action-text);
+  font-weight: 600;
+  font-size: 13px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -565,7 +598,7 @@ button.ui-stat-pill:focus-visible {
 }
 .ui-bar-track {
   width: 100%;
-  flex: 1;
+  height: 146px;
   border-radius: var(--radius-pill);
   background: var(--surface-raised);
   display: flex;
@@ -579,13 +612,15 @@ button.ui-stat-pill:focus-visible {
   border-radius: var(--radius-pill);
   background: var(--input);
   transition: height var(--transition), background var(--transition);
-  min-height: 12%;
+  min-height: 14px;
 }
-.ui-bar-fill.is-highlight {
+.ui-bar-fill.is-highlight,
+.ui-bar-fill.is-active {
   background: var(--action-bg);
 }
-.ui-bar-lbl {
-  font-size: 11px;
+.ui-bar-lbl,
+.ui-bar-label {
+  font-size: 13px;
   font-weight: 500;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;

@@ -83,49 +83,43 @@ export function renderShopSales(container, store) {
 
     container.innerHTML = `
       <div class="NCU-pos-shell" style="display: flex; flex-direction: column; min-height: calc(100vh - 84px);">
-        <!-- Slim Single-Row POS Header Bar -->
-        <div class="erp-card" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.55rem; padding: 0.45rem 0.75rem; flex-wrap: wrap; gap: 0.5rem; border: 1px solid var(--ds-border); background: var(--ds-surface); flex: 0 0 auto;">
-          <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; min-width: 0; flex: 1 1 auto;">
-            <div style="width: 30px; height: 30px; border-radius: 8px; background: var(--ds-accent, #0f172a); color: var(--ds-btn-primary-text, #ffffff); display: flex; align-items: center; justify-content: center; flex-shrink: 0;" class="page-icon">
-              ${PREMIUM_ICONS.cart(16, 'currentColor')}
-            </div>
-            <h2 style="font-size: 0.94rem; font-weight: 800; color: var(--ds-text); margin: 0; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap;">Academy Fee &amp; Shop POS</h2>
-            <select id="cx-invoice-category" class="erp-select" style="font-size: 0.75rem; padding: 2px 8px; height: 28px; width: 170px; max-width: 100%; font-weight: 700; color: var(--ds-text); border-color: var(--ds-border-strong); background: var(--ds-surface-2); border-radius: 7px;">
+        <!-- Clean POS Header Bar (No duplicate primary button) -->
+        <div class="ui-card" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding: 14px 18px; flex-wrap: wrap; gap: 10px;">
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; flex: 1 1 auto;">
+            <span class="ui-list-icon">${PREMIUM_ICONS.cart(16, 'currentColor')}</span>
+            <h1 style="font-size: 20px; font-weight: 600; color: var(--text-primary); margin: 0; letter-spacing: -0.02em; white-space: nowrap;">Fee billing &amp; POS</h1>
+            <select id="cx-invoice-category" class="ui-select" style="width: auto; min-width: 170px; min-height: 40px; font-size: 13.5px; font-weight: 600;">
               ${(store.categories || []).map(cat => `
                 <option value="${cat.id}" ${cat.id === selectedCategory ? 'selected' : ''}>
                   ${cat.name}${cat.codePrefix ? ' (' + cat.codePrefix + ')' : ''}
                 </option>
               `).join('')}
             </select>
-            <span style="font-size: 0.68rem; font-weight: 700; color: var(--ds-text-muted); background: var(--ds-surface-2); border: 1px solid var(--ds-border); padding: 3px 9px; border-radius: 999px; white-space: nowrap;">&#9673; Auto-CRM</span>
           </div>
 
-          <div class="pos-header-actions" style="display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; flex-shrink: 0;">
-            <button id="quick-clear-btn" class="erp-btn erp-btn-outline" style="color: var(--ds-text-muted); border-color: var(--ds-border-strong); gap: 0.3rem; padding: 0.32rem 0.65rem; font-size: 0.74rem; height: 30px;">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
-              New / Clear
+          <div class="pos-header-actions" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex-shrink: 0;">
+            <button id="quick-clear-btn" type="button" class="ui-btn ui-btn--secondary">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+              <span>New / Clear</span>
             </button>
-            <button id="pos-preview-invoice-top-btn" type="button" class="erp-btn erp-btn-outline" style="border: 1px solid var(--ds-border-strong); color: var(--ds-text); background: var(--ds-surface-2); font-weight: 700; gap: 0.3rem; padding: 0.32rem 0.7rem; border-radius: 7px; display: inline-flex; align-items: center; cursor: pointer; font-size: 0.74rem; height: 30px;" title="Preview live A4 student fee receipt">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-              Preview
+            <button id="pos-preview-invoice-top-btn" type="button" class="ui-btn ui-btn--secondary" title="Preview live A4 student fee receipt">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+              <span>Preview</span>
             </button>
-            <button id="pos-quick-whatsapp-top-btn" type="button" class="erp-btn" style="background: #25D366; color: #ffffff; border: none; padding: 0 0.6rem; border-radius: 7px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; height: 30px;" title="Send Live Receipt to Parent via WhatsApp">
-              ${getWhatsAppIconSvg(14, '#ffffff')}
-            </button>
-            <button id="complete-sale-top-btn" class="erp-btn erp-btn-primary" style="gap: 0.35rem; padding: 0.32rem 0.85rem; font-size: 0.76rem; height: 30px; font-weight: 800;">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
-              Complete &amp; Print
+            <button id="pos-quick-whatsapp-top-btn" type="button" class="ui-btn ui-btn--secondary ui-btn--icon" style="background: #137a48; color: #ffffff; border-color: #137a48;" title="Send Live Receipt to Parent via WhatsApp" aria-label="Send via WhatsApp">
+              ${getWhatsAppIconSvg(16, '#ffffff')}
             </button>
           </div>
         </div>
 
-        <!-- Single-View 2-Column POS Cockpit (Left: Student + Catalog/Items | Right: Full-Height Payment & Totals) -->
-        <div class="pk-pos-bottom-split" style="display: grid; grid-template-columns: ${isSidePreviewOpen ? 'minmax(0, 1.35fr) 320px 0.85fr' : 'minmax(0, 1.7fr) 335px'}; gap: 0.6rem; align-items: stretch; flex: 1 1 auto;">
+        <!-- 2-Column POS Layout: Left (Customer + Items) | Right (Sticky Payment & Summary) -->
+        <div class="pk-pos-bottom-split" style="display: grid; grid-template-columns: ${isSidePreviewOpen ? 'minmax(0, 1.35fr) 340px 0.85fr' : 'minmax(0, 1.65fr) 360px'}; gap: 14px; align-items: start; flex: 1 1 auto;">
           
-          <div style="display: flex; flex-direction: column; gap: 0.6rem; min-width: 0;">
+          <div style="display: flex; flex-direction: column; gap: 14px; min-width: 0;">
             
-            <!-- Card 1: Compact Student & Fee Receipt Details -->
-            <div class="erp-card" style="padding: 0.6rem 0.8rem; border: 1px solid var(--ds-border); background: var(--ds-surface); box-shadow: var(--ds-shadow-xs);">
+            <!-- Section 1: Customer & Receipt Details -->
+            <div class="ui-card" style="padding: 16px 18px;">
+              <div style="font-size: 16px; font-weight: 600; color: var(--text-primary); margin-bottom: 10px;">1. Customer</div>
 
               <!-- Row 1: Receipt #, Date, Student Name, Parent Phone -->
               <style>
@@ -383,8 +377,9 @@ export function renderShopSales(container, store) {
             </div>
           </div>
 
-          <!-- RIGHT COLUMN: Card 3 (Payment Method, Summary Charges & Complete Sale) -->
-          <div class="erp-card" style="padding: 0.7rem 0.85rem; border: 1px solid var(--ds-border); background: var(--ds-surface); box-shadow: var(--ds-shadow-xs); display: flex; flex-direction: column; gap: 0.6rem;">
+          <!-- RIGHT COLUMN: Sticky Section 3 (Payment & Summary + Single Primary Complete & Print) -->
+          <div class="ui-card" style="position: sticky; top: 72px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px;">
+              <div style="font-size: 16px; font-weight: 600; color: var(--text-primary);">3. Payment &amp; summary</div>
               
               <!-- Row 1: Service / Transport & Advance Paid -->
               <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem;">
@@ -457,24 +452,24 @@ export function renderShopSales(container, store) {
                 </div>
               </div>
 
-              <!-- Row 4: Action Buttons (Matches Reference Layout) -->
-              <div style="display: flex; flex-direction: column; gap: 0.45rem; margin-top: auto;">
-                <div style="display: flex; gap: 0.4rem; align-items: stretch;">
-                  <button id="complete-and-print-btn" class="erp-btn erp-btn-primary" style="flex: 1; border-radius: 8px; padding: 0.6rem 0.8rem; font-size: 0.85rem; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 0.4rem; cursor: pointer;">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
-                    Complete &amp; Print Receipt
+              <!-- Row 4: Action Buttons (Single Primary Complete & Print) -->
+              <div style="display: flex; flex-direction: column; gap: 8px; margin-top: auto;">
+                <div style="display: flex; gap: 8px; align-items: stretch;">
+                  <button id="complete-and-print-btn" type="button" class="ui-btn ui-btn--primary" style="flex: 1; min-height: 44px; font-size: 14px;">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+                    <span>Complete &amp; Print</span>
                   </button>
-                  <button id="pos-quick-whatsapp-bottom-btn" type="button" class="erp-btn" style="background: #25D366; color: #ffffff; border: none; border-radius: 8px; padding: 0.6rem 0.85rem; font-weight: 700; display: flex; align-items: center; justify-content: center; cursor: pointer;" title="Send Live Receipt to Parent via WhatsApp">
+                  <button id="pos-quick-whatsapp-bottom-btn" type="button" class="ui-btn ui-btn--secondary ui-btn--icon" style="min-height: 44px; width: 44px; background: #137a48; color: #ffffff; border-color: #137a48;" title="Send Live Receipt to Parent via WhatsApp" aria-label="WhatsApp Receipt">
                     ${getWhatsAppIconSvg(17, '#ffffff')}
                   </button>
                 </div>
 
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem;">
-                  <button id="pos-preview-invoice-bottom-btn" type="button" class="erp-btn erp-btn-outline" style="border: 1px solid var(--ds-border-strong); color: var(--ds-text); background: var(--ds-surface-2); font-weight: 700; font-size: 0.78rem; padding: 0.45rem 0.6rem; border-radius: 8px; display: flex; align-items: center; justify-content: center; gap: 0.35rem; cursor: pointer;" title="Preview live A4 receipt">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                    Preview Receipt
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                  <button id="pos-preview-invoice-bottom-btn" type="button" class="ui-btn ui-btn--secondary" title="Preview live A4 receipt">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                    <span>Preview</span>
                   </button>
-                  <button id="pos-quick-sms-bottom-btn" type="button" class="erp-btn erp-btn-outline" style="border: 1px solid var(--ds-border-strong); color: var(--ds-text); background: var(--ds-surface-2); font-weight: 700; font-size: 0.78rem; padding: 0.45rem 0.6rem; border-radius: 8px; display: flex; align-items: center; justify-content: center; gap: 4px; cursor: pointer;" title="Send SMS Receipt to Student/Parent">
+                  <button id="pos-quick-sms-bottom-btn" type="button" class="ui-btn ui-btn--secondary" title="Send SMS Receipt to Student/Parent">
                     ${Icon('message-square', { size: 14 })}<span>SMS Receipt</span>
                   </button>
                 </div>

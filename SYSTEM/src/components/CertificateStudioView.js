@@ -107,12 +107,43 @@ function renderCertificateToCanvas(img, {
 export function renderCertificateStudioView(container, store) {
   if (!container || !store) return;
 
+  // Immediate loading skeleton before synchronous canvas template generation
+  container.innerHTML = `
+    <div style="padding:16px;max-width:1360px;margin:0 auto;display:flex;flex-direction:column;gap:16px;">
+      <div class="ui-skeleton" style="height:48px;width:280px;border-radius:14px;"></div>
+      <div style="display:grid;grid-template-columns:minmax(0,1.45fr) 390px;gap:16px;">
+        <div class="ui-skeleton" style="height:420px;border-radius:24px;"></div>
+        <div class="ui-skeleton" style="height:420px;border-radius:24px;"></div>
+      </div>
+    </div>
+  `;
+
+  const renderFatalError = (err) => {
+    container.innerHTML = `
+      <div style="padding:24px;max-width:640px;margin:24px auto;">
+        <div class="ui-card" style="text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px;">
+          <h2 class="ui-section-title" style="margin:0;">Unable to load Certificate studio</h2>
+          <p class="ui-caption" style="margin:0;font-size:14px;">${escapeHtml(err?.message || 'An unexpected rendering error occurred.')}</p>
+          <button type="button" id="cs-fatal-retry" class="ui-btn ui-btn--primary">Retry</button>
+        </div>
+      </div>
+    `;
+    container.querySelector('#cs-fatal-retry')?.addEventListener('click', () => renderCertificateStudioView(container, store));
+  };
+
+  let templateUrl = '';
+  let templateImg = new Image();
+  try {
+    templateUrl = createDefaultTemplateDataUrl();
+    templateImg.src = templateUrl;
+  } catch (err) {
+    console.error('[CertificateStudio] Template init failed:', err);
+    renderFatalError(err);
+    return;
+  }
+
   const branches = Array.isArray(store.branches) ? store.branches.filter(Boolean) : [];
   const allStudents = Array.isArray(store.customers) ? store.customers.filter(s => s && s.name && !s.deleted) : [];
-
-  let templateUrl = createDefaultTemplateDataUrl();
-  let templateImg = new Image();
-  templateImg.src = templateUrl;
 
   let sourceMode = 'students'; // 'students' | 'custom'
   let branchFilter = 'ALL';
@@ -187,27 +218,27 @@ export function renderCertificateStudioView(container, store) {
     const activeH = getHolderByKey(activeHolderKey);
 
     container.innerHTML = `
-      <div style="padding:14px 18px 80px;max-width:1360px;margin:0 auto;display:flex;flex-direction:column;gap:14px;font-family:'Inter',system-ui,sans-serif;">
+      <div style="padding:14px 18px 80px;max-width:1360px;margin:0 auto;display:flex;flex-direction:column;gap:16px;font-family:var(--font-sans);">
         <!-- Header -->
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;">
           <div>
-            <h1 style="margin:0;font-size:22px;font-weight:900;color:var(--ds-text);">🏆 Certificate Generator &amp; Student Achievements Studio</h1>
-            <p class="ds-caption" style="margin:3px 0 0;">Upload a certificate template image, drag the <strong>Name Text Holder</strong> onto the template, and auto-generate &amp; award certificates to all students.</p>
+            <h1 class="ui-page-title">Certificate <span class="ui-page-title-muted">studio</span></h1>
+            <p class="ui-caption" style="margin:6px 0 0;font-size:14px;">Upload a certificate template, drag the <strong>Name holder</strong> onto the stage, and generate or award certificates to students.</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <label class="ds-btn ds-btn-secondary ds-btn-sm" style="cursor:pointer;">
-              ${Icon('upload', { size: 14 })}<span>Upload Certificate Template</span>
+            <label class="ui-btn ui-btn--secondary" style="cursor:pointer;">
+              ${Icon('upload', { size: 15 })}<span>Upload template</span>
               <input type="file" id="cs-tpl-upload" accept="image/*" style="display:none;" />
             </label>
-            <button type="button" id="cs-download-one" class="ds-btn ds-btn-secondary ds-btn-sm" ${queue.length === 0 ? 'disabled' : ''}>
-              ${Icon('download', { size: 14 })}<span>Download Preview PNG</span>
+            <button type="button" id="cs-download-one" class="ui-btn ui-btn--secondary" ${queue.length === 0 ? 'disabled' : ''}>
+              ${Icon('download', { size: 15 })}<span>Preview PNG</span>
             </button>
-            <button type="button" id="cs-download-all" class="ds-btn ds-btn-primary ds-btn-sm" ${queue.length === 0 ? 'disabled' : ''}>
-              ${Icon('download', { size: 14 })}<span>Generate &amp; Download All (${queue.length})</span>
+            <button type="button" id="cs-download-all" class="ui-btn ui-btn--primary" ${queue.length === 0 ? 'disabled' : ''}>
+              ${Icon('download', { size: 15 })}<span>Download all (${queue.length})</span>
             </button>
             ${sourceMode === 'students' ? `
-              <button type="button" id="cs-award-students" class="ds-btn ds-btn-sm" style="background:linear-gradient(135deg,#059669,#10b981);color:#fff;border:none;font-weight:800;" ${queue.length === 0 ? 'disabled' : ''}>
-                🏆 Award to ${queue.length} Student Profile${queue.length === 1 ? '' : 's'}
+              <button type="button" id="cs-award-students" class="ui-btn ui-btn--secondary" style="border-color:var(--success);color:var(--success);" ${queue.length === 0 ? 'disabled' : ''}>
+                ${Icon('award', { size: 15 })}<span>Award to ${queue.length} student${queue.length === 1 ? '' : 's'}</span>
               </button>
             ` : ''}
           </div>
@@ -215,22 +246,22 @@ export function renderCertificateStudioView(container, store) {
 
         <div style="display:grid;grid-template-columns:minmax(0,1.45fr) 390px;gap:16px;align-items:start;" class="cs-studio-grid">
           <!-- LEFT: Interactive Drag-and-Drop Certificate Stage -->
-          <div class="ds-card" style="padding:14px;display:flex;flex-direction:column;gap:12px;">
+          <div class="ui-card" style="padding:16px;display:flex;flex-direction:column;gap:14px;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-              <div style="font-size:12px;font-weight:800;color:var(--ds-text);">
-                Interactive Template Stage <span class="ds-caption">(Drag text boxes directly to position)</span>
+              <div style="font-size:15px;font-weight:600;color:var(--text-primary);">
+                Interactive template stage <span class="ui-caption">(drag text boxes directly)</span>
               </div>
-              <div style="display:flex;align-items:center;gap:6px;">
-                <button type="button" id="cs-prev-rec" class="ds-btn ds-btn-secondary ds-btn-sm" ${queue.length <= 1 ? 'disabled' : ''}>◀</button>
-                <span style="font-size:12px;font-weight:700;color:var(--ds-text);min-width:110px;text-align:center;">
-                  ${queue.length ? `${previewIndex + 1} / ${queue.length} · ${escapeHtml(currentRec.name.slice(0, 16))}` : 'Sample Preview'}
+              <div style="display:flex;align-items:center;gap:8px;">
+                <button type="button" id="cs-prev-rec" class="ui-btn ui-btn--secondary ui-btn--icon" ${queue.length <= 1 ? 'disabled' : ''} aria-label="Previous recipient">◀</button>
+                <span style="font-size:13px;font-weight:600;color:var(--text-primary);min-width:120px;text-align:center;">
+                  ${queue.length ? `${previewIndex + 1} / ${queue.length} · ${escapeHtml(currentRec.name.slice(0, 16))}` : 'Sample preview'}
                 </span>
-                <button type="button" id="cs-next-rec" class="ds-btn ds-btn-secondary ds-btn-sm" ${queue.length <= 1 ? 'disabled' : ''}>▶</button>
+                <button type="button" id="cs-next-rec" class="ui-btn ui-btn--secondary ui-btn--icon" ${queue.length <= 1 ? 'disabled' : ''} aria-label="Next recipient">▶</button>
               </div>
             </div>
 
             <!-- Interactive Stage Wrapper -->
-            <div id="cs-stage" style="position:relative;width:100%;border-radius:12px;overflow:hidden;border:1px solid var(--ds-border);background:#0f172a;user-select:none;touch-action:none;">
+            <div id="cs-stage" style="position:relative;width:100%;border-radius:18px;overflow:hidden;border:1px solid var(--border);background:var(--surface-raised);user-select:none;touch-action:none;">
               <img id="cs-stage-img" src="${escapeHtml(templateUrl)}" alt="Certificate Template" style="display:block;width:100%;height:auto;pointer-events:none;" />
 
               ${[
@@ -571,5 +602,10 @@ export function renderCertificateStudioView(container, store) {
     });
   };
 
-  render();
+  try {
+    render();
+  } catch (err) {
+    console.error('[CertificateStudio] Render failed:', err);
+    renderFatalError(err);
+  }
 }

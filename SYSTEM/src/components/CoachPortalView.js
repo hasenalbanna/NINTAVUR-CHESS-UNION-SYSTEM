@@ -9,7 +9,6 @@ import { getStudentMonthlyAttendanceData, formatYmLabel } from '../utils/academy
 import { openPortalEditProfileModal, openNameChangeRequestModal, getPortalHeroGradient } from '../utils/profileSelfService.js';
 import { openCoachPublicProfileModal } from './CoachPublicProfileModal.js';
 import { openChangePasswordModal } from './ChangePasswordModal.js';
-import { mountBranchLocationMap } from './BranchLocationMap.js';
 import {
   PORTAL_ANALYTICS_STYLES,
   formatPureDate,
@@ -564,6 +563,34 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
                   </div>
                 </div>
               </div>
+              ${(() => {
+                const cFideNum = String(coach.fideId || '').replace(/[^\d]/g, '');
+                const cFideUrl = coach.fideProfileUrl || (cFideNum ? `https://ratings.fide.com/profile/${cFideNum}` : '');
+                const cLichess = String(coach.lichessId || '').trim().replace(/^@/, '');
+                const cLichessUrl = cLichess ? (/^https?:\/\//i.test(cLichess) ? cLichess : `https://lichess.org/@/${encodeURIComponent(cLichess)}`) : '';
+                const cChessCom = String(coach.chessComId || '').trim().replace(/^@/, '');
+                const cChessComUrl = cChessCom ? (/^https?:\/\//i.test(cChessCom) ? cChessCom : `https://www.chess.com/member/${encodeURIComponent(cChessCom)}`) : '';
+                const cFoa = String(coach.foaUrl || '').trim();
+                const cFoaUrl = cFoa ? (/^https?:\/\//i.test(cFoa) ? cFoa : `https://${cFoa}`) : '';
+                const links = [
+                  cFideUrl && { label: 'FIDE Profile', url: cFideUrl },
+                  cLichessUrl && { label: 'Lichess', url: cLichessUrl },
+                  cChessComUrl && { label: 'Chess.com', url: cChessComUrl },
+                  cFoaUrl && { label: 'FIDE Online Arena', url: cFoaUrl }
+                ].filter(Boolean);
+                const leadCount = Array.isArray(coach.leadershipRoles) ? coach.leadershipRoles.length : 0;
+                const playedCount = Array.isArray(coach.tournamentsPlayed) ? coach.tournamentsPlayed.length : 0;
+                const arbCount = Array.isArray(coach.tournamentsArbited) ? coach.tournamentsArbited.length : 0;
+                return `
+                  <div style="display:flex;flex-wrap:wrap;gap:6px;padding-top:4px;">
+                    ${links.map(l => `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener noreferrer" class="ui-btn ui-btn--secondary" style="min-height:36px;padding:0 12px;font-size:13px;text-decoration:none;">${Icon('external-link', { size: 13 })}<span>${escapeHtml(l.label)}</span></a>`).join('')}
+                    ${links.length === 0 ? `<button type="button" class="ui-btn ui-btn--secondary" style="min-height:36px;font-size:13px;" onclick="document.getElementById('cp-fide-portfolio-btn')?.click()">+ Connect FIDE / Lichess / Chess.com / FOA</button>` : ''}
+                  </div>
+                  <div class="ui-caption" style="padding-top:2px;">
+                    Portfolio: <strong>${playedCount}</strong> tournaments · <strong>${arbCount}</strong> arbited · <strong>${leadCount}</strong> leadership roles
+                  </div>
+                `;
+              })()}
             </section>
           </div>
         </div>
@@ -1108,13 +1135,16 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
     const mapSlot = container.querySelector('#cp-slot-map');
     const coachMapBranches = assignedBranches.length > 0 ? assignedBranches : branches.slice(0, 1);
     if (mapSlot && coachMapBranches.length > 0) {
-      mountBranchLocationMap(mapSlot, {
-        store,
-        branches: coachMapBranches,
-        selectedBranchId: coachMapBranches[0].id,
-        canEdit: false,
-        compact: true
-      });
+      import('./BranchLocationMap.js').then(({ mountBranchLocationMap }) => {
+        if (!mapSlot.isConnected) return;
+        mountBranchLocationMap(mapSlot, {
+          store,
+          branches: coachMapBranches,
+          selectedBranchId: coachMapBranches[0].id,
+          canEdit: false,
+          compact: true
+        });
+      }).catch(() => {});
     }
   };
 

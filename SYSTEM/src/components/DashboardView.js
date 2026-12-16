@@ -148,24 +148,48 @@ export function renderDashboard(container, store, onNavigate) {
     });
   }
 
+  function extractYm(raw) {
+    if (!raw) return '';
+    const s = String(raw).trim();
+    const iso = s.match(/^(\d{4})-(\d{2})/);
+    if (iso) return `${iso[1]}-${iso[2]}`;
+    const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+    if (dmy) return `${dmy[3]}-${String(dmy[2]).padStart(2, '0')}`;
+    const d = new Date(s);
+    if (!isNaN(d.getTime())) return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    return '';
+  }
+
+  function getMonthRevenueAndCount(ymKey) {
+    const mOrders = orders.filter(o => extractYm(o.date || o.createdAt || o.updatedAt) === ymKey);
+    const orderRev = mOrders.reduce((s, o) => s + (Number(o.grandTotal ?? o.total ?? o.amount) || 0), 0);
+    // Also include collected student monthly fees if not already captured as POS orders
+    let feeRev = 0;
+    let feeCnt = 0;
+    students.forEach(st => {
+      const entry = st?.monthlyFees?.[ymKey];
+      if (entry && String(entry.status || '').toLowerCase() === 'paid') {
+        feeRev += Number(entry.amount ?? st.monthlyFee ?? 0) || 0;
+        feeCnt++;
+      }
+    });
+    const combinedVal = orderRev > 0 ? orderRev : feeRev;
+    const combinedCount = mOrders.length > 0 ? mOrders.length : feeCnt;
+    return { val: combinedVal, count: combinedCount };
+  }
+
   function getUsageBarSeries(mode, yr) {
     if (yr === now.getFullYear()) {
       return last6Months.map(m => {
-        const mOrders = orders.filter(o => String(o.date || '').startsWith(m.key));
-        const val = mode === 'receipts'
-          ? mOrders.length
-          : mOrders.reduce((s, o) => s + (Number(o.grandTotal) || 0), 0);
-        return { label: m.label, value: val, count: mOrders.length };
+        const res = getMonthRevenueAndCount(m.key);
+        return { label: m.label, value: mode === 'receipts' ? res.count : res.val, count: res.count };
       });
     }
     return monthNames.slice(6).map((label, idx) => {
       const mNum = idx + 7;
       const prefix = `${yr}-${String(mNum).padStart(2, '0')}`;
-      const mOrders = orders.filter(o => String(o.date || '').startsWith(prefix));
-      const val = mode === 'receipts'
-        ? mOrders.length
-        : mOrders.reduce((s, o) => s + (Number(o.grandTotal) || 0), 0);
-      return { label, value: val, count: mOrders.length };
+      const res = getMonthRevenueAndCount(prefix);
+      return { label, value: mode === 'receipts' ? res.count : res.val, count: res.count };
     });
   }
 

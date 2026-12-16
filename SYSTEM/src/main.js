@@ -12,6 +12,26 @@ import { installGlobalStorageInterceptor } from './utils/storageGuard.js';
 import { openCommandPalette } from './utils/uiSystem.js';
 import { syncAnthemDynamicIsland } from './components/AnthemDynamicIsland.js';
 
+// Global Avatar Fallback: prevents blank white avatar circles when a photo URL fails to load
+if (typeof document !== 'undefined') {
+  document.addEventListener('error', (e) => {
+    const img = e.target;
+    if (!(img instanceof HTMLImageElement)) return;
+    if (img.dataset.ncuAvatarFallbackApplied) return;
+    const alt = String(img.getAttribute('alt') || '').trim();
+    const isAvatar = /avatar|photo|profile|student|coach/i.test(`${img.className} ${img.parentElement?.className || ''}`);
+    if (!isAvatar || !alt) return;
+    img.dataset.ncuAvatarFallbackApplied = '1';
+    const parts = alt.split(/\s+/).filter(Boolean);
+    const initials = ((parts[0]?.[0] || 'N') + (parts[1]?.[0] || parts[0]?.[1] || '')).toUpperCase();
+    const span = document.createElement('span');
+    span.className = 'ui-avatar-fallback';
+    span.style.cssText = 'width:100%;height:100%;display:flex;align-items:center;justify-content:center;';
+    span.textContent = initials;
+    img.replaceWith(span);
+  }, true);
+}
+
 // Install 5MB localStorage Quota Sentinel immediately before any storage access
 installGlobalStorageInterceptor();
 
@@ -878,7 +898,16 @@ function renderActiveView() {
       }
       return;
     }
-    viewportContainer.innerHTML = '';
+    viewportContainer.innerHTML = `
+      <div style="max-width:1360px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:16px;" aria-busy="true" aria-label="Loading view">
+        <div class="ui-skeleton" style="height:44px;width:260px;border-radius:14px;"></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;">
+          <div class="ui-skeleton" style="height:180px;border-radius:24px;"></div>
+          <div class="ui-skeleton" style="height:180px;border-radius:24px;"></div>
+        </div>
+        <div class="ui-skeleton" style="height:240px;border-radius:24px;"></div>
+      </div>
+    `;
     getViewMod(key).then((mod) => {
       if (renderSeq !== _activeRenderSeq || !viewportContainer.isConnected || !mod) return;
       try {

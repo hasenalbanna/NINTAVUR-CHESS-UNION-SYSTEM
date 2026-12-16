@@ -37,43 +37,31 @@ const MODAL_CSS = `
   position: fixed;
   inset: 0;
   z-index: 10050;
-  background: rgba(15, 23, 42, 0.62);
-  backdrop-filter: blur(10px);
+  background: rgba(12, 12, 14, 0.65);
+  backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 18px;
+  padding: 16px;
   box-sizing: border-box;
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  --fp-canvas: #f1f5f9;
-  --fp-card: #ffffff;
-  --fp-subcard: #f8fafc;
-  --fp-border: #e2e8f0;
-  --fp-text: #0f172a;
-  --fp-muted: #64748b;
-  --fp-navy: #1e3a5f;
-  --fp-shadow: 0 10px 30px rgba(15, 23, 42, 0.07);
-}
-html[data-theme="dark"] #ncu-coach-public-modal,
-body.dark-theme #ncu-coach-public-modal {
-  --fp-canvas: #0b1120;
-  --fp-card: #111827;
-  --fp-subcard: #1e293b;
-  --fp-border: rgba(148, 163, 184, 0.18);
-  --fp-text: #f8fafc;
-  --fp-muted: #94a3b8;
-  --fp-navy: #1e3a8a;
-  --fp-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+  font-family: var(--font-sans, 'Inter Tight Variable', sans-serif);
+  --fp-canvas: var(--canvas, #d4d5d8);
+  --fp-card: var(--surface, #e6e7ea);
+  --fp-subcard: var(--surface-raised, #f2f3f5);
+  --fp-border: var(--border, #d0d2d7);
+  --fp-text: var(--text-primary, #0e0e10);
+  --fp-muted: var(--text-secondary, #4f515a);
+  --fp-navy: var(--action-bg, #111113);
+  --fp-shadow: none;
 }
 .ncu-fp-shell {
   width: 100%;
-  max-width: 1060px;
+  max-width: 1080px;
   max-height: 92vh;
   background: var(--fp-canvas);
   color: var(--fp-text);
   border: 1px solid var(--fp-border);
-  border-radius: 22px;
-  box-shadow: 0 30px 80px rgba(2, 6, 23, 0.42);
+  border-radius: 24px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -84,9 +72,29 @@ body.dark-theme #ncu-coach-public-modal {
   justify-content: space-between;
   gap: 12px;
   padding: 18px 24px;
-  background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 60%, #1e40af 100%);
-  border-bottom: 2px solid rgba(212, 175, 55, 0.45);
-  color: #ffffff;
+  background: var(--fp-card);
+  border-bottom: 1px solid var(--fp-border);
+  color: var(--fp-text);
+}
+.ncu-fp-link-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  background: var(--fp-subcard);
+  border: 1px solid var(--fp-border);
+  color: var(--fp-text);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 150ms ease, color 150ms ease;
+}
+.ncu-fp-link-chip:hover {
+  background: var(--action-bg, #111113);
+  color: var(--action-text, #ffffff);
+  border-color: var(--action-bg, #111113);
 }
 .ncu-fp-body {
   flex: 1;
@@ -382,16 +390,34 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
 
     const tournamentsPlayed = Array.isArray(c.tournamentsPlayed) ? c.tournamentsPlayed : [];
     const tournamentsArbited = Array.isArray(c.tournamentsArbited) ? c.tournamentsArbited : [];
+    const leadershipRoles = Array.isArray(c.leadershipRoles) ? c.leadershipRoles : [];
     const schoolsPlayed = Array.isArray(c.schoolsPlayed) ? c.schoolsPlayed : [];
     const editable = canEditCoachPortfolio(c, store);
+
+    const cleanFideNum = String(c.fideId || '').replace(/[^\d]/g, '');
+    const fideProfileUrl = c.fideProfileUrl || (cleanFideNum ? `https://ratings.fide.com/profile/${cleanFideNum}` : '');
+    const lichessId = String(c.lichessId || '').trim().replace(/^@/, '');
+    const lichessUrl = lichessId ? ( /^https?:\/\//i.test(lichessId) ? lichessId : `https://lichess.org/@/${encodeURIComponent(lichessId)}` ) : '';
+    const chessComId = String(c.chessComId || '').trim().replace(/^@/, '');
+    const chessComUrl = chessComId ? ( /^https?:\/\//i.test(chessComId) ? chessComId : `https://www.chess.com/member/${encodeURIComponent(chessComId)}` ) : '';
+    const foaUrl = String(c.foaUrl || '').trim();
+    const normalizedFoaUrl = foaUrl ? (/^https?:\/\//i.test(foaUrl) ? foaUrl : `https://${foaUrl}`) : '';
+
+    const formatYearRange = (it) => {
+      const sy = String(it.startYear || '').trim();
+      const ey = String(it.endYear || '').trim();
+      if (sy && ey) return `${sy} – ${ey}`;
+      if (sy) return `${sy} – Present`;
+      return String(it.year || '').trim();
+    };
 
     const renderGalleryList = (items, emptyTitle, emptyHint, roleLabel = 'Result / Notes') => {
       if (!items.length) {
         return `
-          <div style="text-align:center;padding:34px 16px;border:1px dashed var(--ds-border,rgba(148,163,184,0.28));border-radius:14px;color:var(--ds-text-muted,#94a3b8);">
-            <div style="font-size:14px;font-weight:700;color:var(--ds-text,#f8fafc);margin-bottom:4px;">${escapeHtml(emptyTitle)}</div>
-            <div style="font-size:12px;">${escapeHtml(emptyHint)}</div>
-            ${editable ? `<button type="button" class="ds-btn ds-btn-primary ds-btn-sm ncu-fp-open-editor" style="margin-top:12px;">+ Add Entry &amp; Photos</button>` : ''}
+          <div style="text-align:center;padding:34px 16px;border:1px dashed var(--fp-border);border-radius:18px;color:var(--fp-muted);">
+            <div style="font-size:15px;font-weight:600;color:var(--fp-text);margin-bottom:4px;">${escapeHtml(emptyTitle)}</div>
+            <div style="font-size:13px;">${escapeHtml(emptyHint)}</div>
+            ${editable ? `<button type="button" class="ui-btn ui-btn--primary ncu-fp-open-editor" style="margin-top:12px;">+ Add entry &amp; photos</button>` : ''}
           </div>
         `;
       }
@@ -399,14 +425,15 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
         <div style="display:flex;flex-direction:column;gap:12px;">
           ${items.map((it) => {
             const photos = Array.isArray(it.photos) ? it.photos.filter(Boolean) : (it.photoUrl ? [it.photoUrl] : []);
+            const yrSpan = formatYearRange(it);
             return `
               <div class="ncu-fp-item-card">
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
                   <div>
-                    <div style="font-size:14.5px;font-weight:800;color:var(--ds-text,#f8fafc);">${escapeHtml(it.name || 'Untitled')}</div>
-                    ${it.detail ? `<div style="font-size:12px;color:var(--ds-text-muted,#94a3b8);margin-top:2px;"><strong>${escapeHtml(roleLabel)}:</strong> ${escapeHtml(it.detail)}</div>` : ''}
+                    <div style="font-size:15px;font-weight:600;color:var(--fp-text);">${escapeHtml(it.name || 'Untitled')}</div>
+                    ${it.detail ? `<div style="font-size:13px;color:var(--fp-muted);margin-top:3px;"><strong>${escapeHtml(roleLabel)}:</strong> ${escapeHtml(it.detail)}</div>` : ''}
                   </div>
-                  ${it.year ? `<span style="padding:3px 10px;border-radius:999px;background:rgba(59,130,246,0.16);color:#60a5fa;font-size:11px;font-weight:800;">${escapeHtml(it.year)}</span>` : ''}
+                  ${yrSpan ? `<span style="padding:4px 12px;border-radius:999px;background:var(--fp-canvas);border:1px solid var(--fp-border);color:var(--fp-text);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;">${escapeHtml(yrSpan)}</span>` : ''}
                 </div>
                 ${photos.length ? `
                   <div class="ncu-fp-photo-grid">
@@ -462,6 +489,13 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
         'Tournaments officiated / arbited and photos will appear here once added.',
         'Arbiter Role'
       );
+    } else if (activeTab === 'leadership') {
+      tabContentHtml = renderGalleryList(
+        leadershipRoles,
+        'No Leadership Roles Added Yet',
+        'Club leadership, captaincy, committee roles, and start–end years will appear here.',
+        'Organization / Scope'
+      );
     } else if (activeTab === 'schools') {
       tabContentHtml = renderGalleryList(
         schoolsPlayed,
@@ -475,21 +509,19 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
       <div class="ncu-fp-shell" role="dialog" aria-modal="true" aria-label="${escapeHtml(c.name)} Coach Profile">
         <div class="ncu-fp-topbar">
           <div style="display:flex;align-items:center;gap:12px;min-width:0;">
-            <div style="width:40px;height:40px;border-radius:12px;background:rgba(251,191,36,0.16);border:1px solid rgba(251,191,36,0.45);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-              ${Icon('chess-knight', { size: 22, color: '#fbbf24' })}
-            </div>
+            <span class="ui-list-icon">${Icon('chess-knight', { size: 18 })}</span>
             <div style="min-width:0;">
-              <div style="font-size:10.5px;font-weight:800;letter-spacing:0.1em;text-transform:uppercase;color:#fcd34d;">Nintavur Chess Union · Official Coach Profile</div>
-              <h2 style="margin:2px 0 0;font-size:20px;font-weight:900;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.name)}</h2>
+              <div style="font-size:13px;font-weight:500;color:var(--fp-muted);">Nintavur Chess Union · Official Coach Profile</div>
+              <h2 style="margin:2px 0 0;font-size:22px;font-weight:600;color:var(--fp-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.name)}</h2>
             </div>
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
             ${editable ? `
-              <button type="button" class="ds-btn ds-btn-sm ncu-fp-open-editor" style="background:linear-gradient(135deg,#d97706,#b45309);color:#fff;border:none;font-weight:700;">
-                ${Icon('edit', { size: 13 })}<span>Edit Portfolio</span>
+              <button type="button" class="ui-btn ui-btn--primary ncu-fp-open-editor">
+                ${Icon('edit', { size: 14 })}<span>Edit portfolio</span>
               </button>
             ` : ''}
-            <button type="button" id="ncu-fp-close-btn" style="width:34px;height:34px;border-radius:10px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#fff;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;" aria-label="Close profile">
+            <button type="button" id="ncu-fp-close-btn" class="ui-btn ui-btn--secondary ui-btn--icon" aria-label="Close profile">
               ${Icon('x', { size: 16 })}
             </button>
           </div>
@@ -533,15 +565,28 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
               <div class="ncu-fp-meta-row"><span class="ncu-fp-meta-lbl">Post</span><span class="ncu-fp-meta-val">${escapeHtml(postLabel)}</span></div>
               <div class="ncu-fp-meta-row"><span class="ncu-fp-meta-lbl">Branch</span><span class="ncu-fp-meta-val">${escapeHtml(branchName)}</span></div>
             </div>
+
+            ${(fideProfileUrl || lichessUrl || chessComUrl || normalizedFoaUrl) ? `
+              <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--fp-border);display:flex;flex-direction:column;gap:8px;">
+                <div style="font-size:13px;font-weight:600;color:var(--fp-muted);">Connected Chess Profiles</div>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                  ${fideProfileUrl ? `<a href="${escapeHtml(fideProfileUrl)}" target="_blank" rel="noopener noreferrer" class="ncu-fp-link-chip">${Icon('external-link', { size: 13 })}<span>FIDE Profile</span></a>` : ''}
+                  ${lichessUrl ? `<a href="${escapeHtml(lichessUrl)}" target="_blank" rel="noopener noreferrer" class="ncu-fp-link-chip">${Icon('external-link', { size: 13 })}<span>Lichess</span></a>` : ''}
+                  ${chessComUrl ? `<a href="${escapeHtml(chessComUrl)}" target="_blank" rel="noopener noreferrer" class="ncu-fp-link-chip">${Icon('external-link', { size: 13 })}<span>Chess.com</span></a>` : ''}
+                  ${normalizedFoaUrl ? `<a href="${escapeHtml(normalizedFoaUrl)}" target="_blank" rel="noopener noreferrer" class="ncu-fp-link-chip">${Icon('external-link', { size: 13 })}<span>FIDE Arena</span></a>` : ''}
+                </div>
+              </div>
+            ` : ''}
           </div>
 
           <!-- RIGHT FIDE-STYLE TABBED PANEL -->
           <div class="ncu-fp-right">
             <div class="ncu-fp-tabs" role="tablist">
               <button type="button" class="ncu-fp-tab ${activeTab === 'info' ? 'active' : ''}" data-fp-tab="info">Info &amp; Experience</button>
-              <button type="button" class="ncu-fp-tab ${activeTab === 'played' ? 'active' : ''}" data-fp-tab="played">Tournaments Played (${tournamentsPlayed.length})</button>
-              <button type="button" class="ncu-fp-tab ${activeTab === 'arbited' ? 'active' : ''}" data-fp-tab="arbited">Tournaments Arbited (${tournamentsArbited.length})</button>
-              <button type="button" class="ncu-fp-tab ${activeTab === 'schools' ? 'active' : ''}" data-fp-tab="schools">Schools Played (${schoolsPlayed.length})</button>
+              <button type="button" class="ncu-fp-tab ${activeTab === 'played' ? 'active' : ''}" data-fp-tab="played">Tournaments (${tournamentsPlayed.length})</button>
+              <button type="button" class="ncu-fp-tab ${activeTab === 'arbited' ? 'active' : ''}" data-fp-tab="arbited">Arbited (${tournamentsArbited.length})</button>
+              <button type="button" class="ncu-fp-tab ${activeTab === 'leadership' ? 'active' : ''}" data-fp-tab="leadership">Leadership (${leadershipRoles.length})</button>
+              <button type="button" class="ncu-fp-tab ${activeTab === 'schools' ? 'active' : ''}" data-fp-tab="schools">Schools (${schoolsPlayed.length})</button>
             </div>
             ${tabContentHtml}
           </div>
@@ -583,6 +628,10 @@ export function openCoachPortfolioEditorModal(coachObj, store, onSaved) {
     rapidRating: coachObj.rapidRating || '',
     blitzRating: coachObj.blitzRating || '',
     fideId: coachObj.fideId || '',
+    fideProfileUrl: coachObj.fideProfileUrl || '',
+    lichessId: coachObj.lichessId || '',
+    chessComId: coachObj.chessComId || '',
+    foaUrl: coachObj.foaUrl || '',
     federation: coachObj.federation || 'Sri Lanka',
     birthYear: coachObj.birthYear || '',
     gender: coachObj.gender || 'Male',
@@ -592,6 +641,7 @@ export function openCoachPortfolioEditorModal(coachObj, store, onSaved) {
     bio: coachObj.bio || coachObj.qualifications || '',
     tournamentsPlayed: Array.isArray(coachObj.tournamentsPlayed) ? JSON.parse(JSON.stringify(coachObj.tournamentsPlayed)) : [],
     tournamentsArbited: Array.isArray(coachObj.tournamentsArbited) ? JSON.parse(JSON.stringify(coachObj.tournamentsArbited)) : [],
+    leadershipRoles: Array.isArray(coachObj.leadershipRoles) ? JSON.parse(JSON.stringify(coachObj.leadershipRoles)) : [],
     schoolsPlayed: Array.isArray(coachObj.schoolsPlayed) ? JSON.parse(JSON.stringify(coachObj.schoolsPlayed)) : []
   };
 
@@ -611,10 +661,11 @@ export function openCoachPortfolioEditorModal(coachObj, store, onSaved) {
           const photos = Array.isArray(it.photos) ? it.photos : [];
           return `
             <div style="background:rgba(255,255,255,0.03);border:1px solid var(--ds-border,rgba(148,163,184,0.16));border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;">
-              <div style="display:grid;grid-template-columns:1fr 90px auto;gap:8px;align-items:center;">
+              <div style="display:grid;grid-template-columns:1fr 90px 90px auto;gap:8px;align-items:center;">
                 <input type="text" class="ds-input" data-list="${key}" data-idx="${idx}" data-field="name" placeholder="${escapeHtml(namePlaceholder)}" value="${escapeHtml(it.name || '')}" />
-                <input type="text" class="ds-input" data-list="${key}" data-idx="${idx}" data-field="year" placeholder="Year" value="${escapeHtml(it.year || '')}" />
-                <button type="button" class="ds-btn ds-btn-sm" data-del-list="${key}" data-idx="${idx}" style="background:rgba(239,68,68,0.18);color:#fca5a5;border:1px solid rgba(239,68,68,0.35);">✕</button>
+                <input type="text" class="ds-input" data-list="${key}" data-idx="${idx}" data-field="startYear" placeholder="Start yr" value="${escapeHtml(it.startYear || it.year || '')}" />
+                <input type="text" class="ds-input" data-list="${key}" data-idx="${idx}" data-field="endYear" placeholder="End yr" value="${escapeHtml(it.endYear || '')}" />
+                <button type="button" class="ds-btn ds-btn-sm" data-del-list="${key}" data-idx="${idx}" style="border-color:var(--danger);color:var(--danger);">✕</button>
               </div>
               <input type="text" class="ds-input" data-list="${key}" data-idx="${idx}" data-field="detail" placeholder="${escapeHtml(detailPlaceholder)}" value="${escapeHtml(it.detail || '')}" />
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -681,13 +732,24 @@ export function openCoachPortfolioEditorModal(coachObj, store, onSaved) {
             <div><label style="font-size:11px;font-weight:700;">Experience (Years)</label><input id="pe-exp" type="number" min="0" class="ds-input" value="${escapeHtml(String(draft.experienceYears))}" placeholder="e.g., 5" /></div>
           </div>
 
+          <div style="border:1px solid var(--border);border-radius:14px;padding:12px;background:var(--surface-raised);display:flex;flex-direction:column;gap:10px;">
+            <strong style="font-size:13.5px;color:var(--text-primary);">Connected Chess Platform Profiles</strong>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;">
+              <div><label style="font-size:13px;font-weight:600;">FIDE Profile Link (optional)</label><input id="pe-fide-url" type="url" class="ds-input" value="${escapeHtml(draft.fideProfileUrl)}" placeholder="Auto from FIDE ID or URL" /></div>
+              <div><label style="font-size:13px;font-weight:600;">Lichess Username / Link</label><input id="pe-lichess" type="text" class="ds-input" value="${escapeHtml(draft.lichessId)}" placeholder="e.g., grandmaster_lk" /></div>
+              <div><label style="font-size:13px;font-weight:600;">Chess.com Username / Link</label><input id="pe-chesscom" type="text" class="ds-input" value="${escapeHtml(draft.chessComId)}" placeholder="e.g., player_lk" /></div>
+              <div><label style="font-size:13px;font-weight:600;">FIDE Online Arena (FOA) Link</label><input id="pe-foa-url" type="url" class="ds-input" value="${escapeHtml(draft.foaUrl)}" placeholder="https://chessarena.com/profile/..." /></div>
+            </div>
+          </div>
+
           <div>
-            <label style="font-size:11px;font-weight:700;">Coaching Experience &amp; Bio</label>
-            <textarea id="pe-bio" class="ds-input" rows="3" style="height:auto;padding:8px 10px;" placeholder="Describe coaching experience, achievements, and specialties...">${escapeHtml(draft.bio)}</textarea>
+            <label style="font-size:13px;font-weight:600;">Coaching Experience &amp; Bio</label>
+            <textarea id="pe-bio" class="ds-input" rows="3" style="height:auto;padding:10px 12px;" placeholder="Describe coaching experience, achievements, and specialties...">${escapeHtml(draft.bio)}</textarea>
           </div>
 
           ${renderSectionList('tournamentsPlayed', 'Tournaments Played', 'Tournament Name (e.g., National Chess Championship)', 'Score / Place / Venue')}
           ${renderSectionList('tournamentsArbited', 'Tournaments Arbited', 'Event Name (e.g., Ampara District Open)', 'Role (e.g., Chief Arbiter / Deputy Arbiter)')}
+          ${renderSectionList('leadershipRoles', 'Leadership Roles', 'Role / Position (e.g., Chief Coach, Club Captain)', 'Organization / Branch / Key Responsibilities')}
           ${renderSectionList('schoolsPlayed', 'Schools Played / Represented', 'School Name (e.g., Al Ashraq National School)', 'Achievements / Board / Role')}
         </div>
 
@@ -703,6 +765,10 @@ export function openCoachPortfolioEditorModal(coachObj, store, onSaved) {
       draft.rapidRating = modal.querySelector('#pe-rap')?.value || '';
       draft.blitzRating = modal.querySelector('#pe-blz')?.value || '';
       draft.fideId = modal.querySelector('#pe-fid')?.value || '';
+      draft.fideProfileUrl = modal.querySelector('#pe-fide-url')?.value || '';
+      draft.lichessId = modal.querySelector('#pe-lichess')?.value || '';
+      draft.chessComId = modal.querySelector('#pe-chesscom')?.value || '';
+      draft.foaUrl = modal.querySelector('#pe-foa-url')?.value || '';
       draft.birthYear = modal.querySelector('#pe-byear')?.value || '';
       draft.gender = modal.querySelector('#pe-gender')?.value || 'Male';
       draft.fideTitle = modal.querySelector('#pe-ftitle')?.value || 'None';
@@ -771,12 +837,18 @@ export function openCoachPortfolioEditorModal(coachObj, store, onSaved) {
     modal.querySelector('#ncu-pe-save').onclick = () => {
       syncTopFields();
       const cleanList = (arr) => (arr || [])
-        .map((it) => ({
-          name: String(it.name || '').trim(),
-          year: String(it.year || '').trim(),
-          detail: String(it.detail || '').trim(),
-          photos: Array.isArray(it.photos) ? it.photos.filter(Boolean) : []
-        }))
+        .map((it) => {
+          const sy = String(it.startYear || it.year || '').trim();
+          const ey = String(it.endYear || '').trim();
+          return {
+            name: String(it.name || '').trim(),
+            year: sy && ey ? `${sy}–${ey}` : sy,
+            startYear: sy,
+            endYear: ey,
+            detail: String(it.detail || '').trim(),
+            photos: Array.isArray(it.photos) ? it.photos.filter(Boolean) : []
+          };
+        })
         .filter((it) => it.name || it.photos.length > 0);
 
       const stdNum = Number(draft.standardRating) > 0 ? Number(draft.standardRating) : '';
@@ -787,6 +859,10 @@ export function openCoachPortfolioEditorModal(coachObj, store, onSaved) {
         rapidRating: Number(draft.rapidRating) > 0 ? Number(draft.rapidRating) : '',
         blitzRating: Number(draft.blitzRating) > 0 ? Number(draft.blitzRating) : '',
         fideId: String(draft.fideId || '').trim(),
+        fideProfileUrl: String(draft.fideProfileUrl || '').trim(),
+        lichessId: String(draft.lichessId || '').trim(),
+        chessComId: String(draft.chessComId || '').trim(),
+        foaUrl: String(draft.foaUrl || '').trim(),
         federation: String(draft.federation || 'Sri Lanka').trim(),
         birthYear: String(draft.birthYear || '').trim(),
         gender: draft.gender || 'Male',
@@ -796,6 +872,7 @@ export function openCoachPortfolioEditorModal(coachObj, store, onSaved) {
         bio: String(draft.bio || '').trim(),
         tournamentsPlayed: cleanList(draft.tournamentsPlayed),
         tournamentsArbited: cleanList(draft.tournamentsArbited),
+        leadershipRoles: cleanList(draft.leadershipRoles),
         schoolsPlayed: cleanList(draft.schoolsPlayed)
       };
 

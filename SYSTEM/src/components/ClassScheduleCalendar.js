@@ -51,50 +51,50 @@ export function mountClassScheduleCalendar(hostEl, store, onNavigate) {
             </div>
           </div>
           <div class="NCU-cal-toolbar" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
-            <select id="cal-branch-filter" class="ds-select" style="width:auto;height:32px;min-width:170px;" aria-label="Filter calendar by branch">
+            <select id="cal-branch-filter" class="ui-select" style="width:auto;min-height:40px;min-width:170px;" aria-label="Filter calendar by branch">
               <option value="ALL" ${filterBranchId === 'ALL' ? 'selected' : ''}>All branches</option>
               ${branches.map(b => `<option value="${escapeHtml(b.id)}" ${filterBranchId === b.id ? 'selected' : ''}>${escapeHtml(b.name)}</option>`).join('')}
             </select>
-            <div style="display:inline-flex;align-items:center;flex-shrink:0;border:1px solid var(--ds-border);border-radius:8px;overflow:hidden;">
-              <button type="button" id="cal-prev-month" class="ds-btn ds-btn-ghost ds-btn-sm" style="border-radius:0;" aria-label="Previous month">${Icon('chevron-left', { size: 14 })}</button>
-              <span style="padding:0 10px;font-size:12.5px;font-weight:600;color:var(--ds-text);white-space:nowrap;">${monthName}</span>
-              <button type="button" id="cal-next-month" class="ds-btn ds-btn-ghost ds-btn-sm" style="border-radius:0;" aria-label="Next month">${Icon('chevron-right', { size: 14 })}</button>
+            <div style="display:inline-flex;align-items:center;flex-shrink:0;border:1px solid var(--border);border-radius:var(--radius-pill);background:var(--surface-raised);overflow:hidden;">
+              <button type="button" id="cal-prev-month" class="ui-btn ui-btn--icon" style="border:none;border-radius:0;min-height:40px;" aria-label="Previous month">${Icon('chevron-left', { size: 16 })}</button>
+              <span style="padding:0 12px;font-size:13.5px;font-weight:600;color:var(--text-primary);white-space:nowrap;">${monthName}</span>
+              <button type="button" id="cal-next-month" class="ui-btn ui-btn--icon" style="border:none;border-radius:0;min-height:40px;" aria-label="Next month">${Icon('chevron-right', { size: 16 })}</button>
             </div>
-            <button type="button" id="cal-add-class-btn" class="ds-btn ds-btn-primary ds-btn-sm">
-              ${Icon('plus', { size: 14 })}<span>Schedule Class</span>
+            <button type="button" id="cal-add-class-btn" class="ui-btn ui-btn--primary">
+              ${Icon('plus', { size: 15 })}<span>Schedule class</span>
             </button>
           </div>
         </div>
 
-        <div style="display:grid;grid-template-columns:minmax(0, 1.8fr) minmax(240px, 1fr);gap:12px;align-items:start;" class="NCU-cal-layout">
+        <div style="display:grid;grid-template-columns:minmax(0, 1.8fr) minmax(260px, 1fr);gap:14px;align-items:start;" class="NCU-cal-layout">
           <!-- Monthly Grid -->
-          <div style="border:1px solid var(--ds-border);border-radius:12px;overflow:hidden;min-width:0;">
-            <div class="NCU-cal-weekdays" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));background:var(--ds-surface-2);border-bottom:1px solid var(--ds-border);">
+          <div style="border:1px solid var(--border);border-radius:18px;overflow:hidden;min-width:0;background:var(--surface);">
+            <div class="NCU-cal-weekdays" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));background:var(--surface-raised);border-bottom:1px solid var(--border);">
               ${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(w => `
-                <div style="padding:5px 2px;text-align:center;font-size:10px;font-weight:600;color:var(--ds-text-muted);text-transform:uppercase;">${w}</div>
+                <div style="padding:8px 4px;text-align:center;font-size:13px;font-weight:600;color:var(--text-secondary);">${w}</div>
               `).join('')}
             </div>
             <div class="NCU-cal-days" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));">
               ${cells.map(dateStr => {
                 if (!dateStr) {
-                  return `<div class="cal-day-empty" style="min-height:54px;min-width:0;border-right:1px solid var(--ds-border);border-bottom:1px solid var(--ds-border);background:var(--ds-surface-2);opacity:0.4;"></div>`;
+                  return `<div class="cal-day-empty" style="min-height:76px;min-width:0;border-right:1px solid var(--border);border-bottom:1px solid var(--border);background:var(--surface-raised);opacity:0.45;"></div>`;
                 }
                 const dayNum = Number(dateStr.slice(-2));
                 const isToday = dateStr === todayStr;
                 const isSel = dateStr === selectedDate;
                 const items = filteredSchedules.filter(s => s.date === dateStr);
                 return `
-                  <button type="button" class="cal-day-cell" data-date="${dateStr}" style="min-height:54px;min-width:0;overflow:hidden;padding:3px 4px;border:none;border-right:1px solid var(--ds-border);border-bottom:1px solid var(--ds-border);background:${isSel ? 'var(--ds-accent-soft)' : 'var(--ds-surface)'};text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px;vertical-align:top;">
+                  <button type="button" class="cal-day-cell" data-date="${dateStr}" style="min-height:76px;min-width:0;overflow:hidden;padding:6px;border:none;border-right:1px solid var(--border);border-bottom:1px solid var(--border);background:${isSel ? 'var(--input)' : 'var(--surface)'};text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:4px;vertical-align:top;">
                     <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
-                      <span class="ds-num" style="font-size:11px;font-weight:${isToday || isSel ? '700' : '500'};color:${isToday ? 'var(--ds-accent)' : 'var(--ds-text)'};">${dayNum}</span>
-                      ${items.length > 0 ? `<span class="ds-num" style="font-size:9px;font-weight:700;padding:0 4px;border-radius:99px;background:var(--ds-accent);color:var(--ds-btn-primary-text, #fff);">${items.length}</span>` : ''}
+                      <span class="ui-num" style="font-size:13.5px;font-weight:${isToday || isSel ? '700' : '500'};color:${isToday ? 'var(--info)' : 'var(--text-primary)'};">${dayNum}</span>
+                      ${items.length > 0 ? `<span class="ui-num" style="font-size:12px;font-weight:600;padding:1px 6px;border-radius:99px;background:var(--action-bg);color:var(--action-text);">${items.length}</span>` : ''}
                     </div>
                     ${items.slice(0, 2).map(it => `
-                      <div style="font-size:9px;line-height:1.2;padding:1px 3px;border-radius:3px;background:${(it.isSpecialClass || it.classType === 'special') ? 'rgba(139,92,246,0.14)' : 'var(--ds-surface-2)'};border-left:2px solid ${(it.isSpecialClass || it.classType === 'special') ? '#7c3aed' : 'var(--ds-accent)'};color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%;box-sizing:border-box;" title="${escapeHtml(it.startTime)} ${escapeHtml(it.groupName)} (${escapeHtml(it.branchName)})">
+                      <div style="font-size:13px;line-height:1.25;padding:2px 5px;border-radius:6px;background:var(--surface-raised);border-left:3px solid ${(it.isSpecialClass || it.classType === 'special') ? 'var(--warning)' : 'var(--info)'};color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%;box-sizing:border-box;" title="${escapeHtml(it.startTime)} ${escapeHtml(it.groupName)} (${escapeHtml(it.branchName)})">
                         <b>${escapeHtml(it.startTime)}</b> ${escapeHtml(it.groupName)}
                       </div>
                     `).join('')}
-                    ${items.length > 2 ? `<div style="font-size:9px;color:var(--ds-text-muted);">+${items.length - 2} more</div>` : ''}
+                    ${items.length > 2 ? `<div style="font-size:12px;color:var(--text-secondary);">+${items.length - 2} more</div>` : ''}
                   </button>
                 `;
               }).join('')}

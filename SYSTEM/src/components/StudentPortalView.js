@@ -12,7 +12,6 @@ import {
   formatYmLabel
 } from '../utils/academyMetrics.js';
 import { openPortalEditProfileModal, openNameChangeRequestModal, getPortalHeroGradient } from '../utils/profileSelfService.js';
-import { mountBranchLocationMap } from './BranchLocationMap.js';
 import {
   PORTAL_ANALYTICS_STYLES,
   formatPureDate,
@@ -994,13 +993,16 @@ export function renderStudentPortalView(container, store, opts = {}) {
 
     const mapSlot = container.querySelector('#sp-slot-map');
     if (mapSlot && studentBranch) {
-      mountBranchLocationMap(mapSlot, {
-        store,
-        branches: [studentBranch],
-        selectedBranchId: studentBranch.id,
-        canEdit: false,
-        compact: true
-      });
+      import('./BranchLocationMap.js').then(({ mountBranchLocationMap }) => {
+        if (!mapSlot.isConnected) return;
+        mountBranchLocationMap(mapSlot, {
+          store,
+          branches: [studentBranch],
+          selectedBranchId: studentBranch.id,
+          canEdit: false,
+          compact: true
+        });
+      }).catch(() => {});
     }
   };
 

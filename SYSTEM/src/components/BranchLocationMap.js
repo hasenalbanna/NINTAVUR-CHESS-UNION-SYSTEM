@@ -1,16 +1,20 @@
 // ==========================================================================
-// NINTAVUR CHESS UNION — INTERACTIVE BRANCH LOCATION MAP (NINTAVUR, SRI LANKA)
-// - Centered on Nintavur, Sri Lanka (7.3418° N, 81.8498° E)
-// - Admin Pinning: Click map or drag marker or use GPS -> persists to store & D1
-// - Street (Light/Dark auto-themed) + Satellite layer switcher
-// - One-tap Google Maps directions for Admins, Coaches & Students
+// NINTAVUR CHESS UNION — FREE 3D BRANCH LOCATION MAP (MAPLIBRE GL + OPENFREEMAP)
+// - Zero API keys: https://tiles.openfreemap.org/styles/liberty (3D buildings)
+// - Initial 3D View: pitch 60, bearing -20, rotate/tilt/zoom enabled
+// - 2D/3D Toggle + Reset View + Fit All Pinned Branches
+// - Never invents coordinates: unpinned branches explicitly show "Location not set"
+// - Admin Pinning: Click map or drag marker or use GPS -> saves locationLat/locationLng
 // ==========================================================================
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
+import * as maplibregl from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
 import { escapeHtml, showToast } from '../utils/helpers.js';
 import { Icon } from '../utils/uiSystem.js';
 
-export const NINTAVUR_CENTER = [7.3418, 81.8498];
+export const NINTAVUR_LNG_LAT = [81.8498, 7.3418]; // [lng, lat] for MapLibre GL
+const LIBERTY_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
+const DEFAULT_PITCH = 60;
+const DEFAULT_BEARING = -20;
 
 function hasValidCoords(branch) {
   const lat = Number(branch?.locationLat ?? branch?.lat);
@@ -18,31 +22,15 @@ function hasValidCoords(branch) {
   return Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0);
 }
 
-function getBranchCoords(branch) {
+function getBranchLngLat(branch) {
   if (!hasValidCoords(branch)) return null;
-  return [Number(branch.locationLat ?? branch.lat), Number(branch.locationLng ?? branch.lng)];
+  return [Number(branch.locationLng ?? branch.lng), Number(branch.locationLat ?? branch.lat)];
 }
 
-function makePinIcon(label, isSelected = false, isDraft = false) {
-  const bg = isDraft ? '#f97316' : isSelected ? '#111113' : '#2456c9';
-  const ring = isDraft ? 'rgba(249,115,22,0.34)' : isSelected ? 'rgba(17,17,19,0.28)' : 'rgba(36,86,201,0.26)';
-  return L.divIcon({
-    className: 'ncu-map-pin-wrap',
-    iconSize: [28, 28],
-    iconAnchor: [14, 14],
-    html: `
-      <div class="ncu-map-pin ${isDraft ? 'is-draft' : ''} ${isSelected ? 'is-selected' : ''}" style="background:${bg};box-shadow:0 0 0 6px ${ring}, 0 6px 14px rgba(0,0,0,0.28);">
-        <span class="ncu-map-pin-core"></span>
-      </div>
-      <div class="ncu-map-pin-tag">${escapeHtml(label)}</div>
-    `
-  });
-}
-
-function injectMapStyles() {
-  if (document.getElementById('ncu-branch-map-styles')) return;
+function injectMapLibreStyles() {
+  if (document.getElementById('ncu-ml-map-styles')) return;
   const st = document.createElement('style');
-  st.id = 'ncu-branch-map-styles';
+  st.id = 'ncu-ml-map-styles';
   st.textContent = `
     .ncu-map-card {
       background: var(--surface, #e6e7ea);
@@ -71,7 +59,7 @@ function injectMapStyles() {
     .ncu-map-pills {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
       overflow-x: auto;
       scrollbar-width: none;
       padding-bottom: 2px;
@@ -81,13 +69,13 @@ function injectMapStyles() {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      min-height: 36px;
-      padding: 0 13px;
+      min-height: 40px;
+      padding: 0 14px;
       border-radius: var(--radius-pill, 9999px);
       border: 1px solid var(--border, #d0d2d7);
       background: var(--surface-raised, #f2f3f5);
       color: var(--text-primary, #0e0e10);
-      font-size: 12.5px;
+      font-size: 13px;
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
@@ -102,50 +90,50 @@ function injectMapStyles() {
     .ncu-map-stage {
       position: relative;
       width: 100%;
-      height: 360px;
+      height: 390px;
       border-radius: 20px;
       overflow: hidden;
       border: 1px solid var(--border, #d0d2d7);
       background: var(--surface-raised, #f2f3f5);
       isolation: isolate;
     }
-    .ncu-map-stage.is-compact {
-      height: 240px;
-    }
-    .ncu-map-canvas {
-      width: 100%;
-      height: 100%;
-      z-index: 1;
-    }
-    .ncu-map-stage.is-pinning .leaflet-container {
-      cursor: crosshair !important;
+    .ncu-map-stage.is-compact { height: 250px; }
+    .ncu-map-canvas { width: 100%; height: 100%; }
+    .ncu-map-stage.is-pinning .maplibregl-canvas { cursor: crosshair !important; }
+    .ncu-map-loader,
+    .ncu-map-error {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 20px;
+      text-align: center;
+      background: var(--surface-raised, #f2f3f5);
+      color: var(--text-primary, #0e0e10);
     }
     .ncu-map-float-tl {
       position: absolute;
       top: 12px;
       left: 12px;
-      z-index: 500;
+      z-index: 10;
       display: inline-flex;
       align-items: center;
       gap: 7px;
-      padding: 7px 13px;
+      padding: 8px 14px;
       border-radius: 9999px;
-      background: rgba(255, 255, 255, 0.92);
-      color: #0e0e10;
-      border: 1px solid rgba(14, 14, 16, 0.08);
-      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.14);
-      font-size: 12px;
+      background: var(--surface-raised, #f2f3f5);
+      color: var(--text-primary, #0e0e10);
+      border: 1px solid var(--border, #d0d2d7);
+      font-size: 13px;
       font-weight: 600;
-      backdrop-filter: blur(8px);
-      max-width: calc(100% - 120px);
-    }
-    [data-theme="dark"] .ncu-map-float-tl {
-      background: rgba(23, 23, 26, 0.92);
-      color: #f4f4f6;
-      border-color: rgba(244, 244, 246, 0.12);
+      max-width: calc(100% - 130px);
     }
     .ncu-map-float-tl.is-pinning {
-      background: #f97316;
+      background: var(--warning, #8a5a00);
       color: #ffffff;
       border-color: transparent;
     }
@@ -153,88 +141,71 @@ function injectMapStyles() {
       position: absolute;
       top: 12px;
       right: 12px;
-      z-index: 500;
+      z-index: 10;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 8px;
     }
     .ncu-map-fab {
-      width: 38px;
-      height: 38px;
+      min-width: 40px;
+      height: 40px;
+      padding: 0 12px;
       border-radius: 9999px;
-      border: 1px solid rgba(14, 14, 16, 0.1);
-      background: rgba(255, 255, 255, 0.94);
-      color: #0e0e10;
+      border: 1px solid var(--border, #d0d2d7);
+      background: var(--surface-raised, #f2f3f5);
+      color: var(--text-primary, #0e0e10);
+      font-size: 13px;
+      font-weight: 600;
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      gap: 5px;
       cursor: pointer;
-      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.14);
-      transition: transform 150ms ease, background 150ms ease;
-    }
-    [data-theme="dark"] .ncu-map-fab {
-      background: rgba(23, 23, 26, 0.94);
-      color: #f4f4f6;
-      border-color: rgba(244, 244, 246, 0.14);
-    }
-    .ncu-map-fab:hover {
-      transform: scale(1.05);
+      transition: background 150ms ease, color 150ms ease;
     }
     .ncu-map-fab.is-active {
+      background: var(--action-bg, #111113);
+      color: var(--action-text, #ffffff);
+      border-color: var(--action-bg, #111113);
+    }
+    .ncu-ml-pin {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      cursor: pointer;
+    }
+    .ncu-ml-pin-tag {
+      padding: 3px 9px;
+      border-radius: 9999px;
       background: #111113;
       color: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      margin-bottom: 4px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
     }
-    [data-theme="dark"] .ncu-map-fab.is-active {
-      background: #f4f4f6;
-      color: #111113;
-    }
-    .ncu-map-pin-wrap {
-      background: transparent !important;
-      border: none !important;
-    }
-    .ncu-map-pin {
+    .ncu-ml-pin-dot {
       width: 20px;
       height: 20px;
       border-radius: 9999px;
-      border: 2.5px solid #ffffff;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      margin: 4px auto 0;
+      border: 3px solid #ffffff;
+      background: #2456c9;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
     }
-    .ncu-map-pin-core {
-      width: 6px;
-      height: 6px;
-      border-radius: 9999px;
-      background: #ffffff;
+    .ncu-ml-pin.is-selected .ncu-ml-pin-dot {
+      background: #111113;
+      transform: scale(1.15);
     }
-    .ncu-map-pin.is-draft {
-      animation: ncuPinPulse 1.4s ease-in-out infinite;
-    }
-    @keyframes ncuPinPulse {
-      0%, 100% { transform: scale(1); }
-      50% { transform: scale(1.18); }
-    }
-    .ncu-map-pin-tag {
-      position: absolute;
-      left: 50%;
-      top: -24px;
-      transform: translateX(-50%);
-      white-space: nowrap;
-      padding: 2px 8px;
-      border-radius: 9999px;
-      background: rgba(17, 17, 19, 0.9);
-      color: #ffffff;
-      font-size: 11px;
-      font-weight: 600;
-      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.22);
-      pointer-events: none;
+    .ncu-ml-pin.is-draft .ncu-ml-pin-dot {
+      background: #e8401f;
+      transform: scale(1.2);
     }
     .ncu-map-bottom-card {
       background: var(--surface-raised, #f2f3f5);
       border: 1px solid var(--border, #d0d2d7);
       border-radius: 18px;
-      padding: 12px 14px;
+      padding: 14px 16px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -244,55 +215,39 @@ function injectMapStyles() {
     .ncu-map-stats-capsule {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 8px;
-      padding: 12px 14px;
+      gap: 10px;
+      padding: 12px 16px;
       border-radius: 18px;
       background: var(--sidebar, #1c1c1f);
       color: var(--sidebar-text, #f4f4f6);
     }
-    .ncu-map-stat-lbl {
-      font-size: 11px;
-      color: var(--sidebar-muted, #a9abb4);
-    }
-    .ncu-map-stat-val {
-      font-size: 16px;
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-      margin-top: 2px;
-    }
+    .ncu-map-stat-lbl { font-size: 13px; color: var(--sidebar-muted, #a9abb4); }
+    .ncu-map-stat-val { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
     .ncu-map-pin-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 10px;
       flex-wrap: wrap;
-      padding: 10px 14px;
+      padding: 12px 14px;
       border-radius: 16px;
-      background: color-mix(in srgb, #f97316 12%, var(--surface-raised));
-      border: 1px solid rgba(249, 115, 22, 0.45);
+      background: var(--surface-raised, #f2f3f5);
+      border: 1px solid var(--warning, #8a5a00);
     }
     @media (max-width: 640px) {
-      .ncu-map-stage { height: 290px; }
-      .ncu-map-stage.is-compact { height: 210px; }
+      .ncu-map-stage { height: 300px; }
+      .ncu-map-stage.is-compact { height: 220px; }
     }
   `;
   document.head.appendChild(st);
 }
 
 /**
- * Mounts an interactive Leaflet map centered on Nintavur, Sri Lanka.
- * @param {HTMLElement} host
- * @param {object} opts
- * @param {object} opts.store
- * @param {Array} opts.branches
- * @param {string|null} opts.selectedBranchId
- * @param {boolean} opts.canEdit - allow admin to pin/move branch coordinates
- * @param {boolean} opts.compact - compact read-only card for Student/Coach portals
- * @param {Function} [opts.onSaved] - callback after saving pin coordinates
+ * Mounts a free 3D MapLibre GL map (OpenFreeMap Liberty style, zero API keys).
  */
 export function mountBranchLocationMap(host, opts = {}) {
   if (!host) return () => {};
-  injectMapStyles();
+  injectMapLibreStyles();
 
   const store = opts.store;
   const branches = Array.isArray(opts.branches) ? opts.branches.filter(Boolean) : [];
@@ -304,13 +259,11 @@ export function mountBranchLocationMap(host, opts = {}) {
   let activeId = opts.selectedBranchId && branches.some(b => String(b.id) === String(opts.selectedBranchId))
     ? opts.selectedBranchId
     : (branches[0]?.id || null);
+  let is3D = true;
   let isPinning = false;
-  let draftCoords = null;
-  let useSatellite = false;
-  let leafletMap = null;
-  let tileLayer = null;
-  let markersLayer = null;
-  let routeLayer = null;
+  let draftLngLat = null;
+  let map = null;
+  let markers = [];
   let draftMarker = null;
 
   const getActiveBranch = () => branches.find(b => String(b.id) === String(activeId)) || branches[0] || null;
@@ -330,115 +283,94 @@ export function mountBranchLocationMap(host, opts = {}) {
     }).length;
   };
 
-  function getTileSpec(satellite) {
-    if (satellite) {
-      return {
-        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-        attr: 'Tiles &copy; Esri &mdash; Nintavur, Sri Lanka'
-      };
+  function clearMarkers() {
+    markers.forEach(m => { try { m.remove(); } catch (_) {} });
+    markers = [];
+    if (draftMarker) {
+      try { draftMarker.remove(); } catch (_) {}
+      draftMarker = null;
     }
-    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-    return isDark
-      ? {
-          url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-          attr: '&copy; OpenStreetMap &copy; CARTO'
-        }
-      : {
-          url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-          attr: '&copy; OpenStreetMap &copy; CARTO'
-        };
-  }
-
-  function applyTileLayer() {
-    if (!leafletMap) return;
-    if (tileLayer) leafletMap.removeLayer(tileLayer);
-    const spec = getTileSpec(useSatellite);
-    tileLayer = L.tileLayer(spec.url, { maxZoom: 19, attribution: spec.attr }).addTo(leafletMap);
   }
 
   function syncMarkers() {
-    if (!leafletMap || !markersLayer) return;
-    markersLayer.clearLayers();
-    if (routeLayer) {
-      leafletMap.removeLayer(routeLayer);
-      routeLayer = null;
-    }
-
-    const pinned = pinnedBranches();
+    if (!map) return;
+    clearMarkers();
     const active = getActiveBranch();
 
-    // Subtle connecting route line between pinned Nintavur branches (inspired by reference route map)
-    if (pinned.length >= 2) {
-      const pts = pinned.map(b => getBranchCoords(b));
-      routeLayer = L.polyline(pts, {
-        color: '#f97316',
-        weight: 3,
-        opacity: 0.72,
-        dashArray: '6 8'
-      }).addTo(leafletMap);
-    }
-
-    pinned.forEach(b => {
-      const coords = getBranchCoords(b);
-      if (!coords) return;
+    pinnedBranches().forEach(b => {
+      const lngLat = getBranchLngLat(b);
+      if (!lngLat) return;
       const isSel = active && String(b.id) === String(active.id);
-      const m = L.marker(coords, {
-        icon: makePinIcon(b.name || 'Branch', isSel, false)
-      });
-      m.on('click', () => {
+      const el = document.createElement('div');
+      el.className = `ncu-ml-pin ${isSel ? 'is-selected' : ''}`;
+      el.innerHTML = `<span class="ncu-ml-pin-tag">${escapeHtml(b.name)}</span><span class="ncu-ml-pin-dot"></span>`;
+      el.addEventListener('click', (ev) => {
+        ev.stopPropagation();
         if (isPinning) return;
         activeId = b.id;
-        updateUiChrome();
         syncMarkers();
-        leafletMap.flyTo(coords, Math.max(leafletMap.getZoom(), 15), { duration: 0.45 });
+        updateUiChrome();
+        map.flyTo({ center: lngLat, zoom: Math.max(map.getZoom(), 16), pitch: is3D ? DEFAULT_PITCH : 0, duration: 600 });
       });
-      m.addTo(markersLayer);
+      const mk = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(lngLat).addTo(map);
+      markers.push(mk);
     });
 
-    if (draftMarker) {
-      leafletMap.removeLayer(draftMarker);
-      draftMarker = null;
-    }
-    if (isPinning && draftCoords && active) {
-      draftMarker = L.marker(draftCoords, {
-        draggable: true,
-        icon: makePinIcon(`Pin: ${active.name}`, true, true)
-      }).addTo(leafletMap);
+    if (isPinning && draftLngLat && active) {
+      const el = document.createElement('div');
+      el.className = 'ncu-ml-pin is-draft';
+      el.innerHTML = `<span class="ncu-ml-pin-tag">Pin: ${escapeHtml(active.name)}</span><span class="ncu-ml-pin-dot"></span>`;
+      draftMarker = new maplibregl.Marker({ element: el, anchor: 'bottom', draggable: true })
+        .setLngLat(draftLngLat)
+        .addTo(map);
       draftMarker.on('dragend', () => {
-        const ll = draftMarker.getLatLng();
-        draftCoords = [Number(ll.lat.toFixed(6)), Number(ll.lng.toFixed(6))];
+        const ll = draftMarker.getLngLat();
+        draftLngLat = [Number(ll.lng.toFixed(6)), Number(ll.lat.toFixed(6))];
         updateUiChrome();
       });
+    }
+  }
+
+  function fitAllBranches() {
+    if (!map) return;
+    const pts = pinnedBranches().map(getBranchLngLat).filter(Boolean);
+    if (pts.length >= 2) {
+      const bounds = new maplibregl.LngLatBounds();
+      pts.forEach(p => bounds.extend(p));
+      map.fitBounds(bounds, { padding: 60, maxZoom: 16, pitch: is3D ? DEFAULT_PITCH : 0, bearing: is3D ? DEFAULT_BEARING : 0 });
+    } else if (pts.length === 1) {
+      map.flyTo({ center: pts[0], zoom: 16, pitch: is3D ? DEFAULT_PITCH : 0, bearing: is3D ? DEFAULT_BEARING : 0, duration: 600 });
+    } else {
+      map.flyTo({ center: NINTAVUR_LNG_LAT, zoom: 14.5, pitch: is3D ? DEFAULT_PITCH : 0, bearing: is3D ? DEFAULT_BEARING : 0, duration: 600 });
     }
   }
 
   function updateUiChrome() {
     const active = getActiveBranch();
     const pinnedCount = pinnedBranches().length;
-    const coords = active ? getBranchCoords(active) : null;
-    const displayCoords = isPinning && draftCoords ? draftCoords : coords;
+    const lngLat = active ? getBranchLngLat(active) : null;
+    const displayLngLat = isPinning && draftLngLat ? draftLngLat : lngLat;
 
-    // Update top-left status badge
     const badgeEl = host.querySelector('#ncu-map-status-badge');
     if (badgeEl) {
       badgeEl.classList.toggle('is-pinning', isPinning);
       badgeEl.innerHTML = isPinning
-        ? `${Icon('map-pin', { size: 13 })}<span>Tap anywhere in Nintavur to pin <strong>${escapeHtml(active?.name || 'Branch')}</strong></span>`
-        : `${Icon('map-pin', { size: 13 })}<span>${pinnedCount} of ${branches.length} pinned · Nintavur, Sri Lanka</span>`;
+        ? `${Icon('map-pin', { size: 14 })}<span>Tap map to pin <strong>${escapeHtml(active?.name || 'Branch')}</strong></span>`
+        : `${Icon('map-pin', { size: 14 })}<span>${pinnedCount} of ${branches.length} pinned · Nintavur 3D</span>`;
     }
 
-    // Update stage pinning cursor
     host.querySelector('#ncu-map-stage')?.classList.toggle('is-pinning', isPinning);
 
-    // Update branch filter pills
+    const toggle3dBtn = host.querySelector('#ncu-map-3d-btn');
+    if (toggle3dBtn) {
+      toggle3dBtn.classList.toggle('is-active', is3D);
+      toggle3dBtn.textContent = is3D ? '3D' : '2D';
+    }
+
     host.querySelectorAll('.ncu-map-pill[data-br-id]').forEach(p => {
       p.classList.toggle('is-active', active && String(p.dataset.brId) === String(active.id));
     });
 
-    // Update Satellite toggle button
-    host.querySelector('#ncu-map-sat-btn')?.classList.toggle('is-active', useSatellite);
-
-    // Update pin mode toolbar
     const pinBar = host.querySelector('#ncu-map-pin-bar');
     if (pinBar) {
       if (isPinning && active) {
@@ -446,57 +378,54 @@ export function mountBranchLocationMap(host, opts = {}) {
         pinBar.innerHTML = `
           <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
             <span class="ui-status-dot ui-status-dot--warning"></span>
-            <div style="font-size:12.5px;color:var(--text-primary);min-width:0;">
+            <div style="font-size:13px;color:var(--text-primary);min-width:0;">
               <strong>Pinning ${escapeHtml(active.name)}:</strong>
-              ${draftCoords
-                ? `<span class="ds-num">${draftCoords[0].toFixed(5)}° N, ${draftCoords[1].toFixed(5)}° E</span> (drag pin to fine-tune)`
-                : 'Click on the map or tap Use My GPS'}
+              ${draftLngLat
+                ? `<span class="ds-num">${draftLngLat[1].toFixed(5)}° N, ${draftLngLat[0].toFixed(5)}° E</span> (drag pin to adjust)`
+                : 'Click on the map or tap Use GPS'}
             </div>
           </div>
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            <button type="button" id="ncu-map-gps-btn" class="ui-btn ui-btn--secondary" style="min-height:34px;padding:0 12px;font-size:12px;">
-              ${Icon('navigation', { size: 13 })}<span>Use GPS</span>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="ncu-map-gps-btn" class="ui-btn ui-btn--secondary" style="min-height:40px;font-size:13px;">
+              ${Icon('navigation', { size: 14 })}<span>Use GPS</span>
             </button>
-            <button type="button" id="ncu-map-cancel-pin-btn" class="ui-btn ui-btn--secondary" style="min-height:34px;padding:0 12px;font-size:12px;">
+            <button type="button" id="ncu-map-cancel-pin-btn" class="ui-btn ui-btn--secondary" style="min-height:40px;font-size:13px;">
               Cancel
             </button>
-            <button type="button" id="ncu-map-save-pin-btn" class="ui-btn ui-btn--primary" style="min-height:34px;padding:0 14px;font-size:12px;" ${draftCoords ? '' : 'disabled'}>
-              ${Icon('check', { size: 13 })}<span>Save pin</span>
+            <button type="button" id="ncu-map-save-pin-btn" class="ui-btn ui-btn--primary" style="min-height:40px;font-size:13px;" ${draftLngLat ? '' : 'disabled'}>
+              ${Icon('check', { size: 14 })}<span>Save pin</span>
             </button>
           </div>
         `;
         pinBar.querySelector('#ncu-map-gps-btn')?.addEventListener('click', () => {
-          if (!navigator.geolocation) {
-            showToast('GPS is not supported on this device.', 'warning');
-            return;
-          }
+          if (!navigator.geolocation) return showToast('GPS is not supported on this device.', 'warning');
           navigator.geolocation.getCurrentPosition(
             (pos) => {
-              draftCoords = [Number(pos.coords.latitude.toFixed(6)), Number(pos.coords.longitude.toFixed(6))];
-              leafletMap?.flyTo(draftCoords, 16, { duration: 0.5 });
+              draftLngLat = [Number(pos.coords.longitude.toFixed(6)), Number(pos.coords.latitude.toFixed(6))];
+              map?.flyTo({ center: draftLngLat, zoom: 16.5, pitch: is3D ? DEFAULT_PITCH : 0, duration: 550 });
               syncMarkers();
               updateUiChrome();
-              showToast('GPS location captured! Click Save pin to store.', 'success');
+              showToast('GPS captured! Click Save pin to store.', 'success');
             },
-            () => showToast('Could not read GPS location. Tap directly on the map instead.', 'warning'),
+            () => showToast('Could not read GPS. Click directly on the map instead.', 'warning'),
             { enableHighAccuracy: true, timeout: 8000 }
           );
         });
         pinBar.querySelector('#ncu-map-cancel-pin-btn')?.addEventListener('click', () => {
           isPinning = false;
-          draftCoords = null;
+          draftLngLat = null;
           syncMarkers();
           updateUiChrome();
         });
         pinBar.querySelector('#ncu-map-save-pin-btn')?.addEventListener('click', () => {
-          if (!active || !draftCoords) return;
-          active.locationLat = draftCoords[0];
-          active.locationLng = draftCoords[1];
+          if (!active || !draftLngLat) return;
+          active.locationLng = draftLngLat[0];
+          active.locationLat = draftLngLat[1];
           active.locationUpdatedAt = new Date().toISOString();
           if (typeof store?.save === 'function') store.save();
           isPinning = false;
-          draftCoords = null;
-          showToast(`Pinned ${active.name} in Nintavur (${active.locationLat.toFixed(4)}, ${active.locationLng.toFixed(4)})`, 'success');
+          draftLngLat = null;
+          showToast(`Saved location for ${active.name} (${active.locationLat.toFixed(4)}, ${active.locationLng.toFixed(4)})`, 'success');
           syncMarkers();
           updateUiChrome();
           if (typeof opts.onSaved === 'function') opts.onSaved(active);
@@ -507,35 +436,34 @@ export function mountBranchLocationMap(host, opts = {}) {
       }
     }
 
-    // Update bottom selected branch card
     const bottomEl = host.querySelector('#ncu-map-bottom');
     if (bottomEl && active) {
       const stuCnt = countBranchStudents(active);
       const coaCnt = countBranchCoaches(active);
-      const mapsUrl = displayCoords
-        ? `https://www.google.com/maps/search/?api=1&query=${displayCoords[0]},${displayCoords[1]}`
-        : `https://www.google.com/maps/search/?api=1&query=${NINTAVUR_CENTER[0]},${NINTAVUR_CENTER[1]}`;
+      const mapsUrl = displayLngLat
+        ? `https://www.google.com/maps/search/?api=1&query=${displayLngLat[1]},${displayLngLat[0]}`
+        : `https://www.google.com/maps/search/?api=1&query=${NINTAVUR_LNG_LAT[1]},${NINTAVUR_LNG_LAT[0]}`;
 
       bottomEl.innerHTML = `
         <div class="ncu-map-bottom-card">
-          <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+          <div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1;">
             <span class="ui-list-icon">${Icon('map-pin', { size: 16 })}</span>
             <div style="min-width:0;">
               <div style="font-size:15px;font-weight:600;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(active.name)}</div>
               <div class="ui-caption ds-num" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                ${coords
-                  ? `${coords[0].toFixed(5)}° N, ${coords[1].toFixed(5)}° E · ${escapeHtml(active.address || active.city || 'Nintavur, Sri Lanka')}`
-                  : `Location not pinned yet · ${escapeHtml(active.address || 'Nintavur, Sri Lanka')}`}
+                ${lngLat
+                  ? `${lngLat[1].toFixed(5)}° N, ${lngLat[0].toFixed(5)}° E · ${escapeHtml(active.address || active.city || 'Nintavur, Sri Lanka')}`
+                  : `Location not set · ${escapeHtml(active.address || 'Nintavur, Sri Lanka')}`}
               </div>
             </div>
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <a href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener noreferrer" class="ui-btn ui-btn--secondary" style="min-height:38px;padding:0 14px;font-size:12.5px;text-decoration:none;">
-              ${Icon('navigation', { size: 13 })}<span>Directions</span>
+            <a href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener noreferrer" class="ui-btn ui-btn--secondary" style="min-height:40px;font-size:13px;text-decoration:none;">
+              ${Icon('navigation', { size: 14 })}<span>Directions</span>
             </a>
             ${canEdit ? `
-              <button type="button" id="ncu-map-start-pin-btn" class="ui-btn ui-btn--primary" style="min-height:38px;padding:0 15px;font-size:12.5px;">
-                ${Icon('map-pin', { size: 13 })}<span>${coords ? 'Move pin' : 'Pin location'}</span>
+              <button type="button" id="ncu-map-start-pin-btn" class="ui-btn ui-btn--primary" style="min-height:40px;font-size:13px;">
+                ${Icon('map-pin', { size: 14 })}<span>${lngLat ? 'Move pin' : 'Pin location'}</span>
               </button>
             ` : ''}
           </div>
@@ -551,8 +479,8 @@ export function mountBranchLocationMap(host, opts = {}) {
               <div class="ncu-map-stat-val">${coaCnt}</div>
             </div>
             <div>
-              <div class="ncu-map-stat-lbl">Pin status</div>
-              <div class="ncu-map-stat-val" style="color:${coords ? '#4ade94' : '#f5be4f'};">${coords ? 'Pinned' : 'Unpinned'}</div>
+              <div class="ncu-map-stat-lbl">Location</div>
+              <div class="ncu-map-stat-val" style="color:${lngLat ? '#4ade94' : '#f5be4f'};">${lngLat ? 'Pinned' : 'Not set'}</div>
             </div>
           </div>
         ` : ''}
@@ -560,12 +488,13 @@ export function mountBranchLocationMap(host, opts = {}) {
 
       bottomEl.querySelector('#ncu-map-start-pin-btn')?.addEventListener('click', () => {
         isPinning = true;
-        draftCoords = coords ? [...coords] : null;
-        if (coords) {
-          leafletMap?.flyTo(coords, 16, { duration: 0.45 });
-        } else {
-          leafletMap?.flyTo(NINTAVUR_CENTER, 15, { duration: 0.45 });
-        }
+        draftLngLat = lngLat ? [...lngLat] : null;
+        map?.flyTo({
+          center: lngLat || NINTAVUR_LNG_LAT,
+          zoom: lngLat ? 16.5 : 15,
+          pitch: is3D ? DEFAULT_PITCH : 0,
+          duration: 500
+        });
         syncMarkers();
         updateUiChrome();
       });
@@ -573,15 +502,15 @@ export function mountBranchLocationMap(host, opts = {}) {
   }
 
   host.innerHTML = `
-    <section class="ncu-map-card" aria-label="Nintavur Branch Locations Map">
+    <section class="ncu-map-card" aria-label="Nintavur 3D Branch Map">
       <div class="ncu-map-head">
         <div>
-          <h3 class="ncu-map-title">${compact ? 'Branch location' : 'Nintavur branch map'}</h3>
-          <div class="ui-caption">Nintavur, Ampara District, Sri Lanka${canEdit ? ' · Pin exact locations for every branch' : ''}</div>
+          <h3 class="ncu-map-title">${compact ? 'Branch location' : 'Nintavur 3D branch map'}</h3>
+          <div class="ui-caption">OpenFreeMap Liberty 3D · Nintavur, Sri Lanka${canEdit ? ' · Click a branch to pin or view' : ''}</div>
         </div>
         ${!compact && branches.length > 1 ? `
-          <button type="button" id="ncu-map-fit-all-btn" class="ui-btn ui-btn--secondary" style="min-height:34px;padding:0 12px;font-size:12px;">
-            ${Icon('maximize-2', { size: 13 })}<span>Fit all</span>
+          <button type="button" id="ncu-map-fit-all-btn" class="ui-btn ui-btn--secondary" style="min-height:40px;font-size:13px;">
+            ${Icon('maximize-2', { size: 14 })}<span>Fit all</span>
           </button>
         ` : ''}
       </div>
@@ -592,9 +521,9 @@ export function mountBranchLocationMap(host, opts = {}) {
             const pinned = hasValidCoords(b);
             const isSel = String(b.id) === String(activeId);
             return `
-              <button type="button" class="ncu-map-pill ${isSel ? 'is-active' : ''}" data-br-id="${escapeHtml(b.id)}">
+              <button type="button" class="ncu-map-pill ${isSel ? 'is-active' : ''}" data-br-id="${escapeHtml(b.id)}" title="${pinned ? 'Pinned location' : 'Location not set'}">
                 <span class="ui-status-dot ${pinned ? 'ui-status-dot--success' : 'ui-status-dot--warning'}"></span>
-                <span>${escapeHtml(b.name)}</span>
+                <span>${escapeHtml(b.name)}${pinned ? '' : ' · Location not set'}</span>
               </button>
             `;
           }).join('')}
@@ -604,12 +533,19 @@ export function mountBranchLocationMap(host, opts = {}) {
       <div id="ncu-map-pin-bar" class="ncu-map-pin-bar" style="display:none;"></div>
 
       <div id="ncu-map-stage" class="ncu-map-stage ${compact ? 'is-compact' : ''}">
+        <div id="ncu-map-loader" class="ncu-map-loader">
+          <div class="ui-skeleton" style="width:180px;height:14px;border-radius:999px;"></div>
+          <div class="ui-caption">Loading free 3D map of Nintavur...</div>
+        </div>
+        <div id="ncu-map-error" class="ncu-map-error" style="display:none;">
+          <div style="font-size:15px;font-weight:600;">Could not load 3D map</div>
+          <div class="ui-caption" id="ncu-map-error-msg">Check your network connection or WebGL support.</div>
+          <button type="button" id="ncu-map-retry-btn" class="ui-btn ui-btn--primary" style="min-height:40px;">Retry</button>
+        </div>
         <div id="ncu-map-status-badge" class="ncu-map-float-tl"></div>
         <div class="ncu-map-float-tr">
-          <button type="button" id="ncu-map-sat-btn" class="ncu-map-fab" title="Toggle Satellite View" aria-label="Toggle Satellite View">
-            ${Icon('layers', { size: 16 })}
-          </button>
-          <button type="button" id="ncu-map-recenter-btn" class="ncu-map-fab" title="Center on Nintavur, Sri Lanka" aria-label="Center on Nintavur">
+          <button type="button" id="ncu-map-3d-btn" class="ncu-map-fab is-active" title="Toggle 2D / 3D View" aria-label="Toggle 2D or 3D view">3D</button>
+          <button type="button" id="ncu-map-reset-btn" class="ncu-map-fab" title="Reset 3D View" aria-label="Reset map view">
             ${Icon('crosshair', { size: 16 })}
           </button>
         </div>
@@ -621,71 +557,102 @@ export function mountBranchLocationMap(host, opts = {}) {
   `;
 
   const mapEl = host.querySelector('#ncu-map-canvas');
-  const activeInit = getActiveBranch();
-  const initCoords = getBranchCoords(activeInit) || NINTAVUR_CENTER;
+  const loaderEl = host.querySelector('#ncu-map-loader');
+  const errorEl = host.querySelector('#ncu-map-error');
+  const errorMsgEl = host.querySelector('#ncu-map-error-msg');
 
-  leafletMap = L.map(mapEl, {
-    center: initCoords,
-    zoom: getBranchCoords(activeInit) ? 15 : 14,
-    zoomControl: false,
-    attributionControl: true
+  const initMap = () => {
+    if (errorEl) errorEl.style.display = 'none';
+    if (loaderEl) loaderEl.style.display = 'flex';
+    try {
+      const activeInit = getActiveBranch();
+      const initCenter = getBranchLngLat(activeInit) || NINTAVUR_LNG_LAT;
+
+      map = new maplibregl.Map({
+        container: mapEl,
+        style: LIBERTY_STYLE_URL,
+        center: initCenter,
+        zoom: getBranchLngLat(activeInit) ? 16 : 14.5,
+        pitch: DEFAULT_PITCH,
+        bearing: DEFAULT_BEARING,
+        attributionControl: true
+      });
+
+      map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
+
+      map.on('load', () => {
+        if (loaderEl) loaderEl.style.display = 'none';
+        syncMarkers();
+        if (pinnedBranches().length >= 2) fitAllBranches();
+      });
+
+      map.on('error', (e) => {
+        if (loaderEl && loaderEl.style.display !== 'none') {
+          loaderEl.style.display = 'none';
+          if (errorEl) errorEl.style.display = 'flex';
+          if (errorMsgEl) errorMsgEl.textContent = e?.error?.message || 'Unable to load OpenFreeMap tiles.';
+        }
+      });
+
+      map.on('click', (e) => {
+        if (!isPinning) return;
+        draftLngLat = [Number(e.lngLat.lng.toFixed(6)), Number(e.lngLat.lat.toFixed(6))];
+        syncMarkers();
+        updateUiChrome();
+      });
+    } catch (err) {
+      if (loaderEl) loaderEl.style.display = 'none';
+      if (errorEl) errorEl.style.display = 'flex';
+      if (errorMsgEl) errorMsgEl.textContent = err?.message || 'WebGL is required for 3D maps.';
+    }
+  };
+
+  initMap();
+
+  host.querySelector('#ncu-map-retry-btn')?.addEventListener('click', () => {
+    try { map?.remove(); } catch (_) {}
+    map = null;
+    initMap();
   });
-  L.control.zoom({ position: 'bottomright' }).addTo(leafletMap);
-  markersLayer = L.layerGroup().addTo(leafletMap);
-  applyTileLayer();
 
-  leafletMap.on('click', (e) => {
-    if (!isPinning) return;
-    draftCoords = [Number(e.latlng.lat.toFixed(6)), Number(e.latlng.lng.toFixed(6))];
-    syncMarkers();
-    updateUiChrome();
-  });
-
-  // Wire branch selector pills
   host.querySelectorAll('.ncu-map-pill[data-br-id]').forEach(btn => {
     btn.addEventListener('click', () => {
       activeId = btn.dataset.brId;
       isPinning = false;
-      draftCoords = null;
+      draftLngLat = null;
       const br = getActiveBranch();
-      const c = getBranchCoords(br);
-      leafletMap.flyTo(c || NINTAVUR_CENTER, c ? 16 : 14, { duration: 0.45 });
+      const c = getBranchLngLat(br);
+      map?.flyTo({
+        center: c || NINTAVUR_LNG_LAT,
+        zoom: c ? 16.5 : 14.5,
+        pitch: is3D ? DEFAULT_PITCH : 0,
+        bearing: is3D ? DEFAULT_BEARING : 0,
+        duration: 550
+      });
       syncMarkers();
       updateUiChrome();
     });
   });
 
-  host.querySelector('#ncu-map-sat-btn')?.addEventListener('click', () => {
-    useSatellite = !useSatellite;
-    applyTileLayer();
+  host.querySelector('#ncu-map-3d-btn')?.addEventListener('click', () => {
+    is3D = !is3D;
+    map?.easeTo({ pitch: is3D ? DEFAULT_PITCH : 0, bearing: is3D ? DEFAULT_BEARING : 0, duration: 400 });
     updateUiChrome();
   });
 
-  host.querySelector('#ncu-map-recenter-btn')?.addEventListener('click', () => {
-    leafletMap.flyTo(NINTAVUR_CENTER, 14, { duration: 0.45 });
+  host.querySelector('#ncu-map-reset-btn')?.addEventListener('click', () => {
+    is3D = true;
+    fitAllBranches();
+    updateUiChrome();
   });
 
-  host.querySelector('#ncu-map-fit-all-btn')?.addEventListener('click', () => {
-    const pts = pinnedBranches().map(getBranchCoords).filter(Boolean);
-    if (pts.length >= 2) {
-      leafletMap.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 16 });
-    } else if (pts.length === 1) {
-      leafletMap.flyTo(pts[0], 15, { duration: 0.45 });
-    } else {
-      leafletMap.flyTo(NINTAVUR_CENTER, 14, { duration: 0.45 });
-    }
-  });
+  host.querySelector('#ncu-map-fit-all-btn')?.addEventListener('click', fitAllBranches);
 
-  syncMarkers();
   updateUiChrome();
 
-  // Ensure Leaflet measures container properly after layout settle
-  setTimeout(() => {
-    try { leafletMap?.invalidateSize(); } catch (_) {}
-  }, 150);
-
   return () => {
-    try { leafletMap?.remove(); } catch (_) {}
-    leafletMap = null;
+    clearMarkers();
+    try { map?.remove(); } catch (_) {}
+    map = null;
   };
 }
