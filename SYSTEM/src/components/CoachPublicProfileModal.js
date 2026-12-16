@@ -37,24 +37,43 @@ const MODAL_CSS = `
   position: fixed;
   inset: 0;
   z-index: 10050;
-  background: rgba(2, 6, 23, 0.72);
-  backdrop-filter: blur(8px);
+  background: rgba(15, 23, 42, 0.62);
+  backdrop-filter: blur(10px);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: 18px;
   box-sizing: border-box;
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  --fp-canvas: #f1f5f9;
+  --fp-card: #ffffff;
+  --fp-subcard: #f8fafc;
+  --fp-border: #e2e8f0;
+  --fp-text: #0f172a;
+  --fp-muted: #64748b;
+  --fp-navy: #1e3a5f;
+  --fp-shadow: 0 10px 30px rgba(15, 23, 42, 0.07);
+}
+html[data-theme="dark"] #ncu-coach-public-modal,
+body.dark-theme #ncu-coach-public-modal {
+  --fp-canvas: #0b1120;
+  --fp-card: #111827;
+  --fp-subcard: #1e293b;
+  --fp-border: rgba(148, 163, 184, 0.18);
+  --fp-text: #f8fafc;
+  --fp-muted: #94a3b8;
+  --fp-navy: #1e3a8a;
+  --fp-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
 }
 .ncu-fp-shell {
   width: 100%;
-  max-width: 1040px;
+  max-width: 1060px;
   max-height: 92vh;
-  background: var(--ds-surface, #0f172a);
-  color: var(--ds-text, #f8fafc);
-  border: 1px solid var(--ds-border, rgba(148,163,184,0.22));
-  border-radius: 20px;
-  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55);
+  background: var(--fp-canvas);
+  color: var(--fp-text);
+  border: 1px solid var(--fp-border);
+  border-radius: 22px;
+  box-shadow: 0 30px 80px rgba(2, 6, 23, 0.42);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -64,38 +83,39 @@ const MODAL_CSS = `
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px 22px;
-  background: linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(30, 58, 138, 0.88));
-  border-bottom: 1px solid rgba(212, 175, 55, 0.3);
+  padding: 18px 24px;
+  background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 60%, #1e40af 100%);
+  border-bottom: 2px solid rgba(212, 175, 55, 0.45);
   color: #ffffff;
 }
 .ncu-fp-body {
   flex: 1;
   overflow-y: auto;
-  padding: 20px 22px 26px;
+  padding: 22px 24px 28px;
   display: grid;
-  grid-template-columns: 290px minmax(0, 1fr);
-  gap: 20px;
+  grid-template-columns: 288px minmax(0, 1fr);
+  gap: 22px;
   align-items: start;
 }
 .ncu-fp-left {
-  background: var(--ds-card-bg, rgba(15, 23, 42, 0.65));
-  border: 1px solid var(--ds-border, rgba(148,163,184,0.2));
-  border-radius: 16px;
-  padding: 16px;
-  box-shadow: 0 10px 28px rgba(2, 6, 23, 0.14);
+  background: var(--fp-card);
+  border: 1px solid var(--fp-border);
+  border-radius: 18px;
+  padding: 18px;
+  box-shadow: var(--fp-shadow);
 }
 .ncu-fp-photo {
   width: 100%;
   aspect-ratio: 4 / 4.4;
-  border-radius: 12px;
+  border-radius: 14px;
   overflow: hidden;
   background: linear-gradient(145deg, #1e293b, #0f172a);
-  border: 1px solid rgba(212, 175, 55, 0.32);
+  border: 1px solid var(--fp-border);
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14);
 }
 .ncu-fp-photo img {
   width: 100%;
@@ -106,76 +126,97 @@ const MODAL_CSS = `
 .ncu-fp-ratings {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  padding: 12px 6px;
-  border-top: 1px solid var(--ds-border, rgba(148,163,184,0.16));
-  border-bottom: 1px solid var(--ds-border, rgba(148,163,184,0.16));
-  margin-bottom: 14px;
+  gap: 6px;
+  padding: 14px 4px;
+  border-top: 1px solid var(--fp-border);
+  border-bottom: 1px solid var(--fp-border);
+  margin-bottom: 16px;
   text-align: center;
 }
+.ncu-fp-r-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--fp-subcard);
+  color: var(--fp-navy);
+  margin: 0 auto 4px;
+}
+html[data-theme="dark"] #ncu-coach-public-modal .ncu-fp-r-icon,
+body.dark-theme #ncu-coach-public-modal .ncu-fp-r-icon {
+  color: #60a5fa;
+}
 .ncu-fp-r-val {
-  font-size: 17px;
-  font-weight: 900;
-  color: var(--ds-text, #f8fafc);
-  line-height: 1.15;
-  margin-top: 4px;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--fp-text);
+  line-height: 1.2;
 }
 .ncu-fp-r-lbl {
   font-size: 9.5px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--ds-text-muted, #94a3b8);
+  color: var(--fp-muted);
   margin-top: 2px;
 }
 .ncu-fp-meta {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 10px;
   font-size: 12.5px;
 }
 .ncu-fp-meta-row {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--fp-border);
+}
+.ncu-fp-meta-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
 }
 .ncu-fp-meta-lbl {
-  color: var(--ds-text-muted, #94a3b8);
+  color: var(--fp-muted);
   font-weight: 600;
   font-size: 12px;
   flex-shrink: 0;
 }
 .ncu-fp-meta-val {
-  color: var(--ds-text, #f8fafc);
+  color: var(--fp-text);
   font-weight: 700;
   text-align: right;
   word-break: break-word;
 }
 .ncu-fp-right {
-  background: var(--ds-card-bg, rgba(15, 23, 42, 0.5));
-  border: 1px solid var(--ds-border, rgba(148,163,184,0.2));
-  border-radius: 16px;
-  padding: 16px;
+  background: var(--fp-card);
+  border: 1px solid var(--fp-border);
+  border-radius: 18px;
+  padding: 20px;
+  box-shadow: var(--fp-shadow);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
   min-width: 0;
 }
 .ncu-fp-tabs {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: wrap;
-  border-bottom: 1px solid var(--ds-border, rgba(148,163,184,0.16));
-  padding-bottom: 12px;
+  border-bottom: 1px solid var(--fp-border);
+  padding-bottom: 14px;
 }
 .ncu-fp-tab {
-  border: 1px solid rgba(59, 130, 246, 0.25);
-  background: #1e293b;
+  border: 1px solid transparent;
+  background: var(--fp-navy);
   color: #e2e8f0;
-  padding: 8px 14px;
-  border-radius: 8px;
-  font-size: 12px;
+  padding: 9px 15px;
+  border-radius: 10px;
+  font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
   transition: all 0.16s ease;
@@ -185,43 +226,47 @@ const MODAL_CSS = `
   color: #ffffff;
 }
 .ncu-fp-tab.active {
+  background: var(--fp-card);
+  color: var(--fp-navy);
+  border-color: var(--fp-border);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.1);
+}
+html[data-theme="dark"] #ncu-coach-public-modal .ncu-fp-tab.active,
+body.dark-theme #ncu-coach-public-modal .ncu-fp-tab.active {
   background: #ffffff;
   color: #0f172a;
-  border-color: #2563eb;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.22);
 }
 .ncu-fp-stat-cards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  gap: 14px;
 }
 .ncu-fp-stat-card {
-  background: var(--ds-surface, rgba(255,255,255,0.04));
-  border: 1px solid var(--ds-border, rgba(148,163,184,0.2));
-  border-radius: 12px;
-  padding: 14px;
-  box-shadow: 0 6px 18px rgba(2, 6, 23, 0.08);
+  background: var(--fp-subcard);
+  border: 1px solid var(--fp-border);
+  border-radius: 14px;
+  padding: 16px;
 }
 .ncu-fp-item-card {
-  background: var(--ds-surface, rgba(255,255,255,0.04));
-  border: 1px solid var(--ds-border, rgba(148,163,184,0.2));
+  background: var(--fp-subcard);
+  border: 1px solid var(--fp-border);
   border-radius: 14px;
-  padding: 14px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 .ncu-fp-photo-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 10px;
 }
 .ncu-fp-thumb {
   width: 100%;
   aspect-ratio: 4 / 3;
   object-fit: cover;
   border-radius: 10px;
-  border: 1px solid var(--ds-border, rgba(148,163,184,0.25));
+  border: 1px solid var(--fp-border);
   cursor: pointer;
   transition: transform 0.16s ease;
 }
@@ -231,7 +276,7 @@ const MODAL_CSS = `
 @media (max-width: 820px) {
   #ncu-coach-public-modal { padding: 8px; }
   .ncu-fp-body { grid-template-columns: 1fr; padding: 14px; gap: 14px; }
-  .ncu-fp-photo { max-width: 220px; margin: 0 auto 12px; }
+  .ncu-fp-photo { max-width: 220px; margin: 0 auto 14px; }
   .ncu-fp-stat-cards { grid-template-columns: 1fr; }
 }
 `;
@@ -462,17 +507,17 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
 
             <div class="ncu-fp-ratings">
               <div>
-                <div style="font-size:16px;">♜</div>
+                <div class="ncu-fp-r-icon">${Icon('award', { size: 15 })}</div>
                 <div class="ncu-fp-r-val">${escapeHtml(String(stdRating))}</div>
                 <div class="ncu-fp-r-lbl">Standard</div>
               </div>
               <div>
-                <div style="font-size:16px;">⏱</div>
+                <div class="ncu-fp-r-icon">${Icon('clock', { size: 15 })}</div>
                 <div class="ncu-fp-r-val">${escapeHtml(String(rapRating))}</div>
                 <div class="ncu-fp-r-lbl">Rapid</div>
               </div>
               <div>
-                <div style="font-size:16px;">⚡</div>
+                <div class="ncu-fp-r-icon">${Icon('zap', { size: 15 })}</div>
                 <div class="ncu-fp-r-val">${escapeHtml(String(blzRating))}</div>
                 <div class="ncu-fp-r-lbl">Blitz</div>
               </div>
@@ -480,11 +525,11 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
 
             <div class="ncu-fp-meta">
               <div class="ncu-fp-meta-row"><span class="ncu-fp-meta-lbl">FIDE ID</span><span class="ncu-fp-meta-val">${escapeHtml(String(fideId))}</span></div>
-              <div class="ncu-fp-meta-row"><span class="ncu-fp-meta-lbl">Federation</span><span class="ncu-fp-meta-val">🇱🇰 ${escapeHtml(federation)}</span></div>
+              <div class="ncu-fp-meta-row"><span class="ncu-fp-meta-lbl">Federation</span><span class="ncu-fp-meta-val">${escapeHtml(federation)}</span></div>
               <div class="ncu-fp-meta-row"><span class="ncu-fp-meta-lbl">B-Year</span><span class="ncu-fp-meta-val">${escapeHtml(String(birthYear))}</span></div>
               <div class="ncu-fp-meta-row"><span class="ncu-fp-meta-lbl">Gender</span><span class="ncu-fp-meta-val">${escapeHtml(gender)}</span></div>
-              <div class="ncu-fp-meta-row"><span class="ncu-fp-meta-lbl">FIDE Title</span><span class="ncu-fp-meta-val" style="color:#fbbf24;">${escapeHtml(fideTitle)}</span></div>
-              <div class="ncu-fp-meta-row"><span class="ncu-fp-meta-lbl">FOA Title</span><span class="ncu-fp-meta-val" style="color:#38bdf8;">${escapeHtml(foaTitle)}</span></div>
+              <div class="ncu-fp-meta-row"><span class="ncu-fp-meta-lbl">FIDE Title</span><span class="ncu-fp-meta-val" style="color:#d97706;">${escapeHtml(fideTitle)}</span></div>
+              <div class="ncu-fp-meta-row"><span class="ncu-fp-meta-lbl">FOA Title</span><span class="ncu-fp-meta-val" style="color:#0284c7;">${escapeHtml(foaTitle)}</span></div>
               <div class="ncu-fp-meta-row"><span class="ncu-fp-meta-lbl">Post</span><span class="ncu-fp-meta-val">${escapeHtml(postLabel)}</span></div>
               <div class="ncu-fp-meta-row"><span class="ncu-fp-meta-lbl">Branch</span><span class="ncu-fp-meta-val">${escapeHtml(branchName)}</span></div>
             </div>
