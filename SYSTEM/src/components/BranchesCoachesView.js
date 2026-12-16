@@ -13,6 +13,7 @@ import {
   renderBranchCoachesAttendanceTabHtml
 } from './CoachProfileSection.js';
 import { openInvoiceModal } from './InvoiceModal.js';
+import { openStudentExcelImportModal } from './StudentExcelImportModal.js';
 import { getStudentFeeMonthEntries, getStudentMonthlyAttendanceData, formatYmLabel } from '../utils/academyMetrics.js';
 
 let activeSubTab = 'branches'; // 'branches' | 'attendance' | 'coaches'
@@ -749,6 +750,9 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <button type="button" id="att-add-stu-classes-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="background:linear-gradient(135deg,#059669,#10b981);border:none;">
                 ${Icon('user-plus', { size: 13 })}<span>+ Add Student</span>
+              </button>
+              <button type="button" id="att-import-excel-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="border-color:rgba(16,185,129,0.45);color:#10b981;">
+                ${Icon('upload', { size: 13 })}<span>Import Excel</span>
               </button>
               <button type="button" id="att-create-class-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="background:linear-gradient(135deg,#2563eb,#1d4ed8);border:none;">
                 ${Icon('plus', { size: 13 })}<span>Create Class</span>
@@ -2115,6 +2119,13 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
 
   // Attendance tab handlers
   if (activeSubTab === 'attendance') {
+    container.querySelector('#att-import-excel-btn')?.addEventListener('click', () => {
+      openStudentExcelImportModal(store, {
+        defaultBranchId: activeBranch?.id || selectedBranchId || '',
+        onImported: () => render()
+      });
+    });
+
     ['#att-add-stu-top-btn', '#att-add-stu-classes-btn', '#att-add-stu-table-btn', '#att-add-stu-empty-btn'].forEach(sel => {
       container.querySelector(sel)?.addEventListener('click', () => openAddStudentToBranchModal(activeBranch));
     });

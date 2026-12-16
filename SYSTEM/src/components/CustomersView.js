@@ -4,6 +4,7 @@
 // ==========================================================================
 import { showToast, escapeHtml, formatCurrency, formatDate } from '../utils/helpers.js';
 import { openInvoiceModal } from './InvoiceModal.js';
+import { openStudentExcelImportModal } from './StudentExcelImportModal.js';
 import { cloudflareFetchFidePlayer, isCloudflareConfigured } from '../store/cloudflareService.js';
 import { renderAdminNameRequestsBannerHtml, bindAdminNameRequestsHandlers, openProfilePhotoCropModal } from '../utils/profileSelfService.js';
 import {
@@ -1806,6 +1807,9 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
           <button id="stu-help-btn" type="button" class="ds-btn ds-btn-ghost ds-btn-icon" title="Tracks Student No, Official FIDE ID, Parent/WhatsApp contacts, Attendance %, and Tournament Achievements." aria-label="Help about students directory">
             ${Icon('help-circle', { size: 17 })}
           </button>
+          <button id="stu-import-excel-btn" type="button" class="ds-btn ds-btn-secondary" style="border-color:rgba(16,185,129,0.45);color:#10b981;">
+            ${Icon('upload', { size: 15 })}<span>Import Excel</span>
+          </button>
           <button id="stu-export-btn" type="button" class="ds-btn ds-btn-secondary">
             ${Icon('download', { size: 15 })}<span>Export</span>
           </button>
@@ -2353,6 +2357,12 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
   };
 
   container.querySelector('#stu-toggle-form')?.addEventListener('click', () => openDrawer(null));
+  container.querySelector('#stu-import-excel-btn')?.addEventListener('click', () => {
+    openStudentExcelImportModal(store, {
+      defaultBranchId: filterBranch !== 'ALL' ? filterBranch : '',
+      onImported: () => renderCustomersView(container, store, switchTab, tabOptions)
+    });
+  });
   container.querySelector('#stu-empty-add')?.addEventListener('click', () => openDrawer(null));
   container.querySelector('#stu-drawer-close')?.addEventListener('click', closeDrawer);
   container.querySelector('#sf-cancel-btn')?.addEventListener('click', closeDrawer);
