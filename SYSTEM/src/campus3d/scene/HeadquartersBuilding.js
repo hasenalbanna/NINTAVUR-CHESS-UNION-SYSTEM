@@ -25,15 +25,16 @@ const HW = W / 2;
 const HD = D / 2;
 const FLOOR = 0.4;
 const FY = 0.44;
-const WALL_H = 3.8;
-const WALL_T = 0.3;
+const WALL_H = 0.72;       // Low cutaway outer walls so every room is 100% visible
+const ROOM_WALL_H = 0.36;  // Ultra-low interior room walls topped with a crisp red line
+const WALL_T = 0.28;
 
 // ---- Versailles Royal Palace Palette ----
 const COL = {
   stone: 0xe6dfd3,      // Warm Versailles limestone
   floor: 0xf4efe6,      // Cream royal marble
   wall: 0xf7f2e8,       // Palace ivory plaster
-  cap: 0xd4af37,        // Gilded 24k gold top trim
+  cap: 0xdc2626,        // Crisp Royal Red top line marking every wall & room boundary
   gold: 0xd4af37,
   goldBright: 0xfbbf24,
   wood: 0x8b5a2b,       // Mahogany royal tables
@@ -573,20 +574,11 @@ export function createHeadquartersBuilding({ maxAnisotropy = 4 } = {}) {
   box(solid, 0, 0, 23.25, 16, 0.06, 1.1, COL.stone);
   box(solid, 0, 0, 28.5, 22, 0.06, 11.0, COL.pave);
 
-  // ===== 2. Outer Cutaway Palace Walls (No Roof — Open Architectural Cutaway) =====
-  wallX(-HD, -HW, HW);
-  wallZ(-HW, -HD, HD);
-  wallZ(HW, -HD, HD);
-  wallX(HD, -HW, HW, [[-6.5, 6.5]], 1.05);
-  [[-HW, -6.5], [6.5, HW]].forEach(([a, b]) => {
-    box(glass, (a + b) / 2, FLOOR + 1.05, HD, b - a, WALL_H - 1.05, 0.06, COL.glass);
-  });
-  for (let x = -27.5; x <= 27.5; x += 5) {
-    if (Math.abs(x) < 6.8) continue;
-    box(solid, x, FLOOR + 1.05, HD, 0.3, WALL_H - 1.05, 0.34, COL.wall);
-  }
-  box(solid, 0, FLOOR + WALL_H, HD, W, 0.16, 0.44, COL.cap);
-  box(solid, 0, FLOOR + 3.2, HD, 13.4, 0.6, 0.38, COL.wall);
+  // ===== 2. Outer Cutaway Palace Walls (Low Cutaway with Crisp Red Line) =====
+  wallX(-HD, -HW, HW, [], WALL_H);
+  wallZ(-HW, -HD, HD, [], WALL_H);
+  wallZ(HW, -HD, HD, [], WALL_H);
+  wallX(HD, -HW, HW, [[-6.5, 6.5]], WALL_H);
 
   // ===== 3. Side Wings: 8 Royal Branch Classrooms (4 West + 4 East) =====
   const roomZ = [-15.25, -7.75, -0.25, 7.25];
@@ -596,8 +588,8 @@ export function createHeadquartersBuilding({ maxAnisotropy = 4 } = {}) {
   [-1, 1].forEach((s) => {
     const x0 = Math.min(s * 14.5, s * HW);
     const x1 = Math.max(s * 14.5, s * HW);
-    wallZ(s * 14.5, -HD, 11, doorGaps);
-    [-11.5, -4, 3.5, 11].forEach((z) => wallX(z, x0, x1));
+    wallZ(s * 14.5, -HD, 11, doorGaps, ROOM_WALL_H);
+    [-11.5, -4, 3.5, 11].forEach((z) => wallX(z, x0, x1, [], ROOM_WALL_H));
     const cx = s * 22.25;
 
     roomZ.forEach((rz) => {
@@ -623,7 +615,7 @@ export function createHeadquartersBuilding({ maxAnisotropy = 4 } = {}) {
         side: s,
         cx,
         rz,
-        signPos: [s * (HW - 0.24), FY + 2.05, rz],
+        signPos: [s * (HW - 0.35), FY + 1.35, rz],
         signRy: s < 0 ? Math.PI / 2 : -Math.PI / 2,
         seats
       });
@@ -640,14 +632,14 @@ export function createHeadquartersBuilding({ maxAnisotropy = 4 } = {}) {
   });
 
   // ===== 5. Grand Royal Entrance Portico Canopy =====
-  const canopyY = FLOOR + 4.8;
+  const canopyY = FLOOR + 4.4;
   box(solid, 0, canopyY, 24, 17.6, 0.72, 9.6, COL.wall);
-  box(solid, 0, canopyY + 0.72, 24, 18.0, 0.14, 10.0, COL.cap);
+  box(solid, 0, canopyY + 0.72, 24, 18.0, 0.14, 10.0, COL.gold);
   box(glow, 0, canopyY - 0.05, 28.8, 17.0, 0.08, 0.1, COL.glowWarm);
   [[-7.2, 19.8], [7.2, 19.8], [-7.2, 27.8], [7.2, 27.8]].forEach(([x, z]) => {
     const base = z > 25 ? 0.06 : FLOOR;
     box(solid, x, base, z, 1.05, canopyY - base, 1.05, COL.wall);
-    box(solid, x, canopyY - 0.2, z, 1.25, 0.2, 1.25, COL.cap);
+    box(solid, x, canopyY - 0.2, z, 1.25, 0.2, 1.25, COL.gold);
   });
 
   // ===== 6. Versailles Formal Gardens & Palms =====
@@ -701,27 +693,23 @@ export function createHeadquartersBuilding({ maxAnisotropy = 4 } = {}) {
   ]);
   group.add(makeInstanced(chairGeo, new THREE.MeshStandardMaterial({ color: COL.chair, roughness: 0.55 }), chairs));
 
-  // Rotunda solid back half + transparent glass front half + gilded gold cap
+  // Low Rotunda ring wall topped with crisp Royal Red outline so all seated officials are 100% visible
   const ringSolid = new THREE.Mesh(
-    new THREE.CylinderGeometry(R, R, WALL_H, 64, 1, true, Math.PI / 2, Math.PI),
+    new THREE.CylinderGeometry(R, R, ROOM_WALL_H, 64, 1, true, 0, Math.PI * 2),
     new THREE.MeshStandardMaterial({ color: COL.wall, roughness: 0.68, side: THREE.DoubleSide })
   );
-  ringSolid.position.set(0, FLOOR + WALL_H / 2, RZ);
+  ringSolid.position.set(0, FLOOR + ROOM_WALL_H / 2, RZ);
   const ringGlass = new THREE.Mesh(
-    new THREE.CylinderGeometry(R, R, WALL_H, 64, 1, true, -Math.PI / 2, Math.PI),
-    new THREE.MeshStandardMaterial({
-      color: COL.glass, roughness: 0.06, transparent: true, opacity: 0.16,
-      side: THREE.DoubleSide, depthWrite: false
-    })
+    new THREE.CylinderGeometry(R, R, 0.02, 16, 1, true),
+    new THREE.MeshBasicMaterial({ visible: false })
   );
   ringGlass.position.copy(ringSolid.position);
-  ringGlass.renderOrder = 2;
   const ringCap = new THREE.Mesh(
-    new THREE.TorusGeometry(R, 0.09, 8, 64),
-    new THREE.MeshStandardMaterial({ color: COL.gold, roughness: 0.25, metalness: 0.8 })
+    new THREE.TorusGeometry(R, 0.11, 8, 64),
+    new THREE.MeshBasicMaterial({ color: COL.cap })
   );
   ringCap.rotation.x = Math.PI / 2;
-  ringCap.position.set(0, FLOOR + WALL_H, RZ);
+  ringCap.position.set(0, FLOOR + ROOM_WALL_H + 0.04, RZ);
 
   // Versailles Crystal Chandelier Glowing Halo Ring suspended above the Council Table
   const chandRing = new THREE.Mesh(
@@ -729,7 +717,7 @@ export function createHeadquartersBuilding({ maxAnisotropy = 4 } = {}) {
     new THREE.MeshBasicMaterial({ color: COL.glowWarm, toneMapped: false })
   );
   chandRing.rotation.x = Math.PI / 2;
-  chandRing.position.set(0, FLOOR + WALL_H + 1.25, RZ);
+  chandRing.position.set(0, FLOOR + 4.4, RZ);
 
   // Royal Marble Floor Disc + Golden Emblem Ring
   const disc = new THREE.Mesh(
