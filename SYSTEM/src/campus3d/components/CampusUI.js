@@ -149,7 +149,8 @@ export function createCampusUI(root, api) {
               <div id="c3-results" class="c3-results" style="display:none"></div>
 
               <div class="c3-seg" id="c3-views" role="tablist" aria-label="Palace zones">
-                <button class="c3-btn active" data-v="campus">${Icon('home', { size: 12 })}<span>Royal Palace</span></button>
+                <button class="c3-btn active" data-v="campus">${Icon('home', { size: 12 })}<span>Head Office</span></button>
+                <button class="c3-btn" data-v="safa">${Icon('building', { size: 12 })}<span>Safa Hall (100)</span></button>
                 <button class="c3-btn" data-v="council">${Icon('award', { size: 12 })}<span>Council Table</span></button>
                 <button class="c3-btn" data-v="rooms">${Icon('layers', { size: 12 })}<span>Branch Rooms</span></button>
               </div>

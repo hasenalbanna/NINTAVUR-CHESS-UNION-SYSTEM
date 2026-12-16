@@ -15,8 +15,11 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 
 export const HQ_X = 0;
 export const HQ_Z = 0;
-export const HQ_VIEW = { pos: [0, 50, 56], target: [0, 1.5, 0] };
+export const SAFA_X = 0;
+export const SAFA_Z = -48;
+export const HQ_VIEW = { pos: [0, 54, 58], target: [0, 1.5, -8] };
 export const COUNCIL_VIEW = { pos: [0, 16, 17], target: [0, 2.0, -3] };
+export const SAFA_VIEW = { pos: [0, 36, -6], target: [0, 1.2, -48] };
 
 // ---- Dimensions (building centre = origin, entrance faces +z) ----
 const W = 60;
@@ -653,7 +656,69 @@ export function createHeadquartersBuilding({ maxAnisotropy = 4 } = {}) {
     box(solid, s * (HW + 2.3), 0, 0, 1.35, 1.05, D, COL.hedge);
     for (let z = -17; z <= 17; z += 6.8) palms.push([s * (HW + 5.0), z, 0]);
   });
-  [-24, -8, 8, 24].forEach((x) => palms.push([x, -HD - 2.8, 0]));
+
+  // ===== 6B. SAFA CHESS UNION — 100-SEAT GRAND HALL BEHIND HEAD OFFICE =====
+  const SW = 58;
+  const SD = 34;
+  const SHW = SW / 2;
+  const SHD = SD / 2;
+  const SZ = SAFA_Z; // -48 (spans z = -31 to -65 behind Head Office)
+
+  // Connecting Royal Walkway from back of Head Office (-19) to Safa Hall (-31)
+  box(solid, 0, 0, -25, 12, 0.08, 12.5, COL.pave);
+  box(solid, 0, 0.08, -25, 4.4, 0.03, 12.2, COL.carpet);
+  // Courtyard steps into Safa Hall
+  box(solid, 0, 0, SZ + SHD + 1.1, 12, 0.22, 1.1, COL.stone);
+
+  // Safa Hall Base Plinth, Marble Floor & Central Crimson Carpet Aisle
+  box(solid, 0, 0, SZ, SW + 3.6, FLOOR, SD + 3.6, COL.stone);
+  box(solid, 0, FLOOR, SZ, SW - 0.4, FY - FLOOR, SD - 0.4, COL.floor);
+  box(solid, 0, FY, SZ + 1.0, 4.4, 0.02, SD - 3.0, COL.carpet);
+
+  // Low Cutaway Outer Walls with Crisp Red Boundary Line (open entrance facing Head Office at +z)
+  wallX(SZ - SHD, -SHW, SHW, [], WALL_H);
+  wallZ(-SHW, SZ - SHD, SZ + SHD, [], WALL_H);
+  wallZ(SHW, SZ - SHD, SZ + SHD, [], WALL_H);
+  wallX(SZ + SHD, -SHW, SHW, [[-5.5, 5.5]], WALL_H);
+
+  // Head Coach / Arbiter Podium at the back of Safa Hall
+  box(solid, 0, FY, SZ - SHD + 2.4, 10.5, 0.45, 2.8, COL.stone);
+  box(solid, 0, FY + 0.45, SZ - SHD + 2.4, 5.8, 0.85, 1.1, COL.wood);
+  box(solid, 0, FY + 1.3, SZ - SHD + 2.4, 6.1, 0.08, 1.25, COL.gold);
+
+  // 100 SEATS = 2 Wings (West & East) × 5 Long Chess Tables × 10 Seats per Table (5 North + 5 South)
+  const safaSeats = [];
+  const safaRowZ = [SZ - 9.8, SZ - 4.4, SZ + 1.0, SZ + 6.4, SZ + 11.8];
+  [-1, 1].forEach((side) => {
+    const tx = side * 15.6;
+    safaRowZ.forEach((rz) => {
+      // Long 10-seat Chess Table (19m wide)
+      box(solid, tx, FY, rz, 18.2, 0.72, 0.75, COL.woodDark);
+      box(solid, tx, FY + 0.72, rz, 19.6, 0.12, 2.2, COL.wood);
+      // 5 Mini Golden Chessboards along each table (50 boards total across the 100-seat hall)
+      for (let b = 0; b < 5; b++) {
+        const bx = tx + (b - 2) * 3.6;
+        box(solid, bx, FY + 0.84, rz, 1.05, 0.04, 1.05, COL.goldBright);
+        // Pair of opposing seats per chessboard (5 pairs × 2 = 10 seats per table)
+        chairs.push({ x: bx, y: FY, z: rz - 1.65, ry: 0 });
+        chairs.push({ x: bx, y: FY, z: rz + 1.65, ry: Math.PI });
+        safaSeats.push({ x: bx, y: FY, z: rz - 1.65, ry: 0 });
+        safaSeats.push({ x: bx, y: FY, z: rz + 1.65, ry: Math.PI });
+      }
+    });
+    // Side hedges & palms flanking Safa Hall
+    box(solid, side * (SHW + 2.2), 0, SZ, 1.3, 1.0, SD, COL.hedge);
+    for (let z = SZ - 14; z <= SZ + 14; z += 7.0) palms.push([side * (SHW + 4.8), z, 0]);
+  });
+  [-22, -7, 7, 22].forEach((x) => palms.push([x, SZ - SHD - 2.8, 0]));
+
+  const safaHall = {
+    cx: SAFA_X,
+    cz: SZ,
+    capacity: 100,
+    signPos: [0, FY + 2.55, SZ - SHD + 0.55],
+    seats: safaSeats
+  };
 
   // ===== 7. Instanced Architecture Batches =====
   const solidMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65, metalness: 0.08 });
@@ -812,6 +877,7 @@ export function createHeadquartersBuilding({ maxAnisotropy = 4 } = {}) {
     dispose,
     councilSeats,
     branchRooms,
+    safaHall,
     councilCenter: { x: HQ_X, z: HQ_Z + RZ, radius: R }
   };
 }
@@ -871,19 +937,90 @@ export function populatePalacePeople({
     officialNodes.set(occ.id, { pos: worldPos, occupant: occ, floor: occ.towerFloor || 2 });
   });
 
-  // 3. Assign every Academy Branch to a Royal Classroom Room & Seat Students
-  const branches = Array.isArray(data.branches) ? data.branches : [];
+  // 3. Assign SAFA CHESS UNION to the 100-Seat Hall behind Head Office & other Branches to the 8 Palace Classrooms
+  const allBranches = Array.isArray(data.branches) ? data.branches : [];
   const allStudents = Array.isArray(data.palaceStudents) ? data.palaceStudents : [];
+  const safaBranch = allBranches.find((b) => /safa/i.test(String(b?.name || '')));
+  const palaceBranches = allBranches.filter((b) => b !== safaBranch);
   const rooms = layout.branchRooms || [];
 
+  const getBranchStudents = (br) => (br
+    ? allStudents.filter(s =>
+        (br.id && String(s.branchId || '') === String(br.id)) ||
+        (br.name && s.branchName && String(s.branchName).toLowerCase().trim() === String(br.name).toLowerCase().trim())
+      )
+    : []);
+
+  // 3A. Populate SAFA CHESS UNION 100-Seat Hall behind Head Office
+  if (layout.safaHall) {
+    const sh = layout.safaHall;
+    const safaStudents = getBranchStudents(safaBranch);
+    const safaSignTex = makeBranchSignTexture(
+      safaBranch ? safaBranch.name : 'SAFA CHESS UNION',
+      `100-Seat Chess Hall • ${safaStudents.length} / 100 Seated`,
+      maxAnisotropy
+    );
+    const safaSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(11.5, 3.6),
+      new THREE.MeshBasicMaterial({ map: safaSignTex, toneMapped: false })
+    );
+    safaSign.position.set(HQ_X + sh.signPos[0], sh.signPos[1], HQ_Z + sh.signPos[2]);
+    parentGroup.add(safaSign);
+
+    const safaCenter = new THREE.Vector3(HQ_X + sh.cx, FY + 1.5, HQ_Z + sh.cz);
+    const safaBranchObj = safaBranch || { id: 'br-safa-chess-union', name: 'SAFA CHESS UNION', students: safaStudents };
+    const safaPayload = {
+      type: 'branch_room',
+      branch: safaBranchObj,
+      roomIndex: 99,
+      studentCount: safaStudents.length,
+      worldPos: safaCenter
+    };
+    tagPick(safaSign, safaPayload);
+    branchNodes.set(safaBranchObj.id, {
+      branchId: safaBranchObj.id,
+      branch: safaBranchObj,
+      roomIndex: 99,
+      isSafaHall: true,
+      pos: safaCenter,
+      side: 0
+    });
+
+    safaStudents.slice(0, sh.seats.length).forEach((stu, sIdx) => {
+      const seat = sh.seats[sIdx];
+      const isSelf = Boolean(highlightStudentId && String(stu.id) === String(highlightStudentId));
+      const shortName = String(stu.name || 'Student').split(/\s+/).slice(0, 2).join(' ');
+      const { group: fig, pickMeshes } = buildSeatedHuman({
+        seed: 200 + sIdx,
+        isOfficial: false,
+        isExecutive: false,
+        isSelfHighlight: isSelf,
+        label: shortName
+      });
+      fig.position.set(HQ_X + seat.x, seat.y, HQ_Z + seat.z);
+      fig.rotation.y = seat.ry;
+      parentGroup.add(fig);
+
+      const worldPos = new THREE.Vector3(HQ_X + seat.x, seat.y + 1.3, HQ_Z + seat.z);
+      const stuPayload = {
+        type: 'student',
+        student: privacyMode
+          ? { id: stu.id, name: stu.name, branchName: safaBranchObj.name }
+          : stu,
+        branch: safaBranchObj,
+        isSelf,
+        privacyMode,
+        worldPos
+      };
+      pickMeshes.forEach((m) => tagPick(m, stuPayload));
+      studentNodes.set(stu.id, { pos: worldPos, student: stu, branch: safaBranchObj, roomIndex: 99 });
+    });
+  }
+
+  // 3B. Populate the 8 Royal Palace Branch Classrooms
   rooms.forEach((room, rIdx) => {
-    const br = branches[rIdx] || null;
-    const brStudents = br
-      ? allStudents.filter(s =>
-          (br.id && String(s.branchId || '') === String(br.id)) ||
-          (br.name && s.branchName && String(s.branchName).toLowerCase().trim() === String(br.name).toLowerCase().trim())
-        )
-      : [];
+    const br = palaceBranches[rIdx] || null;
+    const brStudents = getBranchStudents(br);
 
     // Branch Classroom Wall Signboard
     const signTex = makeBranchSignTexture(

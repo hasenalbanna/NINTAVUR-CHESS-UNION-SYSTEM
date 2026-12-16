@@ -20,7 +20,8 @@ import {
   HQ_X,
   HQ_Z,
   HQ_VIEW,
-  COUNCIL_VIEW
+  COUNCIL_VIEW,
+  SAFA_VIEW
 } from './HeadquartersBuilding.js';
 
 const TIME_PRESETS = {
@@ -373,11 +374,11 @@ export class CampusScene {
     avenue.position.set(HQ_X, 0.025, HQ_Z + 52);
     this.staticGroup.add(avenue);
 
-    // Instanced Perimeter Estate Trees (well outside the Palace footprint)
+    // Instanced Perimeter Estate Trees (well outside both Head Office & Safa Chess Union)
     const treeCoords = [
-      [-52, -32], [-28, -34], [0, -35], [28, -34], [52, -32],
-      [-52, -10], [-52, 12], [-50, 34], [-34, 46], [-18, 52],
-      [52, -10], [52, 12], [50, 34], [34, 46], [18, 52]
+      [-52, -76], [-26, -78], [0, -79], [26, -78], [52, -76],
+      [-52, -52], [-52, -26], [-52, -4], [-52, 16], [-50, 36], [-34, 46], [-18, 52],
+      [52, -52], [52, -26], [52, -4], [52, 16], [50, 36], [34, 46], [18, 52]
     ];
     const trunkInst = new THREE.InstancedMesh(
       new THREE.CylinderGeometry(0.35, 0.52, 3.6, 8),
@@ -504,6 +505,7 @@ export class CampusScene {
       wallId: bn.branchId,
       branchId: bn.branchId,
       wallIndex: idx,
+      isSafaHall: Boolean(bn.isSafaHall),
       pos: bn.pos,
       side: bn.side,
       branch: bn.branch
@@ -601,7 +603,7 @@ export class CampusScene {
         const nx = hg.position.x + Math.sin(this._horseYaw) * moveSpeed * dir * dt;
         const nz = hg.position.z + Math.cos(this._horseYaw) * moveSpeed * dir * dt;
         hg.position.x = THREE.MathUtils.clamp(nx, HQ_X - 42, HQ_X + 42);
-        hg.position.z = THREE.MathUtils.clamp(nz, HQ_Z - 26, HQ_Z + 44);
+        hg.position.z = THREE.MathUtils.clamp(nz, HQ_Z - 72, HQ_Z + 44);
         speedFactor = Math.abs(dir);
       }
       hg.rotation.y = this._horseYaw;
@@ -664,6 +666,17 @@ export class CampusScene {
     const clamped = Math.max(0, Math.min(this.wallNodes.length - 1, idx));
     this.activeWallIndex = clamped;
     const node = this.wallNodes[clamped];
+    if (node.isSafaHall) {
+      if (instant) {
+        this.camera.position.set(...SAFA_VIEW.pos);
+        this.controls.target.set(...SAFA_VIEW.target);
+        this.controls.update();
+        this.wake(800);
+      } else {
+        this.fly(SAFA_VIEW.pos, SAFA_VIEW.target, 0.8);
+      }
+      return true;
+    }
     const side = node.side || (node.pos.x < 0 ? -1 : 1);
     const camPos = [node.pos.x + side * 6.5, 13.5, node.pos.z + 10.5];
     const tgtPos = [node.pos.x, 1.4, node.pos.z];
@@ -748,6 +761,15 @@ export class CampusScene {
         this.wake(1000);
       } else {
         this.fly(COUNCIL_VIEW.pos, COUNCIL_VIEW.target, 0.8);
+      }
+    } else if (preset === 'safa') {
+      if (instant) {
+        this.camera.position.set(...SAFA_VIEW.pos);
+        this.controls.target.set(...SAFA_VIEW.target);
+        this.controls.update();
+        this.wake(1000);
+      } else {
+        this.fly(SAFA_VIEW.pos, SAFA_VIEW.target, 0.8);
       }
     } else if (preset === 'rooms' || preset === 'walls' || preset === 'front' || preset === 'students' || preset === 'branches') {
       this.focusWallByIndex(this.activeWallIndex, instant);
