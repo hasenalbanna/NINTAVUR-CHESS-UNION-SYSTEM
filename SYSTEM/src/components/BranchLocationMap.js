@@ -561,37 +561,84 @@ export function mountBranchLocationMap(host, opts = {}) {
   const errorEl = host.querySelector('#ncu-map-error');
   const errorMsgEl = host.querySelector('#ncu-map-error-msg');
 
-  const initMap = () => {
+  const makeFallbackRasterStyle = () => {
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const tileUrl = isDark
+      ? 'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'
+      : 'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png';
+    return {
+      version: 8,
+      sources: {
+        'osm-raster': {
+          type: 'raster',
+          tiles: [tileUrl],
+          tileSize: 256,
+          attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+        }
+      },
+      layers: [{ id: 'osm-raster-layer', type: 'raster', source: 'osm-raster' }]
+    };
+  };
+
+  const initMap = async () => {
     if (errorEl) errorEl.style.display = 'none';
     if (loaderEl) loaderEl.style.display = 'flex';
+    let styleToUse = LIBERTY_STYLE_URL;
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 5000);
+      const res = await fetch(LIBERTY_STYLE_URL, { signal: ctrl.signal });
+      clearTimeout(timer);
+      if (res.ok) {
+        styleToUse = await res.json();
+      } else {
+        styleToUse = makeFallbackRasterStyle();
+      }
+    } catch (_) {
+      styleToUse = makeFallbackRasterStyle();
+    }
+
+    if (!mapEl.isConnected) return;
+
     try {
       const activeInit = getActiveBranch();
       const initCenter = getBranchLngLat(activeInit) || NINTAVUR_LNG_LAT;
 
       map = new maplibregl.Map({
         container: mapEl,
-        style: LIBERTY_STYLE_URL,
+        style: styleToUse,
         center: initCenter,
         zoom: getBranchLngLat(activeInit) ? 16 : 14.5,
         pitch: DEFAULT_PITCH,
         bearing: DEFAULT_BEARING,
-        attributionControl: true
+        attributionControl: true,
+        antialias: true
       });
 
       map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
 
-      map.on('load', () => {
+      const revealMap = () => {
         if (loaderEl) loaderEl.style.display = 'none';
+        try { map?.resize(); } catch (_) {}
+      };
+
+      map.once('styledata', () => {
+        revealMap();
+        syncMarkers();
+      });
+
+      map.once('load', () => {
+        revealMap();
         syncMarkers();
         if (pinnedBranches().length >= 2) fitAllBranches();
       });
 
+      // Never leave loader stuck even on slow mobile networks
+      setTimeout(revealMap, 2500);
+
+      // Log non-fatal tile/sprite warnings without hiding the interactive 3D map
       map.on('error', (e) => {
-        if (loaderEl && loaderEl.style.display !== 'none') {
-          loaderEl.style.display = 'none';
-          if (errorEl) errorEl.style.display = 'flex';
-          if (errorMsgEl) errorMsgEl.textContent = e?.error?.message || 'Unable to load OpenFreeMap tiles.';
-        }
+        console.warn('[BranchLocationMap] Non-fatal MapLibre notice:', e?.error?.message || e);
       });
 
       map.on('click', (e) => {
