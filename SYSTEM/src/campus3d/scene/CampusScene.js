@@ -25,46 +25,103 @@ import {
 } from './HeadquartersBuilding.js';
 
 const TIME_PRESETS = {
+  // Beautiful Morning Sunrise over Frozen Mountains
   day: {
-    bgTop: new THREE.Color(0x1d4ed8),
-    bgMid: new THREE.Color(0x60a5fa),
-    bgBot: new THREE.Color(0xe0f2fe),
-    ambient: 1.6,
-    keyIntensity: 2.2,
-    keyColor: new THREE.Color(0xfffbeb),
-    rimColor: new THREE.Color(0x93c5fd),
-    rimIntensity: 0.7,
-    fogColor: new THREE.Color(0xcbd5e1),
-    fogDensity: 0.001,
-    exposure: 1.06
+    bgTop: new THREE.Color(0x1e3a8a),
+    bgMid: new THREE.Color(0xf97316),
+    bgBot: new THREE.Color(0xfef08a),
+    ambient: 1.55,
+    keyIntensity: 2.35,
+    keyColor: new THREE.Color(0xffedd5),
+    rimColor: new THREE.Color(0xfbbf24),
+    rimIntensity: 0.95,
+    fogColor: new THREE.Color(0xfde68a),
+    fogDensity: 0.00085,
+    exposure: 1.08,
+    showSunrise: true,
+    showPartyLights: false
   },
+  // Crisp Frozen Winter Frost Daylight
   sunset: {
-    bgTop: new THREE.Color(0x16194a),
-    bgMid: new THREE.Color(0x7c3468),
-    bgBot: new THREE.Color(0xf98c48),
-    ambient: 1.4,
-    keyIntensity: 2.15,
-    keyColor: new THREE.Color(0xffc994),
-    rimColor: new THREE.Color(0xf59e0b),
-    rimIntensity: 0.95,
-    fogColor: new THREE.Color(0x4c2f4f),
-    fogDensity: 0.0013,
-    exposure: 1.1
+    bgTop: new THREE.Color(0x0284c7),
+    bgMid: new THREE.Color(0x7dd3fc),
+    bgBot: new THREE.Color(0xf0f9ff),
+    ambient: 1.7,
+    keyIntensity: 2.25,
+    keyColor: new THREE.Color(0xf8fafc),
+    rimColor: new THREE.Color(0x93c5fd),
+    rimIntensity: 0.85,
+    fogColor: new THREE.Color(0xe0f2fe),
+    fogDensity: 0.0008,
+    exposure: 1.06,
+    showSunrise: false,
+    showPartyLights: false
   },
+  // Evening Yellow-Lights Chess Party under Arctic Twilight
   night: {
-    bgTop: new THREE.Color(0x030921),
-    bgMid: new THREE.Color(0x0a1e4d),
-    bgBot: new THREE.Color(0x133170),
-    ambient: 1.45,
-    keyIntensity: 2.0,
-    keyColor: new THREE.Color(0xe0f2fe),
-    rimColor: new THREE.Color(0x38bdf8),
-    rimIntensity: 0.95,
-    fogColor: new THREE.Color(0x06122e),
-    fogDensity: 0.0013,
-    exposure: 1.14
+    bgTop: new THREE.Color(0x03071e),
+    bgMid: new THREE.Color(0x0f172a),
+    bgBot: new THREE.Color(0x1e293b),
+    ambient: 1.15,
+    keyIntensity: 1.55,
+    keyColor: new THREE.Color(0xfef08a),
+    rimColor: new THREE.Color(0xf59e0b),
+    rimIntensity: 1.15,
+    fogColor: new THREE.Color(0x0b132b),
+    fogDensity: 0.00115,
+    exposure: 1.18,
+    showSunrise: false,
+    showPartyLights: true
   }
 };
+
+function makeFrozenSnowTexture(mode = 'day') {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const g = c.getContext('2d');
+  const isNight = mode === 'night';
+  const isSunrise = mode === 'day';
+  g.fillStyle = isNight ? '#1e293b' : (isSunrise ? '#f1f5f9' : '#e8f4fc');
+  g.fillRect(0, 0, 512, 512);
+
+  // Soft glacial snow drifts & icy frost patches
+  for (let i = 0; i < 42; i++) {
+    const x = (i * 97) % 512;
+    const y = (i * 173) % 512;
+    const r = 34 + (i % 5) * 18;
+    const grad = g.createRadialGradient(x, y, 4, x, y, r);
+    if (isNight) {
+      grad.addColorStop(0, 'rgba(148, 197, 255, 0.22)');
+      grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    } else if (isSunrise) {
+      grad.addColorStop(0, i % 2 === 0 ? 'rgba(254, 243, 199, 0.48)' : 'rgba(186, 230, 253, 0.42)');
+      grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    } else {
+      grad.addColorStop(0, 'rgba(255, 255, 255, 0.65)');
+      grad.addColorStop(1, 'rgba(186, 230, 253, 0)');
+    }
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+  }
+
+  // Sparkling ice crystals
+  g.fillStyle = isNight ? 'rgba(224, 242, 254, 0.28)' : 'rgba(255, 255, 255, 0.85)';
+  for (let i = 0; i < 180; i++) {
+    const sx = (i * 53 + 17) % 512;
+    const sy = (i * 109 + 31) % 512;
+    g.fillRect(sx, sy, 2, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(16, 16);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 const SKY_VERT = `
   varying vec3 vWorldPos;
@@ -330,84 +387,160 @@ export class CampusScene {
     );
     this.scene.add(sky);
 
-    this._hemiLight = new THREE.HemisphereLight(0xfff7ed, 0x2d4f28, p.ambient);
+    this._hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x334155, p.ambient);
     this.scene.add(this._hemiLight);
 
     this._keyLight = new THREE.DirectionalLight(p.keyColor.getHex(), p.keyIntensity);
-    this._keyLight.position.set(32, 52, 48);
+    this._keyLight.position.set(62, 46, -42);
     this.scene.add(this._keyLight);
 
     this._rimLight = new THREE.DirectionalLight(p.rimColor.getHex(), p.rimIntensity);
-    this._rimLight.position.set(-36, 26, -34);
+    this._rimLight.position.set(-48, 28, 42);
     this.scene.add(this._rimLight);
+
+    // Warm Golden Chess Party PointLights (lit during Evening Chess Party mode!)
+    this._partyLightHQ = new THREE.PointLight(0xfacc15, p.showPartyLights ? 85 : 0, 95, 1.4);
+    this._partyLightHQ.position.set(HQ_X, 14, HQ_Z);
+    this._partyLightSafa = new THREE.PointLight(0xfde047, p.showPartyLights ? 75 : 0, 85, 1.4);
+    this._partyLightSafa.position.set(HQ_X, 14, HQ_Z - 48);
+    this.scene.add(this._partyLightHQ, this._partyLightSafa);
+
+    // Morning Sunrise Glowing Sun & Halo rising over the Eastern Snow-Capped Mountains
+    this._sunriseGroup = new THREE.Group();
+    const sunOrb = new THREE.Mesh(
+      new THREE.SphereGeometry(14, 24, 16),
+      new THREE.MeshBasicMaterial({ color: 0xfff3b0, toneMapped: false })
+    );
+    const sunHalo = new THREE.Mesh(
+      new THREE.SphereGeometry(24, 24, 16),
+      new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.28, depthWrite: false, toneMapped: false })
+    );
+    this._sunriseGroup.add(sunOrb, sunHalo);
+    this._sunriseGroup.position.set(132, 34, -145);
+    this._sunriseGroup.visible = Boolean(p.showSunrise);
+    this.scene.add(this._sunriseGroup);
   }
 
   /**
-   * Lush Versailles Estate Gardens, Grand Approach Boulevard, Perimeter Trees & Golden Lamps
+   * Frozen Winter Wonderland Ground + Snow-Capped Alpine Mountain Ring +
+   * Frosted Evergreen Pines + Evening Yellow-Lights Chess Party Garlands + Falling Snow
    */
   _buildPalaceGrounds() {
     disposeObject(this.staticGroup);
     this.staticGroup.clear();
 
-    const isDark = this._timeMode === 'night';
-    const grassTex = makeGrassTexture(isDark);
-    grassTex.anisotropy = this._maxAnisotropy;
+    const p = TIME_PRESETS[this._timeMode] || TIME_PRESETS.day;
+    const isParty = Boolean(p.showPartyLights);
+    const snowTex = makeFrozenSnowTexture(this._timeMode);
+    snowTex.anisotropy = this._maxAnisotropy;
 
-    const grass = new THREE.Mesh(
-      new THREE.PlaneGeometry(520, 420),
+    const snowGround = new THREE.Mesh(
+      new THREE.PlaneGeometry(660, 560),
       new THREE.MeshStandardMaterial({
-        map: grassTex,
-        roughness: 0.92,
-        metalness: 0.02
+        map: snowTex,
+        roughness: 0.65,
+        metalness: 0.08
       })
     );
-    grass.rotation.x = -Math.PI / 2;
-    this.staticGroup.add(grass);
+    snowGround.rotation.x = -Math.PI / 2;
+    this.staticGroup.add(snowGround);
 
-    // Grand Royal Approach Avenue leading up to the Versailles Golden Gate
-    const stoneTex = makeStoneWalkwayTexture(isDark);
+    // Grand Frosted Stone Approach Avenue leading up to the Versailles Golden Gate
+    const stoneTex = makeStoneWalkwayTexture(isParty);
     stoneTex.anisotropy = this._maxAnisotropy;
     const stoneMat = new THREE.MeshStandardMaterial({
       map: stoneTex,
-      roughness: 0.72,
-      metalness: 0.06
+      roughness: 0.62,
+      metalness: 0.1
     });
     const avenue = new THREE.Mesh(new THREE.BoxGeometry(18, 0.05, 42), stoneMat);
     avenue.position.set(HQ_X, 0.025, HQ_Z + 52);
     this.staticGroup.add(avenue);
 
-    // Instanced Perimeter Estate Trees (cleanly outside Head Office, Safa Hall & all West/East Branch Pavilions)
+    // 360-Degree Ring of Majestic Snow-Capped Alpine Mountains (2 InstancedMeshes = 60fps!)
+    const mtnCount = 28;
+    const rockInst = new THREE.InstancedMesh(
+      new THREE.ConeGeometry(28, 56, 6),
+      new THREE.MeshStandardMaterial({
+        color: isParty ? 0x1e293b : 0x475569,
+        roughness: 0.88,
+        flatShading: true
+      }),
+      mtnCount
+    );
+    const snowCapInst = new THREE.InstancedMesh(
+      new THREE.ConeGeometry(13.5, 25, 6),
+      new THREE.MeshStandardMaterial({
+        color: isParty ? 0xcbd5e1 : (p.showSunrise ? 0xfff7ed : 0xffffff),
+        roughness: 0.55,
+        flatShading: true
+      }),
+      mtnCount
+    );
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < mtnCount; i++) {
+      const ang = (i / mtnCount) * Math.PI * 2;
+      const dist = 175 + (i % 3) * 28;
+      const mx = Math.cos(ang) * dist;
+      const mz = Math.sin(ang) * dist - 22;
+      const hScale = 0.72 + ((i * 7) % 5) * 0.22;
+      const rScale = 0.85 + ((i * 5) % 4) * 0.24;
+
+      dummy.position.set(mx, 28 * hScale - 2, mz);
+      dummy.rotation.set(0, i * 0.8, 0);
+      dummy.scale.set(rScale, hScale, rScale);
+      dummy.updateMatrix();
+      rockInst.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(mx, 44.5 * hScale - 2, mz);
+      dummy.scale.set(rScale * 0.96, hScale * 0.98, rScale * 0.96);
+      dummy.updateMatrix();
+      snowCapInst.setMatrixAt(i, dummy.matrix);
+    }
+    this.staticGroup.add(rockInst, snowCapInst);
+
+    // Snow-Dusted Alpine Evergreen Pine Trees around the Campus Perimeter (3 InstancedMeshes)
     const treeCoords = [
       [-78, -76], [-45, -78], [0, -79], [45, -78], [78, -76],
       [-78, -48], [-78, -18], [-78, 12], [-72, 38], [-44, 48], [-18, 54],
       [78, -48], [78, -18], [78, 12], [72, 38], [44, 48], [18, 54]
     ];
     const trunkInst = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(0.35, 0.52, 3.6, 8),
-      new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.9 }),
+      new THREE.CylinderGeometry(0.32, 0.48, 3.2, 7),
+      new THREE.MeshStandardMaterial({ color: 0x4a2f1b, roughness: 0.9 }),
       treeCoords.length
     );
-    const crownInst = new THREE.InstancedMesh(
-      new THREE.DodecahedronGeometry(2.8, 1),
-      new THREE.MeshStandardMaterial({ color: isDark ? 0x1f5129 : 0x2e6f38, roughness: 0.82 }),
+    const pineInst = new THREE.InstancedMesh(
+      new THREE.ConeGeometry(2.6, 6.2, 7),
+      new THREE.MeshStandardMaterial({ color: isParty ? 0x0f3d2e : 0x1e5a42, roughness: 0.82, flatShading: true }),
       treeCoords.length
     );
-    const dummy = new THREE.Object3D();
+    const pineSnowInst = new THREE.InstancedMesh(
+      new THREE.ConeGeometry(1.55, 3.1, 7),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55, flatShading: true }),
+      treeCoords.length
+    );
     treeCoords.forEach(([tx, tz], i) => {
-      const sc = 0.9 + (i % 3) * 0.18;
-      dummy.position.set(tx, 1.8 * sc, tz);
+      const sc = 0.92 + (i % 3) * 0.2;
+      dummy.rotation.set(0, 0, 0);
+      dummy.position.set(tx, 1.6 * sc, tz);
       dummy.scale.setScalar(sc);
       dummy.updateMatrix();
       trunkInst.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(tx, 4.6 * sc, tz);
-      dummy.scale.set(sc, sc * 1.15, sc);
+      dummy.position.set(tx, 5.2 * sc, tz);
+      dummy.scale.set(sc, sc, sc);
       dummy.updateMatrix();
-      crownInst.setMatrixAt(i, dummy.matrix);
-    });
-    this.staticGroup.add(trunkInst, crownInst);
+      pineInst.setMatrixAt(i, dummy.matrix);
 
-    // Instanced Versailles Avenue Lamp Posts along the Royal Approach
+      dummy.position.set(tx, 6.9 * sc, tz);
+      dummy.scale.set(sc, sc, sc);
+      dummy.updateMatrix();
+      pineSnowInst.setMatrixAt(i, dummy.matrix);
+    });
+    this.staticGroup.add(trunkInst, pineInst, pineSnowInst);
+
+    // Instanced Royal Avenue Lamp Posts along the Entrance Boulevard
     const lampCoords = [[-10.5, 42], [10.5, 42], [-10.5, 56], [10.5, 56]];
     const poleInst = new THREE.InstancedMesh(
       new THREE.CylinderGeometry(0.11, 0.16, 4.8, 8),
@@ -415,8 +548,8 @@ export class CampusScene {
       lampCoords.length
     );
     const bulbInst = new THREE.InstancedMesh(
-      new THREE.SphereGeometry(0.4, 10, 8),
-      new THREE.MeshBasicMaterial({ color: isDark ? 0xfef08a : 0xfffbeb }),
+      new THREE.SphereGeometry(0.45, 10, 8),
+      new THREE.MeshBasicMaterial({ color: isParty ? 0xfde047 : 0xfffbeb, toneMapped: false }),
       lampCoords.length
     );
     dummy.scale.set(1, 1, 1);
@@ -430,6 +563,79 @@ export class CampusScene {
       bulbInst.setMatrixAt(i, dummy.matrix);
     });
     this.staticGroup.add(poleInst, bulbInst);
+
+    // EVENING YELLOW-LIGHTS CHESS PARTY: Festive Golden-Yellow Fairy Bulbs across HQ, Safa Hall & Pavilions!
+    if (isParty) {
+      const partyBulbs = [];
+      // Head Office perimeter & courtyard festival string lights
+      for (let x = -28; x <= 28; x += 4.0) {
+        partyBulbs.push([x, 3.4, 19.2]);
+        partyBulbs.push([x, 3.4, -19.2]);
+      }
+      for (let z = -16; z <= 16; z += 4.5) {
+        partyBulbs.push([-30.2, 3.4, z]);
+        partyBulbs.push([30.2, 3.4, z]);
+      }
+      // Central Council Rotunda glowing golden party crown
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        partyBulbs.push([Math.cos(a) * 10.6, 3.8, -3 + Math.sin(a) * 10.6]);
+      }
+      // Safa Hall (100-seat hall) perimeter yellow party lights
+      for (let x = -27; x <= 27; x += 4.5) {
+        partyBulbs.push([x, 3.4, -31.0]);
+        partyBulbs.push([x, 3.4, -65.0]);
+      }
+      // West & East Branch Pavilions festive corner & roofline yellow lights
+      [[-52, 4], [-52, -24], [-52, -52], [52, 4], [52, -24], [52, -52]].forEach(([px, pz]) => {
+        for (let dx = -10; dx <= 10; dx += 5) {
+          partyBulbs.push([px + dx, 3.2, pz - 10.0]);
+          partyBulbs.push([px + dx, 3.2, pz + 10.0]);
+        }
+      });
+
+      const partyBulbInst = new THREE.InstancedMesh(
+        new THREE.SphereGeometry(0.36, 8, 6),
+        new THREE.MeshBasicMaterial({ color: 0xfde047, toneMapped: false }),
+        partyBulbs.length
+      );
+      const partyHaloInst = new THREE.InstancedMesh(
+        new THREE.SphereGeometry(0.82, 8, 6),
+        new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.28, depthWrite: false, toneMapped: false }),
+        partyBulbs.length
+      );
+      partyBulbs.forEach(([bx, by, bz], i) => {
+        dummy.position.set(bx, by, bz);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        partyBulbInst.setMatrixAt(i, dummy.matrix);
+        partyHaloInst.setMatrixAt(i, dummy.matrix);
+      });
+      this.staticGroup.add(partyBulbInst, partyHaloInst);
+    }
+
+    // Gentle Falling Winter Snowflakes (500 soft white particles)
+    const snowCount = 500;
+    const snowPositions = new Float32Array(snowCount * 3);
+    for (let i = 0; i < snowCount; i++) {
+      snowPositions[i * 3] = (Math.random() - 0.5) * 190;
+      snowPositions[i * 3 + 1] = 2 + Math.random() * 58;
+      snowPositions[i * 3 + 2] = (Math.random() - 0.5) * 180 - 15;
+    }
+    const snowGeo = new THREE.BufferGeometry();
+    snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
+    const snowPts = new THREE.Points(
+      snowGeo,
+      new THREE.PointsMaterial({
+        color: 0xffffff,
+        size: 0.65,
+        transparent: true,
+        opacity: isParty ? 0.72 : 0.85,
+        depthWrite: false
+      })
+    );
+    this._snowPoints = snowPts;
+    this.staticGroup.add(snowPts);
   }
 
   setTimeOfDay(mode) {
@@ -449,6 +655,9 @@ export class CampusScene {
     this.scene.fog.color.copy(p.fogColor);
     this.scene.fog.density = p.fogDensity;
     this.renderer.toneMappingExposure = p.exposure;
+    if (this._sunriseGroup) this._sunriseGroup.visible = Boolean(p.showSunrise);
+    if (this._partyLightHQ) this._partyLightHQ.intensity = p.showPartyLights ? 85 : 0;
+    if (this._partyLightSafa) this._partyLightSafa.intensity = p.showPartyLights ? 75 : 0;
 
     this._buildPalaceGrounds();
     this.wake(1000);
@@ -875,6 +1084,17 @@ export class CampusScene {
     }
 
     const dt = Math.min(this._clock.getDelta(), 0.05);
+
+    // Gentle snow drift animation
+    if (this._snowPoints?.geometry?.attributes?.position) {
+      const attr = this._snowPoints.geometry.attributes.position;
+      const arr = attr.array;
+      for (let i = 0; i < arr.length; i += 3) {
+        arr[i + 1] -= dt * 3.8;
+        if (arr[i + 1] < 0.6) arr[i + 1] = 58;
+      }
+      attr.needsUpdate = true;
+    }
 
     if (this._ridingHorse) {
       this._updateHorseRide(dt);

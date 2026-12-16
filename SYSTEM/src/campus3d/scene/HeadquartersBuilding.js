@@ -1058,12 +1058,26 @@ export function populatePalacePeople({
   const allStudents = Array.isArray(data.palaceStudents) ? data.palaceStudents : [];
   const usedBranchIds = new Set();
 
-  const getBranchStudents = (br) => (br
-    ? allStudents.filter(s =>
-        (br.id && String(s.branchId || '') === String(br.id)) ||
-        (br.name && s.branchName && String(s.branchName).toLowerCase().trim() === String(br.name).toLowerCase().trim())
-      )
-    : []);
+  const normName = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const getBranchStudents = (br) => {
+    if (!br) return [];
+    const seen = new Set();
+    const out = [];
+    const pushIfNew = (s) => {
+      if (!s || !s.id || seen.has(String(s.id))) return;
+      seen.add(String(s.id));
+      out.push(s);
+    };
+    if (Array.isArray(br.students)) br.students.forEach(pushIfNew);
+    const brNorm = normName(br.name);
+    allStudents.forEach((s) => {
+      if (!s) return;
+      const idMatch = br.id && s.branchId && String(s.branchId) === String(br.id);
+      const nameMatch = brNorm && s.branchName && normName(s.branchName) === brNorm;
+      if (idMatch || nameMatch) pushIfNew(s);
+    });
+    return out;
+  };
 
   // Overhead banner for Head Office
   const hqBanner = makeBuildingBannerSprite(data.company || 'NINTAVUR CHESS UNION', 'HEAD OFFICE & COUNCIL PALACE', '#fbbf24', 18.5);

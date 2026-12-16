@@ -170,10 +170,10 @@ export function createCampusUI(root, api) {
               <button class="c3-action-btn" id="c3-add-stu-btn">${Icon('user-plus', { size: 12 })}<span>+ Student</span></button>
               <button class="c3-action-btn emerald" id="c3-add-official-btn">${Icon('award', { size: 12 })}<span>+ Official</span></button>
 
-              <div class="c3-seg" id="c3-time" role="tablist" aria-label="Lighting">
-                <button class="c3-btn ${!isDarkInit ? 'active' : ''}" data-t="day" title="Daylight">${Icon('sun', { size: 12 })}</button>
-                <button class="c3-btn" data-t="sunset" title="Sunset">${Icon('sunset', { size: 12 })}</button>
-                <button class="c3-btn ${isDarkInit ? 'active' : ''}" data-t="night" title="Night">${Icon('moon', { size: 12 })}</button>
+              <div class="c3-seg" id="c3-time" role="tablist" aria-label="Frozen Weather & Lighting">
+                <button class="c3-btn ${!isDarkInit ? 'active' : ''}" data-t="day" title="Morning Sunrise over Frozen Mountains">${Icon('sunrise', { size: 12 })}<span>Sunrise</span></button>
+                <button class="c3-btn" data-t="sunset" title="Frozen Alpine Frost Day">${Icon('sun', { size: 12 })}<span>Frost</span></button>
+                <button class="c3-btn ${isDarkInit ? 'active' : ''}" data-t="night" title="Evening Yellow-Lights Chess Party">${Icon('moon', { size: 12 })}<span>Party</span></button>
               </div>
             </div>
           </div>
