@@ -1,6 +1,6 @@
 # Nintavur Chess Union — Full Visual Redesign Audit & Checklist
 
-> **Status:** Phase 1 (Audit) complete — awaiting user approval before making any code changes.  
+> **Status:** Phase 2 (Tokens & Theme Engine), Phase 3 (Core Shell & Primitives), and Sample Page (**Dashboard**) implemented on branch `ui-redesign` and verified with `npm run build` (exit `0`). Pending live browser Light/Dark visual check & user approval before continuing to remaining pages.  
 > **Scope:** Visual redesign only. Zero changes to business logic, Cloudflare Worker APIs, D1 database, routes, auth, state management, validation, or permissions.
 
 ---
@@ -76,10 +76,10 @@ Scanned **82** `.js` and `.css` files under `SYSTEM/src/`:
 
 ## 3. Phase 2 — Central Design Tokens Checklist
 
-- [ ] Create `SYSTEM/src/styles/tokens.css` as the single source of truth for all Light & Dark tokens (`canvas`, `surface`, `surface-raised`, `input`, `border`, `text-primary`, `text-secondary`, `action-bg`, `action-text`, `sidebar`, `sidebar-text`, `success`, `warning`, `danger`, `info`, warm & green mesh feature gradients with dark readability overlay, spacing scale `4/8/12/16/24/32/48`, radii `24/18/14/9999`, flat elevation, `Inter Tight` type scale & tabular numerals).
-- [ ] Bundle `Inter Tight` locally and wire it into `--font-sans` in `tokens.css`.
-- [ ] Implement **Light / Dark / System** theme mode (default `'system'`, persisted in `localStorage`, zero FOUC inline script in `SYSTEM/index.html`, live `matchMedia('(prefers-color-scheme: dark)')` listener).
-- [ ] Map legacy `--ds-*` and `--bg-app` / `--card-bg` variables in `design-system.css` and `style.css` directly onto `tokens.css` so nothing breaks during phased rollout.
+- [x] Create `SYSTEM/src/styles/tokens.css` as the single source of truth for all Light & Dark tokens (`canvas`, `surface`, `surface-raised`, `input`, `border`, `text-primary`, `text-secondary`, `action-bg`, `action-text`, `sidebar`, `sidebar-text`, `success`, `warning`, `danger`, `info`, warm & green mesh feature gradients with dark readability overlay, spacing scale `4/8/12/16/24/32/48`, radii `24/18/14/9999`, flat elevation, `Inter Tight` type scale & tabular numerals).
+- [x] Bundle `Inter Tight` locally (`@fontsource-variable/inter-tight`) and wire it into `--font-sans` in `tokens.css`.
+- [x] Implement **Light / Dark / System** theme mode (preserves existing `tts_theme_mode`, defaults to `'system'` when unset, zero FOUC inline script in `SYSTEM/index.html`, live `matchMedia('(prefers-color-scheme: dark)')` listener in `SYSTEM/src/utils/themeEngine.js`).
+- [x] Map legacy `--ds-*` and `--bg-app` / `--card-bg` variables temporarily in `tokens.css` so untouched pages stay functional during phased rollout.
 
 ---
 

@@ -542,18 +542,17 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
           `;
         })()}
 
-        <!-- Icon-Only Dark / Light Mode Header Toggle Button -->
-        <button id="header-theme-toggle-btn" 
-          onclick="window.__ttsToggleTheme && window.__ttsToggleTheme(event)"
-          type="button" 
-          role="switch"
-          aria-checked="${isDark ? 'true' : 'false'}"
-          title="Switch to ${isDark ? 'Light' : 'Dark'} Mode"
-          aria-label="Toggle dark mode or light mode"
-          class="ds-btn ds-btn-icon"
-          style="width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--ds-border); background: var(--ds-surface); color: var(--ds-text-secondary);">
-          ${isDark ? Icon('sun', { size: 16 }) : Icon('moon', { size: 16 })}
-        </button>
+        <!-- Light / Dark / System Segmented Control -->
+        ${(() => {
+          const pref = (typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme-pref')) || 'system';
+          return `
+            <div class="ui-seg" role="radiogroup" aria-label="Color theme" style="padding:2px;">
+              <button type="button" class="ui-seg-btn ${pref === 'light' ? 'is-active' : ''}" onclick="window.__ttsSetTheme && window.__ttsSetTheme('light')" title="Light theme" aria-checked="${pref === 'light'}" role="radio" style="padding:4px 9px;font-size:12px;">Light</button>
+              <button type="button" class="ui-seg-btn ${pref === 'dark' ? 'is-active' : ''}" onclick="window.__ttsSetTheme && window.__ttsSetTheme('dark')" title="Dark theme" aria-checked="${pref === 'dark'}" role="radio" style="padding:4px 9px;font-size:12px;">Dark</button>
+              <button type="button" class="ui-seg-btn ${pref === 'system' ? 'is-active' : ''}" onclick="window.__ttsSetTheme && window.__ttsSetTheme('system')" title="Match system theme" aria-checked="${pref === 'system'}" role="radio" style="padding:4px 9px;font-size:12px;">Auto</button>
+            </div>
+          `;
+        })()}
 
         <!-- User Area: Avatar Only with Dropdown -->
         ${(() => {

@@ -3,7 +3,6 @@ import { openReportModal, generateStockValuationReportHtml } from '../utils/prin
 import { openRecycleBinModal } from './RecycleBinModal.js';
 import { openInvoiceModal } from './InvoiceModal.js';
 import { openUserSessionHistoryModal } from './UserSessionHistoryModal.js';
-import { getCompanyLogoUrl } from '../utils/creatorsEngine.js';
 import { PRO_CHESS_108_FEATURES, calculateFideEloChange } from '../utils/chessAcademyEngine.js';
 import { Icon } from '../utils/uiSystem.js';
 import { mountClassScheduleCalendar } from './ClassScheduleCalendar.js';
@@ -38,25 +37,21 @@ function esc(val) {
     .replace(/"/g, '&quot;');
 }
 
-function formatCompactMoney(num) {
+function formatCompactMoneyParts(num) {
   const n = Number(num) || 0;
-  if (n >= 1000000) return 'LKR ' + (n / 1000000).toFixed(2).replace(/\.?0+$/, '') + 'M';
-  if (n >= 1000) return 'LKR ' + Math.round(n).toLocaleString();
-  return 'LKR ' + Math.round(n);
+  if (n >= 1000000) return { val: (n / 1000000).toFixed(2).replace(/\.?0+$/, '') + 'M', unit: 'LKR' };
+  if (n >= 1000) return { val: (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K', unit: 'LKR' };
+  return { val: Math.round(n).toLocaleString(), unit: 'LKR' };
 }
 
-function formatAxisNumber(num, isCurr) {
-  const n = Number(num) || 0;
-  if (n >= 1000000) return (isCurr ? 'LKR ' : '') + (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
-  if (n >= 1000) return (isCurr ? 'LKR ' : '') + (n / 1000).toFixed(0) + 'k';
-  return (isCurr ? 'LKR ' : '') + Math.round(n);
+function formatCompactMoney(num) {
+  const p = formatCompactMoneyParts(num);
+  return `${p.unit} ${p.val}`;
 }
 
 export function renderDashboard(container, store, onNavigate) {
   const settings = store.settings || {};
-  const academyName = settings.companyName || 'NINTAVUR CHESS UNION';
-  const hubBadge = settings.companyHubBadge || 'NINTAVUR CHESS UNION HUB';
-  const logoUrl = getCompanyLogoUrl(store) || '/assets/nintavur_chess_union_logo.png';
+  const academyName = settings.companyName || 'Nintavur Chess Union';
 
   const currentUser = store.currentUser || {
     name: 'Nintavur Chess Admin',
@@ -64,19 +59,13 @@ export function renderDashboard(container, store, onNavigate) {
     role: 'admin'
   };
   const isViewer = currentUser.role === 'viewer';
-  const userInitials = (currentUser.name || 'NC')
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map(w => w[0].toUpperCase())
-    .join('') || 'NC';
 
   const now = new Date();
-  const dateLabel = now.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const shortDateLabel = now.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
   const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
-  // --- Live Store Collections ---
+  // --- Live Store Collections (100% real data, zero invented figures) ---
   const students = Array.isArray(store.customers) ? store.customers : [];
   const branches = Array.isArray(store.branches) ? store.branches : [];
   const coaches = Array.isArray(store.coaches) ? store.coaches : [];
@@ -85,28 +74,29 @@ export function renderDashboard(container, store, onNavigate) {
   const orders = Array.isArray(store.orders) ? store.orders : [];
   const quotations = Array.isArray(store.quotations) ? store.quotations : [];
 
-  const activeStudents = students.filter(s => s && s.status !== 'left' && s.status !== 'inactive');
-  const paidStudents = activeStudents.filter(s => {
+  const isStudentPaid = (s) => {
     const fs = String(s.feeStatus || '').toLowerCase();
     if (fs === 'paid' || fs === 'free' || fs === 'frozen') return true;
     const mf = s.monthlyFees && s.monthlyFees[currentMonthKey];
-    return mf && (mf.status === 'paid' || mf.status === 'free' || mf.status === 'frozen');
-  });
-  const dueStudents = activeStudents.filter(s => !paidStudents.includes(s));
+    return Boolean(mf && (mf.status === 'paid' || mf.status === 'free' || mf.status === 'frozen'));
+  };
+
+  const activeStudents = students.filter(s => s && s.status !== 'left' && s.status !== 'inactive');
+  const paidStudents = activeStudents.filter(isStudentPaid);
+  const dueStudents = activeStudents.filter(s => !isStudentPaid(s));
+
+  const paidStuPct = activeStudents.length > 0 ? Math.round((paidStudents.length / activeStudents.length) * 100) : 0;
 
   // Inventory metrics
-  const totalItemsCount = products.reduce((sum, p) => sum + Math.max(0, Number(p.stock) || 0), 0);
   const totalStockValuation = products.reduce(
     (sum, p) => sum + ((Number(p.costPrice) || Number(p.sellingPrice) * 0.7 || 0) * Math.max(0, Number(p.stock) || 0)),
     0
   );
   const lowStockItems = products.filter(p => (Number(p.stock) || 0) <= (Number(p.minStock) || 5));
-  const outOfStockItems = products.filter(p => (Number(p.stock) || 0) <= 0);
-  const healthyStockItems = products.filter(p => (Number(p.stock) || 0) > (Number(p.minStock) || 5));
 
   // Orders & Financials
   const sortedOrders = [...orders].sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
-  const recentOrders = sortedOrders.slice(0, 8);
+  const recentOrders = sortedOrders.slice(0, 6);
   const todayOrders = orders.filter(o => String(o.date || '').startsWith(todayKey));
 
   let totalBilled = 0;
@@ -126,7 +116,7 @@ export function renderDashboard(container, store, onNavigate) {
   });
 
   const totalOutstandingDues = Math.max(0, totalBilled - totalCollected);
-  const settlementPct = totalBilled > 0 ? Math.round((totalCollected / totalBilled) * 100) : 0;
+  const settlementPct = totalBilled > 0 ? Math.round((totalCollected / totalBilled) * 100) : (activeStudents.length > 0 ? paidStuPct : 0);
 
   // Last 30 days
   const thirtyDaysAgo = new Date(now.getTime() - 30 * 86400000);
@@ -136,7 +126,7 @@ export function renderDashboard(container, store, onNavigate) {
   });
   const last30Revenue = last30Orders.reduce((s, o) => s + (Number(o.grandTotal) || 0), 0);
 
-  // Available years for Velocity chart
+  // Available years
   const yearSet = new Set([now.getFullYear()]);
   orders.forEach(o => {
     const d = new Date(o.date || 0);
@@ -144,95 +134,11 @@ export function renderDashboard(container, store, onNavigate) {
   });
   const availableYears = Array.from(yearSet).sort((a, b) => b - a);
   let selectedYear = availableYears[0];
+  let barChartMode = 'revenue'; // 'revenue' | 'receipts'
 
   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-  function getYearVelocityStats(yr) {
-    const yrOrders = orders.filter(o => {
-      const d = new Date(o.date || 0);
-      return !isNaN(d) && d.getFullYear() === yr;
-    });
-    const yrRevenue = yrOrders.reduce((s, o) => s + (Number(o.grandTotal) || 0), 0);
-    const yrCollected = yrOrders.reduce((s, o) => {
-      const gt = Number(o.grandTotal) || 0;
-      const paid = o.paymentStatus === 'Paid' ? gt : Math.min(gt, Number(o.amountPaid ?? o.paidAmount ?? 0) || 0);
-      return s + paid;
-    }, 0);
-    const yrRate = yrRevenue > 0 ? Math.round((yrCollected / yrRevenue) * 100) : 0;
-
-    const months = monthNames.map((label, mIdx) => {
-      const prefix = `${yr}-${String(mIdx + 1).padStart(2, '0')}`;
-      const mOrders = yrOrders.filter(o => String(o.date || '').startsWith(prefix));
-      const billed = mOrders.reduce((s, o) => s + (Number(o.grandTotal) || 0), 0);
-      const collected = mOrders.reduce((s, o) => {
-        const gt = Number(o.grandTotal) || 0;
-        const paid = o.paymentStatus === 'Paid' ? gt : Math.min(gt, Number(o.amountPaid ?? o.paidAmount ?? 0) || 0);
-        return s + paid;
-      }, 0);
-      return { label, billed, collected, count: mOrders.length };
-    });
-
-    return { yrOrders, yrRevenue, yrCollected, yrRate, months };
-  }
-
-  function renderVelocityChartSvg(yr) {
-    const { months } = getYearVelocityStats(yr);
-    const maxVal = Math.max(...months.map(m => Math.max(m.billed, m.collected)), 1);
-    const w = 540;
-    const h = 136;
-    const padL = 16;
-    const padR = 16;
-    const padT = 14;
-    const padB = 24;
-    const plotW = w - padL - padR;
-    const plotH = h - padT - padB;
-    const stepX = plotW / 11;
-
-    const ptsBilled = months.map((m, i) => ({
-      x: Math.round(padL + i * stepX),
-      y: Math.round(padT + plotH - (m.billed / maxVal) * plotH),
-      ...m
-    }));
-    const ptsCollected = months.map((m, i) => ({
-      x: Math.round(padL + i * stepX),
-      y: Math.round(padT + plotH - (m.collected / maxVal) * plotH)
-    }));
-
-    let billedPath = `M ${ptsBilled[0].x} ${ptsBilled[0].y}`;
-    let collectedPath = `M ${ptsCollected[0].x} ${ptsCollected[0].y}`;
-    for (let i = 0; i < ptsBilled.length - 1; i++) {
-      const cx = Math.round((ptsBilled[i].x + ptsBilled[i + 1].x) / 2);
-      billedPath += ` C ${cx} ${ptsBilled[i].y}, ${cx} ${ptsBilled[i + 1].y}, ${ptsBilled[i + 1].x} ${ptsBilled[i + 1].y}`;
-      collectedPath += ` C ${cx} ${ptsCollected[i].y}, ${cx} ${ptsCollected[i + 1].y}, ${ptsCollected[i + 1].x} ${ptsCollected[i + 1].y}`;
-    }
-    const areaPath = `${collectedPath} L ${ptsCollected[ptsCollected.length - 1].x} ${padT + plotH} L ${ptsCollected[0].x} ${padT + plotH} Z`;
-
-    return `
-      <svg viewBox="0 0 ${w} ${h}" style="width:100%;height:90px;display:block;overflow:visible;">
-        <defs>
-          <linearGradient id="NCU-vel-grad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.28"/>
-            <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.0"/>
-          </linearGradient>
-        </defs>
-        <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="var(--ds-border, rgba(148,163,184,0.22))" stroke-width="1"/>
-        ${ptsBilled.map(p => `
-          <line x1="${p.x}" y1="${padT + plotH}" x2="${p.x}" y2="${p.y}" stroke="#f97316" stroke-width="3" stroke-linecap="round" opacity="${p.billed > 0 ? '0.85' : '0.15'}"/>
-        `).join('')}
-        <path d="${areaPath}" fill="url(#NCU-vel-grad)"/>
-        <path d="${billedPath}" fill="none" stroke="#f97316" stroke-width="1.75" stroke-dasharray="3 3" opacity="0.65"/>
-        <path d="${collectedPath}" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round"/>
-        ${ptsBilled.map((p, i) => `
-          <circle cx="${ptsCollected[i].x}" cy="${ptsCollected[i].y}" r="${p.collected > 0 ? '3.5' : '2'}" fill="#38bdf8" stroke="var(--ds-surface, #0f172a)" stroke-width="1.5">
-            <title>${p.label} ${yr}: Billed ${formatCurrency(p.billed)} | Collected ${formatCurrency(p.collected)} (${p.count} receipts)</title>
-          </circle>
-          <text x="${p.x}" y="${h - 5}" text-anchor="middle" font-size="10" fill="var(--ds-text-muted, #94a3b8)" font-weight="600">${p.label}</text>
-        `).join('')}
-      </svg>
-    `;
-  }
-
-  // Last 6 Months live trend
+  // Build last 6 months series for the tall rounded bar chart
   const last6Months = [];
   for (let i = 5; i >= 0; i--) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
@@ -242,87 +148,81 @@ export function renderDashboard(container, store, onNavigate) {
     });
   }
 
-  function get6MonthPoints(metric) {
-    return last6Months.map(mObj => {
-      const mOrders = orders.filter(o => String(o.date || '').startsWith(mObj.key));
-      let val = 0;
-      if (metric === 'revenue') {
-        val = mOrders.reduce((s, o) => s + (Number(o.grandTotal) || 0), 0);
-      } else if (metric === 'receipts') {
-        val = mOrders.length;
-      } else {
-        val = (store.purchases || [])
-          .filter(p => String(p.date || p.createdAt || '').startsWith(mObj.key))
-          .reduce((s, p) => s + (Number(p.grandTotal || p.total) || 0), 0);
-      }
-      return { label: mObj.label, value: val };
+  function getUsageBarSeries(mode, yr) {
+    if (yr === now.getFullYear()) {
+      return last6Months.map(m => {
+        const mOrders = orders.filter(o => String(o.date || '').startsWith(m.key));
+        const val = mode === 'receipts'
+          ? mOrders.length
+          : mOrders.reduce((s, o) => s + (Number(o.grandTotal) || 0), 0);
+        return { label: m.label, value: val, count: mOrders.length };
+      });
+    }
+    return monthNames.slice(6).map((label, idx) => {
+      const mNum = idx + 7;
+      const prefix = `${yr}-${String(mNum).padStart(2, '0')}`;
+      const mOrders = orders.filter(o => String(o.date || '').startsWith(prefix));
+      const val = mode === 'receipts'
+        ? mOrders.length
+        : mOrders.reduce((s, o) => s + (Number(o.grandTotal) || 0), 0);
+      return { label, value: val, count: mOrders.length };
     });
   }
 
-  function render6MonthSvg(metric) {
-    const points = get6MonthPoints(metric);
-    const isCurr = metric !== 'receipts';
-    const xCoords = [52, 128, 204, 280, 356, 432];
-    const rawMax = Math.max(...points.map(p => p.value), 0);
-    const maxVal = rawMax > 0 ? rawMax : (isCurr ? 3000 : 3);
-    const yCoords = points.map(p => 136 - Math.round((p.value / maxVal) * 104));
+  function renderTallBarsHtml(mode, yr) {
+    const series = getUsageBarSeries(mode, yr);
+    const maxVal = Math.max(...series.map(s => s.value), 1);
+    const totalVal = series.reduce((sum, s) => sum + s.value, 0);
+    const peakIdx = series.reduce((best, cur, idx) => (cur.value >= series[best].value ? idx : best), series.length - 1);
 
-    let pathD = `M ${xCoords[0]} ${yCoords[0]}`;
-    for (let i = 0; i < xCoords.length - 1; i++) {
-      const cx = (xCoords[i] + xCoords[i + 1]) / 2;
-      pathD += ` C ${cx} ${yCoords[i]}, ${cx} ${yCoords[i + 1]}, ${xCoords[i + 1]} ${yCoords[i + 1]}`;
-    }
-    const areaD = `${pathD} L ${xCoords[xCoords.length - 1]} 148 L ${xCoords[0]} 148 Z`;
-
-    return `
-      <svg viewBox="0 0 460 170" style="width:100%;height:170px;display:block;">
-        <defs>
-          <linearGradient id="NCU-6m-grad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.28"/>
-            <stop offset="100%" stop-color="#3b82f6" stop-opacity="0.0"/>
-          </linearGradient>
-        </defs>
-        ${[0, 0.33, 0.66, 1].map(ratio => {
-          const y = Math.round(136 - ratio * 104);
-          const lbl = formatAxisNumber(maxVal * ratio, isCurr);
-          return `
-            <line x1="44" y1="${y}" x2="444" y2="${y}" stroke="var(--ds-border, rgba(148,163,184,0.16))" stroke-dasharray="3 3"/>
-            <text x="40" y="${y + 3}" text-anchor="end" font-size="9.5" fill="var(--ds-text-muted, #94a3b8)">${lbl}</text>
-          `;
-        }).join('')}
-        <path d="${areaD}" fill="url(#NCU-6m-grad)"/>
-        <path d="${pathD}" fill="none" stroke="#3b82f6" stroke-width="2.4" stroke-linecap="round"/>
-        ${points.map((p, i) => `
-          <circle cx="${xCoords[i]}" cy="${yCoords[i]}" r="4" fill="#3b82f6" stroke="var(--ds-surface, #0f172a)" stroke-width="2">
-            <title>${p.label}: ${isCurr ? formatCurrency(p.value) : `${p.value} receipts`}</title>
-          </circle>
-          <text x="${xCoords[i]}" y="162" text-anchor="middle" font-size="10.5" fill="var(--ds-text-muted, #94a3b8)" font-weight="600">${p.label}</text>
-        `).join('')}
-      </svg>
-    `;
+    return {
+      totalVal,
+      html: `
+        <div class="ui-bar-chart" role="img" aria-label="Monthly ${mode === 'receipts' ? 'receipts' : 'revenue'} chart">
+          ${series.map((s, idx) => {
+            const pct = s.value > 0 ? Math.max(12, Math.round((s.value / maxVal) * 100)) : 8;
+            const isActive = idx === peakIdx && s.value > 0 ? true : idx === series.length - 1 && totalVal === 0;
+            const titleText = mode === 'receipts'
+              ? `${s.label}: ${s.value} receipts`
+              : `${s.label}: ${formatCurrency(s.value)} (${s.count} receipts)`;
+            return `
+              <div class="ui-bar-col" title="${esc(titleText)}">
+                <div class="ui-bar-track">
+                  <div class="ui-bar-fill ${isActive ? 'is-active' : ''}" style="height:${pct}%;"></div>
+                </div>
+                <span class="ui-bar-label">${esc(s.label)}</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `
+    };
   }
 
-  // Branch Distribution Donut (Students per Branch)
-  const branchPalette = ['#2563eb', '#10b981', '#f97316', '#8b5cf6', '#06b6d4'];
-  const branchCounts = branches.map((b, idx) => {
-    const count = activeStudents.filter(s => s.branchId === b.id || s.branch === b.name).length;
-    return { id: b.id, name: b.name || `Branch ${idx + 1}`, count, color: branchPalette[idx % branchPalette.length] };
-  }).sort((a, b) => b.count - a.count);
+  // Branch rows for the main "Branches — Live activity" card
+  const branchRows = branches.map((b, idx) => {
+    const bStudents = activeStudents.filter(s => s.branchId === b.id || s.branch === b.name);
+    const bPaid = bStudents.filter(isStudentPaid).length;
+    const bPct = bStudents.length > 0 ? Math.round((bPaid / bStudents.length) * 100) : 0;
+    const bCoaches = coaches.filter(c => {
+      if (Array.isArray(c.branchIds) && c.branchIds.includes(b.id)) return true;
+      return c.branchId === b.id || c.branch === b.name;
+    }).length;
+    return {
+      id: b.id,
+      name: b.name || `Branch ${idx + 1}`,
+      studentCount: bStudents.length,
+      paidCount: bPaid,
+      paidPct: bPct,
+      coachCount: bCoaches
+    };
+  }).sort((a, b) => b.studentCount - a.studentCount);
 
-  const unassignedCount = activeStudents.filter(s => !s.branchId && !s.branch).length;
-  if (unassignedCount > 0) {
-    branchCounts.push({ id: 'general', name: 'General / Unassigned', count: unassignedCount, color: '#64748b' });
-  }
-  const topBranches = branchCounts.slice(0, 5);
-  const totalBranchStudents = topBranches.reduce((s, b) => s + b.count, 0);
-  const donutCirc = 238.76;
-  let donutOffset = 0;
-  const donutSegments = topBranches.map(b => {
-    const len = totalBranchStudents > 0 ? Math.round((b.count / totalBranchStudents) * donutCirc) : 0;
-    const seg = { ...b, segLen: len, segOffset: donutOffset };
-    donutOffset -= len;
-    return seg;
-  });
+  // Stacked breakdown bar (Paid vs Pending vs Quotes)
+  const totalPipeline = Math.max(1, paidOrdersCount + pendingOrdersCount + quotations.length);
+  const paidBarPct = Math.round((paidOrdersCount / totalPipeline) * 100);
+  const pendingBarPct = Math.round((pendingOrdersCount / totalPipeline) * 100);
+  const quoteBarPct = Math.max(0, 100 - paidBarPct - pendingBarPct);
 
   // Recycle Bin count
   const delIds = store.deletedIds || {};
@@ -332,936 +232,700 @@ export function renderDashboard(container, store, onNavigate) {
     (delIds.customers?.length || 0) +
     (delIds.quotations?.length || 0);
 
-  // Health percentages
-  const stuTotal = activeStudents.length;
-  const paidStuPct = stuTotal > 0 ? Math.round((paidStudents.length / stuTotal) * 100) : 0;
-  const dueStuPct = stuTotal > 0 ? Math.max(0, 100 - paidStuPct) : 0;
-  const stockAlertsCount = lowStockItems.length;
-
-  // Docs ring
-  const totalDocs = orders.length + quotations.length;
-  const ringTotalTicks = 24;
-  const paidTicks = totalDocs > 0 ? Math.round((paidOrdersCount / totalDocs) * ringTotalTicks) : 0;
-
-  // Mini 12-bar receivables spark
-  const sparkOrders = sortedOrders.slice(0, 12).reverse();
-  const maxSpark = Math.max(...sparkOrders.map(o => Number(o.grandTotal) || 0), 1);
-
-  // Dot-bar columns (top 5 branches or fallback empty columns)
-  const dotColumns = (topBranches.length > 0 ? topBranches : [
-    { name: 'Colombo', count: 0 },
-    { name: 'Kandy', count: 0 },
-    { name: 'Galle', count: 0 },
-    { name: 'Negombo', count: 0 },
-    { name: 'Online', count: 0 }
-  ]).slice(0, 5);
-  const maxDotCount = Math.max(...dotColumns.map(c => c.count), 1);
-
-  // Settlement semi-circle arc (length ~ 220)
-  const arcLen = 220;
-  const arcDash = Math.round((settlementPct / 100) * arcLen);
-
-  const velStats = getYearVelocityStats(selectedYear);
-
-  // Alerts list for bottom-right card (due students + low stock items)
+  // Alerts list
   const alertRows = [
     ...dueStudents.slice(0, 5).map(s => ({
       type: 'fee',
       name: s.name || 'Student',
-      detail: s.branch || 'Monthly Fee Due',
-      metric: 'Fee Due',
-      badgeColor: '#f59e0b',
+      detail: s.branch || 'Monthly fee due',
+      metric: 'Fee due',
+      tone: 'warning',
       action: () => onNavigate('branches_coaches')
     })),
     ...lowStockItems.slice(0, 4).map(p => ({
       type: 'stock',
-      name: p.name || 'Chess Item',
+      name: p.name || 'Chess item',
       detail: `Min ${p.minStock || 5}`,
       metric: `${p.stock || 0} left`,
-      badgeColor: '#ef4444',
+      tone: 'danger',
       action: () => onNavigate('inventory', { filterLowStockOnly: true })
     }))
   ].slice(0, 6);
 
+  const initialBars = renderTallBarsHtml(barChartMode, selectedYear);
+  const heroMoneyParts = formatCompactMoneyParts(initialBars.totalVal);
+  const filledDashes = Math.min(10, Math.max(0, Math.round((paidStuPct / 100) * 10)));
+
   container.innerHTML = `
     <style>
-      .NCU-bento-scope {
+      .dash-root {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-4);
         width: 100%;
-        max-width: 100%;
+        max-width: 1440px;
+        margin: 0 auto;
         overflow-x: hidden;
       }
-      .NCU-bento-card {
-        background: var(--ds-surface, #0f172a);
-        border: 1px solid var(--ds-border, rgba(148,163,184,0.18));
-        border-radius: 12px;
-        padding: 10px 12px;
-        contain: layout style paint;
-        transition: border-color 0.18s ease;
+
+      /* Top Hero Title + Pills Row */
+      .dash-hero-head {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-4);
       }
-      .NCU-bento-clickable {
-        cursor: pointer;
+
+      .dash-hero-top-row {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: var(--space-3);
+        flex-wrap: wrap;
       }
-      .NCU-bento-clickable:hover {
-        border-color: var(--ds-accent, #3b82f6);
+
+      .dash-hero-actions {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        flex-wrap: wrap;
       }
-      .NCU-card-kicker {
-        font-size: 10.5px;
-        font-weight: 800;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-        color: var(--ds-text, #f8fafc);
-        margin: 0;
+
+      .dash-strip-row {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        flex-wrap: wrap;
       }
-      .NCU-card-sub {
-        font-size: 10.5px;
-        color: var(--ds-text-muted, #94a3b8);
-        margin-top: 1px;
+
+      .dash-strip-row .ui-period-bar {
+        flex: 1 1 280px;
       }
-      .NCU-arrow-btn {
-        width: 24px;
-        height: 24px;
-        border-radius: 6px;
-        border: 1px solid var(--ds-border, rgba(148,163,184,0.2));
-        background: transparent;
-        color: var(--ds-text-muted, #94a3b8);
+
+      /* Main 2-Col Bento matching reference screenshot */
+      .dash-main-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+        gap: var(--space-4);
+        align-items: stretch;
+      }
+
+      .dash-left-col {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-4);
+        min-width: 0;
+      }
+
+      .dash-feature-pair {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--space-4);
+      }
+
+      .dash-usage-card {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: var(--space-4);
+        min-width: 0;
+      }
+
+      .dash-usage-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: var(--space-2);
+        flex-wrap: wrap;
+      }
+
+      .dash-usage-metric {
+        display: flex;
+        align-items: baseline;
+        gap: var(--space-2);
+        flex-wrap: wrap;
+        margin-top: var(--space-1);
+      }
+
+      .dash-card-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: var(--space-3);
+        margin-bottom: var(--space-3);
+      }
+
+      .dash-card-head-left {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        min-width: 0;
+      }
+
+      .dash-icon-circle {
+        width: 36px;
+        height: 36px;
+        border-radius: var(--radius-pill);
+        background: var(--surface-raised);
+        color: var(--text-primary);
+        border: 1px solid var(--border);
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        font-size: 12px;
         cursor: pointer;
         flex-shrink: 0;
-      }
-      .NCU-arrow-btn:hover {
-        color: var(--ds-text, #ffffff);
-        border-color: var(--ds-accent, #3b82f6);
+        transition: background var(--transition), color var(--transition), border-color var(--transition);
       }
 
-      /* Greeting Strip */
-      .NCU-greeting-bar {
+      .dash-icon-circle:hover {
+        background: var(--action-bg);
+        color: var(--action-text);
+        border-color: var(--action-bg);
+      }
+
+      .dash-legend-list {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+        margin-top: var(--space-2);
+      }
+
+      .dash-legend-item {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 10px;
-        flex-wrap: wrap;
-        padding: 7px 12px;
+        font-size: var(--text-caption);
+        color: var(--text-secondary);
       }
-      .NCU-greeting-left {
-        display: flex;
+
+      .dash-legend-left {
+        display: inline-flex;
         align-items: center;
-        gap: 10px;
-        min-width: 0;
+        gap: var(--space-2);
       }
-      .NCU-greeting-logo {
-        width: 34px;
-        height: 34px;
-        border-radius: 8px;
-        object-fit: cover;
-        background: #ffffff;
-        border: 1px solid var(--ds-border, rgba(148,163,184,0.25));
+
+      .dash-legend-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: var(--radius-pill);
+        display: inline-block;
         flex-shrink: 0;
       }
-      .NCU-greeting-right {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
-      }
 
-      /* Above-the-Fold First Screen (Greeting + Row 1 Hero Split) */
-      .NCU-above-fold {
+      /* 3D Palace Card */
+      .dash-campus-card {
         display: flex;
         flex-direction: column;
-        gap: 10px;
-      }
-      @media (min-width: 1100px) {
-        .NCU-above-fold {
-          min-height: calc(100vh - 78px);
-        }
-        .NCU-above-fold .NCU-row1-grid {
-          flex: 1 1 auto;
-        }
+        gap: var(--space-3);
       }
 
-      /* Row 1: 2-Column Hero (3D Campus Left + Velocity/Gauges Right) */
-      .NCU-row1-grid {
-        display: grid;
-        grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-        gap: 10px;
-        align-items: stretch;
+      .dash-campus-card #campus3d-root {
+        width: 100%;
+        height: 390px;
+        border-radius: var(--radius-row);
+        overflow: hidden;
+        background: var(--sidebar);
       }
-      .NCU-campus-wrap {
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        padding: 10px;
-        gap: 8px;
+
+      .dash-campus-card .c3 {
         height: 100%;
+        min-height: 390px;
+        max-height: none;
+        border-radius: var(--radius-row);
       }
-      .NCU-campus-wrap #campus3d-root {
-        flex: 1 1 auto;
-        min-height: 300px;
-        border-radius: 10px;
-        overflow: hidden;
-      }
-      .NCU-campus-wrap .c3 {
-        height: 100% !important;
-        min-height: 300px !important;
-        max-height: none !important;
-        border-radius: 10px !important;
-      }
-      .NCU-campus-wrap .c3:not(.fullscreen) .c3-hud-deck {
-        top: 8px !important;
-        left: 8px !important;
-        right: 8px !important;
-        gap: 4px !important;
-      }
-      .NCU-campus-wrap .c3:not(.fullscreen) .c3-kpis-inline {
-        display: none !important;
-      }
-      .NCU-campus-wrap .c3:not(.fullscreen) .c3-search {
-        width: 155px !important;
-        height: 28px !important;
-        font-size: 11px !important;
-        padding-left: 29px !important;
-      }
-      .NCU-bento-card {
-        min-width: 0;
-        overflow: hidden;
-      }
-      .NCU-campus-wrap .c3:not(.fullscreen) .c3-btn {
-        padding: 4px 8px !important;
-        font-size: 10.5px !important;
-      }
-      .NCU-campus-strip {
+
+      .dash-campus-metrics {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 6px;
-        padding-top: 6px;
-        border-top: 1px solid var(--ds-border, rgba(148,163,184,0.16));
-        flex: 0 0 auto;
+        gap: var(--space-2);
       }
-      .NCU-strip-cell {
-        padding: 4px 6px;
-        border-radius: 8px;
-        background: var(--ds-surface-2, rgba(15,23,42,0.04));
+
+      .dash-mini-tile {
+        background: var(--surface-raised);
+        border-radius: var(--radius-row);
+        padding: var(--space-3) var(--space-4);
         cursor: pointer;
-      }
-      .NCU-strip-cell:hover {
-        background: var(--ds-hover, rgba(59,130,246,0.08));
-      }
-      .NCU-hero-right-col {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-        height: 100%;
-      }
-      .NCU-vel-card {
-        flex: 1.05 1 0;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-      }
-      .NCU-hero-sub-split {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px;
-        flex: 1 1 0;
-      }
-      .NCU-cal-slot {
-        max-height: 295px;
-        overflow-y: auto;
-        padding: 8px !important;
+        transition: background var(--transition);
       }
 
-      /* Row 2: 4-Column Bento */
-      .NCU-row2-grid {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 8px;
+      .dash-mini-tile:hover {
+        background: var(--input);
       }
 
-      /* Row 3: 3-Column Bento */
-      .NCU-row3-grid {
-        display: grid;
-        grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 0.95fr);
-        gap: 8px;
+      .dash-mini-tile-lbl {
+        font-size: var(--text-caption);
+        color: var(--text-secondary);
       }
 
-      /* Row 4: 2-Column Tables */
-      .NCU-row4-grid {
+      .dash-mini-tile-val {
+        font-size: 20px;
+        font-weight: 600;
+        color: var(--text-primary);
+        font-variant-numeric: tabular-nums;
+        margin-top: 2px;
+      }
+
+      /* Lower 2-Column Tables / Lists */
+      .dash-bottom-grid {
         display: grid;
         grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-        gap: 8px;
+        gap: var(--space-4);
       }
 
-      .NCU-qa-grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
-        margin-top: 10px;
-      }
-      .NCU-qa-btn {
-        height: 38px;
-        padding: 0 10px;
-        border-radius: 10px;
-        border: 1px solid var(--ds-border, rgba(148,163,184,0.22));
-        background: var(--ds-surface-2, transparent);
-        color: var(--ds-text, #e2e8f0);
+      .dash-status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: var(--radius-pill);
         font-size: 12px;
         font-weight: 600;
+        background: var(--surface);
+        color: var(--text-primary);
+        white-space: nowrap;
+      }
+
+      .dash-qa-strip {
         display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+      }
+
+      .dash-footer {
+        display: flex;
+        justify-content: space-between;
         align-items: center;
-        gap: 7px;
-        cursor: pointer;
-        text-align: left;
-      }
-      .NCU-qa-btn:hover {
-        border-color: var(--ds-accent, #3b82f6);
-      }
-
-      .NCU-table-wrap {
-        overflow-x: auto;
-        width: 100%;
-      }
-      .NCU-table {
-        width: 100%;
-        border-collapse: collapse;
-        font-size: 12px;
-      }
-      .NCU-table th {
-        text-align: left;
-        font-size: 10.5px;
-        font-weight: 700;
-        letter-spacing: 0.05em;
-        text-transform: uppercase;
-        color: var(--ds-text-muted, #94a3b8);
-        padding: 8px 10px;
-        border-bottom: 1px solid var(--ds-border, rgba(148,163,184,0.18));
-        white-space: nowrap;
-      }
-      .NCU-table td {
-        padding: 9px 10px;
-        border-bottom: 1px solid var(--ds-border, rgba(148,163,184,0.12));
-        color: var(--ds-text, #f1f5f9);
-        white-space: nowrap;
-      }
-      .NCU-table tbody tr {
-        cursor: pointer;
-      }
-      .NCU-table tbody tr:hover {
-        background: var(--ds-hover, rgba(59,130,246,0.06));
+        flex-wrap: wrap;
+        gap: var(--space-2);
+        padding: var(--space-2) var(--space-1);
+        font-size: var(--text-caption);
+        color: var(--text-secondary);
       }
 
-      @media (max-width: 1200px) {
-        .NCU-row1-grid { grid-template-columns: 1fr; }
-        .NCU-row2-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        .NCU-row3-grid { grid-template-columns: 1fr; }
-        .NCU-row4-grid { grid-template-columns: 1fr; }
+      @media (max-width: 1120px) {
+        .dash-main-grid {
+          grid-template-columns: 1fr;
+        }
+        .dash-bottom-grid {
+          grid-template-columns: 1fr;
+        }
       }
+
       @media (max-width: 768px) {
-        .NCU-bento-scope { display: flex !important; flex-direction: column !important; gap: 8px !important; max-width: 100% !important; overflow-x: hidden !important; }
-        .NCU-bento-card { padding: 8px 9px !important; border-radius: 10px !important; min-width: 0 !important; max-width: 100% !important; }
-        .NCU-vel-card { flex: 0 0 auto !important; min-height: 0 !important; }
-        .NCU-cal-toolbar select, .NCU-cal-month-select { min-width: 112px !important; }
-        .NCU-card-kicker { font-size: 9.5px !important; }
-        .NCU-card-sub { font-size: 9.5px !important; }
-        .NCU-above-fold { display: flex !important; flex-direction: column !important; gap: 8px !important; min-height: auto !important; order: 1 !important; width: 100% !important; }
-        .NCU-greeting-bar { order: 1 !important; padding: 7px 9px !important; gap: 5px !important; width: 100% !important; }
-        .NCU-row1-grid { order: 2 !important; display: flex !important; flex-direction: column !important; gap: 8px !important; width: 100% !important; }
-        .NCU-campus-wrap { order: 1 !important; padding: 6px !important; width: 100% !important; max-width: 100% !important; }
-        .NCU-campus-wrap #campus3d-root,
-        .NCU-campus-wrap .c3 { height: 220px !important; min-height: 220px !important; max-height: 220px !important; width: 100% !important; }
-        .NCU-hero-right-col { order: 2 !important; width: 100% !important; gap: 7px !important; }
-        .NCU-row2-grid { order: 2 !important; display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; align-items: stretch !important; gap: 7px !important; }
-        #NCU-class-calendar-root { order: 3 !important; width: 100% !important; }
-        .NCU-row3-grid { order: 4 !important; display: grid !important; grid-template-columns: 1fr !important; gap: 7px !important; }
-        .NCU-row4-grid { order: 5 !important; display: grid !important; grid-template-columns: 1fr !important; gap: 7px !important; }
-        .NCU-dash-footer { order: 99 !important; }
-        .NCU-campus-strip { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 5px !important; padding-top: 5px !important; }
-        .NCU-strip-cell { padding: 5px 7px !important; text-align: left !important; }
-        .NCU-strip-cell > div:first-child { font-size: 9.5px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .NCU-strip-cell > div:last-child { font-size: 13px !important; }
-        .NCU-strip-cell > div:last-child span { display: inline !important; font-size: 9.5px !important; }
-        #NCU-vel-kpis { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 5px !important; }
-        #NCU-vel-kpis > div > div:first-child { font-size: 12.5px !important; }
-        #NCU-vel-kpis > div > div:last-child { font-size: 8.5px !important; }
-        .NCU-hero-sub-split { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 7px !important; }
-        .NCU-row2-grid svg { max-width: 78px !important; max-height: 78px !important; }
-        .NCU-row2-grid div[style*="repeat(3"] { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 2px !important; }
-        .NCU-greeting-right { width: 100% !important; justify-content: space-between !important; }
+        .dash-feature-pair {
+          grid-template-columns: 1fr;
+        }
+        .dash-campus-metrics {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .dash-campus-card #campus3d-root,
+        .dash-campus-card .c3 {
+          height: 260px;
+          min-height: 260px;
+        }
       }
     </style>
 
-    <div class="NCU-bento-scope">
-      <div class="NCU-above-fold">
-      <!-- TOP HERO GREETING STRIP -->
-      <div class="NCU-bento-card NCU-greeting-bar">
-        <div class="NCU-greeting-left">
-          <img src="${esc(logoUrl)}" alt="${esc(academyName)}" class="NCU-greeting-logo" style="object-fit:contain;padding:2px;" onerror="this.src='/assets/nintavur_chess_union_logo.png'"/>
-          <div style="min-width:0;">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <h1 style="font-size:17px;font-weight:800;margin:0;color:var(--ds-text);letter-spacing:-0.01em;">
-                Welcome back, ${esc(currentUser.name || 'Admin')}
-              </h1>
-              <span style="font-size:10px;font-weight:800;letter-spacing:0.06em;padding:3px 9px;border-radius:999px;background:#e0f2fe;color:#0369a1;text-transform:uppercase;">
-                ${esc(hubBadge)}
-              </span>
-              ${isViewer ? `<span style="font-size:10px;font-weight:800;padding:3px 8px;border-radius:999px;background:#fef3c7;color:#b45309;">VIEW ONLY</span>` : ''}
-            </div>
-            <div style="font-size:12px;color:var(--ds-text-muted);margin-top:2px;">
-              ${esc(dateLabel)} &bull; Live ${esc(academyName)} Management, Branches &amp; Fee Billing System
-            </div>
+    <div class="dash-root">
+      <!-- HERO TITLE + STAT PILLS + DATE CAPSULE -->
+      <section class="dash-hero-head">
+        <div class="dash-hero-top-row">
+          <h1 class="ui-page-title">Academy <span>overview</span></h1>
+          <div class="dash-hero-actions">
+            <button id="NCU-team-pill" type="button" class="ui-btn ui-btn--secondary" title="View active sessions">
+              <span class="ui-status-dot ui-status-dot--success"></span>
+              <span>Live team</span>
+            </button>
+            ${!isViewer ? `
+              <button id="NCU-hero-pos-btn" type="button" class="ui-btn ui-btn--primary">
+                ${Icon('shopping-cart', { size: 15 })}
+                <span>Fee billing</span>
+              </button>
+            ` : `
+              <span class="dash-status-pill"><span class="ui-status-dot ui-status-dot--warning"></span>View only</span>
+            `}
           </div>
         </div>
 
-        <div class="NCU-greeting-right">
-          <button id="NCU-team-pill" type="button" style="display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;border:1px solid var(--ds-border);background:var(--ds-surface-2);color:var(--ds-text);font-size:12px;font-weight:600;cursor:pointer;min-height:36px;" title="View active sessions">
-            <span style="width:8px;height:8px;border-radius:50%;background:#10b981;display:inline-block;"></span>
-            <span>LIVE TEAM &bull; 1/1</span>
-            <span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:#2563eb;color:#fff;font-size:10px;font-weight:800;">${esc(userInitials)}</span>
-            <span style="font-size:10px;font-weight:700;color:#10b981;">ONLINE</span>
+        <div class="dash-strip-row">
+          <button type="button" class="ui-stat-pill" data-nav="customers">
+            <span class="ui-stat-pill-icon">${Icon('users', { size: 14 })}</span>
+            <span class="ui-stat-pill-meta">
+              <span class="ui-stat-pill-label">Students</span>
+              <span class="ui-stat-pill-value">${activeStudents.length}</span>
+            </span>
           </button>
-          <button id="NCU-hero-pos-btn" type="button" class="ds-btn ds-btn-primary" style="min-height:38px;font-weight:700;">
-            ${Icon('shopping-cart', { size: 15 })}
-            <span>Open Fee Billing &amp; POS</span>
+
+          <button type="button" class="ui-stat-pill" data-nav="branches_coaches">
+            <span class="ui-stat-pill-icon">${Icon('award', { size: 14 })}</span>
+            <span class="ui-stat-pill-meta">
+              <span class="ui-stat-pill-label">Coaches</span>
+              <span class="ui-stat-pill-value">${coaches.length}</span>
+            </span>
           </button>
-        </div>
-      </div>
 
-      <!-- ROW 1: HERO SPLIT (3D CAMPUS LEFT + VELOCITY & GAUGES RIGHT) -->
-      <div class="NCU-row1-grid">
-        <!-- Left: 3D Academy Campus + Bottom 4-Metric Strip -->
-        <div class="NCU-bento-card NCU-campus-wrap">
-          <div id="campus3d-root" style="background:#040a20;border-radius:10px;">
-            <div style="height:270px;border-radius:10px;background:#040a20;"></div>
-          </div>
-          <div class="NCU-campus-strip">
-            <div class="NCU-strip-cell" data-nav="customers">
-              <div style="font-size:11px;color:var(--ds-text-muted);font-weight:600;">Active Students</div>
-              <div style="font-size:15px;font-weight:800;color:var(--ds-text);margin-top:2px;">${activeStudents.length} <span style="font-size:11px;font-weight:500;color:var(--ds-text-muted);">enrolled</span></div>
+          <button type="button" class="ui-stat-pill" data-nav="payments">
+            <span class="ui-stat-pill-icon">${Icon('credit-card', { size: 14 })}</span>
+            <span class="ui-stat-pill-meta">
+              <span class="ui-stat-pill-label">Dues</span>
+              <span class="ui-stat-pill-value">${dueStudents.length}</span>
+            </span>
+          </button>
+
+          <div class="ui-period-bar">
+            <div style="min-width:0;">
+              <div style="font-size:14px;font-weight:600;color:var(--text-primary);line-height:1.2;">${esc(shortDateLabel)}</div>
+              <div class="ui-caption" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(academyName)}</div>
             </div>
-            <div class="NCU-strip-cell" data-nav="branches_coaches">
-              <div style="font-size:11px;color:var(--ds-text-muted);font-weight:600;">Branches &amp; Coaches</div>
-              <div style="font-size:15px;font-weight:800;color:var(--ds-text);margin-top:2px;">${branches.length} <span style="font-size:11px;font-weight:500;color:var(--ds-text-muted);">/ ${coaches.length} coaches</span></div>
-            </div>
-            <div class="NCU-strip-cell" data-nav="purchase_history">
-              <div style="font-size:11px;color:var(--ds-text-muted);font-weight:600;">Today's Receipts</div>
-              <div style="font-size:15px;font-weight:800;color:var(--ds-text);margin-top:2px;">${todayOrders.length} <span style="font-size:11px;font-weight:500;color:var(--ds-text-muted);">bills</span></div>
-            </div>
-            <div class="NCU-strip-cell" data-nav="tournaments">
-              <div style="font-size:11px;color:var(--ds-text-muted);font-weight:600;">Tournaments / Dues</div>
-              <div style="font-size:15px;font-weight:800;color:${dueStudents.length > 0 ? '#f59e0b' : 'var(--ds-text)'};margin-top:2px;">${tournaments.length} <span style="font-size:11px;font-weight:500;color:var(--ds-text-muted);">(${dueStudents.length} due)</span></div>
+            <div style="display:flex;align-items:center;gap:var(--space-2);">
+              <select id="NCU-vel-year" class="ui-select" aria-label="Select year" style="min-height:32px;padding:4px 10px;border-radius:var(--radius-pill);font-size:12px;font-weight:600;">
+                ${availableYears.map(y => `<option value="${y}" ${y === selectedYear ? 'selected' : ''}>${y}</option>`).join('')}
+              </select>
+              <button type="button" class="dash-icon-circle" data-nav="analytics" title="Open Analytics" aria-label="Open Analytics">
+                ${Icon('arrow-up-right', { size: 15 })}
+              </button>
             </div>
           </div>
         </div>
+      </section>
 
-        <!-- Right: Velocity Chart + Settlement Rate & Academy Overview -->
-        <div class="NCU-hero-right-col">
-          <!-- Velocity Card -->
-          <div class="NCU-bento-card NCU-vel-card">
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:10px;">
-              <div>
-                <h2 class="NCU-card-kicker">FEE &amp; REVENUE VELOCITY</h2>
-                <div class="NCU-card-sub">Live LKR tuition &amp; academy billing performance</div>
+      <!-- MAIN BENTO GRID (2 FEATURE CARDS + BRANCH LIST LEFT | TALL USAGE BAR CHART RIGHT) -->
+      <section class="dash-main-grid">
+        <div class="dash-left-col">
+          <!-- 2 Vivid Mesh Feature Cards -->
+          <div class="dash-feature-pair">
+            <!-- Warm Mesh Card: Active Students -->
+            <div class="ui-feature-card ui-feature-card--warm" data-nav="customers" role="button" tabindex="0" style="cursor:pointer;">
+              <div class="ui-feature-head">
+                <span class="ui-feature-title">Active students</span>
+                <span class="ui-feature-badge">${dueStudents.length === 0 ? 'Stable' : `${dueStudents.length} due`}</span>
               </div>
-              <div style="display:flex;align-items:center;gap:6px;">
-                <select id="NCU-vel-year" style="height:28px;border-radius:8px;border:1px solid var(--ds-border);background:var(--ds-surface-2);color:var(--ds-text);font-size:11.5px;font-weight:700;padding:0 8px;">
-                  ${availableYears.map(y => `<option value="${y}" ${y === selectedYear ? 'selected' : ''}>${y}</option>`).join('')}
-                </select>
-                <button type="button" class="NCU-arrow-btn" data-nav="analytics" title="Open Analytics">&#8599;</button>
+              <div class="ui-feature-metric">
+                <span class="ui-metric-xl" style="color:#ffffff;">${activeStudents.length}</span>
+                <span class="ui-feature-sub">/ ${students.length || activeStudents.length}</span>
+              </div>
+              <div>
+                <div class="ui-feature-dashes" aria-hidden="true">
+                  ${Array.from({ length: 10 }).map((_, idx) => `<span class="${idx < filledDashes ? 'is-filled' : ''}"></span>`).join('')}
+                </div>
+                <div class="ui-feature-foot">
+                  <span>${paidStudents.length} paid · ${branches.length} branches</span>
+                  <span>${paidStuPct}% settled</span>
+                </div>
               </div>
             </div>
 
-            <div id="NCU-vel-kpis" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:8px;">
-              <div>
-                <div style="font-size:18px;font-weight:800;color:var(--ds-text);">${formatCompactMoney(velStats.yrRevenue)}</div>
-                <div style="font-size:11px;color:var(--ds-text-muted);">${selectedYear} Revenue (${velStats.yrOrders.length} bills)</div>
+            <!-- Green Mesh Card: Collection Rate -->
+            <div class="ui-feature-card ui-feature-card--green" data-nav="payments" role="button" tabindex="0" style="cursor:pointer;">
+              <div class="ui-feature-head">
+                <span class="ui-feature-title">Collection rate</span>
+                <span class="ui-feature-badge">${settlementPct >= 85 ? 'Optimal' : settlementPct >= 60 ? 'On track' : 'Monitor'}</span>
+              </div>
+              <div class="ui-feature-metric">
+                <span class="ui-metric-xl" style="color:#ffffff;">${settlementPct}</span>
+                <span class="ui-feature-sub">%</span>
               </div>
               <div>
-                <div style="font-size:18px;font-weight:800;color:#10b981;">${velStats.yrRate}%</div>
-                <div style="font-size:11px;color:#10b981;font-weight:600;">Collection Rate</div>
+                <div class="ui-feature-bar"><div style="width:${settlementPct}%;"></div></div>
+                <div class="ui-feature-foot">
+                  <span>${formatCompactMoney(totalCollected)} collected</span>
+                  <span>${paidOrdersCount}/${orders.length} receipts</span>
+                </div>
               </div>
-              <div>
-                <div style="font-size:18px;font-weight:800;color:var(--ds-text);">${formatCompactMoney(last30Revenue)}</div>
-                <div style="font-size:11px;color:var(--ds-text-muted);">Last 30 Days (${last30Orders.length} bills)</div>
-              </div>
-            </div>
-
-            <div id="NCU-vel-chart-host" style="max-height:92px;overflow:hidden;">
-              ${renderVelocityChartSvg(selectedYear)}
             </div>
           </div>
 
-          <!-- Bottom 2-Col Split: Settlement Rate + Academy Overview -->
-          <div class="NCU-hero-sub-split">
-            <!-- Settlement Rate Gauge -->
-            <div class="NCU-bento-card NCU-bento-clickable" data-nav="payments" style="display:flex;flex-direction:column;justify-content:space-between;">
-              <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+          <!-- Branches Live Activity List Card -->
+          <div class="ui-card">
+            <div class="dash-card-head">
+              <div class="dash-card-head-left">
+                <span class="ui-stat-pill-icon">${Icon('building', { size: 15 })}</span>
                 <div>
-                  <h3 class="NCU-card-kicker">SETTLEMENT RATE</h3>
-                  <div class="NCU-card-sub">${settlementPct}% invoiced</div>
-                </div>
-                <span class="NCU-arrow-btn">&#8599;</span>
-              </div>
-              <div style="display:flex;flex-direction:column;align-items:center;margin:2px 0;">
-                <svg viewBox="0 0 180 105" style="width:124px;height:72px;overflow:visible;">
-                  <path d="M 20 90 A 70 70 0 0 1 160 90" fill="none" stroke="var(--ds-border, rgba(148,163,184,0.22))" stroke-width="11" stroke-linecap="round"/>
-                  <path d="M 20 90 A 70 70 0 0 1 160 90" fill="none" stroke="#f97316" stroke-width="11" stroke-linecap="round" stroke-dasharray="${arcDash} ${arcLen}"/>
-                  <text x="90" y="76" text-anchor="middle" font-size="14.5" font-weight="800" fill="var(--ds-text, #f8fafc)">${formatCompactMoney(totalCollected)}</text>
-                  <text x="90" y="92" text-anchor="middle" font-size="10" fill="var(--ds-text-muted, #94a3b8)">Collected</text>
-                </svg>
-                <div style="font-size:10px;color:var(--ds-text-muted);background:var(--ds-surface-2);border:1px solid var(--ds-border);padding:2px 8px;border-radius:999px;">
-                  ${paidOrdersCount} / ${orders.length} settled
+                  <h2 class="ui-section-title">Branches</h2>
+                  <div class="ui-caption">Live enrollment · ${branches.length} active</div>
                 </div>
               </div>
+              <button type="button" class="dash-icon-circle" data-nav="branches_coaches" title="Manage branches" aria-label="Manage branches">
+                ${Icon('arrow-up-right', { size: 15 })}
+              </button>
             </div>
 
-            <!-- Academy Overview Dot Bars -->
-            <div class="NCU-bento-card NCU-bento-clickable" data-nav="branches_coaches" style="display:flex;flex-direction:column;justify-content:space-between;">
-              <div style="display:flex;justify-content:space-between;align-items:flex-start;">
-                <div>
-                  <h3 class="NCU-card-kicker">ACADEMY OVERVIEW</h3>
-                  <div class="NCU-card-sub">${branches.length} branches &bull; ${products.length} items</div>
+            <div class="ui-list">
+              ${branchRows.length === 0 ? `
+                <div class="ui-caption" style="padding:var(--space-6);text-align:center;background:var(--surface-raised);border-radius:var(--radius-row);">
+                  No branches configured yet. Open Branches to add your first training center.
                 </div>
-                <span class="NCU-arrow-btn">&#8599;</span>
-              </div>
-              <div style="display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin:4px 0 2px;">
-                <div>
-                  <span style="font-size:18px;font-weight:800;color:var(--ds-text);">${activeStudents.length}</span>
-                  <span style="font-size:11px;color:var(--ds-text-muted);margin-left:3px;">students</span>
-                </div>
-                <span style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(16,185,129,0.14);color:#10b981;">
-                  ${coaches.length} coaches
-                </span>
-              </div>
-              <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;align-items:end;padding-top:2px;">
-                ${dotColumns.map((col, ci) => {
-                  const filled = col.count > 0 ? Math.max(1, Math.round((col.count / maxDotCount) * 5)) : 0;
-                  const dotColor = ci % 2 === 0 ? '#10b981' : '#38bdf8';
-                  return `
-                    <div style="display:flex;flex-direction:column;align-items:center;gap:2.5px;" title="${esc(col.name)}: ${col.count} students">
-                      ${[5, 4, 3, 2, 1].map(lvl => `
-                        <span style="width:5px;height:5px;border-radius:50%;background:${lvl <= filled ? dotColor : 'var(--ds-border, rgba(148,163,184,0.22))'};display:block;"></span>
-                      `).join('')}
-                      <span style="font-size:9px;color:var(--ds-text-muted);margin-top:2px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(col.name || '')}">
-                        ${esc((() => {
-                          const cleaned = String(col.name || '').replace(/\s*branch\s*$/i, '').trim() || 'Branch';
-                          const parts = cleaned.split(/\s+/);
-                          const short = (parts[0].length <= 3 && parts[1]) ? `${parts[0]} ${parts[1]}` : parts[0];
-                          return short.length > 9 ? short.slice(0, 9) : short;
-                        })())}
-                      </span>
+              ` : branchRows.slice(0, 5).map(b => {
+                const statusDotClass = b.paidPct >= 80 ? 'ui-status-dot--success' : b.paidPct >= 45 ? 'ui-status-dot--warning' : 'ui-status-dot--danger';
+                return `
+                  <div class="ui-list-row" data-nav="branches_coaches" role="button" tabindex="0">
+                    <span class="ui-list-icon">${Icon('chess-knight', { size: 16 })}</span>
+                    <div class="ui-list-main">
+                      <div class="ui-list-title">${esc(b.name)}</div>
+                      <div class="ui-list-meta">${b.studentCount} students · ${b.coachCount} coaches</div>
                     </div>
-                  `;
-                }).join('')}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-      </div> <!-- end .NCU-above-fold -->
-
-      <!-- ROW 2: 4-COLUMN BENTO (Visible on Scroll) -->
-      <div class="NCU-row2-grid">
-        <!-- Card 1: Academy & Stock Conditions -->
-        <div class="NCU-bento-card NCU-bento-clickable" data-nav="branches_coaches" style="display:flex;flex-direction:column;justify-content:space-between;">
-          <div style="display:flex;justify-content:space-between;align-items:flex-start;">
-            <div>
-              <h3 class="NCU-card-kicker">FEE &amp; STOCK HEALTH</h3>
-              <div class="NCU-card-sub">Live monthly fees &amp; chess gear status</div>
-            </div>
-            <span class="NCU-arrow-btn">&#8599;</span>
-          </div>
-          <div style="margin:10px 0;">
-            <div style="display:flex;align-items:baseline;gap:6px;">
-              <span style="font-size:24px;font-weight:800;color:${dueStudents.length + stockAlertsCount > 0 ? '#f59e0b' : '#10b981'};">
-                ${dueStudents.length + stockAlertsCount}
-              </span>
-              <span style="font-size:12px;color:var(--ds-text-muted);">active alerts</span>
-            </div>
-            <div style="height:6px;border-radius:999px;background:var(--ds-border);overflow:hidden;display:flex;margin-top:8px;">
-              <div style="width:${paidStuPct}%;background:#10b981;"></div>
-              <div style="width:${dueStuPct}%;background:#f59e0b;"></div>
-            </div>
-          </div>
-          <div style="display:flex;flex-direction:column;gap:6px;font-size:12px;">
-            <div style="display:flex;justify-content:space-between;">
-              <span style="color:var(--ds-text-muted);"><span style="color:#10b981;">&bull;</span> Fees Paid (${currentMonthKey})</span>
-              <span style="font-weight:700;color:var(--ds-text);">${paidStuPct}% &nbsp; ${paidStudents.length}</span>
-            </div>
-            <div style="display:flex;justify-content:space-between;">
-              <span style="color:var(--ds-text-muted);"><span style="color:#f59e0b;">&bull;</span> Monthly Fee Due</span>
-              <span style="font-weight:700;color:var(--ds-text);">${dueStuPct}% &nbsp; ${dueStudents.length}</span>
-            </div>
-            <div style="display:flex;justify-content:space-between;">
-              <span style="color:var(--ds-text-muted);"><span style="color:#ef4444;">&bull;</span> Low / Out Stock</span>
-              <span style="font-weight:700;color:var(--ds-text);">${stockAlertsCount} (${outOfStockItems.length} out)</span>
-            </div>
-          </div>
-          <div style="font-size:11px;color:var(--ds-text-muted);border-top:1px solid var(--ds-border);padding-top:8px;margin-top:10px;">
-            Catalog Valuation: <strong style="color:var(--ds-text);">${formatCurrency(totalStockValuation)}</strong>
-          </div>
-        </div>
-
-        <!-- Card 2: Receipts & Quotations Ring -->
-        <div class="NCU-bento-card NCU-bento-clickable" data-nav="purchase_history" style="display:flex;flex-direction:column;justify-content:space-between;">
-          <div style="display:flex;justify-content:space-between;align-items:flex-start;">
-            <div>
-              <h3 class="NCU-card-kicker">RECEIPTS &amp; QUOTATIONS</h3>
-              <div class="NCU-card-sub">Billing pipeline (${settlementPct}% paid)</div>
-            </div>
-            <span class="NCU-arrow-btn">&#8599;</span>
-          </div>
-          <div style="display:flex;justify-content:center;align-items:center;margin:8px 0;">
-            <svg viewBox="0 0 120 120" style="width:118px;height:118px;">
-              ${Array.from({ length: ringTotalTicks }).map((_, idx) => {
-                const angle = (idx / ringTotalTicks) * Math.PI * 2 - Math.PI / 2;
-                const x1 = 60 + Math.cos(angle) * 44;
-                const y1 = 60 + Math.sin(angle) * 44;
-                const x2 = 60 + Math.cos(angle) * 53;
-                const y2 = 60 + Math.sin(angle) * 53;
-                const stroke = totalDocs === 0 ? 'var(--ds-border, rgba(148,163,184,0.25))' : (idx < paidTicks ? '#f97316' : 'var(--ds-border, rgba(148,163,184,0.3))');
-                return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${stroke}" stroke-width="3" stroke-linecap="round"/>`;
+                    <div class="ui-list-progress">
+                      <div class="ui-list-status">
+                        <span class="ui-status-dot ${statusDotClass}"></span>
+                        <span>${b.paidPct}% paid</span>
+                      </div>
+                      <div class="ui-thin-bar">
+                        <div class="ui-thin-bar-fill" style="width:${Math.max(4, b.paidPct)}%;"></div>
+                      </div>
+                    </div>
+                    <span class="ui-list-chevron" aria-hidden="true">${Icon('chevron-right', { size: 16 })}</span>
+                  </div>
+                `;
               }).join('')}
-              <circle cx="60" cy="60" r="34" fill="none" stroke="#f97316" stroke-width="2" opacity="0.5"/>
-              <text x="60" y="59" text-anchor="middle" font-size="20" font-weight="800" fill="var(--ds-text, #f8fafc)">${totalDocs}</text>
-              <text x="60" y="73" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--ds-text-muted, #94a3b8)" letter-spacing="0.08em">DOCS</text>
-            </svg>
-          </div>
-          <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center;border-top:1px solid var(--ds-border);padding-top:8px;">
-            <div>
-              <div style="font-size:10.5px;color:var(--ds-text-muted);">Paid</div>
-              <div style="font-size:13.5px;font-weight:800;color:var(--ds-text);">${paidOrdersCount}</div>
-            </div>
-            <div>
-              <div style="font-size:10.5px;color:var(--ds-text-muted);">Pending</div>
-              <div style="font-size:13.5px;font-weight:800;color:var(--ds-text);">${pendingOrdersCount}</div>
-            </div>
-            <div>
-              <div style="font-size:10.5px;color:var(--ds-text-muted);">Quotes</div>
-              <div style="font-size:13.5px;font-weight:800;color:var(--ds-text);">${quotations.length}</div>
             </div>
           </div>
         </div>
 
-        <!-- Card 3: Receivables & Pipeline -->
-        <div class="NCU-bento-card NCU-bento-clickable" data-nav="payments" style="display:flex;flex-direction:column;justify-content:space-between;">
-          <div style="display:flex;justify-content:space-between;align-items:flex-start;">
-            <div>
-              <h3 class="NCU-card-kicker">RECEIVABLES &amp; PIPELINE</h3>
-              <div class="NCU-card-sub">Latest ${sparkOrders.length} receipts &bull; settlement watch</div>
-            </div>
-            <span class="NCU-arrow-btn">&#8599;</span>
-          </div>
-          <div style="display:flex;align-items:baseline;gap:12px;margin:8px 0;">
-            <div>
-              <span style="font-size:24px;font-weight:800;color:var(--ds-text);">${paidOrdersCount}</span>
-              <span style="font-size:11.5px;color:var(--ds-text-muted);">settled</span>
-            </div>
-            <div>
-              <span style="font-size:24px;font-weight:800;color:#f97316;">${pendingOrdersCount}</span>
-              <span style="font-size:11.5px;color:#f97316;font-weight:600;">pending</span>
-            </div>
-          </div>
-          <div style="display:flex;align-items:flex-end;gap:5px;height:68px;padding:6px 0;">
-            ${sparkOrders.length === 0 ? `
-              <div style="width:100%;text-align:center;font-size:11.5px;color:var(--ds-text-muted);align-self:center;">
-                No receipts recorded yet
+        <!-- Right Tall Card: Revenue & Receipts Bar Chart -->
+        <div class="ui-card dash-usage-card">
+          <div>
+            <div class="dash-usage-top">
+              <div>
+                <h2 class="ui-section-title">Billing</h2>
+                <div class="ui-caption" id="NCU-usage-sub">6-month overview</div>
               </div>
-            ` : sparkOrders.map(o => {
-              const hPct = Math.max(16, Math.round(((Number(o.grandTotal) || 0) / maxSpark) * 100));
-              const barColor = o.paymentStatus === 'Paid' ? '#38bdf8' : '#f97316';
-              return `<div style="flex:1;height:${hPct}%;background:${barColor};border-radius:4px 4px 2px 2px;" title="${esc(o.invoiceNumber || '')}: ${formatCurrency(o.grandTotal)}"></div>`;
-            }).join('')}
+              <div class="ui-seg" id="NCU-bar-mode-seg" role="tablist" aria-label="Billing metric">
+                <button type="button" class="ui-seg-btn is-active" data-bar-mode="revenue" role="tab" aria-selected="true">Revenue</button>
+                <button type="button" class="ui-seg-btn" data-bar-mode="receipts" role="tab" aria-selected="false">Receipts</button>
+              </div>
+            </div>
+
+            <div class="dash-usage-metric" id="NCU-usage-metric">
+              <span class="ui-metric-xl">${esc(heroMoneyParts.val)}</span>
+              <span class="ui-metric-unit">${esc(heroMoneyParts.unit)}</span>
+            </div>
+            <div class="ui-caption" style="margin-top:4px;">
+              ${formatCompactMoney(last30Revenue)} last 30 days · ${formatCompactMoney(totalOutstandingDues)} outstanding
+            </div>
           </div>
-          <div style="font-size:11px;color:var(--ds-text-muted);border-top:1px solid var(--ds-border);padding-top:8px;">
-            Outstanding Dues: <strong style="color:var(--ds-text);">${formatCurrency(totalOutstandingDues)}</strong>
+
+          <div style="margin-top:var(--space-2);">
+            <div class="ui-caption" style="margin-bottom:var(--space-2);">Monthly trend</div>
+            <div id="NCU-tall-bars-host">
+              ${initialBars.html}
+            </div>
+          </div>
+
+          <div>
+            <div class="ui-caption" style="margin-bottom:var(--space-2);">By status</div>
+            <div class="ui-stacked-bar" aria-label="Order settlement breakdown">
+              <span style="width:${Math.max(4, paidBarPct)}%;background:var(--action-bg);"></span>
+              <span style="width:${Math.max(0, pendingBarPct)}%;background:var(--warning);"></span>
+              <span style="width:${Math.max(0, quoteBarPct)}%;background:var(--info);"></span>
+            </div>
+            <div class="dash-legend-list">
+              <div class="dash-legend-item">
+                <span class="dash-legend-left"><span class="dash-legend-dot" style="background:var(--action-bg);"></span>Paid receipts</span>
+                <strong style="color:var(--text-primary);font-variant-numeric:tabular-nums;">${paidOrdersCount}</strong>
+              </div>
+              <div class="dash-legend-item">
+                <span class="dash-legend-left"><span class="dash-legend-dot" style="background:var(--warning);"></span>Pending balance</span>
+                <strong style="color:var(--text-primary);font-variant-numeric:tabular-nums;">${pendingOrdersCount}</strong>
+              </div>
+              <div class="dash-legend-item">
+                <span class="dash-legend-left"><span class="dash-legend-dot" style="background:var(--info);"></span>Quotations</span>
+                <strong style="color:var(--text-primary);font-variant-numeric:tabular-nums;">${quotations.length}</strong>
+              </div>
+            </div>
           </div>
         </div>
+      </section>
 
-        <!-- Card 4: Nintavur Chess Union Activity -->
-        <div class="NCU-bento-card" style="display:flex;flex-direction:column;justify-content:space-between;">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <!-- 3D ROYAL CHESS PALACE (SCENE UNCHANGED, SURROUNDING UI TOKENIZED) -->
+      <section class="ui-card dash-campus-card">
+        <div class="dash-card-head" style="margin-bottom:0;">
+          <div class="dash-card-head-left">
+            <span class="ui-stat-pill-icon">${Icon('globe', { size: 15 })}</span>
             <div>
-              <h3 class="NCU-card-kicker">NINTAVUR CHESS UNION ACTIVITY</h3>
-              <div class="NCU-card-sub">Live receipts &amp; academy feed</div>
+              <h2 class="ui-section-title">3D Chess Palace</h2>
+              <div class="ui-caption">Interactive live campus · council table &amp; branch classrooms</div>
             </div>
-            <span style="width:8px;height:8px;border-radius:50%;background:#10b981;display:inline-block;"></span>
           </div>
-          <div style="display:flex;flex-direction:column;gap:6px;flex:1;">
-            ${recentOrders.slice(0, 4).length === 0 ? `
-              <div style="padding:18px 8px;text-align:center;font-size:11.5px;color:var(--ds-text-muted);border:1px dashed var(--ds-border);border-radius:10px;">
-                No recent fee receipts yet. Click POS below to create one.
+          <button type="button" class="ui-btn ui-btn--secondary" data-nav="tournaments">
+            ${Icon('trophy', { size: 14 })}
+            <span>Tournaments (${tournaments.length})</span>
+          </button>
+        </div>
+
+        <div id="campus3d-root">
+          <div style="height:100%;width:100%;background:var(--sidebar);"></div>
+        </div>
+
+        <div class="dash-campus-metrics">
+          <div class="dash-mini-tile" data-nav="customers">
+            <div class="dash-mini-tile-lbl">Active students</div>
+            <div class="dash-mini-tile-val">${activeStudents.length}</div>
+          </div>
+          <div class="dash-mini-tile" data-nav="branches_coaches">
+            <div class="dash-mini-tile-lbl">Branches &amp; coaches</div>
+            <div class="dash-mini-tile-val">${branches.length} / ${coaches.length}</div>
+          </div>
+          <div class="dash-mini-tile" data-nav="purchase_history">
+            <div class="dash-mini-tile-lbl">Today's receipts</div>
+            <div class="dash-mini-tile-val">${todayOrders.length}</div>
+          </div>
+          <div class="dash-mini-tile" data-nav="inventory">
+            <div class="dash-mini-tile-lbl">Stock valuation</div>
+            <div class="dash-mini-tile-val">${formatCompactMoney(totalStockValuation)}</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ACADEMY CLASS & BRANCH SCHEDULE CALENDAR -->
+      <div id="NCU-class-calendar-root"></div>
+
+      <!-- RECENT RECEIPTS & FEE/STOCK ALERTS -->
+      <section class="dash-bottom-grid">
+        <div class="ui-card">
+          <div class="dash-card-head">
+            <div>
+              <h2 class="ui-section-title">Recent receipts</h2>
+              <div class="ui-caption">Latest academy fee payments &amp; POS invoices</div>
+            </div>
+            <button type="button" class="ui-btn ui-btn--secondary" data-nav="purchase_history">View all</button>
+          </div>
+
+          <div class="ui-list">
+            ${recentOrders.length === 0 ? `
+              <div class="ui-caption" style="padding:var(--space-6);text-align:center;background:var(--surface-raised);border-radius:var(--radius-row);">
+                No receipts recorded yet. Open Fee billing to issue your first receipt.
               </div>
-            ` : recentOrders.slice(0, 4).map(ord => {
-              const cName = ord.customer?.name || 'Walk-in Student';
-              const dt = String(ord.date || '').slice(0, 10) || 'Today';
-              const isPaid = ord.paymentStatus === 'Paid';
+            ` : recentOrders.map(order => {
+              const dt = String(order.date || '').slice(0, 10) || 'Today';
+              const cName = order.customer?.name || 'Walk-in student';
+              const isPaid = order.paymentStatus === 'Paid';
               return `
-                <div class="NCU-activity-row" data-order-id="${esc(ord.id)}" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;border-radius:9px;border:1px solid var(--ds-border);background:var(--ds-surface-2);cursor:pointer;">
-                  <div style="min-width:0;">
-                    <div style="font-size:12px;font-weight:700;color:var(--ds-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(cName)}</div>
-                    <div style="font-size:10px;color:var(--ds-text-muted);">${esc(ord.invoiceNumber || '')} &bull; ${esc(dt)}</div>
+                <div class="ui-list-row NCU-order-row" data-order-id="${esc(order.id)}" role="button" tabindex="0">
+                  <span class="ui-list-icon">${Icon('file-text', { size: 15 })}</span>
+                  <div class="ui-list-main">
+                    <div class="ui-list-title">${esc(cName)}</div>
+                    <div class="ui-list-meta">${esc(order.invoiceNumber || order.id || '')} · ${esc(dt)}</div>
                   </div>
                   <div style="text-align:right;flex-shrink:0;">
-                    <div style="font-size:12px;font-weight:800;color:#38bdf8;">${formatCurrency(ord.grandTotal)}</div>
-                    <div style="font-size:10px;font-weight:700;color:${isPaid ? '#10b981' : '#f59e0b'};">${isPaid ? 'Paid' : 'Due'}</div>
+                    <div style="font-size:14px;font-weight:600;color:var(--text-primary);font-variant-numeric:tabular-nums;">${formatCurrency(order.grandTotal)}</div>
+                    <div class="ui-list-status" style="justify-content:flex-end;">
+                      <span class="ui-status-dot ${isPaid ? 'ui-status-dot--success' : 'ui-status-dot--warning'}"></span>
+                      <span>${isPaid ? 'Paid' : esc(order.paymentStatus || 'Due')}</span>
+                    </div>
                   </div>
                 </div>
               `;
             }).join('')}
           </div>
-          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;">
-            <button type="button" class="NCU-qa-btn" data-nav="shop_pos" style="flex:1 1 56px;min-height:30px;height:30px;justify-content:center;padding:0 8px;font-size:11px;" title="Fee Billing & POS">POS</button>
-            <button type="button" class="NCU-qa-btn" data-nav="customers" style="flex:1 1 64px;min-height:30px;height:30px;justify-content:center;padding:0 8px;font-size:11px;" title="Students">Students</button>
-            <button type="button" class="NCU-qa-btn" data-nav="branches_coaches" style="flex:1 1 64px;min-height:30px;height:30px;justify-content:center;padding:0 8px;font-size:11px;" title="Branches">Branches</button>
-            <button type="button" class="NCU-qa-btn" data-nav="invoice_customizer_beta" style="flex:1 1 56px;min-height:30px;height:30px;justify-content:center;padding:0 8px;font-size:11px;" title="Canva Studio">Canva</button>
-            <button type="button" class="NCU-qa-btn" data-nav="reports" style="flex:1 1 60px;min-height:30px;height:30px;justify-content:center;padding:0 8px;font-size:11px;" title="Reports">Reports</button>
-          </div>
         </div>
-      </div>
 
-      <!-- IMPORTANT: FULL-WIDTH ACADEMY CLASS & BRANCH SCHEDULE CALENDAR -->
-      <div id="NCU-class-calendar-root"></div>
-
-      <!-- ROW 3: 3-COLUMN BENTO (6-MONTH TREND + STUDENTS BY BRANCH + QUICK ACTIONS) -->
-      <div class="NCU-row3-grid">
-        <!-- 6-Month Overview -->
-        <div class="NCU-bento-card">
-          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:6px;">
+        <div class="ui-card">
+          <div class="dash-card-head">
             <div>
-              <h3 class="NCU-card-kicker">ACADEMY TREND (LAST 6 MONTHS)</h3>
-              <button type="button" data-nav="analytics" style="background:none;border:none;padding:0;font-size:11.5px;color:#38bdf8;font-weight:600;cursor:pointer;margin-top:2px;">
-                Click to open deep Analytics &rarr;
-              </button>
+              <h2 class="ui-section-title">Alerts &amp; dues</h2>
+              <div class="ui-caption">${dueStudents.length} fee dues · ${lowStockItems.length} stock alerts</div>
             </div>
-            <select id="NCU-6m-metric" style="height:28px;border-radius:8px;border:1px solid var(--ds-border);background:var(--ds-surface-2);color:var(--ds-text);font-size:11.5px;font-weight:600;padding:0 8px;">
-              <option value="revenue" selected>Fee &amp; Sales Value</option>
-              <option value="receipts">Receipts Count</option>
-              <option value="purchases">Stock Purchases</option>
-            </select>
+            <button type="button" class="ui-btn ui-btn--secondary" data-nav="branches_coaches">Manage</button>
           </div>
-          <div id="NCU-6m-chart-host">
-            ${render6MonthSvg('revenue')}
-          </div>
-        </div>
 
-        <!-- Students by Branch Donut -->
-        <div class="NCU-bento-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-            <h3 class="NCU-card-kicker">STUDENTS BY BRANCH</h3>
-            <button type="button" data-nav="branches_coaches" style="background:none;border:none;padding:0;font-size:11.5px;color:#38bdf8;font-weight:600;cursor:pointer;">
-              Details &rarr;
-            </button>
-          </div>
-          <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
-            <svg viewBox="0 0 110 110" style="width:118px;height:118px;flex-shrink:0;">
-              <circle cx="55" cy="55" r="38" fill="none" stroke="var(--ds-border, rgba(148,163,184,0.2))" stroke-width="14"/>
-              ${donutSegments.map(seg => `
-                <circle cx="55" cy="55" r="38" fill="none" stroke="${seg.color}" stroke-width="14"
-                  stroke-dasharray="${seg.segLen} ${donutCirc}" stroke-dashoffset="${seg.segOffset}"
-                  transform="rotate(-90 55 55)"/>
-              `).join('')}
-              <text x="55" y="54" text-anchor="middle" font-size="16" font-weight="800" fill="var(--ds-text, #f8fafc)">${activeStudents.length}</text>
-              <text x="55" y="67" text-anchor="middle" font-size="9" fill="var(--ds-text-muted, #94a3b8)">Students</text>
-            </svg>
-            <div style="flex:1;min-width:140px;display:flex;flex-direction:column;gap:7px;">
-              ${topBranches.length === 0 ? `
-                <div style="font-size:12px;color:var(--ds-text-muted);">No branches or students yet.</div>
-              ` : topBranches.map(b => `
-                <div class="NCU-bento-clickable" data-nav="branches_coaches" style="display:flex;justify-content:space-between;align-items:center;font-size:12px;gap:8px;">
-                  <span style="display:flex;align-items:center;gap:6px;color:var(--ds-text);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-                    <span style="width:8px;height:8px;border-radius:50%;background:${b.color};flex-shrink:0;"></span>
-                    <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(b.name)}</span>
-                  </span>
-                  <strong style="color:var(--ds-text);flex-shrink:0;">${b.count}</strong>
+          <div class="ui-list">
+            ${alertRows.length === 0 ? `
+              <div class="ui-caption" style="padding:var(--space-6);text-align:center;background:var(--surface-raised);border-radius:var(--radius-row);">
+                All student fees and chess gear stock levels are healthy.
+              </div>
+            ` : alertRows.map((a, idx) => `
+              <div class="ui-list-row NCU-alert-row" data-alert-idx="${idx}" role="button" tabindex="0">
+                <span class="ui-list-icon">${Icon(a.type === 'fee' ? 'alert-circle' : 'box', { size: 15 })}</span>
+                <div class="ui-list-main">
+                  <div class="ui-list-title">${esc(a.name)}</div>
+                  <div class="ui-list-meta">${esc(a.detail)}</div>
                 </div>
-              `).join('')}
-            </div>
+                <span class="dash-status-pill">
+                  <span class="ui-status-dot ${a.tone === 'danger' ? 'ui-status-dot--danger' : 'ui-status-dot--warning'}"></span>
+                  <span>${esc(a.metric)}</span>
+                </span>
+              </div>
+            `).join('')}
           </div>
         </div>
+      </section>
 
-        <!-- Quick Actions -->
-        <div class="NCU-bento-card">
-          <h3 class="NCU-card-kicker">QUICK ACTIONS</h3>
-          <button type="button" data-nav="shop_pos" class="ds-btn ds-btn-primary" style="width:100%;justify-content:center;margin-top:10px;min-height:40px;font-weight:700;">
-            ${Icon('shopping-cart', { size: 15 })}
-            <span>Fee Billing &amp; Receipt Terminal</span>
-          </button>
-          <div class="NCU-qa-grid">
-            <button type="button" class="NCU-qa-btn" data-nav="branches_coaches">${Icon('building', { size: 14 })}<span>Branches &amp; Tables</span></button>
-            <button type="button" class="NCU-qa-btn" data-nav="customers">${Icon('users', { size: 14 })}<span>Students &amp; FIDE</span></button>
-            <button type="button" class="NCU-qa-btn" data-nav="tournaments">${Icon('trophy', { size: 14 })}<span>Tournaments (${tournaments.length})</span></button>
-            <button type="button" class="NCU-qa-btn" data-nav="inventory">${Icon('box', { size: 14 })}<span>Chess Gear (${products.length})</span></button>
-            <button type="button" class="NCU-qa-btn" data-nav="invoice_customizer_beta">${Icon('sparkles', { size: 14 })}<span>Canva Studio</span></button>
-            <button type="button" id="NCU-qa-print-btn" class="NCU-qa-btn">${Icon('printer', { size: 14 })}<span>Print Audit</span></button>
-          </div>
-          <div style="display:flex;gap:8px;margin-top:8px;">
-            <button type="button" id="NCU-qa-bin-btn" class="NCU-qa-btn" style="flex:1;justify-content:center;${binCount > 0 ? 'border-color:#fca5a5;color:#ef4444;' : ''}">
-              <span>Recycle Bin ${binCount > 0 ? `(${binCount})` : ''}</span>
-            </button>
-            <button type="button" id="NCU-toggle-elo-btn" class="NCU-qa-btn" style="flex:1;justify-content:center;">
-              <span>FIDE ELO &amp; ${PRO_CHESS_108_FEATURES.length} Tools</span>
-            </button>
+      <!-- QUICK TOOLS & FIDE ELO -->
+      <section class="ui-card">
+        <div class="dash-card-head" style="margin-bottom:var(--space-3);">
+          <div>
+            <h2 class="ui-section-title">Quick actions</h2>
+            <div class="ui-caption">Jump directly to common academy workflows</div>
           </div>
         </div>
-      </div>
+        <div class="dash-qa-strip">
+          <button type="button" class="ui-btn ui-btn--primary" data-nav="shop_pos">${Icon('shopping-cart', { size: 14 })}<span>Fee billing &amp; POS</span></button>
+          <button type="button" class="ui-btn ui-btn--secondary" data-nav="branches_coaches">${Icon('building', { size: 14 })}<span>Branches</span></button>
+          <button type="button" class="ui-btn ui-btn--secondary" data-nav="customers">${Icon('users', { size: 14 })}<span>Students</span></button>
+          <button type="button" class="ui-btn ui-btn--secondary" data-nav="tournaments">${Icon('trophy', { size: 14 })}<span>Tournaments</span></button>
+          <button type="button" class="ui-btn ui-btn--secondary" data-nav="inventory">${Icon('box', { size: 14 })}<span>Chess gear (${products.length})</span></button>
+          <button type="button" class="ui-btn ui-btn--secondary" data-nav="invoice_customizer_beta">${Icon('sparkles', { size: 14 })}<span>Canva studio</span></button>
+          <button type="button" id="NCU-qa-print-btn" class="ui-btn ui-btn--secondary">${Icon('printer', { size: 14 })}<span>Print audit</span></button>
+          <button type="button" id="NCU-qa-bin-btn" class="ui-btn ui-btn--secondary">${Icon('trash-2', { size: 14 })}<span>Recycle bin${binCount > 0 ? ` (${binCount})` : ''}</span></button>
+          <button type="button" id="NCU-toggle-elo-btn" class="ui-btn ui-btn--secondary">${Icon('calculator', { size: 14 })}<span>FIDE ELO &amp; ${PRO_CHESS_108_FEATURES.length} tools</span></button>
+        </div>
+      </section>
 
-      <!-- COLLAPSIBLE FIDE ELO CALCULATOR & 108 PRO FEATURES -->
-      <div id="NCU-elo-panel" class="NCU-bento-card" style="display:none;">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+      <!-- COLLAPSIBLE FIDE ELO CALCULATOR & PRO MODULES -->
+      <section id="NCU-elo-panel" class="ui-card" style="display:none;">
+        <div class="dash-card-head">
           <div>
-            <h3 class="NCU-card-kicker">FIDE ELO RATING CALCULATOR &amp; ${PRO_CHESS_108_FEATURES.length} PRO MODULES</h3>
-            <div class="NCU-card-sub">Live FIDE K-factor delta calculator and searchable academy toolkit</div>
+            <h2 class="ui-section-title">FIDE ELO calculator &amp; ${PRO_CHESS_108_FEATURES.length} pro modules</h2>
+            <div class="ui-caption">Live K-factor delta calculator and searchable academy toolkit</div>
           </div>
-          <input id="NCU-108-search" type="search" placeholder="Search ${PRO_CHESS_108_FEATURES.length} academy modules..." style="height:34px;padding:0 12px;border-radius:8px;border:1px solid var(--ds-border);background:var(--ds-surface-2);color:var(--ds-text);font-size:12px;min-width:220px;"/>
+          <input id="NCU-108-search" type="search" class="ui-input" placeholder="Search academy modules..." style="max-width:260px;"/>
         </div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:12px;align-items:end;">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:var(--space-2);margin-bottom:var(--space-4);align-items:end;">
           <div>
-            <label style="font-size:11px;color:var(--ds-text-muted);display:block;margin-bottom:3px;">Player Rating</label>
-            <input id="NCU-elo-player" type="number" value="1450" style="width:100%;height:34px;padding:0 10px;border-radius:8px;border:1px solid var(--ds-border);background:var(--ds-surface-2);color:var(--ds-text);"/>
+            <label class="ui-caption" style="display:block;margin-bottom:4px;">Player rating</label>
+            <input id="NCU-elo-player" type="number" class="ui-input" value="1450"/>
           </div>
           <div>
-            <label style="font-size:11px;color:var(--ds-text-muted);display:block;margin-bottom:3px;">Opponent Rating</label>
-            <input id="NCU-elo-opp" type="number" value="1520" style="width:100%;height:34px;padding:0 10px;border-radius:8px;border:1px solid var(--ds-border);background:var(--ds-surface-2);color:var(--ds-text);"/>
+            <label class="ui-caption" style="display:block;margin-bottom:4px;">Opponent rating</label>
+            <input id="NCU-elo-opp" type="number" class="ui-input" value="1520"/>
           </div>
           <div>
-            <label style="font-size:11px;color:var(--ds-text-muted);display:block;margin-bottom:3px;">Result</label>
-            <select id="NCU-elo-score" style="width:100%;height:34px;padding:0 8px;border-radius:8px;border:1px solid var(--ds-border);background:var(--ds-surface-2);color:var(--ds-text);">
+            <label class="ui-caption" style="display:block;margin-bottom:4px;">Result</label>
+            <select id="NCU-elo-score" class="ui-select">
               <option value="1">Win (1.0)</option>
               <option value="0.5">Draw (0.5)</option>
               <option value="0">Loss (0.0)</option>
             </select>
           </div>
           <div>
-            <label style="font-size:11px;color:var(--ds-text-muted);display:block;margin-bottom:3px;">K-Factor</label>
-            <select id="NCU-elo-k" style="width:100%;height:34px;padding:0 8px;border-radius:8px;border:1px solid var(--ds-border);background:var(--ds-surface-2);color:var(--ds-text);">
+            <label class="ui-caption" style="display:block;margin-bottom:4px;">K-factor</label>
+            <select id="NCU-elo-k" class="ui-select">
               <option value="40">K=40 (Junior/New)</option>
               <option value="20" selected>K=20 (Standard)</option>
               <option value="10">K=10 (2400+)</option>
             </select>
           </div>
-          <button type="button" id="NCU-elo-calc-btn" class="ds-btn ds-btn-primary" style="height:34px;">Calculate ELO</button>
-          <div id="NCU-elo-result" style="font-size:12.5px;font-weight:700;padding:6px 10px;"></div>
+          <button type="button" id="NCU-elo-calc-btn" class="ui-btn ui-btn--primary">Calculate ELO</button>
+          <div id="NCU-elo-result" style="font-size:14px;font-weight:600;padding:8px 4px;font-variant-numeric:tabular-nums;"></div>
         </div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;max-height:220px;overflow-y:auto;">
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:var(--space-2);max-height:220px;overflow-y:auto;">
           ${PRO_CHESS_108_FEATURES.map((f, idx) => `
-            <div class="NCU-108-item" data-search="${esc((f.title || f.name || f) + ' ' + (f.category || '')).toLowerCase()}" style="padding:8px 10px;border-radius:9px;border:1px solid var(--ds-border);background:var(--ds-surface-2);font-size:11.5px;">
-              <strong style="color:var(--ds-text);">${idx + 1}. ${esc(f.title || f.name || f)}</strong>
-              ${f.category ? `<div style="font-size:10px;color:var(--ds-text-muted);margin-top:2px;">${esc(f.category)}</div>` : ''}
+            <div class="NCU-108-item" data-search="${esc((f.title || f.name || f) + ' ' + (f.category || '')).toLowerCase()}" style="padding:var(--space-3);border-radius:var(--radius-input);background:var(--surface-raised);font-size:13px;">
+              <strong style="color:var(--text-primary);font-weight:600;">${idx + 1}. ${esc(f.title || f.name || f)}</strong>
+              ${f.category ? `<div class="ui-caption" style="margin-top:2px;">${esc(f.category)}</div>` : ''}
             </div>
           `).join('')}
         </div>
-      </div>
-
-      <!-- ROW 4: 2-COLUMN BOTTOM TABLES -->
-      <div class="NCU-row4-grid">
-        <!-- Recent Receipts & Orders -->
-        <div class="NCU-bento-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-            <h3 class="NCU-card-kicker">RECENT RECEIPTS &amp; BILLING</h3>
-            <button type="button" data-nav="purchase_history" style="background:none;border:none;padding:0;font-size:11.5px;color:#38bdf8;font-weight:600;cursor:pointer;">
-              View all &rarr;
-            </button>
-          </div>
-          <div class="NCU-table-wrap">
-            <table class="NCU-table">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Invoice No.</th>
-                  <th>Student / Customer</th>
-                  <th>Item / Fee</th>
-                  <th style="text-align:right;">Total</th>
-                  <th style="text-align:center;">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${recentOrders.length === 0 ? `
-                  <tr>
-                    <td colspan="6" style="text-align:center;color:var(--ds-text-muted);padding:24px;">
-                      No receipts recorded yet. Open Fee Billing &amp; POS to issue a receipt.
-                    </td>
-                  </tr>
-                ` : recentOrders.map(order => {
-                  const dt = String(order.date || '').slice(0, 10) || 'Today';
-                  const cName = order.customer?.name || 'Walk-in Student';
-                  const firstItem = order.items && order.items[0] ? order.items[0].name : 'Monthly Chess Fee';
-                  const isPaid = order.paymentStatus === 'Paid';
-                  return `
-                    <tr class="NCU-order-row" data-order-id="${esc(order.id)}">
-                      <td>${esc(dt)}</td>
-                      <td style="font-weight:700;">${esc(order.invoiceNumber || order.id || '')}</td>
-                      <td>${esc(cName)}</td>
-                      <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;">${esc(firstItem)}</td>
-                      <td style="text-align:right;font-weight:800;">${formatCurrency(order.grandTotal)}</td>
-                      <td style="text-align:center;">
-                        <span style="font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:${isPaid ? 'rgba(16,185,129,0.15)' : 'rgba(245,158,11,0.15)'};color:${isPaid ? '#10b981' : '#f59e0b'};">
-                          ${isPaid ? 'Paid' : esc(order.paymentStatus || 'Due')}
-                        </span>
-                      </td>
-                    </tr>
-                  `;
-                }).join('')}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- Fee Dues & Low Stock Alerts -->
-        <div class="NCU-bento-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-            <h3 class="NCU-card-kicker">FEE DUES &amp; STOCK ALERTS</h3>
-            <button type="button" data-nav="branches_coaches" style="background:none;border:none;padding:0;font-size:11.5px;color:#10b981;font-weight:600;cursor:pointer;">
-              View all (${dueStudents.length + stockAlertsCount}) &rarr;
-            </button>
-          </div>
-          <div class="NCU-table-wrap">
-            <table class="NCU-table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Branch / Detail</th>
-                  <th style="text-align:right;">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${alertRows.length === 0 ? `
-                  <tr>
-                    <td colspan="3" style="text-align:center;padding:28px 12px;color:var(--ds-text-muted);">
-                      <div style="color:#10b981;font-size:20px;margin-bottom:4px;">&#10003;</div>
-                      All student fees &amp; chess gear levels are healthy.
-                    </td>
-                  </tr>
-                ` : alertRows.map((a, idx) => `
-                  <tr class="NCU-alert-row" data-alert-idx="${idx}">
-                    <td style="font-weight:700;">${esc(a.name)}</td>
-                    <td style="color:var(--ds-text-muted);">${esc(a.detail)}</td>
-                    <td style="text-align:right;">
-                      <span style="font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(245,158,11,0.15);color:${a.badgeColor};">
-                        ${esc(a.metric)}
-                      </span>
-                    </td>
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
+      </section>
 
       <!-- FOOTER -->
-      <div class="NCU-dash-footer" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:6px 4px;font-size:11.5px;color:var(--ds-text-muted);">
+      <footer class="dash-footer">
         <span>&copy; ${now.getFullYear()} ${esc(academyName)}. All rights reserved.</span>
-        <span>Created by <strong style="color:var(--ds-text);">MOYLOXOR SYNDICATE</strong> &bull; Grandmaster Standard</span>
-      </div>
+        <span>Created by <strong style="color:var(--text-primary);">MOYLOXOR SYNDICATE</strong></span>
+      </footer>
     </div>
   `;
 
-  // --- Event Bindings ---
+  // --- Event Bindings (100% preserved) ---
   container.querySelectorAll('[data-nav]').forEach(el => {
     el.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1276,40 +940,46 @@ export function renderDashboard(container, store, onNavigate) {
   const teamPill = container.querySelector('#NCU-team-pill');
   if (teamPill) teamPill.onclick = () => openUserSessionHistoryModal(store);
 
+  const updateUsageCard = () => {
+    const res = renderTallBarsHtml(barChartMode, selectedYear);
+    const barsHost = container.querySelector('#NCU-tall-bars-host');
+    const metricHost = container.querySelector('#NCU-usage-metric');
+    const subHost = container.querySelector('#NCU-usage-sub');
+    if (barsHost) barsHost.innerHTML = res.html;
+    if (metricHost) {
+      if (barChartMode === 'receipts') {
+        metricHost.innerHTML = `<span class="ui-metric-xl">${res.totalVal}</span><span class="ui-metric-unit">receipts</span>`;
+      } else {
+        const parts = formatCompactMoneyParts(res.totalVal);
+        metricHost.innerHTML = `<span class="ui-metric-xl">${esc(parts.val)}</span><span class="ui-metric-unit">${esc(parts.unit)}</span>`;
+      }
+    }
+    if (subHost) {
+      subHost.textContent = selectedYear === now.getFullYear() ? '6-month overview' : `${selectedYear} H2 overview`;
+    }
+  };
+
   const velSelect = container.querySelector('#NCU-vel-year');
-  const velHost = container.querySelector('#NCU-vel-chart-host');
-  const velKpis = container.querySelector('#NCU-vel-kpis');
-  if (velSelect && velHost && velKpis) {
+  if (velSelect) {
     velSelect.onchange = (e) => {
       selectedYear = Number(e.target.value) || now.getFullYear();
-      const s = getYearVelocityStats(selectedYear);
-      velHost.innerHTML = renderVelocityChartSvg(selectedYear);
-      velKpis.innerHTML = `
-        <div>
-          <div style="font-size:18px;font-weight:800;color:var(--ds-text);">${formatCompactMoney(s.yrRevenue)}</div>
-          <div style="font-size:11px;color:var(--ds-text-muted);">${selectedYear} Revenue (${s.yrOrders.length} bills)</div>
-        </div>
-        <div>
-          <div style="font-size:18px;font-weight:800;color:#10b981;">${s.yrRate}%</div>
-          <div style="font-size:11px;color:#10b981;font-weight:600;">Collection Rate</div>
-        </div>
-        <div>
-          <div style="font-size:18px;font-weight:800;color:var(--ds-text);">${formatCompactMoney(last30Revenue)}</div>
-          <div style="font-size:11px;color:var(--ds-text-muted);">Last 30 Days (${last30Orders.length} bills)</div>
-        </div>
-      `;
+      updateUsageCard();
     };
   }
 
-  const metricSelect = container.querySelector('#NCU-6m-metric');
-  const chart6mHost = container.querySelector('#NCU-6m-chart-host');
-  if (metricSelect && chart6mHost) {
-    metricSelect.onchange = (e) => {
-      chart6mHost.innerHTML = render6MonthSvg(e.target.value);
+  container.querySelectorAll('[data-bar-mode]').forEach(btn => {
+    btn.onclick = () => {
+      barChartMode = btn.getAttribute('data-bar-mode') || 'revenue';
+      container.querySelectorAll('[data-bar-mode]').forEach(b => {
+        const active = b === btn;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      updateUsageCard();
     };
-  }
+  });
 
-  container.querySelectorAll('.NCU-activity-row, .NCU-order-row').forEach(row => {
+  container.querySelectorAll('.NCU-order-row').forEach(row => {
     row.onclick = () => {
       const id = row.getAttribute('data-order-id');
       const ord = orders.find(o => o.id === id);
@@ -1365,18 +1035,18 @@ export function renderDashboard(container, store, onNavigate) {
     const k = Number(container.querySelector('#NCU-elo-k')?.value || 20);
     const { delta, newRating } = calculateFideEloChange(p, o, sc, k);
     if (eloRes) {
-      eloRes.textContent = `Delta: ${delta >= 0 ? '+' : ''}${delta} | New Rating: ${newRating}`;
-      eloRes.style.color = delta >= 0 ? '#10b981' : '#ef4444';
+      eloRes.textContent = `Delta: ${delta >= 0 ? '+' : ''}${delta} · New rating: ${newRating}`;
+      eloRes.style.color = delta >= 0 ? 'var(--success)' : 'var(--danger)';
     }
   };
   if (eloBtn) eloBtn.onclick = updateEloCalc;
   updateEloCalc();
 
-  // Mount Important Class & Branch Schedule Calendar
+  // Mount Class & Branch Schedule Calendar
   const calHost = container.querySelector('#NCU-class-calendar-root');
   if (calHost) mountClassScheduleCalendar(calHost, store, onNavigate);
 
-  // Mount Interactive 3D Academy Campus (0ms sync when preloaded, zero skeleton flash)
+  // Mount Interactive 3D Academy Campus
   try {
     if (_campus3DTeardown) { _campus3DTeardown(); _campus3DTeardown = null; }
     if (_warehouse3DTeardown) { try { _warehouse3DTeardown(); } catch (_) {} _warehouse3DTeardown = null; }
@@ -1401,9 +1071,6 @@ if (typeof window !== 'undefined') {
   window.__unmountDashboard3D = unmountDashboard3D;
 }
 
-/**
- * Unmount and teardown 3D Campus scene
- */
 export function unmountDashboard3D() {
   if (typeof _campus3DTeardown === 'function') {
     try { _campus3DTeardown(); } catch (e) { console.warn('[Dashboard] Campus 3D teardown notice:', e); }

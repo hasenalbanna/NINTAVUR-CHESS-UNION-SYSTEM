@@ -55,10 +55,17 @@
           if (isMac) {
             document.documentElement.classList.add('is-mac-os');
           }
-          var theme = localStorage.getItem('tts_theme_mode') || 'dark';
-          document.documentElement.setAttribute('data-theme', theme);
-          if (theme === 'dark') {
+          var savedPref = localStorage.getItem('tts_theme_mode');
+          var pref = (savedPref === 'light' || savedPref === 'dark' || savedPref === 'system') ? savedPref : 'system';
+          var effective = pref === 'system'
+            ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+            : pref;
+          document.documentElement.setAttribute('data-theme', effective);
+          document.documentElement.setAttribute('data-theme-pref', pref);
+          if (effective === 'dark') {
             document.documentElement.classList.add('dark-theme');
+          } else {
+            document.documentElement.classList.remove('dark-theme');
           }
         } catch (e) {}
       })();

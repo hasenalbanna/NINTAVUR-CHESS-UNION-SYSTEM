@@ -2,8 +2,11 @@
 // CCTV STOCK SYSTEM - MAIN APPLICATION CONTROLLER (EXACT REFERENCE UI)
 // ==========================================================================
 
+import './styles/tokens.css';
 import './style.css';
 import './styles/design-system.css';
+import './styles/shell-redesign.css';
+import { initThemeEngine, applyTheme, getSavedThemePreference } from './utils/themeEngine.js';
 import { installGlobalStorageInterceptor } from './utils/storageGuard.js';
 import { openCommandPalette } from './utils/uiSystem.js';
 import { syncAnthemDynamicIsland } from './components/AnthemDynamicIsland.js';
@@ -19,17 +22,9 @@ if (typeof navigator !== 'undefined') {
   }
 }
 
-// Global Theme Mode Initialization (Dark / Light Mode)
+// Global Theme Mode Initialization (Light / Dark / System — preserves saved tts_theme_mode)
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-  const savedTheme = localStorage.getItem('tts_theme_mode') || 'dark';
-  document.documentElement.setAttribute('data-theme', savedTheme);
-  if (savedTheme === 'dark') {
-    document.documentElement.classList.add('dark-theme');
-    document.body?.classList.add('dark-theme');
-  } else {
-    document.documentElement.classList.remove('dark-theme');
-    document.body?.classList.remove('dark-theme');
-  }
+  initThemeEngine();
 }
 import { store } from './store/state.js';
 import { renderLoginView } from './components/LoginView.js';
@@ -386,6 +381,15 @@ if (typeof window !== 'undefined') {
     return m?.openQuotationModal?.(...args);
   };
   let lastThemeToggleTime = 0;
+  window.__ttsSetTheme = (pref) => {
+    const res = applyTheme(pref, { persist: true });
+    window.dispatchEvent(new CustomEvent('tts-theme-changed', { detail: { theme: res.effective, pref: res.pref } }));
+    const headerContainer = document.getElementById('top-header-container');
+    if (headerContainer) {
+      renderTopHeader(headerContainer, toggleSidebar, (q) => {}, store, () => renderShell(true));
+    }
+    renderActiveView();
+  };
   window.__ttsToggleTheme = (e) => {
     if (e) {
       if (typeof e.stopPropagation === 'function') e.stopPropagation();
@@ -394,31 +398,9 @@ if (typeof window !== 'undefined') {
     const now = Date.now();
     if (now - lastThemeToggleTime < 200) return;
     lastThemeToggleTime = now;
-
-    const current = document.documentElement.getAttribute('data-theme') || 'dark';
-    const target = current === 'dark' ? 'light' : 'dark';
-
-    document.documentElement.setAttribute('data-theme', target);
-    if (target === 'dark') {
-      document.documentElement.classList.add('dark-theme');
-      document.body?.classList.add('dark-theme');
-    } else {
-      document.documentElement.classList.remove('dark-theme');
-      document.body?.classList.remove('dark-theme');
-    }
-
-    try {
-      localStorage.setItem('tts_theme_mode', target);
-    } catch (err) {}
-
-    window.dispatchEvent(new CustomEvent('tts-theme-changed', { detail: { theme: target } }));
-
-    // Re-render header and active view
-    const headerContainer = document.getElementById('top-header-container');
-    if (headerContainer) {
-      renderTopHeader(headerContainer, toggleSidebar, (q) => {}, store, () => renderShell(true));
-    }
-    renderActiveView();
+    const curPref = getSavedThemePreference();
+    const nextPref = curPref === 'system' ? 'light' : (curPref === 'light' ? 'dark' : 'system');
+    window.__ttsSetTheme(nextPref);
   };
 
   // Global capture listener to ensure header theme button always responds
@@ -1133,15 +1115,7 @@ if (typeof window !== 'undefined') {
 
 function renderShell(forceFullRebuild = false) {
   document.documentElement.setAttribute('data-system', store.activeSystem || 'solutions');
-  const activeTheme = localStorage.getItem('tts_theme_mode') || document.documentElement.getAttribute('data-theme') || 'dark';
-  document.documentElement.setAttribute('data-theme', activeTheme);
-  if (activeTheme === 'dark') {
-    document.documentElement.classList.add('dark-theme');
-    document.body?.classList.add('dark-theme');
-  } else {
-    document.documentElement.classList.remove('dark-theme');
-    document.body?.classList.remove('dark-theme');
-  }
+  applyTheme(getSavedThemePreference(), { persist: false });
 
   // If user requested the multi-system hub portal
   if (isViewingHub) {

@@ -1,0 +1,222 @@
+/* ==========================================================================
+   NINTAVUR CHESS UNION — PHASE 3 SHARED SHELL & PRIMITIVES
+   Floating Dark Rounded Sidebar • Flat Matte Canvas • 100% Token-Driven
+   ========================================================================== */
+
+/* 1. App Shell Canvas */
+.erp-shell {
+  background: var(--canvas);
+  color: var(--text-primary);
+  min-height: 100vh;
+}
+
+.erp-main-wrapper {
+  background: var(--canvas);
+  color: var(--text-primary);
+}
+
+/* 2. Floating Dark Rounded Sidebar (Desktop) */
+@media (min-width: 769px) {
+  .erp-sidebar,
+  #app-erp-sidebar,
+  [data-theme="dark"] .erp-sidebar,
+  :root[data-theme="dark"] .erp-sidebar {
+    --sb-bg: var(--sidebar);
+    --sb-border: rgba(244, 244, 246, 0.08);
+    --sb-card-border: rgba(244, 244, 246, 0.10);
+    --sb-text-title: var(--sidebar-text);
+    --sb-text-sub: var(--sidebar-muted);
+    --sb-text-group: var(--sidebar-muted);
+    --sb-item-color: var(--sidebar-muted);
+    --sb-item-hover: var(--sidebar-hover);
+    --sb-item-active-bg: var(--sidebar-active-bg);
+    --sb-item-active-border: transparent;
+    --sb-item-active-color: var(--sidebar-active-text);
+    --sb-active-bar: var(--sidebar-text);
+    --sb-btn-primary: var(--sidebar-text);
+    --sb-btn-primary-hover: #ffffff;
+    --sb-btn-icon-bg: var(--sidebar-hover);
+    --sb-kbd-bg: var(--sidebar-hover);
+    --sb-kbd-text: var(--sidebar-muted);
+
+    position: sticky;
+    top: var(--space-3);
+    margin: var(--space-3) 0 var(--space-3) var(--space-3);
+    height: calc(100vh - var(--space-6));
+    background: var(--sidebar);
+    color: var(--sidebar-text);
+    border: 1px solid rgba(244, 244, 246, 0.08);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-float);
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+
+  .erp-sidebar .sidebar-brand-title,
+  .erp-sidebar .sidebar-user-name {
+    color: var(--sidebar-text);
+  }
+
+  .erp-sidebar .sidebar-brand-subtitle,
+  .erp-sidebar .sidebar-group-label,
+  .erp-sidebar .sidebar-user-role {
+    color: var(--sidebar-muted);
+  }
+
+  .erp-sidebar .sidebar-qa-primary-btn {
+    background: var(--sidebar-text);
+    color: var(--sidebar);
+    border-radius: var(--radius-pill);
+  }
+
+  .erp-sidebar .sidebar-nav-item {
+    color: var(--sidebar-muted);
+    border-radius: var(--radius-pill);
+    padding: 9px var(--space-3);
+    font-size: 14px;
+    font-weight: 500;
+    transition: background var(--transition), color var(--transition);
+  }
+
+  .erp-sidebar .sidebar-nav-item:hover {
+    background: var(--sidebar-hover);
+    color: var(--sidebar-text);
+  }
+
+  .erp-sidebar .sidebar-nav-item.active {
+    background: var(--sidebar-active-bg);
+    color: var(--sidebar-active-text);
+    font-weight: 600;
+  }
+
+  .erp-sidebar .sidebar-nav-item.active svg {
+    color: var(--sidebar-active-text);
+  }
+
+  .erp-sidebar .sidebar-header,
+  .erp-sidebar .sidebar-footer {
+    border-color: rgba(244, 244, 246, 0.08);
+  }
+
+  .erp-viewport {
+    padding: var(--space-4) var(--space-6) var(--space-8);
+  }
+}
+
+/* Mobile Slide-Out Sidebar Drawer */
+@media (max-width: 768px) {
+  .erp-sidebar,
+  #app-erp-sidebar {
+    background: var(--sidebar);
+    color: var(--sidebar-text);
+    border-right: 1px solid rgba(244, 244, 246, 0.08);
+  }
+  .erp-sidebar .sidebar-nav-item {
+    color: var(--sidebar-muted);
+    border-radius: var(--radius-pill);
+  }
+  .erp-sidebar .sidebar-nav-item.active {
+    background: var(--sidebar-active-bg);
+    color: var(--sidebar-active-text);
+  }
+  #mobile-bottom-nav.mobile-bottom-nav {
+    background: var(--sidebar);
+    border: 1px solid rgba(244, 244, 246, 0.1);
+    border-radius: var(--radius-pill);
+    box-shadow: var(--shadow-float);
+  }
+  #mobile-bottom-nav .mobile-nav-item {
+    color: var(--sidebar-muted);
+    border-radius: var(--radius-pill);
+  }
+  #mobile-bottom-nav .mobile-nav-item.active {
+    background: var(--sidebar-active-bg);
+    color: var(--sidebar-active-text);
+  }
+}
+
+/* 3. Flat Integrated Top Header */
+.erp-top-header {
+  background: transparent;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-primary);
+}
+
+.erp-top-header .header-search-bar {
+  background: var(--input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--text-primary);
+}
+
+.erp-top-header .header-search-bar input {
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+}
+
+.erp-top-header .header-toggle-btn {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--text-primary);
+}
+
+/* 4. Shared DS Primitives mapped cleanly to New Flat Industrial Tokens */
+.ds-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: none;
+  color: var(--text-primary);
+}
+
+.ds-btn {
+  border-radius: var(--radius-pill);
+  font-family: var(--font-sans);
+  font-weight: 600;
+  transition: background var(--transition), color var(--transition), border-color var(--transition), transform var(--transition);
+}
+.ds-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.ds-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.ds-btn-primary {
+  background: var(--action-bg);
+  color: var(--action-text);
+  border: 1px solid var(--action-bg);
+}
+.ds-btn-secondary {
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+}
+.ds-btn-secondary:hover:not(:disabled) {
+  border-color: var(--text-secondary);
+}
+
+.ds-input,
+.ds-select,
+.ds-textarea {
+  background: var(--input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-input);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+}
+.ds-input:focus-visible,
+.ds-select:focus-visible,
+.ds-textarea:focus-visible {
+  outline: none;
+  border-color: var(--action-bg);
+  box-shadow: var(--focus-ring);
+}
+
+.ds-badge {
+  border-radius: var(--radius-pill);
+  font-family: var(--font-sans);
+  font-weight: 600;
+}
