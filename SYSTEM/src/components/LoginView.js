@@ -353,7 +353,7 @@ export function renderLoginView(container, store, onLoginSuccess, onBackToHub) {
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
               <span style="padding:6px 13px;border-radius:999px;background:rgba(224,242,254,0.15);border:1px solid rgba(186,230,253,0.38);font-size:12px;font-weight:700;color:#f0f9ff;backdrop-filter:blur(8px);">❄️ 30-Day Stay Signed In</span>
               <span style="padding:6px 13px;border-radius:999px;background:rgba(224,242,254,0.15);border:1px solid rgba(186,230,253,0.38);font-size:12px;font-weight:700;color:#f0f9ff;backdrop-filter:blur(8px);">♟️ Live Class Timetable</span>
-              <span style="padding:6px 13px;border-radius:999px;background:rgba(224,242,254,0.15);border:1px solid rgba(186,230,253,0.38);font-size:12px;font-weight:700;color:#f0f9ff;backdrop-filter:blur(8px);">🧊 Multi-Child Switcher</span>
+              <a href="#/ncu_history" onclick="window.location.hash='#/ncu_history';window.location.reload();" style="padding:6px 14px;border-radius:999px;background:linear-gradient(135deg,rgba(217,119,6,0.88),rgba(180,83,9,0.92));border:1px solid rgba(251,191,36,0.75);font-size:12px;font-weight:800;color:#fffbeb;text-decoration:none;box-shadow:0 4px 14px rgba(217,119,6,0.35);">📜 Explore NCU History (Public) →</a>
             </div>
           </div>
 

@@ -371,9 +371,16 @@ export default {
         return json({ error: 'Forbidden: Origin not allowlisted.' }, 403, secHeaders);
       }
 
-      // 3. Health check (exempt from geo-fence)
+      // 3. Health check & Public NCU History page (exempt from auth & geo-fence)
       if (path === '/api/health' && request.method === 'GET') {
         return json({ ok: true, engine: 'cloudflare-d1', ts: new Date().toISOString() }, 200, secHeaders);
+      }
+
+      if (path === '/api/public/ncu-history' && request.method === 'GET') {
+        const row = await env.DB.prepare("SELECT value, updated_at FROM kv_settings WHERE key = 'ncu_history_doc'").first();
+        let doc = null;
+        try { doc = row?.value ? JSON.parse(row.value) : null; } catch (_) {}
+        return json({ ok: true, history: doc, updatedAt: row?.updated_at || null }, 200, secHeaders);
       }
 
       // 4. Edge Geo-Fence (LK by default when cf.country is present)
@@ -561,6 +568,24 @@ export default {
         const nextHash = await hashPassword(newPassword);
         await env.DB.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?').bind(nextHash, new Date().toISOString(), authUser.id).run();
         return json({ ok: true }, 200, secHeaders);
+      }
+
+      if (path === '/api/public/ncu-history' && request.method === 'PUT') {
+        if (authUser.role !== 'admin') return json({ error: 'Admin access required to publish NCU History.' }, 403, secHeaders);
+        const body = await request.json();
+        const now = new Date().toISOString();
+        const payload = JSON.stringify({
+          title: String(body.title || 'Nintavur Chess Union — Our Royal History'),
+          subtitle: String(body.subtitle || 'Preserving the Legacy, Champions & Milestones of Nintavur Chess Union'),
+          theme: String(body.theme || 'royal'),
+          blocks: Array.isArray(body.blocks) ? body.blocks : [],
+          updatedBy: authUser.name || authUser.email || 'Admin',
+          updatedAt: now
+        });
+        await env.DB.prepare(
+          "INSERT INTO kv_settings (key, value, updated_at) VALUES ('ncu_history_doc', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at"
+        ).bind(payload, now).run();
+        return json({ ok: true, updatedAt: now }, 200, secHeaders);
       }
 
       if (path === '/api/users' && request.method === 'GET') {

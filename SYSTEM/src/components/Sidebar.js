@@ -104,6 +104,22 @@ export const NAV_GROUPS = [
         }
       },
       {
+        id: 'certificates_studio',
+        label: 'Certificates Studio',
+        tooltip: 'Bulk Certificate Generator & Student Achievements Awards',
+        icon: 'award',
+        badgeText: 'CERT',
+        badgeType: 'pos'
+      },
+      {
+        id: 'ncu_history',
+        label: 'NCU History',
+        tooltip: 'Public NCU History Page & Canva-Style Story Builder',
+        icon: 'sparkles',
+        badgeText: 'PUB',
+        badgeType: 'success'
+      },
+      {
         id: 'feedback_chat',
         label: 'Feedback & Chat',
         tooltip: 'Student & Coach Feedback, Suggestions & Live Admin Chat',
@@ -278,6 +294,12 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
     badgeType: 'pos',
     tooltip: 'Explore the 3D Versailles Royal Chess Palace & Ride the Royal Horse'
   };
+  const historyNavItem = {
+    id: 'ncu_history',
+    label: 'NCU History',
+    icon: 'sparkles',
+    tooltip: 'Explore Nintavur Chess Union Public History & Photo Archive'
+  };
   const coachesNavItem = {
     id: 'ncu_coaches',
     label: 'Available Coaches',
@@ -324,6 +346,7 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
               tooltip: 'View your student profile, ratings, fee receipts & class timetable'
             },
             palaceNavItem,
+            historyNavItem,
             coachesNavItem,
             shopNavItem,
             feedbackNavItem
@@ -343,6 +366,7 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
                 tooltip: 'View your Coach Profile, scheduled classes & student roster'
               },
               palaceNavItem,
+              historyNavItem,
               coachesNavItem,
               shopNavItem,
               feedbackNavItem
@@ -368,6 +392,7 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
                   tooltip: 'Manage Students, Coaches & Attendance for your branch'
                 },
                 palaceNavItem,
+                historyNavItem,
                 {
                   id: 'customers',
                   label: 'Students',

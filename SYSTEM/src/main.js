@@ -118,6 +118,8 @@ let _activeRenderSeq = 0;
 const VIEW_LOADERS = {
   dashboard: () => import('./components/DashboardView.js'),
   palace_3d: () => import('./components/Palace3DView.js'),
+  ncu_history: () => import('./components/NcuHistoryView.js'),
+  certificates_studio: () => import('./components/CertificateStudioView.js'),
   student_portal: () => import('./components/StudentPortalView.js'),
   coach_portal: () => import('./components/CoachPortalView.js'),
   ncu_coaches: () => import('./components/NcuCoachesView.js'),
@@ -201,6 +203,8 @@ function scheduleBackgroundPreload(curStore) {
 const VALID_TABS = [
   'dashboard',
   'palace_3d',
+  'ncu_history',
+  'certificates_studio',
   'student_portal',
   'coach_portal',
   'ncu_coaches',
@@ -230,6 +234,8 @@ const VALID_TABS = [
 const PAGE_LABELS = {
   dashboard: 'Academy Dashboard & 3D',
   palace_3d: '3D Royal Chess Palace',
+  ncu_history: 'NCU History (Public)',
+  certificates_studio: 'Certificates & Awards Studio',
   student_portal: 'Student Portal & Profile',
   coach_portal: 'Coach Portal & Classes',
   ncu_coaches: 'Available Coaches',
@@ -264,6 +270,9 @@ const TAB_ALIASES = {
   'palace': 'palace_3d',
   '3d': 'palace_3d',
   '3d_palace': 'palace_3d',
+  'history': 'ncu_history',
+  'certificates': 'certificates_studio',
+  'certs': 'certificates_studio',
   'student': 'student_portal',
   'my_profile': 'student_portal',
   'coach': 'coach_portal',
@@ -626,7 +635,7 @@ function switchTab(newTab, options = {}, updateUrl = true) {
     _lastDashboardDataSig = ""; // Always reset signature on navigation so dashboard renders completely fresh
   }
   _lastViewDataSig = ""; // Reset view signature so new tab renders fresh
-  const isPortalSpecialTab = normTab === 'student_portal' || normTab === 'coach_portal' || normTab === 'palace_3d' || normTab === 'ncu_coaches' || normTab === 'ncu_shopping' || normTab === 'feedback_chat';
+  const isPortalSpecialTab = normTab === 'student_portal' || normTab === 'coach_portal' || normTab === 'palace_3d' || normTab === 'ncu_history' || normTab === 'ncu_coaches' || normTab === 'ncu_shopping' || normTab === 'feedback_chat';
   if (store.hasPermission && !store.hasPermission(normTab) && !isPortalSpecialTab) {
     const fallback = getDefaultPageForUser(store.currentUser);
     if (fallback && fallback !== normTab && store.hasPermission(fallback)) {
@@ -951,6 +960,14 @@ function renderActiveView() {
       runViewMod('palace_3d', m => m.renderPalace3DView(viewportContainer, store, switchTab));
       break;
 
+    case 'ncu_history':
+      runViewMod('ncu_history', m => m.renderNcuHistoryView(viewportContainer, store));
+      break;
+
+    case 'certificates_studio':
+      runViewMod('certificates_studio', m => m.renderCertificateStudioView(viewportContainer, store));
+      break;
+
     case 'student_portal':
       runViewMod('student_portal', m => m.renderStudentPortalView(viewportContainer, store));
       break;
@@ -1139,8 +1156,23 @@ function renderShell(forceFullRebuild = false) {
     return;
   }
 
-  // Login Gate: require sign-in before entering the workspace
+  // Public Standalone NCU History Page (accessible to EVERYONE without logging in at #/ncu_history)
   if (!store.currentUser) {
+    const reqHashTab = getTabFromHash();
+    if (reqHashTab === 'ncu_history') {
+      _lastPortalLinkState = '';
+      appRoot.innerHTML = '';
+      getViewMod('ncu_history').then((m) => {
+        m?.renderNcuHistoryView?.(appRoot, store, {
+          isPublicStandalone: true,
+          onBackToLogin: () => {
+            window.location.hash = '#/dashboard';
+            renderShell(true);
+          }
+        });
+      });
+      return;
+    }
     _lastPortalLinkState = '';
     appRoot.innerHTML = '';
     renderLoginView(appRoot, store, () => {
@@ -1201,8 +1233,8 @@ function renderShell(forceFullRebuild = false) {
 
   // Ensure user has permission for active tab
   const isPreviewPortalTab = Boolean(
-    (store.viewAsPreview?.mode === 'student' && ['student_portal', 'palace_3d', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'].includes(activeTab)) ||
-    (store.viewAsPreview?.mode === 'coach' && ['coach_portal', 'palace_3d', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'].includes(activeTab))
+    (store.viewAsPreview?.mode === 'student' && ['student_portal', 'palace_3d', 'ncu_history', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'].includes(activeTab)) ||
+    (store.viewAsPreview?.mode === 'coach' && ['coach_portal', 'palace_3d', 'ncu_history', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'].includes(activeTab))
   );
   if (!isPreviewPortalTab && store.hasPermission && !store.hasPermission(activeTab)) {
     activeTab = getDefaultPageForUser(store.currentUser);

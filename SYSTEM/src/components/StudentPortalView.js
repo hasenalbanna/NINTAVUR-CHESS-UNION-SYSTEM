@@ -578,6 +578,49 @@ export function renderStudentPortalView(container, store, opts = {}) {
           </div>
         ` : ''}
 
+        <!-- Achievements & Certificates Showcase -->
+        ${(() => {
+          const certs = Array.isArray(student.achievements) ? student.achievements.filter(Boolean) : [];
+          return `
+            <section class="ds-card" style="padding:16px 18px;border-radius:18px;border:1px solid rgba(251,191,36,0.32);">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:${certs.length ? '14px' : '8px'};flex-wrap:wrap;">
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span style="font-size:20px;">🏆</span>
+                  <div>
+                    <h3 style="margin:0;font-size:15px;font-weight:900;color:var(--ds-text);">My Achievements &amp; Certificates</h3>
+                    <div class="ds-caption" style="font-size:11.5px;">Official certificates awarded by Nintavur Chess Union</div>
+                  </div>
+                </div>
+                <span class="ds-badge warning" style="font-size:11px;">${certs.length} ${certs.length === 1 ? 'Certificate' : 'Certificates'}</span>
+              </div>
+              ${certs.length === 0 ? `
+                <div style="padding:16px;border-radius:12px;border:1px dashed var(--ds-border);text-align:center;color:var(--ds-text-muted);font-size:12.5px;">
+                  No certificates awarded yet — keep playing &amp; practicing to earn your first NCU certificate! ♟️
+                </div>
+              ` : `
+                <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;">
+                  ${certs.map((ach) => `
+                    <div style="border-radius:14px;overflow:hidden;border:1px solid rgba(251,191,36,0.35);background:var(--ds-surface-2,rgba(255,255,255,0.03));display:flex;flex-direction:column;">
+                      ${ach.certificateDataUrl ? `
+                        <img src="${escapeHtml(ach.certificateDataUrl)}" alt="${escapeHtml(ach.title || 'Certificate')}" class="sp-cert-zoom" data-cert-src="${escapeHtml(ach.certificateDataUrl)}" data-cert-title="${escapeHtml(ach.title || 'Certificate')}" style="width:100%;aspect-ratio:1.41/1;object-fit:cover;cursor:zoom-in;display:block;border-bottom:1px solid rgba(251,191,36,0.22);" />
+                      ` : ''}
+                      <div style="padding:10px 12px;display:flex;flex-direction:column;gap:6px;flex:1;">
+                        <div style="font-size:13px;font-weight:800;color:var(--ds-text);">${escapeHtml(ach.title || 'Certificate of Achievement')}</div>
+                        <div class="ds-caption" style="font-size:11px;">${escapeHtml(ach.date || '')}${ach.issuedBy ? ` · ${escapeHtml(ach.issuedBy)}` : ''}</div>
+                        ${ach.certificateDataUrl ? `
+                          <a href="${escapeHtml(ach.certificateDataUrl)}" download="NCU_Certificate_${escapeHtml(String(ach.title || 'Award').replace(/[^a-z0-9]+/gi, '_'))}.jpg" class="ds-btn ds-btn-primary ds-btn-sm" style="margin-top:auto;text-decoration:none;justify-content:center;">
+                            ${Icon('download', { size: 12 })}<span>Download Certificate</span>
+                          </a>
+                        ` : ''}
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              `}
+            </section>
+          `;
+        })()}
+
         <!-- Progressive Slots (0ms Hero Frame -> Upcoming -> Analytics -> KPIs -> Heatmap -> Tabs) -->
         <div id="sp-slot-bento"></div>
         <div id="sp-slot-tiles">${immediate ? '' : renderProgressiveSkeletonSlot('tiles')}</div>
@@ -627,6 +670,19 @@ export function renderStudentPortalView(container, store, opts = {}) {
   container.querySelector('#sp-exit-preview-btn')?.addEventListener('click', () => {
     store.clearViewAsPreview?.();
     if (typeof window.__exitViewAsPreview === 'function') window.__exitViewAsPreview();
+  });
+
+  container.querySelectorAll('.sp-cert-zoom[data-cert-src]').forEach(img => {
+    img.addEventListener('click', () => {
+      const lb = document.createElement('div');
+      lb.style.cssText = 'position:fixed;inset:0;z-index:10150;background:rgba(2,6,23,0.94);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;cursor:zoom-out;';
+      lb.innerHTML = `
+        <img src="${escapeHtml(img.dataset.certSrc)}" alt="${escapeHtml(img.dataset.certTitle || 'Certificate')}" style="max-width:94vw;max-height:85vh;border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,0.75);border:2px solid rgba(251,191,36,0.45);" />
+        <div style="margin-top:12px;color:#fef3c7;font-size:14px;font-weight:800;">🏆 ${escapeHtml(img.dataset.certTitle || 'Certificate')}</div>
+      `;
+      lb.onclick = () => lb.remove();
+      document.body.appendChild(lb);
+    });
   });
 
   const openStuEdit = () => {
