@@ -41,6 +41,7 @@
 
     position: sticky;
     top: var(--space-3);
+    align-self: flex-start;
     margin: var(--space-3) 0 var(--space-3) var(--space-3);
     height: calc(100vh - var(--space-6));
     background: var(--sidebar);
@@ -354,4 +355,16 @@
 .erp-viewport select,
 .erp-viewport textarea {
   font-family: var(--font-sans);
+}
+
+/* Override legacy style.css Cinzel/uppercase rules on all viewport headings */
+.erp-viewport h1,
+.erp-viewport h2,
+.erp-viewport h3,
+.erp-viewport h4,
+.erp-viewport .page-title,
+.erp-viewport .ds-page-title,
+.erp-viewport .ds-section-title {
+  font-family: var(--font-sans) !important;
+  text-transform: none !important;
 }

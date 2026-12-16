@@ -11,6 +11,11 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { escapeHtml, showToast } from '../utils/helpers.js';
 import { Icon } from '../utils/uiSystem.js';
 
+// Point MapLibre GL v6 explicitly to its static ESM worker so Vite/Cloudflare SPA routing never returns HTML for the worker
+if (typeof maplibregl.setWorkerUrl === 'function') {
+  maplibregl.setWorkerUrl('/assets/maplibre-gl-worker.mjs');
+}
+
 export const NINTAVUR_LNG_LAT = [81.8498, 7.3418]; // [lng, lat] for MapLibre GL
 const LIBERTY_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 const DEFAULT_PITCH = 60;
