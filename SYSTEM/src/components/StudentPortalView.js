@@ -12,6 +12,7 @@ import {
   formatYmLabel
 } from '../utils/academyMetrics.js';
 import { openPortalEditProfileModal, openNameChangeRequestModal, getPortalHeroGradient } from '../utils/profileSelfService.js';
+import { mountBranchLocationMap } from './BranchLocationMap.js';
 import {
   PORTAL_ANALYTICS_STYLES,
   formatPureDate,
@@ -478,7 +479,7 @@ export function renderStudentPortalView(container, store, opts = {}) {
           </div>
         </div>
 
-        <!-- Progressive Slots (0ms Hero Frame -> Upcoming -> KPIs -> Tabs -> Analytics -> Calendar) -->
+        <!-- Progressive Slots (0ms Hero Frame -> Upcoming -> KPIs -> Tabs -> Analytics -> Calendar -> Map) -->
         <div id="sp-slot-bento"></div>
         <div id="sp-slot-tiles">${immediate ? '' : renderProgressiveSkeletonSlot('tiles')}</div>
         <div id="sp-slot-tabs">${immediate ? '' : renderProgressiveSkeletonSlot('table')}</div>
@@ -487,6 +488,7 @@ export function renderStudentPortalView(container, store, opts = {}) {
           <div id="sp-slot-recent">${immediate ? '' : renderProgressiveSkeletonSlot('heatmap')}</div>
         </div>
         <div id="sp-slot-heatmap">${immediate ? '' : renderProgressiveSkeletonSlot('heatmap')}</div>
+        <div id="sp-slot-map"></div>
       `}
       <div class="ui-caption" style="text-align:center;padding:6px 0 8px;">
         Nintavur Chess Union · Created by <strong style="color:var(--text-primary);">MOYLOXOR SYNDICATE</strong>
@@ -988,6 +990,17 @@ export function renderStudentPortalView(container, store, opts = {}) {
         startDate: student.enrolledDate || (student.createdAt ? String(student.createdAt).slice(0, 10) : '')
       })}</div>`;
       bindHeatmapReadout(heatmapSlot);
+    }
+
+    const mapSlot = container.querySelector('#sp-slot-map');
+    if (mapSlot && studentBranch) {
+      mountBranchLocationMap(mapSlot, {
+        store,
+        branches: [studentBranch],
+        selectedBranchId: studentBranch.id,
+        canEdit: false,
+        compact: true
+      });
     }
   };
 

@@ -15,6 +15,9 @@ import {
 import { openInvoiceModal } from './InvoiceModal.js';
 import { openStudentExcelImportModal } from './StudentExcelImportModal.js';
 import { getStudentFeeMonthEntries, getStudentMonthlyAttendanceData, formatYmLabel } from '../utils/academyMetrics.js';
+import { mountBranchLocationMap } from './BranchLocationMap.js';
+
+let _branchMapTeardown = null;
 
 let activeSubTab = 'branches'; // 'branches' | 'attendance' | 'coaches'
 let activeBranchSection = 'attendance'; // 'attendance' | 'coaches' | 'payroll' | 'history' | 'prosuite'
@@ -1529,13 +1532,16 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
             <div>
               <h3 style="margin:0;font-size:15px;font-weight:800;color:var(--ds-text);">Academy Branches (${branches.length})</h3>
-              <div style="font-size:12px;color:var(--ds-text-muted);margin-top:2px;">Select any branch card to open its attendance table &amp; 3D chess hall.</div>
+              <div style="font-size:12px;color:var(--ds-text-muted);margin-top:2px;">Pin exact branch locations in Nintavur, Sri Lanka or select a branch card below.</div>
             </div>
             <button type="button" id="br-toggle-form-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="font-weight:700;">
               ${Icon('plus', { size: 14 })}
               <span>New Branch</span>
             </button>
           </div>
+
+          <!-- Interactive Nintavur, Sri Lanka Branch Pinning Map -->
+          <div id="bc-nintavur-map-root"></div>
 
           ${showBranchForm ? `
           <!-- Centered Modal Popup: Add / Edit Branch -->
@@ -3712,7 +3718,21 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
   }
 
   // Branches tab handlers
+  if (_branchMapTeardown) {
+    try { _branchMapTeardown(); } catch (_) {}
+    _branchMapTeardown = null;
+  }
   if (activeSubTab === 'branches') {
+    const mapHost = container.querySelector('#bc-nintavur-map-root');
+    if (mapHost) {
+      _branchMapTeardown = mountBranchLocationMap(mapHost, {
+        store,
+        branches,
+        selectedBranchId,
+        canEdit: store.currentUser?.role !== 'viewer',
+        compact: false
+      });
+    }
     container.querySelector('#br-toggle-form-btn')?.addEventListener('click', () => {
       if (showBranchForm) {
         showBranchForm = false;

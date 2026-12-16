@@ -9,6 +9,7 @@ import { getStudentMonthlyAttendanceData, formatYmLabel } from '../utils/academy
 import { openPortalEditProfileModal, openNameChangeRequestModal, getPortalHeroGradient } from '../utils/profileSelfService.js';
 import { openCoachPublicProfileModal } from './CoachPublicProfileModal.js';
 import { openChangePasswordModal } from './ChangePasswordModal.js';
+import { mountBranchLocationMap } from './BranchLocationMap.js';
 import {
   PORTAL_ANALYTICS_STYLES,
   formatPureDate,
@@ -567,7 +568,7 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
           </div>
         </div>
 
-        <!-- Progressive Slots (Instant Frame Paint -> Upcoming -> KPIs -> Tabs -> Analytics -> Calendar) -->
+        <!-- Progressive Slots (Instant Frame Paint -> Upcoming -> KPIs -> Tabs -> Analytics -> Calendar -> Map) -->
         <div id="cp-slot-bento"></div>
         <div id="cp-slot-tiles">${immediate ? '' : renderProgressiveSkeletonSlot('tiles')}</div>
         <div id="cp-slot-tabs">${immediate ? '' : renderProgressiveSkeletonSlot('table')}</div>
@@ -576,6 +577,7 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
           <div id="cp-slot-recent">${immediate ? '' : renderProgressiveSkeletonSlot('heatmap')}</div>
         </div>
         <div id="cp-slot-heatmap">${immediate ? '' : renderProgressiveSkeletonSlot('heatmap')}</div>
+        <div id="cp-slot-map"></div>
       `}
       <div class="ui-caption" style="text-align:center;padding:6px 0 8px;">
         Nintavur Chess Union · Created by <strong style="color:var(--text-primary);">MOYLOXOR SYNDICATE</strong>
@@ -1101,6 +1103,18 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
         maxWeeks: 52
       })}</div>`;
       bindHeatmapReadout(heatmapSlot);
+    }
+
+    const mapSlot = container.querySelector('#cp-slot-map');
+    const coachMapBranches = assignedBranches.length > 0 ? assignedBranches : branches.slice(0, 1);
+    if (mapSlot && coachMapBranches.length > 0) {
+      mountBranchLocationMap(mapSlot, {
+        store,
+        branches: coachMapBranches,
+        selectedBranchId: coachMapBranches[0].id,
+        canEdit: false,
+        compact: true
+      });
     }
   };
 

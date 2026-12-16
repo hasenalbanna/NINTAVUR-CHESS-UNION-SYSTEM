@@ -5,9 +5,112 @@
 // ==========================================================================
 
 const ANTHEM_AUDIO_SRC = '/assets/ncu-anthem.aac';
+const DI_POS_KEY = 'ncu_di_pos_v1';
 
 let islandExpanded = false;
 let outsideClickBound = false;
+let resizeBound = false;
+let didJustDrag = false;
+
+function loadSavedIslandPos() {
+  try {
+    const raw = localStorage.getItem(DI_POS_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw);
+    if (typeof p?.x === 'number' && typeof p?.y === 'number') return p;
+  } catch (_) {}
+  return null;
+}
+
+function saveIslandPos(x, y) {
+  try {
+    localStorage.setItem(DI_POS_KEY, JSON.stringify({ x: Math.round(x), y: Math.round(y) }));
+  } catch (_) {}
+}
+
+function clampIslandToViewport(root) {
+  if (!root || typeof window === 'undefined') return;
+  const saved = loadSavedIslandPos();
+  if (!saved) {
+    root.classList.remove('has-custom-pos');
+    root.style.left = '';
+    root.style.top = '';
+    root.style.right = '';
+    root.style.bottom = '';
+    root.style.transform = '';
+    return;
+  }
+  const rect = root.getBoundingClientRect();
+  const w = rect.width || 180;
+  const h = rect.height || 40;
+  const maxX = Math.max(8, window.innerWidth - w - 8);
+  const maxY = Math.max(8, window.innerHeight - h - 8);
+  const x = Math.min(Math.max(8, saved.x), maxX);
+  const y = Math.min(Math.max(8, saved.y), maxY);
+  root.classList.add('has-custom-pos');
+  root.style.left = `${x}px`;
+  root.style.top = `${y}px`;
+  root.style.right = 'auto';
+  root.style.bottom = 'auto';
+  root.style.transform = 'none';
+}
+
+function attachDragBehavior(root, handleEl) {
+  if (!root || !handleEl) return;
+  let dragging = false;
+  let startX = 0;
+  let startY = 0;
+  let origLeft = 0;
+  let origTop = 0;
+  let moved = false;
+
+  handleEl.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button, input, a')) return;
+    dragging = true;
+    moved = false;
+    startX = e.clientX;
+    startY = e.clientY;
+    const rect = root.getBoundingClientRect();
+    origLeft = rect.left;
+    origTop = rect.top;
+    try { handleEl.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+
+  handleEl.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    if (!moved && Math.hypot(dx, dy) < 6) return;
+    moved = true;
+    didJustDrag = true;
+    const rect = root.getBoundingClientRect();
+    const maxX = Math.max(8, window.innerWidth - rect.width - 8);
+    const maxY = Math.max(8, window.innerHeight - rect.height - 8);
+    const nextX = Math.min(Math.max(8, origLeft + dx), maxX);
+    const nextY = Math.min(Math.max(8, origTop + dy), maxY);
+    root.classList.add('has-custom-pos', 'is-dragging');
+    root.style.left = `${nextX}px`;
+    root.style.top = `${nextY}px`;
+    root.style.right = 'auto';
+    root.style.bottom = 'auto';
+    root.style.transform = 'none';
+  });
+
+  const endDrag = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    root.classList.remove('is-dragging');
+    try { handleEl.releasePointerCapture(e.pointerId); } catch (_) {}
+    if (moved) {
+      const rect = root.getBoundingClientRect();
+      saveIslandPos(rect.left, rect.top);
+      setTimeout(() => { didJustDrag = false; }, 120);
+    }
+  };
+
+  handleEl.addEventListener('pointerup', endDrag);
+  handleEl.addEventListener('pointercancel', endDrag);
+}
 
 function formatTimeSec(sec) {
   const s = Number.isFinite(sec) && sec > 0 ? Math.floor(sec) : 0;
@@ -34,7 +137,7 @@ function injectDynamicIslandStyles() {
   style.textContent = `
     #ncu-anthem-island-root {
       position: fixed;
-      top: 7px;
+      top: 8px;
       left: 50%;
       transform: translateX(-50%);
       z-index: 1250;
@@ -42,8 +145,16 @@ function injectDynamicIslandStyles() {
       justify-content: center;
       pointer-events: none;
     }
+    #ncu-anthem-island-root.has-custom-pos {
+      transform: none;
+    }
+    #ncu-anthem-island-root.is-dragging .ncu-di-shell {
+      cursor: grabbing;
+      box-shadow: 0 18px 44px rgba(2, 6, 23, 0.58), 0 0 0 2px rgba(255, 255, 255, 0.28);
+    }
     .ncu-di-shell {
       pointer-events: auto;
+      touch-action: none;
       background: linear-gradient(145deg, #0b101b 0%, #05070c 100%);
       color: #ffffff;
       border: 1px solid rgba(255, 255, 255, 0.14);
@@ -55,9 +166,26 @@ function injectDynamicIslandStyles() {
                   box-shadow 0.24s ease,
                   transform 0.18s ease;
       overflow: hidden;
-      font-family: var(--ds-font, 'Inter', sans-serif);
+      font-family: var(--font-sans, 'Inter Tight Variable', sans-serif);
       user-select: none;
       -webkit-tap-highlight-color: transparent;
+    }
+    .ncu-di-grip {
+      display: inline-flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 0 2px 0 3px;
+      opacity: 0.55;
+      cursor: grab;
+      flex-shrink: 0;
+    }
+    .ncu-di-grip i {
+      display: block;
+      width: 3px;
+      height: 3px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 5px 0 0 #ffffff;
     }
     .ncu-di-shell:not(.is-expanded) {
       height: 40px;
@@ -260,12 +388,19 @@ function injectDynamicIslandStyles() {
     }
     .ncu-di-play-lg:active { transform: scale(0.92); }
     @media (max-width: 768px) {
-      #ncu-anthem-island-root { top: 8px; }
+      /* On mobile, float cleanly above bottom nav so top header buttons are NEVER covered */
+      #ncu-anthem-island-root:not(.has-custom-pos) {
+        top: auto;
+        left: auto;
+        right: 12px;
+        bottom: 84px;
+        transform: none;
+      }
       .ncu-di-shell:not(.is-expanded) {
         height: 38px;
         padding: 3px 5px 3px 6px;
         gap: 6px;
-        max-width: calc(100vw - 126px);
+        max-width: calc(100vw - 24px);
       }
       .ncu-di-pill-title { font-size: 11.5px; }
     }
@@ -292,7 +427,8 @@ function renderIslandDom() {
 
   if (!islandExpanded) {
     root.innerHTML = `
-      <div class="ncu-di-shell ${isPlaying ? 'is-playing' : ''}" id="ncu-di-pill" role="region" aria-label="NCU Anthem Audio Player">
+      <div class="ncu-di-shell ${isPlaying ? 'is-playing' : ''}" id="ncu-di-pill" role="region" aria-label="NCU Anthem Audio Player — drag to move" title="Tap to expand · Drag to move">
+        <span class="ncu-di-grip" aria-hidden="true"><i></i><i></i><i></i></span>
         <div class="ncu-di-disc" aria-hidden="true">♟</div>
         <span class="ncu-di-pill-title">NCU Anthem</span>
         <span class="ncu-di-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
@@ -347,8 +483,13 @@ function renderIslandDom() {
 
   root.querySelector('#ncu-di-toggle-play')?.addEventListener('click', togglePlay);
 
+  const pillEl = root.querySelector('#ncu-di-pill');
+  attachDragBehavior(root, pillEl);
+  requestAnimationFrame(() => clampIslandToViewport(root));
+
   if (!islandExpanded) {
-    root.querySelector('#ncu-di-pill')?.addEventListener('click', () => {
+    pillEl?.addEventListener('click', () => {
+      if (didJustDrag) return;
       islandExpanded = true;
       renderIslandDom();
     });
@@ -463,6 +604,14 @@ export function syncAnthemDynamicIsland(store) {
         islandExpanded = false;
         renderIslandDom();
       }
+    });
+  }
+
+  if (!resizeBound) {
+    resizeBound = true;
+    window.addEventListener('resize', () => {
+      const r = document.getElementById('ncu-anthem-island-root');
+      if (r) clampIslandToViewport(r);
     });
   }
 
