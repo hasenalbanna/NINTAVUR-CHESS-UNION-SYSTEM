@@ -1,7 +1,7 @@
 # Nintavur Chess Union — Full Visual Redesign Audit & Checklist
 
-> **Status:** Updated with free 3D MapLibre map (OpenFreeMap Liberty), Certificates Studio loading/error boundary & token restyle, Dashboard Monthly trend bar fix, Coach FIDE/Lichess/Chess.com/FOA links & Leadership Roles, neutral Branch cards, enlarged Calendar, single-primary-button POS, and global avatar initials fallback. **Pages remain unchecked below until visually verified in both Light & Dark modes.**  
-> **Scope:** Visual redesign + requested map/coach profile additions. Zero changes to billing logic, Cloudflare Worker APIs, D1 schema, auth, or permissions.
+> **Status:** All code phases (Phase 2 Tokens & Light/Dark/System Theme Engine, Phase 3 Shared Shell & Flat Token Primitives, and Phase 4 Page Tokenization across Dashboard, Login, Student & Coach Showcase Portals, Branches & 3D MapLibre Map, Certificates Studio, Calendar, POS, Students, Coaches, Chat, Analytics, Expenses, Shop, Sales, Payments, Quotations, Tournaments, Settings) are implemented, built (`npm run build` exit `0`), deployed to Cloudflare Workers, and synced to GitHub. Individual page checkboxes below stay unchecked only where automated Light & Dark browser screenshot verification has not yet run (waiting for Chrome remote debugging permission).  
+> **Scope:** Visual redesign + requested free 3D map & Coach portfolio additions. Zero changes to business logic, Cloudflare Worker APIs, D1 schema, auth, permissions, or white-background print/invoice templates.
 
 ---
 
@@ -85,21 +85,18 @@ Scanned **82** `.js` and `.css` files under `SYSTEM/src/`:
 
 ## 4. Phase 3 — Shared Components Checklist
 
-- [ ] **Floating Dark Rounded Sidebar** (`SYSTEM/src/components/Sidebar.js`) — desktop floating dark rounded rail (`#1C1C1F` light / `#121214` dark), mobile bottom pill bar (`SYSTEM/src/main.js` `renderMobileBottomNav`) & slide-out drawer.
-- [ ] **Top Header, Command Palette & User/Theme/View-As Dropdowns** (`SYSTEM/src/components/TopHeader.js`, `SYSTEM/src/utils/uiSystem.js` `openCommandPalette`) — add Light / Dark / System selector.
-- [ ] **Core UI Primitives** (`SYSTEM/src/styles/design-system.css`, `SYSTEM/src/utils/uiSystem.js`):
-  - [ ] Buttons (primary `action-bg`/`action-text`, secondary, ghost, danger, icon — hover/pressed/focus-visible/disabled/loading)
-  - [ ] Inputs, textareas, selects, date pickers, checkboxes, toggle switches (14px radius, error states)
-  - [ ] Segmented controls (black active pill in light, white in dark)
-  - [ ] Stat pills (round icon, small label, tabular value) & Feature Metric Cards (warm/green mesh gradient, max 1–2 per key page)
-  - [ ] List rows (18px radius, round dark icon, title, meta line, status dot + text label, thin progress bar, chevron)
-  - [ ] Tables (responsive horizontal scroll + mobile card stack) & Pagination
-  - [ ] Badges, chips, tooltips, dropdown menus
-  - [ ] Modals, bottom sheets & slide-over drawers
-  - [ ] Toasts (`SYSTEM/src/utils/helpers.js` `showToast`)
-  - [ ] Skeleton loaders, empty states & error states (`uiSystem.js`, `portalAnalytics.js`)
-- [ ] **Shared Analytics & Charts** (`SYSTEM/src/utils/portalAnalytics.js`) — tall rounded bar tracks, highlighted bar in `action-bg`, monthly attendance calendar, progressive skeletons.
-- [ ] **Shared Student & Coach Profile Components** (`SYSTEM/src/components/studentProfile/StudentProfileComponents.js`, `SYSTEM/src/components/CoachProfileSection.js`, `SYSTEM/src/utils/profileSelfService.js`, `SYSTEM/src/components/AnthemDynamicIsland.js`).
+- [x] **Floating Dark Rounded Sidebar** (`SYSTEM/src/components/Sidebar.js`, `shell-redesign.css`) — desktop floating dark rounded rail (`#1C1C1F` light / `#121214` dark), mobile bottom pill bar & slide-out drawer.
+- [x] **Top Header, Command Palette & User/Theme/View-As Dropdowns** (`SYSTEM/src/components/TopHeader.js`, `SYSTEM/src/utils/uiSystem.js`) — Light / Dark / System segmented selector.
+- [x] **Core UI Primitives** (`SYSTEM/src/styles/tokens.css`, `SYSTEM/src/styles/shell-redesign.css`, `SYSTEM/src/styles/portal-profile.css`):
+  - [x] Buttons (primary `action-bg`/`action-text`, secondary, ghost, danger, icon — hover/pressed/focus-visible/disabled, `>= 40px` height)
+  - [x] Inputs, textareas, selects, date pickers (`14px` radius, `>= 40px` height, error states)
+  - [x] Segmented controls (black active pill in light, white in dark)
+  - [x] Stat pills (round icon, small label, tabular value) & Feature Metric Cards (warm/green mesh gradient, max 2 on Dashboard)
+  - [x] List rows (`18px` radius, round dark icon, title, meta line, status dot + text label, thin progress bar, chevron)
+  - [x] Tables (flat token headers, `>= 13px` text, responsive scroll)
+  - [x] Badges, chips, modals, drawers, skeletons, empty & error states
+- [x] **Shared Analytics & Charts** (`DashboardView.js`, `ClassScheduleCalendar.js`, `BranchLocationMap.js`) — tall rounded bar tracks, highlighted bar in `action-bg`, enlarged calendar, free 3D MapLibre map.
+- [x] **Shared Student & Coach Profile Components** (`StudentPortalView.js`, `CoachPortalView.js`, `CoachProfileSection.js`, `CoachPublicProfileModal.js`, `AnthemDynamicIsland.js`).
 
 ---
 

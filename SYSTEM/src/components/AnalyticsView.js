@@ -125,7 +125,7 @@ export function renderAnalytics(container, store) {
             font-weight: 900;
             letter-spacing: -0.02em;
             margin: 2px 0;
-            font-family: 'Cinzel', 'Times New Roman', serif;
+            font-family: var(--font-sans);
           }
           .analytics-card-footer {
             display: flex;
@@ -570,7 +570,7 @@ export function renderAnalytics(container, store) {
             </div>
             <div style="min-width: 0;">
               <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0;">
-                <h2 style="font-size: 1.45rem; font-weight: 800; color: var(--text, #0f172a); margin: 0; font-family: 'Cinzel', serif; min-width: 0;">Business Analytics &amp; Intelligence</h2>
+                <h2 style="font-size: 28px; font-weight: 500; color: var(--text-primary); margin: 0; font-family: var(--font-sans); letter-spacing: -0.025em; min-width: 0;">Business analytics &amp; intelligence</h2>
                 <span style="font-size: 0.70rem; font-weight: 800; background: rgba(37, 99, 235, 0.1); color: #2563eb; border: 1px solid rgba(37, 99, 235, 0.25); padding: 2px 8px; border-radius: 6px; flex-shrink: 0;">Executive Audit</span>
               </div>
               <p style="font-size: 0.82rem; color: var(--text-muted, #64748b); margin: 2px 0 0 0;">Real-time sales velocity, product margins, inventory valuation &amp; revenue performance.</p>
@@ -680,7 +680,7 @@ export function renderAnalytics(container, store) {
         <div class="analytics-breakdown-grid" style="display: grid; grid-template-columns: 1.2fr 1fr; gap: 1.25rem; margin-bottom: 1.5rem;">
           <!-- Category Sales Breakdown -->
           <div class="erp-card" style="background: var(--bg-surface, #ffffff); border: 1px solid var(--border, #e2e8f0); border-radius: 12px; padding: 1.25rem;">
-            <h3 style="font-size: 0.95rem; margin-bottom: 1rem; color: var(--text, #0f172a); font-family: 'Cinzel', serif;">Revenue Breakdown by Category</h3>
+            <h3 style="font-size: 16px; margin-bottom: 1rem; color: var(--text-primary); font-family: var(--font-sans); font-weight: 600;">Revenue breakdown by category</h3>
             <div style="display: flex; flex-direction: column; gap: 0.85rem;">
               ${Object.entries(categoryRevenue).map(([cat, rev]) => {
                 const pct = totalRevenue > 0 ? Math.round((rev / totalRevenue) * 100) : 0;
@@ -709,7 +709,7 @@ export function renderAnalytics(container, store) {
 
           <!-- Quick Analytics Highlights -->
           <div class="erp-card" style="background: var(--bg-surface, #ffffff); border: 1px solid var(--border, #e2e8f0); border-radius: 12px; padding: 1.25rem; display: flex; flex-direction: column; justify-content: space-between;">
-            <h3 style="font-size: 0.95rem; margin-bottom: 1rem; color: var(--text, #0f172a); font-family: 'Cinzel', serif;">Financial Health Summary</h3>
+            <h3 style="font-size: 16px; margin-bottom: 1rem; color: var(--text-primary); font-family: var(--font-sans); font-weight: 600;">Financial health summary</h3>
             
             <div style="display: flex; flex-direction: column; gap: 1rem;">
               <div class="stat-divider" style="display: flex; justify-content: space-between; padding-bottom: 0.6rem; border-bottom: 1px solid var(--border, #f1f5fa);">
@@ -750,7 +750,7 @@ export function renderAnalytics(container, store) {
         <div class="erp-card" style="padding: 0; overflow: hidden; background: var(--bg-surface, #ffffff); border: 1px solid var(--border, #e2e8f0); border-radius: 12px; margin-bottom: 1.5rem;">
           <div class="erp-card-header stat-divider" style="padding: 0.75rem 1rem; border-bottom: 1px solid var(--border, #f1f5fa); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
             <div style="display: flex; align-items: center; gap: 8px;">
-              <h3 style="font-size: 0.90rem; color: var(--text, #0f172a); font-family: 'Cinzel', serif; margin: 0; font-weight: 800;">Product Sales Velocity &amp; Contribution</h3>
+              <h3 style="font-size: 16px; color: var(--text-primary); font-family: var(--font-sans); margin: 0; font-weight: 600;">Product sales velocity &amp; contribution</h3>
               <span style="font-size: 0.68rem; font-weight: 700; background: rgba(37, 99, 235, 0.1); color: #2563eb; border: 1px solid rgba(37, 99, 235, 0.25); padding: 1px 7px; border-radius: 4px;">Top Performing</span>
             </div>
             <span style="font-size: 0.72rem; color: var(--text-muted, #64748b);">Ranked by Units Sold • ${productList.length} Products</span>

@@ -299,8 +299,9 @@ export function renderNcuShoppingView(container, store) {
         justify-content: space-between;
         border-radius: 24px;
         padding: 22px 20px 18px;
-        background: linear-gradient(155deg, #c4b5fd 0%, #a78bfa 45%, #7c3aed 100%);
-        color: #0f172a;
+        background: var(--surface-raised);
+        border: 1px solid var(--border);
+        color: var(--text-primary);
         box-shadow: 0 14px 34px -10px rgba(109, 40, 217, 0.35);
         min-height: 360px;
         position: relative;
@@ -338,9 +339,9 @@ export function renderNcuShoppingView(container, store) {
         white-space: nowrap;
       }
       .ncu-shop-chip.is-active {
-        background: #0f172a;
-        color: #ffffff;
-        border-color: #0f172a;
+        background: var(--action-bg);
+        color: var(--action-text);
+        border-color: var(--action-bg);
       }
       [data-theme="dark"] .ncu-shop-chip.is-active {
         background: #10b981;

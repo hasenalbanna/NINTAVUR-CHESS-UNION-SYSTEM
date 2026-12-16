@@ -522,7 +522,7 @@ export function renderQuotationsView(container, store) {
 
               <!-- Executive Card Brand Badge -->
               <div style="text-align: right;">
-                <span class="card-brand-title" style="font-family: 'Cinzel', 'Times New Roman', Georgia, serif; font-size: 0.88rem; font-weight: 900; letter-spacing: 1.5px; text-transform: uppercase; color: #fffdf0; display: block; line-height: 1.1;">NINTAVUR CHESS UNION</span>
+                <span class="card-brand-title" style="font-family: var(--font-sans); font-variant-numeric: tabular-nums; font-size: 0.88rem; font-weight: 900; letter-spacing: 1.5px; text-transform: uppercase; color: #fffdf0; display: block; line-height: 1.1;">NINTAVUR CHESS UNION</span>
                 <span class="card-brand-subtitle" style="font-size: 0.52rem; font-weight: 800; letter-spacing: 4px; color: #fae17d; text-transform: uppercase; display: block; margin-top: 2px;">PLATINUM PIPELINE</span>
               </div>
             </div>
@@ -533,7 +533,7 @@ export function renderQuotationsView(container, store) {
                 <span class="card-kpi-subhead" style="font-size: 0.68rem; color: #fef08a; font-weight: 800; text-transform: uppercase; letter-spacing: 1.5px;">Pending Approval Pipeline</span>
                 <span class="card-kpi-year" style="font-size: 0.72rem; letter-spacing: 3px; color: #fef08a; font-weight: 800;">&bull;&bull;&bull;&bull; 2026</span>
               </div>
-              <div class="card-kpi-amount" style="font-size: 1.85rem; font-weight: 900; color: #ffffff; letter-spacing: -0.01em; margin: 0.15rem 0; font-family: 'Cinzel', 'Times New Roman', Georgia, serif; line-height: 1.15;">
+              <div class="card-kpi-amount" style="font-size: 1.85rem; font-weight: 900; color: #ffffff; letter-spacing: -0.01em; margin: 0.15rem 0; font-family: var(--font-sans); font-variant-numeric: tabular-nums; line-height: 1.15;">
                 Rs. ${Math.floor(pendingValue).toLocaleString('en-US')}<span style="font-size: 1.15rem; opacity: 0.75; font-weight: 700;">.${(pendingValue % 1).toFixed(2).split('.')[1]}</span>
               </div>
             </div>
@@ -570,7 +570,7 @@ export function renderQuotationsView(container, store) {
             <!-- Content Info -->
             <div style="margin-top: 0.5rem; position: relative; z-index: 2;">
               <div style="font-size: 0.74rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Conversion to Invoices</div>
-              <div style="font-size: 1.85rem; font-weight: 900; color: #0f172a; line-height: 1.15; margin: 0.15rem 0; font-family: 'Cinzel', system-ui, sans-serif;">${conversionRate}%</div>
+              <div style="font-size: 1.85rem; font-weight: 900; font-family: var(--font-sans); font-variant-numeric: tabular-nums; color: var(--text-primary);">${conversionRate}%</div>
               <div style="display: flex; align-items: center; gap: 5px; font-size: 0.73rem; color: #94a3b8; font-weight: 700;">
                 <span style="width: 6px; height: 6px; border-radius: 50%; background: #94a3b8; display: inline-block;"></span>
                 <span>Billed Directly to Sales Revenue</span>

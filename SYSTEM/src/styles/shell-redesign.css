@@ -219,4 +219,139 @@
   border-radius: var(--radius-pill);
   font-family: var(--font-sans);
   font-weight: 600;
+  font-size: 13px;
+}
+
+/* 5. Unified Flat Token Layer for All ERP / DS Pages (Excludes White A4 Print/Invoice Templates) */
+.erp-viewport .erp-card:not(.print-sheet):not(.invoice-sheet),
+.erp-viewport .ds-kpi {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: none;
+  color: var(--text-primary);
+}
+
+.erp-viewport .ds-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.erp-viewport .ds-tab {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition);
+}
+
+.erp-viewport .ds-tab:hover {
+  color: var(--text-primary);
+}
+
+.erp-viewport .ds-tab.is-active {
+  background: var(--action-bg);
+  color: var(--action-text);
+}
+
+.erp-viewport .erp-input,
+.erp-viewport .erp-select,
+.erp-viewport .input {
+  min-height: 40px;
+  background: var(--input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-input);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+}
+
+.erp-viewport .erp-btn {
+  min-height: 40px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.erp-viewport .erp-btn-primary {
+  background: var(--action-bg);
+  color: var(--action-text);
+  border: 1px solid var(--action-bg);
+}
+
+.erp-viewport .erp-btn-outline {
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+}
+
+.erp-viewport table:not(.excel-invoice-table):not(.print-table) th {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text-secondary);
+  background: var(--surface-raised);
+  border-bottom: 1px solid var(--border);
+}
+
+.erp-viewport table:not(.excel-invoice-table):not(.print-table) td {
+  font-size: 13.5px;
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--border);
+}
+
+.erp-viewport .ds-caption {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* 6. Unify Modals, Popovers, Toasts, Settings & Portal Hub Cards to Flat Tokens */
+.ds-modal,
+.erp-modal-card,
+.NCU-modal-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-float);
+}
+
+.erp-viewport .NCU-tourn-card,
+.erp-viewport .tourn-glass-card {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-card) !important;
+  color: var(--text-primary) !important;
+  box-shadow: none !important;
+}
+
+.erp-viewport .ds-stat-card,
+.erp-viewport .kpi-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  color: var(--text-primary);
+  box-shadow: none;
+}
+
+.erp-viewport button,
+.erp-viewport input,
+.erp-viewport select,
+.erp-viewport textarea {
+  font-family: var(--font-sans);
 }

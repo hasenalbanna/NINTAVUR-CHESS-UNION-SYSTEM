@@ -194,7 +194,7 @@ export function renderPaymentHistoryView(container, store) {
                 </span>
               </div>
               <div style="font-size: 0.76rem; color: var(--ds-text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; margin-top: 0.65rem;">Total Bank Transfers</div>
-              <div style="font-size: 1.85rem; font-weight: 900; color: var(--ds-text); margin: 0.15rem 0; font-family: 'Cinzel', monospace;">
+              <div style="font-size: 1.85rem; font-weight: 900; color: var(--ds-text); margin: 0.15rem 0; font-family: var(--font-sans); font-variant-numeric: tabular-nums;">
                 Rs. ${stats.totalBank.toLocaleString('en-US', { minimumFractionDigits: 2 })}
               </div>
               <div style="font-size: 0.72rem; color: var(--ds-text-muted); font-weight: 600;">Account &amp; electronic clearing</div>
@@ -230,7 +230,7 @@ export function renderPaymentHistoryView(container, store) {
 
               <!-- Executive Card Brand Badge -->
               <div style="text-align: right;">
-                <span class="card-brand-title" style="font-family: 'Cinzel', 'Times New Roman', Georgia, serif; font-size: 0.68rem; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; color: #fffdf0; display: block; line-height: 1.15;">NINTAVUR CHESS UNION</span>
+                <span class="card-brand-title" style="font-family: var(--font-sans); font-variant-numeric: tabular-nums; font-size: 0.68rem; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; color: #fffdf0; display: block; line-height: 1.15;">NINTAVUR CHESS UNION</span>
                 <span class="card-brand-subtitle" style="font-size: 0.52rem; font-weight: 800; letter-spacing: 4px; color: #fae17d; text-transform: uppercase; display: block; margin-top: 2px;">PLATINUM TREASURY</span>
               </div>
             </div>
@@ -241,7 +241,7 @@ export function renderPaymentHistoryView(container, store) {
                 <span class="card-kpi-subhead" style="font-size: 0.68rem; color: #fef08a; font-weight: 800; text-transform: uppercase; letter-spacing: 1.5px;">Total Cash in Hand</span>
                 <span class="card-kpi-year" style="font-size: 0.72rem; letter-spacing: 3px; color: #fef08a; font-weight: 800;">&bull;&bull;&bull;&bull; 2026</span>
               </div>
-              <div class="card-kpi-amount" style="font-size: 1.85rem; font-weight: 900; color: #ffffff; letter-spacing: -0.01em; margin: 0.15rem 0; font-family: 'Cinzel', 'Times New Roman', Georgia, serif; line-height: 1.15;">
+              <div class="card-kpi-amount" style="font-size: 1.85rem; font-weight: 900; color: #ffffff; letter-spacing: -0.01em; margin: 0.15rem 0; font-family: var(--font-sans); font-variant-numeric: tabular-nums; line-height: 1.15;">
                 Rs. ${stats.totalCash.toLocaleString('en-US', { minimumFractionDigits: 2 })}
               </div>
             </div>
@@ -279,7 +279,7 @@ export function renderPaymentHistoryView(container, store) {
                 </span>
               </div>
               <div style="font-size: 0.76rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; margin-top: 0.65rem;">Remaining Receivables</div>
-              <div style="font-size: 1.85rem; font-weight: 900; color: ${stats.totalOutstanding > 0 ? '#dc2626' : '#059669'}; margin: 0.15rem 0; font-family: 'Cinzel', monospace;">
+              <div style="font-size: 1.85rem; font-weight: 900; color: ${stats.totalOutstanding > 0 ? '#dc2626' : '#059669'}; margin: 0.15rem 0; font-family: var(--font-sans); font-variant-numeric: tabular-nums;">
                 Rs. ${stats.totalOutstanding.toLocaleString('en-US', { minimumFractionDigits: 2 })}
               </div>
               <div style="font-size: 0.72rem; color: ${stats.totalOutstanding > 0 ? '#dc2626' : '#10b981'}; font-weight: 600;">
@@ -303,7 +303,7 @@ export function renderPaymentHistoryView(container, store) {
                 </span>
               </div>
               <div style="font-size: 0.76rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; margin-top: 0.65rem;">Today's Collections</div>
-              <div style="font-size: 1.85rem; font-weight: 900; color: #065f46; margin: 0.15rem 0; font-family: 'Cinzel', monospace;">
+              <div style="font-size: 1.85rem; font-weight: 900; color: #065f46; margin: 0.15rem 0; font-family: var(--font-sans); font-variant-numeric: tabular-nums;">
                 Rs. ${stats.totalCollectedToday.toLocaleString('en-US', { minimumFractionDigits: 2 })}
               </div>
               <div style="font-size: 0.72rem; color: #10b981; font-weight: 600;">Real-time counter receipts</div>

@@ -183,7 +183,7 @@ export function renderExpensesView(container, store) {
           <div class="ds-caption" style="margin-top:2px;">${filteredExpenses.length} ${filteredExpenses.length === 1 ? 'item' : 'items'} · All-Time: ${escapeHtml(formatCurrency(totalExpensesAll, cur))}</div>
         </div>
 
-        <div class="ds-card" style="padding:14px 16px;border-left:4px solid ${activeNetBalance >= 0 ? '#2563eb' : '#dc2626'};background:${activeNetBalance >= 0 ? 'linear-gradient(135deg,rgba(37,99,235,0.08),rgba(16,185,129,0.06))' : 'rgba(220,38,38,0.08)'};">
+        <div class="ui-card" style="padding:16px 18px;border-left:4px solid ${activeNetBalance >= 0 ? 'var(--success)' : 'var(--danger)'};">
           <div class="ds-caption" style="font-weight:800;">Net Remaining Balance</div>
           <div class="ds-num" style="font-size:23px;font-weight:900;color:${activeNetBalance >= 0 ? 'var(--ds-accent)' : '#dc2626'};margin-top:4px;">${escapeHtml(formatCurrency(activeNetBalance, cur))}</div>
           <div class="ds-caption" style="margin-top:2px;">Earned Money − Expenses</div>
