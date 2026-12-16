@@ -89,8 +89,8 @@ const SKY_FRAG = `
   }
 `;
 
-const HORSE_HOME_POS = new THREE.Vector3(HQ_X, 0.44, HQ_Z + 19.5);
-const HORSE_HOME_YAW = Math.PI; // Facing -Z into the Palace lobby
+const HORSE_HOME_POS = new THREE.Vector3(HQ_X, 0.08, HQ_Z + 37.5);
+const HORSE_HOME_YAW = Math.PI; // Facing -Z toward the Versailles Golden Gate & Palace
 
 export class CampusScene {
   constructor(host, handlers = {}) {
@@ -120,8 +120,9 @@ export class CampusScene {
     this._horseSteer = { forward: false, back: false, left: false, right: false };
     this._horseCurve = new THREE.CatmullRomCurve3(
       [
-        new THREE.Vector3(HQ_X + 0, 0.44, HQ_Z + 30.5),
-        new THREE.Vector3(HQ_X + 0, 0.44, HQ_Z + 19.0),
+        new THREE.Vector3(HQ_X + 0, 0.08, HQ_Z + 37.5),
+        new THREE.Vector3(HQ_X + 0, 0.25, HQ_Z + 28.0),
+        new THREE.Vector3(HQ_X + 0, 0.44, HQ_Z + 18.5),
         new THREE.Vector3(HQ_X + 0, 0.44, HQ_Z + 11.2),
         new THREE.Vector3(HQ_X + 12.6, 0.44, HQ_Z + 9.2),
         new THREE.Vector3(HQ_X + 12.6, 0.44, HQ_Z - 14.5),
@@ -129,7 +130,7 @@ export class CampusScene {
         new THREE.Vector3(HQ_X - 12.6, 0.44, HQ_Z - 14.5),
         new THREE.Vector3(HQ_X - 12.6, 0.44, HQ_Z + 9.2),
         new THREE.Vector3(HQ_X + 0, 0.44, HQ_Z + 11.2),
-        new THREE.Vector3(HQ_X + 0, 0.44, HQ_Z + 22.5)
+        new THREE.Vector3(HQ_X + 0, 0.25, HQ_Z + 27.0)
       ],
       true,
       'catmullrom',
@@ -194,10 +195,11 @@ export class CampusScene {
     this._hq = createHeadquartersBuilding({ maxAnisotropy: this._maxAnisotropy });
     this.scene.add(this._hq.group);
 
-    // Interactive Rideable 3D Royal Horse standing in the Palace Lobby
+    // Interactive Rideable 3D Royal Horse prominently standing in front of the Versailles Gate
     this._horse = createPalaceHorse();
     this._horse.group.position.copy(HORSE_HOME_POS);
     this._horse.group.rotation.y = HORSE_HOME_YAW;
+    this._horse.group.scale.setScalar(1.38);
     this.scene.add(this._horse.group);
 
     this._onResize = () => {
@@ -532,7 +534,7 @@ export class CampusScene {
     if (this._ridingHorse) return;
     this._ridingHorse = true;
     this._horseAutoTour = true;
-    this._horseTourT = 0.08;
+    this._horseTourT = 0.0;
     this._fly = null;
     this.controls.enabled = false;
     if (this._horse?.prompt) this._horse.prompt.visible = false;

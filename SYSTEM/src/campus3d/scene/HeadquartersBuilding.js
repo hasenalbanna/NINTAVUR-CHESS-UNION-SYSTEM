@@ -17,7 +17,7 @@ export const HQ_X = 0;
 export const HQ_Z = 0;
 export const SAFA_X = 0;
 export const SAFA_Z = -48;
-export const HQ_VIEW = { pos: [0, 54, 58], target: [0, 1.5, -8] };
+export const HQ_VIEW = { pos: [0, 52, 66], target: [0, 1.5, -2] };
 export const COUNCIL_VIEW = { pos: [0, 16, 17], target: [0, 2.0, -3] };
 export const SAFA_VIEW = { pos: [0, 36, -6], target: [0, 1.2, -48] };
 
