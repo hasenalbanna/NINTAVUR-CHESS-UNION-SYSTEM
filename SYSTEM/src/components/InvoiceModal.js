@@ -1049,8 +1049,10 @@ export function renderBetaInvoiceHtml(order, store, activeTemplate, options = {}
         if (th.innerHTML.includes('Discount Price')) {
           th.innerHTML = th.innerHTML.replace(/Discount\s*Price/gi, 'Discount Amount');
         }
-        if (txt === 'Amount (LKR)' || txt === 'Amount' || txt === 'Sub Total (LKR)' || txt === 'Sub Total') {
-          th.textContent = 'Line Total (LKR)';
+        if (/Sub\s*Total/i.test(th.textContent || '') || txt === 'Amount (LKR)' || txt === 'Amount') {
+          th.innerHTML = th.innerHTML.includes('Sub')
+            ? th.innerHTML.replace(/Sub\s*Total/gi, 'Line Total')
+            : 'Line Total (LKR)';
         }
       });
 
