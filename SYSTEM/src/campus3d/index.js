@@ -6,7 +6,7 @@ import { CampusScene } from './scene/CampusScene.js';
 import { createCampusUI } from './components/CampusUI.js';
 import { isWebGLAvailable } from './utils/three-helpers.js';
 
-export function mountCampus3D(root, store, onNavigate) {
+export function mountCampus3D(root, store, onNavigate, options = {}) {
   if (!root) return () => {};
 
   let sig = '';
@@ -24,6 +24,7 @@ export function mountCampus3D(root, store, onNavigate) {
   }
 
   const ui = createCampusUI(root, {
+    autoMobileLandscape: Boolean(options?.autoMobileLandscape),
     onView: (v) => {
       if (scene) scene.setViewPreset(v);
     },
@@ -50,6 +51,12 @@ export function mountCampus3D(root, store, onNavigate) {
     },
     onStopHorseRide: () => {
       if (scene) scene.stopHorseRide();
+    },
+    onHorseJoystick: (jx, jy) => {
+      if (scene) scene.setHorseJoystick(jx, jy);
+    },
+    onCssLandscape: (enabled) => {
+      if (scene) scene.setCssLandscape(enabled);
     },
     onHorseSteer: (dir, pressed) => {
       if (scene) scene.setHorseSteer(dir, pressed);

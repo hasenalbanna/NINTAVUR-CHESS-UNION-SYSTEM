@@ -168,7 +168,7 @@ export class CampusScene {
     this._initialFramed = false;
     this._awakeUntil = performance.now() + 1200;
 
-    // Horse ride state (supports ground trot + Pegasus Flying mode!)
+    // Horse ride state (supports ground trot, Pegasus Flying, 360 joystick & swipe look!)
     this._ridingHorse = false;
     this._horseFlying = false;
     this._horseFlyAlt = 0;
@@ -176,6 +176,11 @@ export class CampusScene {
     this._horseTourT = 0;
     this._horsePhase = 0;
     this._horseYaw = HORSE_HOME_YAW;
+    this._rideCamYaw = HORSE_HOME_YAW;
+    this._rideCamPitch = 0.28;
+    this._lastLookSwipeAt = 0;
+    this._cssLandscape = false;
+    this._horseJoy = { x: 0, y: 0 };
     this._horseSteer = { forward: false, back: false, left: false, right: false };
     this._horseStopName = '';
     this._horseCurve = new THREE.CatmullRomCurve3(
@@ -220,7 +225,8 @@ export class CampusScene {
 
     const w = host.clientWidth || 960;
     const hgt = host.clientHeight || 620;
-    if (w < 720) this._lowQuality = true;
+    const isCoarseTouch = typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)')?.matches || ('ontouchstart' in window));
+    if (w < 720 || isCoarseTouch) this._lowQuality = true;
 
     const initTheme = typeof document !== 'undefined'
       ? (document.documentElement.getAttribute('data-theme') || 'dark')
@@ -230,9 +236,10 @@ export class CampusScene {
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this._lowQuality,
       alpha: false,
+      stencil: false,
       powerPreference: 'high-performance'
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this._lowQuality ? 1.0 : 1.25));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this._lowQuality ? 1.0 : 1.35));
     this.renderer.setSize(w, hgt);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = TIME_PRESETS[this._timeMode].exposure;
@@ -240,7 +247,7 @@ export class CampusScene {
     host.appendChild(this.renderer.domElement);
     this.renderer.domElement.style.cssText = 'display:block;width:100%;height:100%;outline:none;touch-action:none;';
 
-    this._maxAnisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 4);
+    this._maxAnisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy() || 2);
 
     const p = TIME_PRESETS[this._timeMode];
     this.scene = new THREE.Scene();
@@ -253,8 +260,10 @@ export class CampusScene {
     this.controls.target.set(...HQ_VIEW.target);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.09;
+    this.controls.rotateSpeed = this._lowQuality ? 1.05 : 0.9;
     this.controls.screenSpacePanning = true;
-    this.controls.maxPolarAngle = Math.PI / 2 - 0.025;
+    this.controls.minPolarAngle = 0.08;
+    this.controls.maxPolarAngle = Math.PI / 2 - 0.02;
     this.controls.minDistance = 5;
     this.controls.maxDistance = 210;
     this.controls.autoRotate = false;
@@ -343,20 +352,38 @@ export class CampusScene {
     const el = this.renderer.domElement;
     this._isDragging = false;
     this._down = null;
+    this._lookLast = null;
+    this._lookPointerId = null;
     this._pendingMove = null;
     this._moveRaf = null;
 
     this._onDown = (e) => {
-      this._down = { x: e.clientX, y: e.clientY };
+      this._down = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
+      if (this._ridingHorse && this._lookPointerId === null) {
+        this._lookPointerId = e.pointerId;
+        this._lookLast = { x: e.clientX, y: e.clientY };
+      }
       this.wake(2000);
     };
     this._onMove = (e) => {
+      if (this._ridingHorse && this._lookPointerId === e.pointerId && this._lookLast) {
+        const dxRaw = e.clientX - this._lookLast.x;
+        const dyRaw = e.clientY - this._lookLast.y;
+        this._lookLast = { x: e.clientX, y: e.clientY };
+        const dx = this._cssLandscape ? dyRaw : dxRaw;
+        const dy = this._cssLandscape ? -dxRaw : dyRaw;
+        if (Math.hypot(dxRaw, dyRaw) > 0) {
+          this._isDragging = true;
+          this.adjustRideLook(dx, dy);
+        }
+        return;
+      }
       if (this._down && Math.hypot(e.clientX - this._down.x, e.clientY - this._down.y) >= 6) {
         this._isDragging = true;
         this.wake(1200);
         return;
       }
-      if (this._isDragging) return;
+      if (this._isDragging || e.pointerType === 'touch') return;
       this._pendingMove = { clientX: e.clientX, clientY: e.clientY };
       if (!this._moveRaf) {
         this._moveRaf = requestAnimationFrame(() => {
@@ -369,11 +396,17 @@ export class CampusScene {
       }
     };
     this._onUp = (e) => {
-      if (this._down && Math.hypot(e.clientX - this._down.x, e.clientY - this._down.y) < 6) {
+      if (this._lookPointerId === e.pointerId) {
+        this._lookPointerId = null;
+        this._lookLast = null;
+      }
+      if (this._down && e.pointerId === this._down.pointerId && Math.hypot(e.clientX - this._down.x, e.clientY - this._down.y) < 6) {
         this._pointerClick(e);
       }
-      this._down = null;
-      this._isDragging = false;
+      if (!this._down || e.pointerId === this._down.pointerId) {
+        this._down = null;
+        this._isDragging = false;
+      }
       this.wake(1000);
     };
     this._onWheel = () => this.wake(1200);
@@ -643,28 +676,54 @@ export class CampusScene {
       this.staticGroup.add(partyBulbInst, partyHaloInst);
     }
 
-    // Gentle Falling Winter Snowflakes (500 soft white particles)
-    const snowCount = 500;
+    // GPU-driven Falling Winter Snowflakes (0% CPU particle update per frame!)
+    const snowCount = this._lowQuality ? 180 : 320;
     const snowPositions = new Float32Array(snowCount * 3);
     for (let i = 0; i < snowCount; i++) {
       snowPositions[i * 3] = (Math.random() - 0.5) * 190;
-      snowPositions[i * 3 + 1] = 2 + Math.random() * 58;
+      snowPositions[i * 3 + 1] = 0.6 + Math.random() * 57.4;
       snowPositions[i * 3 + 2] = (Math.random() - 0.5) * 180 - 15;
     }
     const snowGeo = new THREE.BufferGeometry();
     snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
+    this._snowUniforms = {
+      uTime: { value: 0 },
+      uOpacity: { value: isParty ? 0.72 : 0.85 },
+      uSize: { value: this._lowQuality ? 14.0 : 18.0 }
+    };
     const snowPts = new THREE.Points(
       snowGeo,
-      new THREE.PointsMaterial({
-        color: 0xffffff,
-        size: 0.65,
+      new THREE.ShaderMaterial({
+        uniforms: this._snowUniforms,
+        vertexShader: `
+          uniform float uTime;
+          uniform float uSize;
+          void main() {
+            vec3 pos = position;
+            pos.y = 0.6 + mod(position.y - uTime * 3.6 - 0.6, 57.4);
+            vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+            gl_PointSize = clamp(uSize * (12.0 / max(1.0, -mvPosition.z)), 1.5, 5.5);
+            gl_Position = projectionMatrix * mvPosition;
+          }
+        `,
+        fragmentShader: `
+          uniform float uOpacity;
+          void main() {
+            float d = length(gl_PointCoord - vec2(0.5));
+            if (d > 0.5) discard;
+            gl_FragColor = vec4(1.0, 1.0, 1.0, uOpacity * (1.0 - d * 1.6));
+          }
+        `,
         transparent: true,
-        opacity: isParty ? 0.72 : 0.85,
         depthWrite: false
       })
     );
     this._snowPoints = snowPts;
     this.staticGroup.add(snowPts);
+
+    // Freeze static world matrices so Three.js skips redundant tree traversals each frame
+    this.staticGroup.updateMatrixWorld(true);
+    this.staticGroup.traverse((o) => { o.matrixAutoUpdate = false; });
   }
 
   setTimeOfDay(mode) {
@@ -765,6 +824,10 @@ export class CampusScene {
       this._initialFramed = true;
       this.setViewPreset('campus', true);
     }
+
+    // Freeze populated room/people matrices so rendering uses 0% tree-traversal CPU
+    this.dataGroup.updateMatrixWorld(true);
+    this.dataGroup.traverse((o) => { o.matrixAutoUpdate = false; });
   }
 
   // ---------- Interactive Horse Riding Controller ----------
@@ -774,11 +837,15 @@ export class CampusScene {
     this._ridingHorse = true;
     this._horseAutoTour = true;
     this._horseTourT = 0.0;
+    this._horseJoy = { x: 0, y: 0 };
+    this._rideCamYaw = this._horseYaw;
+    this._rideCamPitch = 0.26;
+    this._lastLookSwipeAt = 0;
     this._fly = null;
     this.controls.enabled = false;
     if (this._horse?.prompt) this._horse.prompt.visible = false;
     if (this._horse?.ring) this._horse.ring.visible = false;
-    if (this.h.onHorseRideChange) this.h.onHorseRideChange(true, this._horseAutoTour);
+    if (this.h.onHorseRideChange) this.h.onHorseRideChange(true, this._horseAutoTour, this._horseFlying);
     this.wake(2000);
   }
 
@@ -787,6 +854,7 @@ export class CampusScene {
     this._ridingHorse = false;
     this._horseFlying = false;
     this._horseFlyAlt = 0;
+    this._horseJoy = { x: 0, y: 0 };
     this._horseSteer = { forward: false, back: false, left: false, right: false };
     this.controls.enabled = true;
     if (this._horse) {
@@ -797,6 +865,38 @@ export class CampusScene {
     }
     if (this.h.onHorseRideChange) this.h.onHorseRideChange(false, false, false);
     this.setViewPreset('campus', false);
+  }
+
+  setCssLandscape(enabled) {
+    this._cssLandscape = Boolean(enabled);
+    this.resize();
+    this.wake(600);
+  }
+
+  setHorseJoystick(jx, jy) {
+    const mag = Math.hypot(jx, jy);
+    if (mag > 0.08) {
+      if (!this._ridingHorse) this.startHorseRide();
+      if (this._horseAutoTour) {
+        this._horseAutoTour = false;
+        if (this.h.onHorseRideChange) this.h.onHorseRideChange(true, false, this._horseFlying);
+      }
+      const scale = mag > 1 ? 1 / mag : 1;
+      this._horseJoy.x = jx * scale;
+      this._horseJoy.y = jy * scale;
+      this.wake(1500);
+    } else {
+      this._horseJoy.x = 0;
+      this._horseJoy.y = 0;
+    }
+  }
+
+  adjustRideLook(dx, dy) {
+    if (!this._ridingHorse) return;
+    this._rideCamYaw -= dx * 0.0062;
+    this._rideCamPitch = THREE.MathUtils.clamp(this._rideCamPitch + dy * 0.0055, -0.45, 1.05);
+    this._lastLookSwipeAt = performance.now();
+    this.wake(1500);
   }
 
   toggleHorseFly() {
@@ -819,15 +919,16 @@ export class CampusScene {
     if (control === 'auto') {
       if (!this._ridingHorse) this.startHorseRide();
       this._horseAutoTour = true;
+      this._horseJoy = { x: 0, y: 0 };
       this._horseSteer = { forward: false, back: false, left: false, right: false };
-      if (this.h.onHorseRideChange) this.h.onHorseRideChange(true, true);
+      if (this.h.onHorseRideChange) this.h.onHorseRideChange(true, true, this._horseFlying);
       return;
     }
     if (control in this._horseSteer) {
       if (pressed) {
         if (!this._ridingHorse) this.startHorseRide();
         this._horseAutoTour = false;
-        if (this.h.onHorseRideChange) this.h.onHorseRideChange(true, false);
+        if (this.h.onHorseRideChange) this.h.onHorseRideChange(true, false, this._horseFlying);
       }
       this._horseSteer[control] = Boolean(pressed);
     }
@@ -846,21 +947,65 @@ export class CampusScene {
       hg.position.z = pos.z;
       this._horseYaw = Math.atan2(ahead.x - pos.x, ahead.z - pos.z);
       hg.rotation.y = this._horseYaw;
+      if (performance.now() - this._lastLookSwipeAt > 1600) {
+        let diffCam = ((this._horseYaw - this._rideCamYaw + Math.PI) % (Math.PI * 2)) - Math.PI;
+        if (diffCam < -Math.PI) diffCam += Math.PI * 2;
+        this._rideCamYaw += diffCam * Math.min(1, dt * 3.0);
+      }
       speedFactor = 1.0;
     } else {
-      const turnSpeed = 2.05;
-      const moveSpeed = this._horseFlying ? 15.0 : 9.5;
-      if (this._horseSteer.left) this._horseYaw += turnSpeed * dt;
-      if (this._horseSteer.right) this._horseYaw -= turnSpeed * dt;
-      let dir = 0;
-      if (this._horseSteer.forward) dir += 1;
-      if (this._horseSteer.back) dir -= 0.65;
-      if (dir !== 0) {
-        const nx = hg.position.x + Math.sin(this._horseYaw) * moveSpeed * dir * dt;
-        const nz = hg.position.z + Math.cos(this._horseYaw) * moveSpeed * dir * dt;
+      const moveSpeed = this._horseFlying ? 16.0 : 10.5;
+      const jx = this._horseJoy.x;
+      const jy = this._horseJoy.y;
+      const jMag = Math.min(1, Math.hypot(jx, jy));
+
+      if (jMag > 0.08) {
+        // Camera-relative 360-degree analog circle joystick movement
+        const fwdX = Math.sin(this._rideCamYaw);
+        const fwdZ = Math.cos(this._rideCamYaw);
+        const rightX = -fwdZ;
+        const rightZ = fwdX;
+        const forwardInput = -jy; // Up drag = negative jy = forward
+        const mx = fwdX * forwardInput + rightX * jx;
+        const mz = fwdZ * forwardInput + rightZ * jx;
+        const targetYaw = Math.atan2(mx, mz);
+
+        let diff = ((targetYaw - this._horseYaw + Math.PI) % (Math.PI * 2)) - Math.PI;
+        if (diff < -Math.PI) diff += Math.PI * 2;
+        this._horseYaw += diff * Math.min(1, dt * 9.0);
+
+        const nx = hg.position.x + Math.sin(targetYaw) * moveSpeed * jMag * dt;
+        const nz = hg.position.z + Math.cos(targetYaw) * moveSpeed * jMag * dt;
         hg.position.x = THREE.MathUtils.clamp(nx, HQ_X - 78, HQ_X + 78);
         hg.position.z = THREE.MathUtils.clamp(nz, HQ_Z - 78, HQ_Z + 52);
-        speedFactor = Math.abs(dir);
+        speedFactor = jMag;
+
+        // Subtle camera gentle alignment when riding sideways unless finger-swiping recently
+        if (performance.now() - this._lastLookSwipeAt > 1400 && Math.abs(jx) > 0.12 && jy < 0.25) {
+          let cDiff = ((this._horseYaw - this._rideCamYaw + Math.PI) % (Math.PI * 2)) - Math.PI;
+          if (cDiff < -Math.PI) cDiff += Math.PI * 2;
+          this._rideCamYaw += cDiff * Math.min(1, dt * 0.85);
+        }
+      } else {
+        const turnSpeed = 2.05;
+        if (this._horseSteer.left) {
+          this._horseYaw += turnSpeed * dt;
+          if (performance.now() - this._lastLookSwipeAt > 1000) this._rideCamYaw += turnSpeed * dt;
+        }
+        if (this._horseSteer.right) {
+          this._horseYaw -= turnSpeed * dt;
+          if (performance.now() - this._lastLookSwipeAt > 1000) this._rideCamYaw -= turnSpeed * dt;
+        }
+        let dir = 0;
+        if (this._horseSteer.forward) dir += 1;
+        if (this._horseSteer.back) dir -= 0.65;
+        if (dir !== 0) {
+          const nx = hg.position.x + Math.sin(this._horseYaw) * moveSpeed * dir * dt;
+          const nz = hg.position.z + Math.cos(this._horseYaw) * moveSpeed * dir * dt;
+          hg.position.x = THREE.MathUtils.clamp(nx, HQ_X - 78, HQ_X + 78);
+          hg.position.z = THREE.MathUtils.clamp(nz, HQ_Z - 78, HQ_Z + 52);
+          speedFactor = Math.abs(dir);
+        }
       }
       hg.rotation.y = this._horseYaw;
     }
@@ -877,23 +1022,25 @@ export class CampusScene {
       this._horse.resetPose();
     }
 
-    // Smooth horseback / Pegasus rider camera trailing behind & above the saddle
-    const sinY = Math.sin(this._horseYaw);
-    const cosY = Math.cos(this._horseYaw);
-    const camBack = this._horseFlying ? 8.5 : 5.2;
-    const camUp = this._horseFlying ? 5.2 : 3.7;
+    // Orbitable trailing horseback / Pegasus rider camera (supports looking up/down & 360°!)
+    const dist = this._horseFlying ? 11.2 : 6.8;
+    const cosP = Math.cos(this._rideCamPitch);
+    const sinP = Math.sin(this._rideCamPitch);
+    const sinV = Math.sin(this._rideCamYaw);
+    const cosV = Math.cos(this._rideCamYaw);
+    const camHoriz = cosP * dist;
     const desiredCam = new THREE.Vector3(
-      hg.position.x - sinY * camBack,
-      hg.position.y + camUp,
-      hg.position.z - cosY * camBack
+      hg.position.x - sinV * camHoriz,
+      Math.max(1.25, hg.position.y + 1.9 + sinP * dist),
+      hg.position.z - cosV * camHoriz
     );
     const lookTarget = new THREE.Vector3(
-      hg.position.x + sinY * 12.5,
-      hg.position.y + (this._horseFlying ? 0.5 : 2.0),
-      hg.position.z + cosY * 12.5
+      hg.position.x + sinV * 6.5,
+      hg.position.y + 1.85 - sinP * 3.6,
+      hg.position.z + cosV * 6.5
     );
-    this.camera.position.lerp(desiredCam, Math.min(1, dt * 6.5));
-    this.controls.target.lerp(lookTarget, Math.min(1, dt * 8.0));
+    this.camera.position.lerp(desiredCam, Math.min(1, dt * 9.5));
+    this.controls.target.lerp(lookTarget, Math.min(1, dt * 11.0));
     this.camera.lookAt(this.controls.target);
 
     // Live Guided Tour Stop announcement based on horse position
@@ -1156,15 +1303,9 @@ export class CampusScene {
 
     const dt = Math.min(this._clock.getDelta(), 0.05);
 
-    // Gentle snow drift animation
-    if (this._snowPoints?.geometry?.attributes?.position) {
-      const attr = this._snowPoints.geometry.attributes.position;
-      const arr = attr.array;
-      for (let i = 0; i < arr.length; i += 3) {
-        arr[i + 1] -= dt * 3.8;
-        if (arr[i + 1] < 0.6) arr[i + 1] = 58;
-      }
-      attr.needsUpdate = true;
+    // Zero-CPU GPU snow drift uniform advance
+    if (this._snowUniforms?.uTime) {
+      this._snowUniforms.uTime.value += dt;
     }
 
     if (this._ridingHorse) {

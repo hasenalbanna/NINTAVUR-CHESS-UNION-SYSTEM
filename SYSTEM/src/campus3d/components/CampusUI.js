@@ -74,11 +74,34 @@ const CSS = `
 .c3-icon-btn{width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;background:rgba(28,28,31,0.88);backdrop-filter:blur(10px);border:1px solid rgba(244,244,246,0.14);border-radius:var(--radius-pill,9999px);color:var(--sidebar-text,#f4f4f6);cursor:pointer;transition:background var(--transition,180ms ease),color var(--transition,180ms ease)}
 .c3-icon-btn:hover{background:var(--sidebar-text,#f4f4f6);color:var(--sidebar,#121214)}
 
-/* Floating Horse Ride Controls */
-.c3-horse-bar{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:20;display:none;align-items:center;gap:8px;background:rgba(28,28,31,0.94);border:1px solid rgba(244,244,246,0.2);border-radius:var(--radius-pill,9999px);padding:7px 14px;box-shadow:var(--shadow-float);backdrop-filter:blur(12px)}
+/* Floating Horse Ride Controls & 360 Circle Joystick */
+.c3-horse-bar{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:20;display:none;align-items:center;gap:8px;background:rgba(18,20,28,0.88);border:1px solid rgba(255,255,255,0.2);border-radius:var(--radius-pill,9999px);padding:6px 12px;box-shadow:var(--shadow-float);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);max-width:calc(100% - 260px);white-space:nowrap}
 .c3-horse-bar.active{display:flex}
-.c3-steer-btn{width:34px;height:34px;border-radius:var(--radius-pill,9999px);border:1px solid rgba(244,244,246,0.2);background:rgba(244,244,246,0.08);color:var(--sidebar-text,#f4f4f6);font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;user-select:none;touch-action:none}
-.c3-steer-btn:active,.c3-steer-btn:hover{background:var(--sidebar-text,#f4f4f6);color:var(--sidebar,#121214)}
+
+.c3-joystick{position:absolute;left:18px;bottom:18px;z-index:24;width:112px;height:112px;border-radius:9999px;display:none;align-items:center;justify-content:center;background:radial-gradient(circle at 30% 30%,rgba(255,255,255,0.22),rgba(16,18,26,0.68));border:1.5px solid rgba(255,255,255,0.34);box-shadow:0 16px 36px rgba(0,0,0,0.48),inset 0 1px 0 rgba(255,255,255,0.4);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);touch-action:none;user-select:none}
+.c3-joystick.active{display:flex}
+.c3-joystick-ring{position:absolute;inset:12px;border-radius:9999px;border:1px dashed rgba(255,255,255,0.24);pointer-events:none}
+.c3-joystick-dot{width:44px;height:44px;border-radius:9999px;background:radial-gradient(circle at 35% 30%,#ffffff 0%,#e2e8f0 55%,#94a3b8 100%);border:2px solid rgba(255,255,255,0.92);box-shadow:0 8px 20px rgba(0,0,0,0.45),0 0 16px rgba(56,189,248,0.45);pointer-events:none;transform:translate3d(0,0,0);transition:transform 110ms ease-out}
+.c3-joystick.is-dragging .c3-joystick-dot{transition:none;background:radial-gradient(circle at 35% 30%,#ffffff 0%,#bae6fd 60%,#38bdf8 100%)}
+.c3-joystick-lbl{position:absolute;top:-20px;left:0;font-size:10.5px;font-weight:700;color:rgba(255,255,255,0.9);white-space:nowrap;text-shadow:0 1px 4px rgba(0,0,0,0.85);pointer-events:none}
+
+.c3-portrait-banner{display:none;position:absolute;top:64px;left:50%;transform:translateX(-50%);z-index:25;align-items:center;gap:8px;padding:7px 13px;border-radius:9999px;background:rgba(15,23,42,0.88);border:1px solid rgba(125,211,252,0.48);color:#f8fafc;font-size:12px;font-weight:700;box-shadow:0 10px 28px rgba(0,0,0,0.45);backdrop-filter:blur(12px);cursor:pointer;white-space:nowrap}
+@media (max-width:900px) and (orientation:portrait){
+  .c3:not(.is-css-landscape) .c3-portrait-banner{display:inline-flex}
+}
+
+.c3.is-css-landscape{
+  position:fixed !important;
+  top:50% !important;
+  left:50% !important;
+  width:100dvh !important;
+  height:100dvw !important;
+  transform:translate(-50%,-50%) rotate(90deg) !important;
+  z-index:99998 !important;
+  border-radius:0 !important;
+}
+.c3.is-css-landscape .c3-stage{border-radius:0 !important}
+
 .c3-fly-fab{position:absolute;right:14px;bottom:64px;z-index:22;display:inline-flex;align-items:center;gap:6px;padding:10px 16px;border-radius:var(--radius-pill,9999px);border:1px solid rgba(244,244,246,0.25);background:var(--sidebar,#1c1c1f);color:var(--sidebar-text,#f4f4f6);font-size:13px;font-weight:700;cursor:pointer;box-shadow:var(--shadow-float);transition:transform var(--transition,180ms ease),background var(--transition,180ms ease);touch-action:manipulation}
 .c3-fly-fab:hover,.c3-fly-fab:active{transform:scale(1.04)}
 .c3-fly-fab.flying{background:var(--sidebar-text,#f4f4f6);color:var(--sidebar,#121214)}
@@ -103,7 +126,7 @@ const CSS = `
 .c3-sec-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;background:rgba(244,244,246,0.08);color:var(--sidebar-text,#f4f4f6);border:1px solid rgba(244,244,246,0.16);border-radius:var(--radius-pill,9999px);padding:9px 12px;font-size:12.5px;font-weight:600;cursor:pointer}
 .c3-sec-btn:hover{background:rgba(244,244,246,0.16);color:#ffffff}
 
-@media (max-width:768px){
+@media (max-width:900px),(max-height:540px){
   .c3{height:100%;min-height:240px}
   .c3-hud-deck{top:8px;left:8px;right:8px}
   .c3-cockpit{padding:5px 6px;overflow-x:auto;scrollbar-width:none}
@@ -114,9 +137,13 @@ const CSS = `
   .c3-search{width:130px;height:28px;font-size:11px;padding-left:28px}
   .c3-drawer{top:auto;left:10px;right:10px;bottom:10px;width:auto;max-height:70%;transform:translateY(110%)}
   .c3-drawer.open{transform:translateY(0)}
-  .c3-horse-bar{bottom:10px;padding:6px 10px;gap:5px;max-width:95%}
+  .c3-horse-bar{top:52px;bottom:auto;padding:5px 10px;gap:5px;max-width:calc(100% - 20px)}
+  .c3-joystick{width:98px;height:98px;left:14px;bottom:14px}
+  .c3-joystick-dot{width:38px;height:38px}
   .c3-horse-hint{display:none}
+  .c3-fly-fab{right:12px;bottom:54px;padding:8px 12px;font-size:12px}
 }
+.c3.is-riding-horse .c3-fly-fab{display:none}
 `;
 
 export function createCampusUI(root, api) {
@@ -183,23 +210,28 @@ export function createCampusUI(root, api) {
         </div>
       </div>
 
+      <!-- Mobile Portrait Landscape Prompt -->
+      <button type="button" class="c3-portrait-banner" id="c3-portrait-banner" title="Enter Fullscreen Landscape 3D">
+        <span>📱</span><span>Tap for Landscape 3D</span>
+      </button>
+
       <!-- Special Mobile-Friendly Floating Wing Fly Button -->
       <button type="button" class="c3-fly-fab" id="c3-mobile-fly-fab" title="Launch Pegasus Flight Tour over All Schools & Branches">
         <span style="font-size:16px;">🪽</span><span id="c3-mobile-fly-lbl">Fly Horse</span>
       </button>
+
+      <!-- 360° Free-Drag Circle Joystick for Horse Riding -->
+      <div class="c3-joystick" id="c3-joystick" role="slider" aria-label="360 degree horse joystick">
+        <div class="c3-joystick-ring"></div>
+        <div class="c3-joystick-dot" id="c3-joystick-dot"></div>
+        <span class="c3-joystick-lbl">Drag to ride • Swipe to look</span>
+      </div>
 
       <!-- Floating Horse Riding Controls -->
       <div class="c3-horse-bar" id="c3-horse-bar">
         <span id="c3-horse-stop" style="font-size:12px;font-weight:800;color:#fcd34d;white-space:nowrap;">🐎 Royal Campus Tour</span>
         <button class="c3-btn active" id="c3-horse-auto" style="border-radius:999px;padding:4px 9px;">Auto-Tour</button>
         <button class="c3-action-btn" id="c3-horse-fly-btn" style="border-radius:999px;padding:4px 10px;">🪽 <span id="c3-horse-fly-lbl">Fly</span></button>
-        <div style="display:flex;align-items:center;gap:4px;">
-          <button class="c3-steer-btn" data-steer="left" title="Turn Left">◀</button>
-          <button class="c3-steer-btn" data-steer="forward" title="Trot Forward">▲</button>
-          <button class="c3-steer-btn" data-steer="back" title="Back">▼</button>
-          <button class="c3-steer-btn" data-steer="right" title="Turn Right">▶</button>
-        </div>
-        <span class="c3-horse-hint" style="font-size:10.5px;color:#cbd5e1;">WASD / Arrows</span>
         <button class="c3-action-btn gold riding" id="c3-horse-exit" style="border-radius:999px;padding:4px 10px;">Dismount</button>
       </div>
 
@@ -215,6 +247,7 @@ export function createCampusUI(root, api) {
         <button class="c3-icon-btn" id="c3-zoom-in" title="Zoom In">${Icon('zoom-in', { size: 15 })}</button>
         <button class="c3-icon-btn" id="c3-zoom-out" title="Zoom Out">${Icon('zoom-out', { size: 15 })}</button>
         <button class="c3-icon-btn" id="c3-reset-cam" title="Royal Palace Overview">${Icon('refresh', { size: 15 })}</button>
+        <button class="c3-action-btn" id="c3-landscape-btn" title="Toggle Landscape 3D Mode" style="height:32px;padding:0 10px;border-radius:999px;">${Icon('smartphone', { size: 13 })}<span id="c3-landscape-lbl">Landscape</span></button>
         <button class="c3-icon-btn" id="c3-fullscreen" title="Fullscreen">${Icon('maximize', { size: 15 })}</button>
       </div>
 
@@ -269,14 +302,17 @@ export function createCampusUI(root, api) {
     const btn = $('c3-ride-horse-btn');
     const lbl = $('c3-ride-horse-lbl');
     const bar = $('c3-horse-bar');
+    const joy = $('c3-joystick');
     const autoBtn = $('c3-horse-auto');
     const flyBtn = $('c3-horse-fly-btn');
     const flyLbl = $('c3-horse-fly-lbl');
     const fab = $('c3-mobile-fly-fab');
     const fabLbl = $('c3-mobile-fly-lbl');
+    if (wrapEl) wrapEl.classList.toggle('is-riding-horse', Boolean(riding));
     if (btn) btn.classList.toggle('riding', Boolean(riding));
     if (lbl) lbl.textContent = riding ? 'Dismount' : 'Ride Horse';
     if (bar) bar.classList.toggle('active', Boolean(riding));
+    if (joy) joy.classList.toggle('active', Boolean(riding));
     if (autoBtn) autoBtn.classList.toggle('active', Boolean(autoTour));
     if (flyBtn) flyBtn.classList.toggle('gold', Boolean(flying));
     if (flyLbl) flyLbl.textContent = flying ? 'Land' : 'Fly';
@@ -687,15 +723,52 @@ export function createCampusUI(root, api) {
   $('c3-horse-exit').onclick = () => api.onStopHorseRide && api.onStopHorseRide();
   $('c3-horse-auto').onclick = () => api.onHorseSteer && api.onHorseSteer('auto', true);
 
-  root.querySelectorAll('.c3-steer-btn[data-steer]').forEach((btn) => {
-    const dir = btn.dataset.steer;
-    const start = (e) => { e.preventDefault(); api.onHorseSteer && api.onHorseSteer(dir, true); };
-    const end = () => { api.onHorseSteer && api.onHorseSteer(dir, false); };
-    btn.addEventListener('pointerdown', start);
-    btn.addEventListener('pointerup', end);
-    btn.addEventListener('pointerleave', end);
-    btn.addEventListener('pointercancel', end);
-  });
+  // 360-Degree Free-Drag Analog Circle Joystick Binding
+  const joyEl = $('c3-joystick');
+  const joyDot = $('c3-joystick-dot');
+  if (joyEl && joyDot) {
+    let joyPointerId = null;
+    const updateJoyFromEvent = (e) => {
+      const rect = joyEl.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const dxScreen = e.clientX - cx;
+      const dyScreen = e.clientY - cy;
+      const isRotated = wrapEl.classList.contains('is-css-landscape');
+      const dxLocal = isRotated ? dyScreen : dxScreen;
+      const dyLocal = isRotated ? -dxScreen : dyScreen;
+      const maxR = Math.max(26, (Math.min(rect.width, rect.height) / 2) - 20);
+      const dist = Math.hypot(dxLocal, dyLocal);
+      const clampedDist = Math.min(maxR, dist);
+      const angle = Math.atan2(dyLocal, dxLocal);
+      const px = Math.cos(angle) * clampedDist;
+      const py = Math.sin(angle) * clampedDist;
+      joyDot.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0)`;
+      api.onHorseJoystick && api.onHorseJoystick(px / maxR, py / maxR);
+    };
+    const resetJoy = (e) => {
+      if (joyPointerId === null || (e && e.pointerId !== joyPointerId)) return;
+      joyPointerId = null;
+      joyEl.classList.remove('is-dragging');
+      joyDot.style.transform = 'translate3d(0, 0, 0)';
+      api.onHorseJoystick && api.onHorseJoystick(0, 0);
+    };
+    joyEl.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      joyPointerId = e.pointerId;
+      joyEl.classList.add('is-dragging');
+      try { joyEl.setPointerCapture(e.pointerId); } catch (_) {}
+      updateJoyFromEvent(e);
+    });
+    joyEl.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== joyPointerId) return;
+      e.preventDefault();
+      updateJoyFromEvent(e);
+    });
+    joyEl.addEventListener('pointerup', resetJoy);
+    joyEl.addEventListener('pointercancel', resetJoy);
+  }
 
   $('c3-prev-wall').onclick = () => {
     setViewTabActive('rooms');
@@ -845,12 +918,67 @@ export function createCampusUI(root, api) {
     setViewTabActive('campus');
     api.onView && api.onView('campus');
   };
-  $('c3-fullscreen').onclick = () => {
+  const syncLandscapeLabel = (isCss) => {
+    const lbl = $('c3-landscape-lbl');
+    if (lbl) lbl.textContent = isCss ? 'Exit 3D' : 'Landscape';
+  };
+
+  const toggleLandscape3D = async () => {
+    const isCurrentlyCss = wrapEl.classList.contains('is-css-landscape');
+    if (isCurrentlyCss) {
+      wrapEl.classList.remove('is-css-landscape');
+      syncLandscapeLabel(false);
+      api.onCssLandscape && api.onCssLandscape(false);
+      if (document.fullscreenElement) {
+        try { await document.exitFullscreen(); } catch (_) {}
+      }
+      try { window.screen?.orientation?.unlock?.(); } catch (_) {}
+      return;
+    }
+    let lockedNative = false;
+    try {
+      if (!document.fullscreenElement && wrapEl.requestFullscreen) {
+        await wrapEl.requestFullscreen();
+      }
+      if (window.screen?.orientation?.lock) {
+        await window.screen.orientation.lock('landscape');
+        lockedNative = true;
+      }
+    } catch (_) {}
+    if (!lockedNative && window.innerHeight > window.innerWidth) {
+      if (document.fullscreenElement) {
+        try { await document.exitFullscreen(); } catch (_) {}
+      }
+      wrapEl.classList.add('is-css-landscape');
+      syncLandscapeLabel(true);
+      api.onCssLandscape && api.onCssLandscape(true);
+    } else {
+      wrapEl.classList.toggle('fullscreen', Boolean(document.fullscreenElement));
+      syncLandscapeLabel(false);
+      api.onCssLandscape && api.onCssLandscape(false);
+    }
+  };
+
+  if ($('c3-landscape-btn')) $('c3-landscape-btn').onclick = toggleLandscape3D;
+  if ($('c3-portrait-banner')) $('c3-portrait-banner').onclick = toggleLandscape3D;
+
+  // Automatically present mobile 3D Palace in Landscape on touch/portrait phones
+  if (api.autoMobileLandscape && typeof window !== 'undefined' && window.innerWidth <= 900 && window.innerHeight > window.innerWidth) {
+    wrapEl.classList.add('is-css-landscape');
+    syncLandscapeLabel(true);
+    setTimeout(() => api.onCssLandscape && api.onCssLandscape(true), 40);
+  }
+
+  $('c3-fullscreen').onclick = async () => {
+    if (window.innerWidth <= 900 && window.innerHeight > window.innerWidth) {
+      await toggleLandscape3D();
+      return;
+    }
     if (!document.fullscreenElement) {
-      wrapEl.requestFullscreen && wrapEl.requestFullscreen();
+      try { await wrapEl.requestFullscreen?.(); } catch (_) {}
       wrapEl.classList.add('fullscreen');
     } else {
-      document.exitFullscreen && document.exitFullscreen();
+      try { await document.exitFullscreen?.(); } catch (_) {}
       wrapEl.classList.remove('fullscreen');
     }
   };

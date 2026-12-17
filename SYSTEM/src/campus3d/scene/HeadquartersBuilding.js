@@ -169,46 +169,47 @@ function makeCouncilScreenTexture(companyName, officialCount, maxAnisotropy = 4)
 
 function makeFloatingLabelSprite(text, { bg = 'rgba(15,23,42,0.88)', border = '#d4af37', color = '#ffffff', sub = '' } = {}) {
   const c = document.createElement('canvas');
-  c.width = 320;
-  c.height = sub ? 96 : 64;
+  c.width = 224;
+  c.height = sub ? 68 : 46;
   const g = c.getContext('2d');
   g.clearRect(0, 0, c.width, c.height);
 
-  // Pill background
-  const r = 18;
-  const w = c.width - 12;
-  const h = c.height - 12;
+  const r = 12;
+  const w = c.width - 8;
+  const h = c.height - 8;
   g.fillStyle = bg;
   g.strokeStyle = border;
-  g.lineWidth = 4;
+  g.lineWidth = 3;
   g.beginPath();
-  g.moveTo(6 + r, 6);
-  g.lineTo(6 + w - r, 6);
-  g.quadraticCurveTo(6 + w, 6, 6 + w, 6 + r);
-  g.lineTo(6 + w, 6 + h - r);
-  g.quadraticCurveTo(6 + w, 6 + h, 6 + w - r, 6 + h);
-  g.lineTo(6 + r, 6 + h);
-  g.quadraticCurveTo(6, 6 + h, 6, 6 + h - r);
-  g.lineTo(6, 6 + r);
-  g.quadraticCurveTo(6, 6, 6 + r, 6);
+  g.moveTo(4 + r, 4);
+  g.lineTo(4 + w - r, 4);
+  g.quadraticCurveTo(4 + w, 4, 4 + w, 4 + r);
+  g.lineTo(4 + w, 4 + h - r);
+  g.quadraticCurveTo(4 + w, 4 + h, 4 + w - r, 4 + h);
+  g.lineTo(4 + r, 4 + h);
+  g.quadraticCurveTo(4, 4 + h, 4, 4 + h - r);
+  g.lineTo(4, 4 + r);
+  g.quadraticCurveTo(4, 4, 4 + r, 4);
   g.closePath();
   g.fill();
   g.stroke();
 
   g.fillStyle = color;
-  g.font = '800 24px system-ui, -apple-system, sans-serif';
+  g.font = '800 17px system-ui, -apple-system, sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(String(text || '').slice(0, 20), c.width / 2, sub ? 34 : c.height / 2);
+  g.fillText(String(text || '').slice(0, 20), c.width / 2, sub ? 24 : c.height / 2);
 
   if (sub) {
     g.fillStyle = '#fde68a';
-    g.font = '700 17px system-ui, -apple-system, sans-serif';
-    g.fillText(String(sub || '').slice(0, 24), c.width / 2, 66);
+    g.font = '700 12px system-ui, -apple-system, sans-serif';
+    g.fillText(String(sub || '').slice(0, 24), c.width / 2, 46);
   }
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: true });
   const sp = new THREE.Sprite(mat);
   sp.scale.set(sub ? 2.4 : 1.9, sub ? 0.72 : 0.44, 1);
@@ -262,8 +263,96 @@ function makeBuildingBannerSprite(title, sub = '', border = '#fbbf24', scaleW = 
   return sprite;
 }
 
+const HUMAN_BODY_MAT = new THREE.MeshLambertMaterial({ vertexColors: true });
+HUMAN_BODY_MAT.userData.shared = true;
+const HUMAN_HIT_GEO = new THREE.BoxGeometry(0.75, 1.75, 0.75);
+HUMAN_HIT_GEO.userData.shared = true;
+const HUMAN_HIT_MAT = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+HUMAN_HIT_MAT.userData.shared = true;
+const HUMAN_CROWN_GEO = new THREE.TorusGeometry(0.14, 0.025, 6, 14);
+HUMAN_CROWN_GEO.userData.shared = true;
+const HUMAN_CROWN_MAT = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+HUMAN_CROWN_MAT.userData.shared = true;
+const HUMAN_HALO_GEO = new THREE.RingGeometry(0.55, 0.78, 20);
+HUMAN_HALO_GEO.userData.shared = true;
+const HUMAN_HALO_MAT = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide });
+HUMAN_HALO_MAT.userData.shared = true;
+const HUMAN_GEO_CACHE = new Map();
+
+function makeColoredPart(baseGeo, hex, tx = 0, ty = 0, tz = 0, rx = 0) {
+  const g = baseGeo.index ? baseGeo.toNonIndexed() : baseGeo.clone();
+  if (g.attributes.uv) g.deleteAttribute('uv');
+  if (rx) g.rotateX(rx);
+  if (tx || ty || tz) g.translate(tx, ty, tz);
+  const pos = g.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  const c = new THREE.Color(hex);
+  for (let i = 0; i < pos.count; i++) {
+    colors[i * 3] = c.r;
+    colors[i * 3 + 1] = c.g;
+    colors[i * 3 + 2] = c.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return g;
+}
+
+const BASE_HUMAN_PARTS = {
+  thigh: new THREE.BoxGeometry(0.16, 0.14, 0.42),
+  calf: new THREE.BoxGeometry(0.14, 0.44, 0.14),
+  shoe: new THREE.BoxGeometry(0.15, 0.09, 0.24),
+  torso: new THREE.BoxGeometry(0.46, 0.58, 0.24),
+  collar: new THREE.BoxGeometry(0.16, 0.16, 0.04),
+  tie: new THREE.BoxGeometry(0.06, 0.34, 0.04),
+  upperArm: new THREE.CylinderGeometry(0.068, 0.06, 0.34, 6),
+  foreArm: new THREE.CylinderGeometry(0.058, 0.052, 0.3, 6),
+  hand: new THREE.SphereGeometry(0.055, 6, 5),
+  neck: new THREE.CylinderGeometry(0.065, 0.075, 0.12, 6),
+  head: new THREE.SphereGeometry(0.175, 10, 8),
+  hair: new THREE.SphereGeometry(0.184, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.56)
+};
+
+function getMergedHumanGeometry({ seed, isOfficial, isExecutive }) {
+  const skinCol = SKIN_TONES[seed % SKIN_TONES.length];
+  const hairCol = HAIR_TONES[seed % HAIR_TONES.length];
+  const suitCol = isOfficial
+    ? OFFICIAL_SUITS[seed % OFFICIAL_SUITS.length]
+    : STUDENT_SHIRTS[seed % STUDENT_SHIRTS.length];
+  const pantsCol = isOfficial ? 0x090f1f : 0x1e293b;
+  const tieCol = isExecutive ? 0xf59e0b : (isOfficial ? 0x38bdf8 : 0xfef08a);
+  const cacheKey = `${skinCol}_${hairCol}_${suitCol}_${pantsCol}_${isOfficial ? tieCol : 0}`;
+  const cached = HUMAN_GEO_CACHE.get(cacheKey);
+  if (cached) return cached;
+
+  const parts = [];
+  [-0.12, 0.12].forEach((lx) => {
+    parts.push(makeColoredPart(BASE_HUMAN_PARTS.thigh, pantsCol, lx, 0.53, 0.14));
+    parts.push(makeColoredPart(BASE_HUMAN_PARTS.calf, pantsCol, lx, 0.28, 0.31));
+    parts.push(makeColoredPart(BASE_HUMAN_PARTS.shoe, 0x09090b, lx, 0.05, 0.35));
+  });
+  parts.push(makeColoredPart(BASE_HUMAN_PARTS.torso, suitCol, 0, 0.87, -0.02));
+  parts.push(makeColoredPart(BASE_HUMAN_PARTS.collar, 0xf8fafc, 0, 1.08, 0.1));
+  if (isOfficial) {
+    parts.push(makeColoredPart(BASE_HUMAN_PARTS.tie, tieCol, 0, 0.92, 0.12));
+  }
+  [-0.28, 0.28].forEach((ax) => {
+    parts.push(makeColoredPart(BASE_HUMAN_PARTS.upperArm, suitCol, ax, 0.96, 0.02, 0.28));
+    parts.push(makeColoredPart(BASE_HUMAN_PARTS.foreArm, suitCol, ax * 0.88, 0.8, 0.2, Math.PI / 2 - 0.15));
+    parts.push(makeColoredPart(BASE_HUMAN_PARTS.hand, skinCol, ax * 0.84, 0.81, 0.36));
+  });
+  parts.push(makeColoredPart(BASE_HUMAN_PARTS.neck, skinCol, 0, 1.2, -0.01));
+  parts.push(makeColoredPart(BASE_HUMAN_PARTS.head, skinCol, 0, 1.37, 0));
+  parts.push(makeColoredPart(BASE_HUMAN_PARTS.hair, hairCol, 0, 1.39, -0.02, -0.18));
+
+  const merged = mergeGeometries(parts, false);
+  merged.userData.shared = true;
+  parts.forEach((p) => p.dispose());
+  HUMAN_GEO_CACHE.set(cacheKey, merged);
+  return merged;
+}
+
 /**
  * Builds a realistic seated human 3D character facing +Z in local coordinates
+ * Merged into 1 draw call per person + pooled geometries/materials for 60fps performance
  */
 function buildSeatedHuman({
   seed = 0,
@@ -274,95 +363,23 @@ function buildSeatedHuman({
   subLabel = ''
 } = {}) {
   const fig = new THREE.Group();
-  const skinCol = SKIN_TONES[seed % SKIN_TONES.length];
-  const hairCol = HAIR_TONES[seed % HAIR_TONES.length];
-  const suitCol = isOfficial
-    ? OFFICIAL_SUITS[seed % OFFICIAL_SUITS.length]
-    : STUDENT_SHIRTS[seed % STUDENT_SHIRTS.length];
-  const pantsCol = isOfficial ? 0x090f1f : 0x1e293b;
-  const tieCol = isExecutive ? 0xf59e0b : (isOfficial ? 0x38bdf8 : 0xfef08a);
-
-  const suitMat = new THREE.MeshStandardMaterial({ color: suitCol, roughness: 0.55, metalness: isOfficial ? 0.14 : 0.04 });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: pantsCol, roughness: 0.7 });
-  const skinMat = new THREE.MeshStandardMaterial({ color: skinCol, roughness: 0.65 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: hairCol, roughness: 0.85 });
-  const shoeMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.4 });
-  const shirtMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
-
   const s = isOfficial ? 1.04 : 0.88;
   fig.scale.setScalar(s);
 
-  // Seated thighs (horizontal, resting on chair seat at y ~ 0.50)
-  const thighGeo = new THREE.BoxGeometry(0.16, 0.14, 0.42);
-  [-0.12, 0.12].forEach((lx) => {
-    const thigh = new THREE.Mesh(thighGeo, pantsMat);
-    thigh.position.set(lx, 0.53, 0.14);
-    const calf = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.44, 0.14), pantsMat);
-    calf.position.set(lx, 0.28, 0.31);
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.09, 0.24), shoeMat);
-    shoe.position.set(lx, 0.05, 0.35);
-    fig.add(thigh, calf, shoe);
-  });
-
-  // Torso (tailored blazer / shirt)
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.58, 0.24), suitMat);
-  torso.position.set(0, 0.87, -0.02);
-  fig.add(torso);
-
-  // White shirt V + tie for officials
-  const collar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.04), shirtMat);
-  collar.position.set(0, 1.08, 0.1);
-  fig.add(collar);
-  if (isOfficial) {
-    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.04), new THREE.MeshBasicMaterial({ color: tieCol }));
-    tie.position.set(0, 0.92, 0.12);
-    fig.add(tie);
-  }
-
-  // Shoulders & bent arms reaching slightly forward toward table
-  const upperArmGeo = new THREE.CylinderGeometry(0.068, 0.06, 0.34, 8);
-  const foreArmGeo = new THREE.CylinderGeometry(0.058, 0.052, 0.3, 8);
-  const handGeo = new THREE.SphereGeometry(0.055, 8, 6);
-  [-0.28, 0.28].forEach((ax) => {
-    const ua = new THREE.Mesh(upperArmGeo, suitMat);
-    ua.position.set(ax, 0.96, 0.02);
-    ua.rotation.x = 0.28;
-    const fa = new THREE.Mesh(foreArmGeo, suitMat);
-    fa.position.set(ax * 0.88, 0.8, 0.2);
-    fa.rotation.x = Math.PI / 2 - 0.15;
-    const hand = new THREE.Mesh(handGeo, skinMat);
-    hand.position.set(ax * 0.84, 0.81, 0.36);
-    fig.add(ua, fa, hand);
-  });
-
-  // Neck + sculpted head + hair cap
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.12, 8), skinMat);
-  neck.position.set(0, 1.2, -0.01);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.175, 14, 12), skinMat);
-  head.position.set(0, 1.37, 0);
-  const hair = new THREE.Mesh(
-    new THREE.SphereGeometry(0.184, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
-    hairMat
+  const bodyMesh = new THREE.Mesh(
+    getMergedHumanGeometry({ seed, isOfficial, isExecutive }),
+    HUMAN_BODY_MAT
   );
-  hair.position.set(0, 1.39, -0.02);
-  hair.rotation.x = -0.18;
-  fig.add(neck, head, hair);
+  fig.add(bodyMesh);
 
-  // Golden crown halo if Executive (President/CEO) or glowing "YOU" beacon if logged-in Student
   if (isExecutive) {
-    const crown = new THREE.Mesh(
-      new THREE.TorusGeometry(0.14, 0.025, 6, 16),
-      new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
-    );
+    const crown = new THREE.Mesh(HUMAN_CROWN_GEO, HUMAN_CROWN_MAT);
     crown.rotation.x = Math.PI / 2;
     crown.position.set(0, 1.62, 0);
     fig.add(crown);
   }
   if (isSelfHighlight) {
-    const halo = new THREE.Mesh(
-      new THREE.RingGeometry(0.55, 0.78, 28),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
-    );
+    const halo = new THREE.Mesh(HUMAN_HALO_GEO, HUMAN_HALO_MAT);
     halo.rotation.x = -Math.PI / 2;
     halo.position.set(0, 0.06, 0.1);
     fig.add(halo);
@@ -386,16 +403,12 @@ function buildSeatedHuman({
     fig.add(sp);
   }
 
-  // Click hitbox covering the seated human
-  const hit = new THREE.Mesh(
-    new THREE.BoxGeometry(0.75, 1.75, 0.75),
-    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
-  );
+  const hit = new THREE.Mesh(HUMAN_HIT_GEO, HUMAN_HIT_MAT);
   hit.position.set(0, 0.9, 0.05);
-  hit.userData.frameMesh = torso;
+  hit.userData.isHumanHit = true;
   fig.add(hit);
 
-  return { group: fig, pickMeshes: [hit, torso, head] };
+  return { group: fig, pickMeshes: [hit] };
 }
 
 /**

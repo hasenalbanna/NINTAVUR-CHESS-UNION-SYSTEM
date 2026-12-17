@@ -18,11 +18,11 @@ export function ease(t) {
 export function disposeObject(obj) {
   if (!obj) return;
   obj.traverse((o) => {
-    if (o.geometry) o.geometry.dispose();
+    if (o.geometry && !o.geometry.userData?.shared) o.geometry.dispose();
     if (o.material) {
       const mats = Array.isArray(o.material) ? o.material : [o.material];
       mats.forEach((m) => {
-        if (!m) return;
+        if (!m || m.userData?.shared) return;
         if (m.map) m.map.dispose();
         if (m.emissiveMap) m.emissiveMap.dispose();
         m.dispose();
