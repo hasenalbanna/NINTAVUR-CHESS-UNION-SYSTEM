@@ -55,7 +55,7 @@ function renderDirectoryCoachCardHtml(c, branches) {
       </div>
 
       <div class="ncu-coa-lux-right" style="justify-content:center;">
-        <div class="ncu-coa-lux-photo" style="min-height:142px;">
+        <div class="ncu-coa-lux-photo" style="min-height:230px;">
           ${photoSrc
             ? `<img src="${escapeHtml(photoSrc)}" alt="${escapeHtml(c.name)}" />`
             : `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px;text-align:center;">

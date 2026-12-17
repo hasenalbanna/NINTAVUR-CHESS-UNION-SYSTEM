@@ -8,7 +8,7 @@ export const COACH_SECTION_STYLES = `
   .ncu-coa-lux-card {
     position: relative;
     display: grid;
-    grid-template-columns: minmax(0, 1.35fr) minmax(112px, 0.92fr);
+    grid-template-columns: minmax(0, 1fr) minmax(150px, 1.05fr);
     gap: 12px;
     padding: 18px;
     width: 100%;
@@ -134,7 +134,7 @@ export const COACH_SECTION_STYLES = `
   }
   .ncu-coa-lux-photo {
     flex: 1;
-    min-height: 158px;
+    min-height: 220px;
     border-radius: 16px;
     border: none;
     background: var(--surface-raised, #151922);
