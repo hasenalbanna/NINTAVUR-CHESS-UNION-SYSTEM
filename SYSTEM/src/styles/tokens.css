@@ -227,6 +227,37 @@ html, body {
   font-variant-numeric: tabular-nums;
 }
 
+.ui-metric-xl {
+  font-family: var(--font-sans);
+  font-size: clamp(40px, 4vw, 56px);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.ui-metric-unit {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.ui-section-title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text-primary);
+}
+
+.ui-caption {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
 /* Two-Word Editorial Page Title (e.g., "Academy" primary + "overview" secondary) */
 .ui-page-title {
   margin: 0;
@@ -253,7 +284,7 @@ html, body {
 /* Surface Cards */
 .ui-card {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: none;
   border-radius: var(--radius-card);
   padding: var(--space-6);
   color: var(--text-primary);
@@ -276,11 +307,26 @@ html, body {
   gap: var(--space-3);
   padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
   background: var(--surface-raised);
-  border: 1px solid var(--border);
+  border: none;
   border-radius: var(--radius-pill);
   color: var(--text-primary);
   min-height: 44px;
-  transition: background var(--transition), border-color var(--transition), transform var(--transition);
+  transition: background var(--transition), color var(--transition), transform var(--transition);
+}
+.ui-stat-pill.is-highlight {
+  background: var(--action-bg);
+  color: var(--action-text);
+}
+.ui-stat-pill.is-highlight .ui-stat-pill-label {
+  color: var(--action-text);
+  opacity: 0.72;
+}
+.ui-stat-pill.is-highlight .ui-stat-pill-value {
+  color: var(--action-text);
+}
+.ui-stat-pill.is-highlight .ui-stat-pill-icon {
+  background: rgba(128, 128, 128, 0.22);
+  color: var(--action-text);
 }
 button.ui-stat-pill {
   cursor: pointer;
@@ -288,7 +334,7 @@ button.ui-stat-pill {
   text-align: left;
 }
 button.ui-stat-pill:hover {
-  border-color: var(--text-secondary);
+  background: var(--surface);
 }
 button.ui-stat-pill:active {
   transform: scale(0.985);
@@ -302,7 +348,7 @@ button.ui-stat-pill:focus-visible {
   height: 30px;
   border-radius: var(--radius-pill);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: none;
   color: var(--text-primary);
   display: inline-flex;
   align-items: center;
@@ -350,8 +396,14 @@ button.ui-stat-pill:focus-visible {
   gap: 2px;
   padding: 3px;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: none;
   border-radius: var(--radius-pill);
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ui-seg::-webkit-scrollbar {
+  display: none;
 }
 .ui-seg-btn {
   border: none;
@@ -392,7 +444,7 @@ button.ui-stat-pill:focus-visible {
   justify-content: space-between;
   min-height: 224px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: none;
 }
 .ui-feature-card--warm {
   background: var(--grad-warm);
@@ -498,14 +550,14 @@ button.ui-stat-pill:focus-visible {
   gap: var(--space-4);
   padding: var(--space-3) var(--space-4);
   background: var(--surface-raised);
-  border: 1px solid var(--border);
+  border: none;
   border-radius: var(--radius-row);
   color: var(--text-primary);
   cursor: pointer;
-  transition: border-color var(--transition), background var(--transition), transform var(--transition);
+  transition: background var(--transition), transform var(--transition);
 }
 .ui-list-row:hover {
-  border-color: var(--text-secondary);
+  background: var(--input);
 }
 .ui-list-row:active {
   transform: scale(0.995);

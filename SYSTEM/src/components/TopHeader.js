@@ -163,7 +163,7 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
           const curTab = (typeof window !== 'undefined' && (window.__ncuActiveTab || String(window.location.hash || '').replace(/^#\/?/, '').split('?')[0])) || 'dashboard';
           const onMainMenu = !curTab || curTab === 'dashboard';
           return `
-            <button id="header-exit-menu-btn" type="button" class="ds-btn ds-btn-sm pk-exit-menu-btn ${onMainMenu ? 'is-on-main' : 'is-subpage'}" title="Exit current view and go to Main Menu (Dashboard)" aria-label="Exit to Main Menu">
+            <button id="header-exit-menu-btn" type="button" class="ds-btn ds-btn-secondary ds-btn-sm pk-exit-menu-btn ${onMainMenu ? 'is-on-main' : 'is-subpage'}" title="Exit current view and go to Main Menu (Dashboard)" aria-label="Exit to Main Menu">
               ${Icon('home', { size: 14 })}
               <span class="pk-exit-menu-label">${onMainMenu ? 'Main Menu' : 'Exit to Menu'}</span>
             </button>

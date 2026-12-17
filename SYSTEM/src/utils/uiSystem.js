@@ -110,14 +110,21 @@ export function renderPageHeader({ title, description = '', breadcrumbs = [], ac
   const bcHtml = breadcrumbs.length
     ? `<div class="ds-breadcrumbs">${breadcrumbs.map((b, i) => `<span>${b}</span>${i < breadcrumbs.length - 1 ? Icon('chevron-right', { size: 12 }) : ''}`).join('')}</div>`
     : '';
+  let titleHtml = String(title || '');
+  if (!titleHtml.includes('<')) {
+    const words = titleHtml.trim().split(/\s+/);
+    if (words.length > 1) {
+      titleHtml = `${words[0]} <span class="ui-page-title-muted">${words.slice(1).join(' ')}</span>`;
+    }
+  }
   return `
-    <div class="ds-page-header">
-      <div>
+    <div class="ds-page-header" style="margin-bottom:var(--space-4);display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;">
+      <div style="min-width:0;flex:1;">
         ${bcHtml}
-        <h1 class="ds-page-title">${title}</h1>
-        ${description ? `<p class="ds-page-desc">${description}</p>` : ''}
+        <h1 class="ui-page-title">${titleHtml}</h1>
+        ${description ? `<p class="ds-page-desc" style="margin:6px 0 0;font-size:14px;color:var(--text-secondary);max-width:720px;">${description}</p>` : ''}
       </div>
-      ${actionsHtml ? `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${actionsHtml}</div>` : ''}
+      ${actionsHtml ? `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex-shrink:0;">${actionsHtml}</div>` : ''}
     </div>
   `;
 }

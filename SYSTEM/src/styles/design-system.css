@@ -3585,33 +3585,23 @@ html:not([data-theme="dark"]) .kpi-card-creative:nth-child(4n + 4)::before {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+  background: var(--surface) !important;
+  border: 1px solid transparent !important;
+  color: var(--text-primary) !important;
+  border-radius: var(--radius-pill) !important;
+  transition: background-color 150ms ease, color 150ms ease, opacity 150ms ease;
 }
 
-#header-exit-menu-btn.pk-exit-menu-btn.is-subpage {
-  background: rgba(239, 68, 68, 0.12) !important;
-  border: 1px solid rgba(239, 68, 68, 0.42) !important;
-  color: #dc2626 !important;
+#header-exit-menu-btn.pk-exit-menu-btn:hover {
+  background: var(--surface-raised) !important;
+  color: var(--text-primary) !important;
 }
 
-#header-exit-menu-btn.pk-exit-menu-btn.is-subpage:hover {
-  background: rgba(239, 68, 68, 0.20) !important;
-  border-color: #dc2626 !important;
-}
-
-html[data-theme="dark"] #header-exit-menu-btn.pk-exit-menu-btn.is-subpage {
-  background: rgba(239, 68, 68, 0.18) !important;
-  border-color: rgba(248, 113, 113, 0.48) !important;
-  color: #fca5a5 !important;
-}
-
-html[data-theme="dark"] #header-exit-menu-btn.pk-exit-menu-btn.is-on-main {
-  background: rgba(255, 255, 255, 0.08) !important;
-  border-color: rgba(255, 255, 255, 0.18) !important;
-  color: #e2e8f0 !important;
+#header-exit-menu-btn.pk-exit-menu-btn.is-on-main {
+  opacity: 0.78;
 }
 
 @media (max-width: 640px) {

@@ -671,121 +671,143 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
       : 0;
 
     const ratingsBar = [
-      { label: 'Classical', val: classicalVal, color: '#2563eb' },
-      { label: 'Rapid', val: rapidVal, color: '#10b981' },
-      { label: 'Blitz', val: blitzVal, color: '#f59e0b' },
-      { label: 'Puzzles', val: puzzleVal, color: '#8b5cf6' }
+      { label: 'Classical', val: classicalVal },
+      { label: 'Rapid', val: rapidVal },
+      { label: 'Blitz', val: blitzVal },
+      { label: 'Puzzles', val: puzzleVal }
     ];
+    const maxElo = Math.max(2000, ...ratingsBar.map(r => r.val), 1200);
+    const highestElo = Math.max(...ratingsBar.map(r => r.val));
+    const storeCoaches = typeof store?.getCoaches === 'function' ? store.getCoaches() : (Array.isArray(store?.coaches) ? store.coaches : []);
+    const coachList = String(realCoachName || '').split(',').map(x => x.trim()).filter(Boolean);
+    const nameParts = String(activeStudent.name || 'Student').trim().split(/\s+/);
+    const splitNameHtml = nameParts.length > 1
+      ? `${escapeHtml(nameParts[0])} <span class="ui-page-title-muted">${escapeHtml(nameParts.slice(1).join(' '))}</span>`
+      : escapeHtml(nameParts[0]);
+    const coachesChipsHtml = (() => {
+      if (coachList.length === 0) return '<span class="sp-caption">No coach assigned</span>';
+      const maxVisible = 2;
+      const renderChip = (cName, extraClass = '') => {
+        const matched = storeCoaches.find(c => String(c?.name || '').trim().toLowerCase() === cName.toLowerCase());
+        const avaHtml = matched?.photoUrl
+          ? `<img src="${escapeHtml(matched.photoUrl)}" alt="${escapeHtml(cName)}" />`
+          : escapeHtml(getInitials(cName));
+        return `<span class="sp-coach-chip ${extraClass}" ${extraClass ? 'style="display:none;"' : ''}><span class="sp-coach-chip-ava">${avaHtml}</span><span>${escapeHtml(cName)}</span></span>`;
+      };
+      const visible = coachList.slice(0, maxVisible).map(n => renderChip(n)).join('');
+      const hidden = coachList.slice(maxVisible).map(n => renderChip(n, 'is-extra-coach')).join('');
+      const toggleBtn = coachList.length > maxVisible
+        ? `<button type="button" id="sp-coaches-toggle" data-rest="${coachList.length - maxVisible}" data-expanded="0" class="sp-coaches-more-btn">+${coachList.length - maxVisible} more</button>`
+        : '';
+      return `${visible}${hidden}${toggleBtn}`;
+    })();
 
     container.innerHTML = `
       <div class="ds-page sp-root">
-        <!-- Header: Back link, Breadcrumb, 28px Title, Primary vs Secondary Actions -->
-        <header class="sp-header">
-          <div class="sp-header-left">
-            <div class="sp-back-row">
-              <button type="button" id="stu-back-dir" class="sp-back-link">${Icon('chevron-left', { size: 15 })}<span>All Students</span></button>
-              <span class="sp-breadcrumb-sep">/</span>
-              <span>People</span>
-              <span class="sp-breadcrumb-sep">/</span>
-              <span>${escapeHtml(activeStudent.name)}</span>
-            </div>
-            <h1 class="sp-page-title">${escapeHtml(activeStudent.name)}</h1>
-            <div class="sp-subtitle">
-              <span>${escapeHtml(activeStudent.studentNo || 'NCU-STU')}</span>
-              <span>·</span>
-              <span>${escapeHtml(activeStudent.branchName || 'Main Academy')}</span>
-              <span>·</span>
-              <span>${(() => {
-                const list = String(realCoachName || '').split(',').map(x => x.trim()).filter(Boolean);
-                if (list.length <= 2) {
-                  return `${list.length > 1 ? 'Coaches' : 'Coach'}: <strong style="color:var(--sp-text);">${escapeHtml(realCoachName)}</strong>`;
-                }
-                const shortTxt = list.slice(0, 2).join(', ');
-                const restCount = list.length - 2;
-                return `Coaches: <strong id="sp-coaches-text" data-short="${escapeHtml(shortTxt)}" data-full="${escapeHtml(list.join(', '))}" data-expanded="0" style="color:var(--sp-text);">${escapeHtml(shortTxt)}</strong> <button type="button" id="sp-coaches-toggle" data-rest="${restCount}" style="border:none;background:rgba(37,99,235,0.1);color:#2563eb;font-size:11px;font-weight:800;padding:1px 7px;border-radius:999px;cursor:pointer;margin-left:3px;">+${restCount} more</button>`;
-              })()}</span>
-            </div>
-          </div>
-          <div class="sp-actions">
-            ${canPreviewAsStudent ? `<button type="button" id="stu-prof-view-as-btn" class="sp-btn" title="Preview how this student sees the portal when signing in">${Icon('eye', { size: 15 })}<span>View as Student</span></button>` : ''}
-            ${canChatParents ? `<button type="button" id="stu-prof-wa-report" class="sp-btn">${Icon('message-circle', { size: 15 })}<span>Message Parent</span></button>` : ''}
-            ${canManageStudents ? `<button type="button" id="stu-prof-edit" class="sp-btn">${Icon(hasPaidProtection ? 'lock' : 'edit', { size: 15 })}<span>Edit Student</span></button>` : ''}
-            ${isSuperAdminUser ? `<button type="button" id="stu-prof-delete" class="sp-btn" style="color:var(--sp-due);border-color:var(--sp-due-border);">${Icon('trash', { size: 15 })}<span>Delete</span></button>` : ''}
-            ${canBillStudents ? `<button type="button" id="stu-prof-bill" class="sp-btn sp-btn-primary">${Icon('wallet', { size: 15 })}<span>Record Payment</span></button>` : ''}
-            ${isStudentReadOnlyMode ? `<span class="sp-hero-pill is-blue">Read-Only Attendance</span>` : ''}
-          </div>
-        </header>
+        <div class="sp-back-row">
+          <button type="button" id="stu-back-dir" class="sp-back-link">${Icon('chevron-left', { size: 15 })}<span>All Students</span></button>
+          <span class="sp-breadcrumb-sep">/</span>
+          <span>People</span>
+          <span class="sp-breadcrumb-sep">/</span>
+          <span>Student profile</span>
+        </div>
 
-        <!-- Profile Hero Card (Obsidian Surface + Colorful Coach-Style Avatar + 3 StatCards) -->
-        <section class="sp-hero-card" aria-label="Student summary hero card">
-          <div class="sp-hero-main">
+        <!-- Single Profile Header Card (No duplicate name, no navy/checker hero) -->
+        <section class="sp-header-card" aria-label="Student profile header">
+          <div class="sp-header-top">
             <div class="sp-hero-identity">
-              <div class="sp-avatar-frame">
-                <div class="sp-avatar-inner">
-                  ${activeStudent.photoUrl
-                    ? `<img src="${escapeHtml(activeStudent.photoUrl)}" alt="${escapeHtml(activeStudent.name)}" />`
-                    : `<span class="sp-avatar-initials">${escapeHtml(getInitials(activeStudent.name))}</span>`
-                  }
-                </div>
-                <span class="sp-avatar-knight" aria-hidden="true">${Icon('chess-knight', { size: 14 })}</span>
+              <div class="sp-avatar-circle">
+                ${activeStudent.photoUrl
+                  ? `<img src="${escapeHtml(activeStudent.photoUrl)}" alt="${escapeHtml(activeStudent.name)}" />`
+                  : `<span>${escapeHtml(getInitials(activeStudent.name))}</span>`
+                }
               </div>
               <div class="sp-hero-meta">
-                <h2 class="sp-hero-name">${escapeHtml(activeStudent.name)}</h2>
-                <div class="sp-badge-row">
-                  <span class="sp-hero-pill">${escapeHtml(activeStudent.studentNo || 'NCU-STU')}</span>
-                  <span class="sp-hero-pill">${escapeHtml(`FIDE ${activeStudent.fideId || 'Pending'}`)}</span>
-                  <span class="sp-hero-pill is-blue">${Icon('trophy', { size: 12 })}<span>${escapeHtml(`${(belt.title || belt.label || 'Rated').trim()} · ELO ${activeStudent.rating || 1200}`)}</span></span>
-                  <span class="sp-hero-pill ${totalBalance > 0 ? 'is-danger' : 'is-emerald'}">${escapeHtml(totalBalance > 0 ? 'Fees Due' : 'Active')}</span>
+                <h1 class="sp-page-title">${splitNameHtml}</h1>
+                <div class="sp-meta-strip">
+                  <span>${escapeHtml(activeStudent.studentNo || 'NCU-STU')}</span>
+                  <span>·</span>
+                  <span>${escapeHtml(activeStudent.branchName || 'Main Academy')}</span>
+                  <span>·</span>
+                  <span class="sp-status-dot-pill">
+                    <span class="ui-status-dot ${totalBalance > 0 ? 'ui-status-dot--danger' : 'ui-status-dot--success'}"></span>
+                    <span>${escapeHtml(totalBalance > 0 ? 'Fees Due' : 'Active')}</span>
+                  </span>
+                  <span>·</span>
+                  <span>${escapeHtml(`${(belt.title || belt.label || 'Rated').trim()} · ELO ${activeStudent.rating || 1200}`)}</span>
                 </div>
-                <div class="sp-hero-subline">
-                  Batch: <strong>${escapeHtml(activeStudent.batch || 'Foundation')}</strong> ·
-                  Category: <strong>${escapeHtml(activeStudent.ageCategory || 'U12')}</strong> ·
-                  School: <strong>${escapeHtml(activeStudent.school || 'Not specified')}</strong> ·
-                  Daily Class: <strong>${dailyHours}h/day</strong> ·
-                  This Month: <strong>${monthHours}h</strong>
+                <div class="sp-meta-strip">
+                  <span>Batch: <strong>${escapeHtml(activeStudent.batch || 'Foundation')}</strong></span>
+                  <span>·</span>
+                  <span>Category: <strong>${escapeHtml(activeStudent.ageCategory || 'U12')}</strong></span>
+                  <span>·</span>
+                  <span>Daily: <strong>${dailyHours}h/day (${monthHours}h mo)</strong></span>
+                </div>
+                <div class="sp-coaches-row" id="sp-coaches-chips-wrap">
+                  ${coachesChipsHtml}
                 </div>
               </div>
             </div>
 
-            <div class="sp-hero-kpis">
-              ${StatCard({
-                label: 'Attendance',
-                value: `${attVis.val}%`,
-                trend: realTotalClasses > 0 ? `${realPresentClasses}/${realTotalClasses} · ${monthHours}h mo` : `0h mo (${dailyHours}h/day)`,
-                trendType: attVis.val >= 90 ? 'up' : (realTotalClasses > 0 ? 'warn' : 'neutral'),
-                icon: 'calendar-check'
-              })}
-              ${StatCard({
-                label: 'Tournament Pts',
-                value: `${activeStudent.tournamentPoints ?? 0}`,
-                trend: pluralize(tournamentsPlayed.length, 'event', 'events'),
-                trendType: tournamentsPlayed.length > 0 ? 'up' : 'neutral',
-                icon: 'trophy'
-              })}
-                ${!isCoachView ? `
-                  ${StatCard({
-                    label: 'Fees Paid',
-                    value: formatCompactRs(totalPaid),
-                    trend: totalBalance > 0 ? `${formatCompactRs(totalBalance)} due` : (paidMoCount > 0 ? `${paidMoCount} mo settled` : 'Settled'),
-                    trendType: totalBalance > 0 ? 'warn' : 'up',
-                    icon: 'wallet'
-                  })}
-                ` : `
-                  ${StatCard({
-                    label: 'Monthly Hours',
-                    value: `${monthHours}h`,
-                    trend: `${dailyHours}h/day · ${monthPresentCount} ${monthPresentCount === 1 ? 'class' : 'classes'}`,
-                    trendType: 'up',
-                    icon: 'clock'
-                  })}
-                `}
+            <div class="sp-actions">
+              ${canPreviewAsStudent ? `<button type="button" id="stu-prof-view-as-btn" class="sp-btn" title="Preview how this student sees the portal">${Icon('eye', { size: 15 })}<span>View as Student</span></button>` : ''}
+              ${canChatParents ? `<button type="button" id="stu-prof-wa-report" class="sp-btn">${Icon('message-circle', { size: 15 })}<span>Message Parent</span></button>` : ''}
+              ${canManageStudents ? `<button type="button" id="stu-prof-edit" class="sp-btn">${Icon(hasPaidProtection ? 'lock' : 'edit', { size: 15 })}<span>Edit Student</span></button>` : ''}
+              ${canBillStudents ? `<button type="button" id="stu-prof-bill" class="sp-btn sp-btn-primary">${Icon('wallet', { size: 15 })}<span>Record Payment</span></button>` : ''}
+              ${(isSuperAdminUser || canChatParents) ? `
+                <div class="sp-more-wrap">
+                  <button type="button" id="stu-more-actions-btn" class="sp-btn" aria-haspopup="menu" aria-expanded="false" aria-label="More student actions">
+                    ${Icon('more-horizontal', { size: 16 })}<span>More</span>
+                  </button>
+                  <div id="stu-more-menu" class="sp-more-menu" role="menu">
+                    ${canChatParents ? `<button type="button" id="stu-prof-sms-report" class="sp-more-item" role="menuitem">${Icon('message-square', { size: 15 })}<span>Send SMS Report</span></button>` : ''}
+                    ${isSuperAdminUser ? `<button type="button" id="stu-prof-delete" class="sp-more-item is-danger" role="menuitem">${Icon('trash', { size: 15 })}<span>Delete Student</span></button>` : ''}
+                  </div>
+                </div>
+              ` : ''}
+              ${isStudentReadOnlyMode ? `<span class="sp-status-dot-pill"><span class="ui-status-dot ui-status-dot--info"></span><span>Read-Only Attendance</span></span>` : ''}
+            </div>
+          </div>
+
+          <!-- Compact Metric Stat Pills (Tournament Pts + Fees Paid / Monthly Hours) -->
+          <div class="ui-pill-strip">
+            <div class="ui-stat-pill">
+              <span class="ui-stat-pill-icon">${Icon('trophy', { size: 15 })}</span>
+              <span class="ui-stat-pill-meta">
+                <span class="ui-stat-pill-label">Tournament pts</span>
+                <span class="ui-stat-pill-value">${activeStudent.tournamentPoints ?? 0} · ${pluralize(tournamentsPlayed.length, 'event', 'events')}</span>
+              </span>
+            </div>
+            ${!isCoachView ? `
+              <div class="ui-stat-pill">
+                <span class="ui-stat-pill-icon">${Icon('wallet', { size: 15 })}</span>
+                <span class="ui-stat-pill-meta">
+                  <span class="ui-stat-pill-label">Fees paid</span>
+                  <span class="ui-stat-pill-value">${formatCompactRs(totalPaid)} · ${totalBalance > 0 ? `${formatCompactRs(totalBalance)} due` : 'Settled'}</span>
+                </span>
+              </div>
+            ` : `
+              <div class="ui-stat-pill">
+                <span class="ui-stat-pill-icon">${Icon('clock', { size: 15 })}</span>
+                <span class="ui-stat-pill-meta">
+                  <span class="ui-stat-pill-label">Monthly hours</span>
+                  <span class="ui-stat-pill-value">${monthHours}h · ${monthPresentCount} ${monthPresentCount === 1 ? 'class' : 'classes'}</span>
+                </span>
+              </div>
+            `}
+            <div class="ui-stat-pill">
+              <span class="ui-stat-pill-icon">${Icon('shield', { size: 15 })}</span>
+              <span class="ui-stat-pill-meta">
+                <span class="ui-stat-pill-label">FIDE ID</span>
+                <span class="ui-stat-pill-value">${escapeHtml(activeStudent.fideId || 'Pending')}</span>
+              </span>
             </div>
           </div>
         </section>
 
-        <!-- Sticky Horizontally Scrollable Tab Bar (Counts > 0 only) -->
+        <!-- Unified Segmented Control Tabs -->
         <nav class="sp-tabs-bar" aria-label="Student profile sections">
-          <div class="sp-tabs-scroll" role="tablist">
+          <div class="ui-seg" role="tablist">
             ${[
               { id: 'overview', label: 'Overview', icon: 'layout-dashboard', count: 0 },
               ...(!isStudentReadOnlyMode ? [{ id: 'fees', label: 'Fees & Payments', icon: 'wallet', count: feeLedgerCount }] : []),
@@ -800,115 +822,92 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                 type="button"
                 role="tab"
                 aria-selected="${activeProfileTab === t.id ? 'true' : 'false'}"
-                class="sp-tab-btn stu-prof-tab ${activeProfileTab === t.id ? 'is-active' : ''}"
+                class="ui-seg-btn stu-prof-tab ${activeProfileTab === t.id ? 'is-active' : ''}"
                 data-ptab="${t.id}"
+                style="display:inline-flex;align-items:center;gap:6px;min-height:36px;"
               >
-                ${Icon(t.icon, { size: 15 })}
+                ${Icon(t.icon, { size: 14 })}
                 <span>${t.label}</span>
                 ${t.count > 0 ? `<span class="sp-tab-count">${t.count}</span>` : ''}
               </button>
             `).join('')}
           </div>
-          ${canChatParents ? `<button type="button" id="stu-prof-sms-report" class="sp-btn sp-btn-sm">${Icon('message-square', { size: 14 })}<span>Send SMS Report</span></button>` : ''}
         </nav>
 
         ${activeProfileTab === 'overview' ? `
           <div class="sp-grid-12">
-            <!-- Row 1: All 3 Progress Cards Strictly in ONE Horizontal Row -->
-            <div class="sp-progress-row">
-              <!-- Card 1: Class Attendance (Circle Donut + Monthly Hours) -->
-              <section class="sp-card" aria-label="Class attendance overview">
-                <div class="sp-card-header">
-                  <div class="sp-card-title-group">
-                    <h3 class="sp-section-title">${Icon('calendar-check', { size: 17 })}<span>Class Attendance</span></h3>
-                    <p class="sp-caption">${dailyHours}h/day · ${monthHours}h this month</p>
-                  </div>
-                  ${StatusChip({ status: attPct >= 90 ? 'Paid' : realTotalClasses === 0 ? 'Neutral' : 'Due', label: realTotalClasses > 0 ? `${attPct}%` : '0%' })}
+            <!-- Row 1: Attendance Warm Gradient + Fee Green Gradient + ELO Vertical Bars -->
+            <div class="sp-overview-hero-grid ${isCoachView ? 'is-coach-two-col' : ''}">
+              <!-- Attendance: Warm gradient card -->
+              <section class="ui-feature-card ui-feature-card--warm" aria-label="Class attendance overview">
+                <div class="ui-feature-head">
+                  <span class="ui-feature-label">Class attendance</span>
+                  <span class="ui-feature-pill">${realTotalClasses > 0 ? `${realPresentClasses}/${realTotalClasses} classes` : `${monthHours}h mo`}</span>
                 </div>
-                <div class="sp-donut-row">
-                  <svg viewBox="0 0 100 100" style="width:88px;height:88px;flex-shrink:0;" role="img" aria-label="${attPct} percent attendance">
-                    <circle cx="50" cy="50" r="${ringR}" fill="none" stroke="var(--sp-neutral-bg)" stroke-width="10" />
-                    <circle cx="50" cy="50" r="${ringR}" fill="none" stroke="${attPct >= 90 ? 'var(--sp-paid)' : attPct >= 75 ? '#f59e0b' : 'var(--sp-due)'}" stroke-width="10" stroke-linecap="round"
-                      stroke-dasharray="${attDash.toFixed(1)} ${ringC.toFixed(1)}" transform="rotate(-90 50 50)" />
-                    <text x="50" y="54" text-anchor="middle" font-size="18" font-weight="800" fill="var(--sp-text)">${attPct}%</text>
-                  </svg>
-                  <div class="sp-metric-list">
-                    <div class="sp-metric-item">
-                      <span class="sp-metric-label"><span class="sp-dot" style="background:var(--sp-paid);"></span>Present</span>
-                      <strong style="color:var(--sp-paid);">${pluralize(realPresentClasses, 'day', 'days')}</strong>
-                    </div>
-                    <div class="sp-metric-item">
-                      <span class="sp-metric-label"><span class="sp-dot" style="background:var(--sp-due);"></span>Absent</span>
-                      <strong style="color:var(--sp-due);">${pluralize(realAbsentClasses, 'day', 'days')}</strong>
-                    </div>
-                    <div class="sp-metric-item">
-                      <span class="sp-metric-label"><span class="sp-dot" style="background:#3b82f6;"></span>Month Hrs</span>
-                      <strong>${monthHours}h</strong>
-                    </div>
+                <div class="ui-feature-metric">
+                  <span class="ui-feature-metric-num">${attPct}</span>
+                  <span class="ui-feature-metric-unit">%</span>
+                </div>
+                <div class="ui-feature-foot">
+                  <div class="ui-feature-caption">
+                    <span>${pluralize(realPresentClasses, 'day', 'days')} present · ${pluralize(realAbsentClasses, 'day', 'days')} absent</span>
+                    <span>${monthHours}h this mo</span>
+                  </div>
+                  <div class="ui-feature-dashes" aria-hidden="true">
+                    ${Array.from({ length: 10 }, (_, idx) => `<span class="ui-feature-dash ${(idx + 1) <= Math.round(attPct / 10) ? 'is-filled' : ''}"></span>`).join('')}
                   </div>
                 </div>
               </section>
 
               ${!isCoachView ? `
-                <!-- Card 2: Monthly Fee Status (Circle + Segmented Bar) -->
-                <section class="sp-card" aria-label="Monthly fee settlement breakdown">
-                <div class="sp-card-header">
-                  <div class="sp-card-title-group">
-                    <h3 class="sp-section-title">${Icon('wallet', { size: 17 })}<span>Fee Status (${curYr})</span></h3>
-                    <p class="sp-caption">${paidMoCount + freeMoCount} of ${totalElapsedMo} elapsed months covered</p>
+                <!-- Fee status: Green gradient card -->
+                <section class="ui-feature-card ui-feature-card--green" aria-label="Monthly fee settlement breakdown">
+                  <div class="ui-feature-head">
+                    <span class="ui-feature-label">Fee status (${curYr})</span>
+                    <span class="ui-feature-pill">${dueMoCount > 0 ? `${dueMoCount} Due` : 'Settled'}</span>
                   </div>
-                  ${StatusChip({ status: dueMoCount > 0 ? 'Due' : 'Paid', label: `${feePct}%` })}
-                </div>
-                <div class="sp-seg-bar-track" role="img" aria-label="Paid ${paidMoCount} months, Free ${freeMoCount} months, Due ${dueMoCount} months">
-                  ${feePaidPct > 0 ? `<div class="sp-seg-slice" style="width:${feePaidPct}%;background:var(--sp-paid);"></div>` : ''}
-                  ${feeFreePct > 0 ? `<div class="sp-seg-slice" style="width:${feeFreePct}%;background:var(--sp-free);"></div>` : ''}
-                  ${feeDuePct > 0 ? `<div class="sp-seg-slice" style="width:${feeDuePct}%;background:var(--sp-due);"></div>` : ''}
-                </div>
-                <div class="sp-metric-list">
-                  <div class="sp-metric-item">
-                    <span class="sp-metric-label"><span class="sp-dot" style="background:var(--sp-paid);"></span>Paid</span>
-                    <strong>${paidMoCount}</strong>
+                  <div class="ui-feature-metric">
+                    <span class="ui-feature-metric-num">${feePct}</span>
+                    <span class="ui-feature-metric-unit">%</span>
                   </div>
-                  <div class="sp-metric-item">
-                    <span class="sp-metric-label"><span class="sp-dot" style="background:var(--sp-free);"></span>Free</span>
-                    <strong>${freeMoCount}</strong>
-                  </div>
-                  <div class="sp-metric-item">
-                    <span class="sp-metric-label"><span class="sp-dot" style="background:var(--sp-due);"></span>Due</span>
-                    <strong>${dueMoCount}</strong>
-                  </div>
-                  ${frozenMoCount > 0 ? `
-                    <div class="sp-metric-item">
-                      <span class="sp-metric-label"><span class="sp-dot" style="background:var(--sp-frozen);"></span>Frozen (Ice)</span>
-                      <strong style="color:var(--sp-frozen);">${frozenMoCount}</strong>
+                  <div class="ui-feature-foot">
+                    <div class="ui-feature-caption">
+                      <span>${paidMoCount} Paid · ${freeMoCount} Free · ${dueMoCount} Due</span>
+                      ${frozenMoCount > 0 ? `<span>${frozenMoCount} Frozen</span>` : `<span>${totalElapsedMo} mos tracked</span>`}
                     </div>
-                  ` : ''}
-                </div>
-              </section>
+                    <div class="ui-feature-bar">
+                      <div class="ui-feature-bar-fill" style="width:${Math.min(100, Math.max(4, feePct))}%;"></div>
+                    </div>
+                  </div>
+                </section>
               ` : ''}
 
-              <!-- Card 3: ELO Breakdown (Horizontal Bars + Score Rate Tooltip) -->
-              <section class="sp-card" aria-label="ELO rating breakdown">
+              <!-- ELO Breakdown: Tall rounded vertical bars like usage chart -->
+              <section class="sp-card sp-elo-card" aria-label="ELO rating breakdown">
                 <div class="sp-card-header">
                   <div class="sp-card-title-group">
-                    <h3 class="sp-section-title">${Icon('trophy', { size: 17 })}<span>ELO Breakdown</span></h3>
-                    <p class="sp-caption">${trnMaxPts > 0 ? `Score rate: ${winRatePct}% (${pluralize(tournamentsPlayed.length, 'event', 'events')})` : 'Ratings by format'}</p>
+                    <h3 class="sp-section-title">ELO ratings</h3>
+                    <p class="sp-caption">${trnMaxPts > 0 ? `Score rate: ${winRatePct}% (${pluralize(tournamentsPlayed.length, 'event', 'events')})` : 'By chess format'}</p>
                   </div>
                   <button type="button" class="sp-tooltip-trigger" aria-label="Explain score rate">
-                    ${Icon('info', { size: 13 })}
+                    ${Icon('info', { size: 14 })}
                     <span class="sp-tooltip-bubble">Score rate measures tournament points earned divided by maximum possible round points across logged academy and FIDE events.</span>
                   </button>
                 </div>
-                <div class="sp-elo-bars">
-                  ${ratingsBar.map(rb => `
-                    <div class="sp-elo-row">
-                      <span style="color:var(--sp-text-muted);font-weight:500;">${rb.label}</span>
-                      <div class="sp-elo-track">
-                        <div class="sp-elo-fill" style="width:${rb.val > 0 ? Math.min(100, Math.round((rb.val / 2400) * 100)) : 0}%;background:${rb.color};"></div>
+                <div class="ui-bar-chart" style="height:172px;">
+                  ${ratingsBar.map(rb => {
+                    const pctH = rb.val > 0 ? Math.max(22, Math.min(100, Math.round((rb.val / maxElo) * 100))) : 16;
+                    const isPeak = rb.val > 0 && rb.val === highestElo;
+                    return `
+                      <div class="ui-bar-col">
+                        <div class="ui-bar-track" style="height:126px;" title="${escapeHtml(`${rb.label}: ${rb.val > 0 ? rb.val : 'Unrated'}`)}">
+                          <div class="ui-bar-fill ${isPeak ? 'is-active' : ''}" style="height:${pctH}%;"></div>
+                        </div>
+                        <span class="ui-bar-lbl">${escapeHtml(rb.label)}</span>
+                        <span class="ui-bar-lbl" style="color:var(--text-primary);font-weight:600;">${rb.val > 0 ? rb.val : '—'}</span>
                       </div>
-                      <strong style="text-align:right;font-variant-numeric:tabular-nums;">${rb.val > 0 ? rb.val : '—'}</strong>
-                    </div>
-                  `).join('')}
+                    `;
+                  }).join('')}
                 </div>
               </section>
             </div>
@@ -1012,11 +1011,11 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                   <tbody>
                     ${feePayments.map((fp, fpIdx) => `
                       <tr>
-                        <td class="ds-num" style="font-weight:700;">${escapeHtml(fp.month || '-')}</td>
-                        <td class="sp-caption">${formatConsistentDate(fp.date)}</td>
-                        <td>${escapeHtml(fp.method || 'Cash')}</td>
-                        <td class="is-num" style="font-weight:700;color:var(--sp-paid);">${formatCompactRs(fp.amount || 0)}</td>
-                        <td class="is-num">
+                        <td data-label="Month" class="ds-num" style="font-weight:700;">${escapeHtml(fp.month || '-')}</td>
+                        <td data-label="Date Paid" class="sp-caption">${formatConsistentDate(fp.date)}</td>
+                        <td data-label="Method">${escapeHtml(fp.method || 'Cash')}</td>
+                        <td data-label="Amount Paid" class="is-num" style="font-weight:700;color:var(--sp-paid);">${formatCompactRs(fp.amount || 0)}</td>
+                        <td data-label="Invoice" class="is-num">
                           <button type="button" class="sp-btn sp-btn-sm stu-mfee-print" data-fp-idx="${fpIdx}">${Icon('printer', { size: 13 })}<span>Invoice</span></button>
                           <button type="button" class="sp-btn sp-btn-sm stu-mfee-wa" data-fp-idx="${fpIdx}" title="Send WhatsApp Receipt" aria-label="Send WhatsApp Receipt">${Icon('message-circle', { size: 14 })}</button>
                         </td>
@@ -1058,12 +1057,12 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                   <tbody>
                     ${stuOrders.map(o => `
                       <tr>
-                        <td class="ds-num" style="font-weight:600;">#${escapeHtml(o.invoiceNumber)}</td>
-                        <td class="sp-caption">${formatConsistentDate(o.date || o.createdAt)}</td>
-                        <td>${escapeHtml(o.paymentMethod || 'Cash')}</td>
-                        <td class="is-num" style="font-weight:600;">${formatCompactRs(o.grandTotal || 0)}</td>
-                        <td>${StatusChip({ status: (o.balancePayment || 0) > 0 ? 'Due' : 'Paid', label: o.paymentStatus || 'Paid' })}</td>
-                        <td class="is-num">
+                        <td data-label="Invoice" class="ds-num" style="font-weight:600;">#${escapeHtml(o.invoiceNumber)}</td>
+                        <td data-label="Date" class="sp-caption">${formatConsistentDate(o.date || o.createdAt)}</td>
+                        <td data-label="Method">${escapeHtml(o.paymentMethod || 'Cash')}</td>
+                        <td data-label="Total" class="is-num" style="font-weight:600;">${formatCompactRs(o.grandTotal || 0)}</td>
+                        <td data-label="Status">${StatusChip({ status: (o.balancePayment || 0) > 0 ? 'Due' : 'Paid', label: o.paymentStatus || 'Paid' })}</td>
+                        <td data-label="Actions" class="is-num">
                           <button type="button" class="sp-btn sp-btn-sm stu-view-inv" data-oid="${escapeHtml(o.id)}">${Icon('eye', { size: 14 })}<span>Invoice</span></button>
                           <button type="button" class="sp-btn sp-btn-sm stu-wa-inv" data-oid="${escapeHtml(o.id)}" title="Send WhatsApp Receipt" aria-label="Send WhatsApp Receipt">${Icon('message-circle', { size: 14 })}</button>
                         </td>
@@ -1114,7 +1113,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
             ${stuMonthlyBreakdown.length > 0 ? `
               <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:8px;">
                 ${[...stuMonthlyBreakdown].reverse().map(mb => `
-                  <div style="padding:10px 12px;border-radius:10px;border:1px solid var(--sp-border);background:var(--sp-surface-muted);display:flex;flex-direction:column;gap:4px;">
+                  <div style="padding:12px 14px;border-radius:var(--radius-row);background:var(--surface-raised);display:flex;flex-direction:column;gap:4px;">
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
                       <strong style="font-size:13.5px;color:var(--sp-text);">${escapeHtml(mb.monthLabel)}</strong>
                       ${StatusChip({ status: mb.pct >= 90 ? 'Paid' : mb.pct >= 60 ? 'Free' : 'Due', label: `${mb.pct}%` })}
@@ -1130,11 +1129,11 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
             ${stuSessions.length > 0 ? `
               <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">
                 ${stuSessions.slice(0, 24).map(s => `
-                  <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:10px;background:var(--sp-surface-muted);border:1px solid ${s.isSpecialClass ? 'var(--sp-free-border)' : 'var(--sp-border)'};font-size:14px;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-radius:var(--radius-row);background:var(--surface-raised);font-size:14px;">
                     <div>
                       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                         <strong style="color:var(--sp-text);">${escapeHtml(s.topic)}</strong>
-                        ${s.isSpecialClass ? `<span style="font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--sp-free-bg);color:var(--sp-free);border:1px solid var(--sp-free-border);">Special Class</span>` : ''}
+                        ${s.isSpecialClass ? `<span style="font-size:13px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--info-soft);color:var(--info);">Special Class</span>` : ''}
                       </div>
                       <div class="sp-caption">${formatConsistentDate(s.date)} · ${escapeHtml(s.branchName)}${s.present ? ` · ${s.hours}h` : ''}</div>
                     </div>
@@ -1179,11 +1178,11 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                   <tbody>
                     ${tournamentsPlayed.map(tp => `
                       <tr>
-                        <td style="font-weight:600;">${escapeHtml(tp.tournamentName)}</td>
-                        <td class="sp-caption">${formatConsistentDate(tp.date)}</td>
-                        <td class="is-num" style="font-weight:600;color:var(--sp-primary);">${tp.points}</td>
-                        <td class="is-num">${tp.rank ? `#${tp.rank}` : '-'}</td>
-                        <td>${tp.achievement ? StatusChip({ status: 'Paid', label: tp.achievement }) : '-'}</td>
+                        <td data-label="Tournament" style="font-weight:600;">${escapeHtml(tp.tournamentName)}</td>
+                        <td data-label="Date" class="sp-caption">${formatConsistentDate(tp.date)}</td>
+                        <td data-label="Points" class="is-num" style="font-weight:600;color:var(--text-primary);">${tp.points}</td>
+                        <td data-label="Rank" class="is-num">${tp.rank ? `#${tp.rank}` : '-'}</td>
+                        <td data-label="Achievement">${tp.achievement ? StatusChip({ status: 'Paid', label: tp.achievement }) : '-'}</td>
                       </tr>
                     `).join('')}
                   </tbody>
@@ -1225,24 +1224,18 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
           </div>
         ` : ''}
 
-        <!-- Mobile Sticky Bottom Action Bar (Car-Detail Style) -->
+        <!-- Mobile Sticky Bottom Action Bar -->
         ${!isStudentReadOnlyMode ? `
           <div class="sp-mob-sticky-bar" role="region" aria-label="Student quick actions">
-            ${canChatParents ? `<button type="button" class="ds-btn ds-btn-secondary sp-mob-act-wa" style="min-height:44px;border-radius:14px;flex:1;">${Icon('message-circle', { size: 16 })}<span>Message</span></button>` : ''}
-            ${canManageStudents ? `<button type="button" class="ds-btn ds-btn-secondary sp-mob-act-edit" style="min-height:44px;border-radius:14px;flex:1;">${Icon(hasPaidProtection ? 'lock' : 'edit', { size: 16 })}<span>Edit</span></button>` : ''}
-            ${isSuperAdminUser ? `<button type="button" class="ds-btn ds-btn-secondary sp-mob-act-del" aria-label="Delete Student" title="Delete Student" style="min-width:44px;min-height:44px;padding:0 10px;border-radius:14px;color:var(--sp-due,#dc2626);border-color:var(--sp-due-border,rgba(220,38,38,0.35));">${Icon('trash', { size: 16 })}</button>` : ''}
-            ${canBillStudents ? `<button type="button" class="ds-btn ds-btn-primary sp-mob-act-bill" style="min-height:44px;border-radius:14px;flex:1.25;">${Icon('wallet', { size: 16 })}<span>Record Payment</span></button>` : ''}
+            ${canChatParents ? `<button type="button" class="sp-btn sp-mob-act-wa" style="min-height:44px;flex:1;">${Icon('message-circle', { size: 16 })}<span>Message</span></button>` : ''}
+            ${canManageStudents ? `<button type="button" class="sp-btn sp-mob-act-edit" style="min-height:44px;flex:1;">${Icon(hasPaidProtection ? 'lock' : 'edit', { size: 16 })}<span>Edit</span></button>` : ''}
+            ${isSuperAdminUser ? `<button type="button" class="sp-btn sp-mob-act-del" aria-label="Delete Student" title="Delete Student" style="min-width:44px;min-height:44px;padding:0 12px;color:var(--danger);background:transparent;">${Icon('trash', { size: 16 })}</button>` : ''}
+            ${canBillStudents ? `<button type="button" class="sp-btn sp-btn-primary sp-mob-act-bill" style="min-height:44px;flex:1.25;">${Icon('wallet', { size: 16 })}<span>Record Payment</span></button>` : ''}
           </div>
         ` : ''}
         <style>
           .sp-mob-sticky-bar { display: none; }
           @media (max-width: 768px) {
-            .sp-root { padding: 8px 12px 156px !important; }
-            .sp-header { flex-direction: column !important; align-items: stretch !important; gap: 8px !important; }
-            .sp-header .sp-actions { display: none !important; }
-            .sp-page-title { font-size: 24px !important; font-weight: 800 !important; }
-            .sp-hero-card { border-radius: 22px !important; border: none !important; box-shadow: 0 10px 28px rgba(15,23,42,0.12) !important; }
-            .sp-hero-kpis { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
             .sp-mob-sticky-bar {
               position: fixed;
               left: 12px;
@@ -1253,15 +1246,9 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
               align-items: center;
               gap: 8px;
               padding: 8px;
-              border-radius: 18px;
-              background: rgba(255,255,255,0.96);
-              backdrop-filter: blur(16px);
-              box-shadow: 0 10px 30px rgba(15,23,42,0.16);
-            }
-            html[data-theme="dark"] .sp-mob-sticky-bar {
-              background: rgba(15,23,42,0.95);
-              border: 1px solid rgba(255,255,255,0.1);
-              box-shadow: 0 10px 30px rgba(0,0,0,0.55);
+              border-radius: var(--radius-pill);
+              background: var(--surface);
+              box-shadow: var(--shadow-float);
             }
           }
         </style>
@@ -1273,24 +1260,37 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     container.querySelector('.sp-mob-act-del')?.addEventListener('click', () => container.querySelector('#stu-prof-delete')?.click());
     container.querySelector('.sp-mob-act-bill')?.addEventListener('click', () => container.querySelector('#stu-prof-bill')?.click());
 
+    container.querySelector('#stu-more-actions-btn')?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const menu = container.querySelector('#stu-more-menu');
+      const btn = ev.currentTarget;
+      if (!menu) return;
+      const next = !menu.classList.contains('is-open');
+      menu.classList.toggle('is-open', next);
+      btn.setAttribute('aria-expanded', next ? 'true' : 'false');
+    });
+    container.addEventListener('click', (ev) => {
+      if (ev.target?.closest?.('.sp-more-wrap')) return;
+      const menu = container.querySelector('#stu-more-menu');
+      const btn = container.querySelector('#stu-more-actions-btn');
+      if (menu?.classList.contains('is-open')) {
+        menu.classList.remove('is-open');
+        btn?.setAttribute('aria-expanded', 'false');
+      }
+    });
+
     container.querySelector('#stu-back-dir')?.addEventListener('click', () => {
       activeStudentId = null;
       renderCustomersView(container, store, switchTab);
     });
     container.querySelector('#sp-coaches-toggle')?.addEventListener('click', (ev) => {
       const btn = ev.currentTarget;
-      const txtEl = container.querySelector('#sp-coaches-text');
-      if (!txtEl) return;
-      const expanded = txtEl.dataset.expanded === '1';
-      if (expanded) {
-        txtEl.textContent = txtEl.dataset.short || '';
-        txtEl.dataset.expanded = '0';
-        btn.textContent = `+${btn.dataset.rest || ''} more`;
-      } else {
-        txtEl.textContent = txtEl.dataset.full || '';
-        txtEl.dataset.expanded = '1';
-        btn.textContent = 'Show less';
-      }
+      const expanded = btn.dataset.expanded === '1';
+      container.querySelectorAll('.sp-coach-chip.is-extra-coach').forEach((chip) => {
+        chip.style.display = expanded ? 'none' : 'inline-flex';
+      });
+      btn.dataset.expanded = expanded ? '0' : '1';
+      btn.textContent = expanded ? `+${btn.dataset.rest || ''} more` : 'Show less';
     });
     container.querySelectorAll('.stu-prof-tab').forEach(tab => {
       tab.addEventListener('click', () => {

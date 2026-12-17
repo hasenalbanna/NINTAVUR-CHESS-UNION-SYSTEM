@@ -85,13 +85,22 @@
   }
 
   .erp-sidebar .sidebar-nav-item.active {
-    background: var(--sidebar-active-bg);
-    color: var(--sidebar-active-text);
+    background: var(--action-bg) !important;
+    color: var(--action-text) !important;
+    border-color: transparent !important;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
     font-weight: 600;
   }
 
-  .erp-sidebar .sidebar-nav-item.active svg {
-    color: var(--sidebar-active-text);
+  .erp-sidebar .sidebar-nav-item.active .sidebar-nav-label,
+  .erp-sidebar .sidebar-nav-item.active .sidebar-nav-icon,
+  .erp-sidebar .sidebar-nav-item.active .sidebar-nav-icon svg {
+    color: var(--action-text) !important;
+    stroke: var(--action-text) !important;
+  }
+
+  .erp-sidebar .sidebar-nav-item.active .sidebar-active-indicator {
+    display: none !important;
   }
 
   .erp-sidebar .sidebar-header,
@@ -117,8 +126,14 @@
     border-radius: var(--radius-pill);
   }
   .erp-sidebar .sidebar-nav-item.active {
-    background: var(--sidebar-active-bg);
-    color: var(--sidebar-active-text);
+    background: var(--action-bg) !important;
+    color: var(--action-text) !important;
+  }
+  .erp-sidebar .sidebar-nav-item.active .sidebar-nav-label,
+  .erp-sidebar .sidebar-nav-item.active .sidebar-nav-icon,
+  .erp-sidebar .sidebar-nav-item.active .sidebar-nav-icon svg {
+    color: var(--action-text) !important;
+    stroke: var(--action-text) !important;
   }
   #mobile-bottom-nav.mobile-bottom-nav {
     background: var(--sidebar);
@@ -131,8 +146,13 @@
     border-radius: var(--radius-pill);
   }
   #mobile-bottom-nav .mobile-nav-item.active {
-    background: var(--sidebar-active-bg);
-    color: var(--sidebar-active-text);
+    background: var(--action-bg) !important;
+    color: var(--action-text) !important;
+  }
+  #mobile-bottom-nav .mobile-nav-item.active *,
+  #mobile-bottom-nav .mobile-nav-item.active svg {
+    color: var(--action-text) !important;
+    stroke: var(--action-text) !important;
   }
 }
 
@@ -166,7 +186,7 @@
 /* 4. Shared DS Primitives mapped cleanly to New Flat Industrial Tokens */
 .ds-card {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: none;
   border-radius: var(--radius-card);
   box-shadow: none;
   color: var(--text-primary);
@@ -188,15 +208,15 @@
 .ds-btn-primary {
   background: var(--action-bg);
   color: var(--action-text);
-  border: 1px solid var(--action-bg);
+  border: 1px solid transparent;
 }
 .ds-btn-secondary {
-  background: var(--surface-raised);
+  background: var(--surface);
   color: var(--text-primary);
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
 }
 .ds-btn-secondary:hover:not(:disabled) {
-  border-color: var(--text-secondary);
+  background: var(--surface-raised);
 }
 
 .ds-input,
@@ -357,7 +377,11 @@
   font-family: var(--font-sans);
 }
 
-/* Override legacy style.css Cinzel/uppercase rules on all viewport headings */
+/* Override legacy style.css Cinzel/uppercase & dark-mode white-on-white button/icon contrast bugs */
+html h1,
+html h2,
+html h3,
+html h4,
 .erp-viewport h1,
 .erp-viewport h2,
 .erp-viewport h3,
@@ -367,4 +391,35 @@
 .erp-viewport .ds-section-title {
   font-family: var(--font-sans) !important;
   text-transform: none !important;
+}
+
+.ui-btn--primary,
+.ui-btn--primary span,
+.ui-btn--primary svg,
+.ds-btn-primary,
+.ds-btn-primary span,
+.ds-btn-primary svg,
+.erp-btn-primary,
+.erp-btn-primary span,
+.erp-btn-primary svg,
+.ui-list-icon,
+.ui-list-icon svg,
+.ui-seg-btn.is-active,
+.ui-seg-btn.is-active span,
+.pp-solid-pill,
+.pp-solid-pill span,
+.pp-solid-pill svg,
+.ncu-map-pill.is-active,
+.ncu-map-pill.is-active span {
+  color: var(--action-text) !important;
+}
+
+/* Mobile bottom nav active text contrast */
+#mobile-bottom-nav .mobile-nav-item.active,
+#mobile-bottom-nav .mobile-nav-item.active * {
+  color: var(--action-text) !important;
+}
+
+.erp-top-header {
+  border-bottom: none;
 }

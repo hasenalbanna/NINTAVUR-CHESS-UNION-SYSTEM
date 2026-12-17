@@ -49,8 +49,8 @@ function renderDirectoryCoachCardHtml(c, branches) {
             ${qualifications ? `<div class="ncu-coa-lux-line">${Icon('award', { size: 11 })}<span>${escapeHtml(qualifications)}</span></div>` : ''}
           </div>
         </div>
-        <div style="margin-top:8px;font-size:11px;font-weight:800;color:#e2c179;display:inline-flex;align-items:center;gap:4px;">
-          <span>View Full FIDE Profile &amp; Tournaments →</span>
+        <div style="margin-top:10px;font-size:12.5px;font-weight:600;color:#7DD3FC;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;">
+          <span>View Full FIDE Profile →</span>
         </div>
       </div>
 
@@ -103,8 +103,8 @@ export function renderNcuCoachesView(container, store) {
         min-width: 0;
       }
       .ncu-cd-root *, .ncu-cd-root *::before, .ncu-cd-root *::after { box-sizing: border-box; }
-      .ncu-coa-dir-card { cursor: pointer !important; transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease !important; }
-      .ncu-coa-dir-card:hover { transform: translateY(-3px) !important; box-shadow: 0 18px 36px rgba(2, 6, 23, 0.36) !important; border-color: rgba(251, 191, 36, 0.72) !important; }
+      .ncu-coa-dir-card { cursor: pointer !important; transition: transform 0.2s cubic-bezier(0.32, 0.72, 0, 1), box-shadow 0.2s ease !important; }
+      .ncu-coa-dir-card:hover { transform: translateY(-3px) !important; box-shadow: 0 20px 44px rgba(0, 0, 0, 0.45) !important; }
       .ncu-cd-filter-bar {
         display: flex;
         gap: 10px;

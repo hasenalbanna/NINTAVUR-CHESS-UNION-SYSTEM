@@ -1,19 +1,365 @@
 /* ==========================================================================
-   NINTAVUR CHESS UNION — STUDENT & COACH PROFILE SHOWCASE UI
-   Mobile-First Card-Centric Redesign • 100% Token-Driven (Light & Dark)
+   NINTAVUR CHESS UNION — iPHONE iOS 26 LIQUID GLASS PORTAL THEME
+   Students & Coaches • Frosted Refraction • Corner Liquid Glint & Specular Rim
+   Light & Dark Modes • Zero Logic Changes • Tactile iOS Feel
    ========================================================================== */
 
+:root,
+html[data-theme="light"],
+html[data-theme="dark"] {
+  --lg-wallpaper:
+    radial-gradient(54% 46% at 92% 4%, rgba(56, 189, 248, 0.22) 0%, rgba(168, 85, 247, 0.14) 40%, transparent 72%),
+    radial-gradient(50% 48% at 6% 94%, rgba(14, 165, 233, 0.20) 0%, rgba(16, 185, 129, 0.12) 44%, transparent 74%),
+    #000000;
+  --lg-glass-bg: linear-gradient(155deg, rgba(28, 32, 46, 0.62) 0%, rgba(14, 16, 24, 0.50) 56%, rgba(20, 26, 40, 0.56) 100%);
+  --lg-glass-raised: linear-gradient(160deg, rgba(38, 44, 64, 0.68) 0%, rgba(20, 24, 36, 0.54) 100%);
+  --lg-glass-chrome: linear-gradient(160deg, rgba(22, 26, 38, 0.78) 0%, rgba(10, 12, 18, 0.68) 100%);
+  --lg-glass-border: rgba(255, 255, 255, 0.18);
+  --lg-glass-shadow:
+    0 22px 52px -12px rgba(0, 0, 0, 0.78),
+    inset 0 1px 0 rgba(255, 255, 255, 0.30),
+    inset 0 -1px 0 rgba(56, 189, 248, 0.20);
+  --lg-glass-glint: linear-gradient(
+    132deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(56, 189, 248, 0.62) 18%,
+    rgba(244, 114, 182, 0.44) 34%,
+    rgba(255, 255, 255, 0.08) 54%,
+    rgba(56, 189, 248, 0.48) 84%,
+    rgba(255, 255, 255, 0.58) 100%
+  );
+  --lg-corner-orb-a: radial-gradient(circle at 68% 30%, rgba(56, 189, 248, 0.36) 0%, rgba(236, 72, 153, 0.22) 42%, rgba(99, 102, 241, 0.16) 68%, transparent 78%);
+  --lg-corner-orb-b: radial-gradient(circle at 30% 72%, rgba(16, 185, 129, 0.26) 0%, rgba(56, 189, 248, 0.28) 46%, transparent 76%);
+}
+
+html.ncu-ios-liquid,
+body.ncu-ios-liquid {
+  --canvas: #000000;
+  --surface: rgba(20, 23, 34, 0.62);
+  --surface-raised: rgba(30, 34, 48, 0.68);
+  --input: rgba(24, 28, 40, 0.82);
+  --border: rgba(255, 255, 255, 0.16);
+  --text-primary: #F5F5F7;
+  --text-secondary: #B4B8C4;
+  --action-bg: #FFFFFF;
+  --action-text: #0A0A0D;
+  --ds-surface: rgba(20, 23, 34, 0.66);
+  --ds-surface-2: rgba(30, 34, 48, 0.68);
+  --ds-border: rgba(255, 255, 255, 0.16);
+  --ds-text: #F5F5F7;
+  --ds-text-muted: #B4B8C4;
+  --success: #4ADE94;
+  --warning: #F5BE4F;
+  --danger: #FF7A70;
+  --info: #7DD3FC;
+  background: #000000 !important;
+  color: #F5F5F7 !important;
+}
+
+@keyframes ncuLiquidOrbDrift {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(-10px, 8px, 0) scale(1.06); }
+}
+
+@keyframes ncuCornerGlitchShimmer {
+  0%, 100% {
+    opacity: 0.78;
+    filter: hue-rotate(0deg);
+  }
+  48% {
+    opacity: 0.94;
+    filter: hue-rotate(12deg);
+  }
+  52% {
+    opacity: 0.68;
+    filter: hue-rotate(-14deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ncu-ios-liquid *::before,
+  .ncu-ios-liquid *::after {
+    animation: none !important;
+  }
+}
+
+/* ==========================================================================
+   FULL-SHELL iPHONE LIQUID GLASS MODE (Students & Coaches Only)
+   ========================================================================== */
+body.ncu-ios-liquid,
+html.ncu-ios-liquid,
+.ncu-ios-liquid .erp-shell,
+.ncu-ios-liquid .erp-main-wrapper {
+  background: var(--lg-wallpaper) !important;
+  background-attachment: fixed !important;
+}
+
+.ncu-ios-liquid .erp-main-wrapper {
+  position: relative;
+  isolation: isolate;
+  overflow-x: clip;
+}
+
+/* Ambient Liquid Glass Refraction Droplets in Viewport Corners */
+.ncu-ios-liquid .erp-main-wrapper::before {
+  content: '';
+  position: fixed;
+  top: -72px;
+  right: -56px;
+  width: min(390px, 68vw);
+  height: min(390px, 68vw);
+  border-radius: 44% 56% 62% 38% / 42% 48% 52% 58%;
+  background: var(--lg-corner-orb-a);
+  box-shadow:
+    inset 12px 12px 32px rgba(255, 255, 255, 0.55),
+    inset -12px -12px 30px rgba(56, 189, 248, 0.28),
+    0 24px 60px rgba(56, 189, 248, 0.16);
+  filter: blur(2px) saturate(150%);
+  opacity: 0.86;
+  pointer-events: none;
+  z-index: 0;
+  animation: ncuLiquidOrbDrift 11s ease-in-out infinite;
+}
+
+.ncu-ios-liquid .erp-main-wrapper::after {
+  content: '';
+  position: fixed;
+  bottom: -86px;
+  left: -68px;
+  width: min(360px, 64vw);
+  height: min(360px, 64vw);
+  border-radius: 58% 42% 46% 54% / 54% 40% 60% 46%;
+  background: var(--lg-corner-orb-b);
+  box-shadow:
+    inset -10px -10px 28px rgba(255, 255, 255, 0.44),
+    inset 10px 10px 26px rgba(14, 165, 233, 0.24);
+  filter: blur(4px) saturate(145%);
+  opacity: 0.82;
+  pointer-events: none;
+  z-index: 0;
+  animation: ncuLiquidOrbDrift 14s ease-in-out reverse infinite;
+}
+
+.ncu-ios-liquid #top-header-container,
+.ncu-ios-liquid .erp-viewport {
+  position: relative;
+  z-index: 1;
+}
+
+/* iPhone Floating Translucent Header */
+.ncu-ios-liquid .erp-top-header {
+  margin: 10px 16px 0;
+  padding: 0 16px !important;
+  height: 58px !important;
+  border-radius: 9999px !important;
+  background: var(--lg-glass-chrome) !important;
+  backdrop-filter: blur(28px) saturate(210%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(210%) !important;
+  border: 1px solid var(--lg-glass-border) !important;
+  box-shadow: var(--lg-glass-shadow) !important;
+  position: relative;
+  overflow: visible;
+}
+
+.ncu-ios-liquid .erp-top-header::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: var(--lg-glass-glint);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  opacity: 0.78;
+}
+
+@media (max-width: 768px) {
+  .ncu-ios-liquid .erp-top-header {
+    margin: 8px 10px 0;
+    border-radius: 22px !important;
+    padding: 0 10px !important;
+    height: 54px !important;
+  }
+}
+
+/* iPhone Frosted Liquid Sidebar */
+.ncu-ios-liquid .erp-sidebar,
+.ncu-ios-liquid #app-erp-sidebar {
+  background: rgba(18, 22, 34, 0.68) !important;
+  backdrop-filter: blur(34px) saturate(210%) !important;
+  -webkit-backdrop-filter: blur(34px) saturate(210%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.20) !important;
+  box-shadow:
+    0 24px 60px rgba(2, 6, 23, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+}
+
+/* iPhone Floating Liquid Bottom Tab Dock */
+@media (max-width: 768px) {
+  .ncu-ios-liquid #mobile-bottom-nav.mobile-bottom-nav {
+    background: var(--lg-glass-chrome) !important;
+    backdrop-filter: blur(32px) saturate(220%) !important;
+    -webkit-backdrop-filter: blur(32px) saturate(220%) !important;
+    border: 1px solid var(--lg-glass-border) !important;
+    box-shadow:
+      0 20px 48px rgba(10, 20, 48, 0.26),
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.78) !important;
+    border-radius: 9999px !important;
+    bottom: 12px !important;
+    left: 12px !important;
+    right: 12px !important;
+    width: auto !important;
+    padding: 6px !important;
+  }
+  .ncu-ios-liquid #mobile-bottom-nav .mobile-nav-item {
+    color: var(--text-secondary) !important;
+    border-radius: 9999px !important;
+    transition: transform 200ms cubic-bezier(0.32, 0.72, 0, 1), background 180ms ease;
+  }
+  .ncu-ios-liquid #mobile-bottom-nav .mobile-nav-item.active {
+    background: var(--action-bg) !important;
+    color: var(--action-text) !important;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+  }
+}
+
+/* Upgrade legacy .ds-card, coaches cards & analytics cards inside Coach & Student Portals to Liquid Glass */
+.ncu-ios-liquid .ds-card,
+.ncu-ios-liquid .ncu-coa-lux-card,
+.ncu-ios-liquid .ncu-hm-shell,
+.ncu-ios-liquid .ncu-table-wrap,
+.ncu-ios-liquid .ncu-pill-tabs {
+  position: relative;
+  background: var(--lg-glass-bg) !important;
+  backdrop-filter: blur(26px) saturate(195%) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(195%) !important;
+  border: 1px solid var(--lg-glass-border) !important;
+  box-shadow: var(--lg-glass-shadow) !important;
+  border-radius: 26px !important;
+  color: #F5F5F7 !important;
+}
+
+.ncu-ios-liquid .ncu-coa-lux-card::before {
+  content: '';
+  display: block !important;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.25px;
+  background: var(--lg-glass-glint);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.ncu-ios-liquid .ncu-coa-lux-name,
+.ncu-ios-liquid .ncu-coa-lux-details-lbl {
+  color: #F5F5F7 !important;
+}
+
+.ncu-ios-liquid .ncu-coa-lux-brand,
+.ncu-ios-liquid .ncu-coa-lux-meta,
+.ncu-ios-liquid .ncu-coa-lux-lines {
+  color: #B4B8C4 !important;
+}
+
+.ncu-ios-liquid .pk-hdr-portal-title,
+.ncu-ios-liquid .erp-top-header .header-toggle-btn,
+.ncu-ios-liquid .erp-top-header button:not(.ds-btn-primary):not(.is-active) {
+  color: #F5F5F7 !important;
+}
+
+/* Guarantee crisp dark #0A0A0D text/icons on ALL white (#FFFFFF) active/action pills */
+.ncu-ios-liquid .ui-seg-btn.is-active,
+.ncu-ios-liquid .ui-seg-btn.is-active *,
+.ncu-ios-liquid .pp-user-chip-av,
+.ncu-ios-liquid .pp-child-pill.is-active,
+.ncu-ios-liquid .pp-child-pill.is-active span,
+.ncu-ios-liquid .pp-solid-pill,
+.ncu-ios-liquid .pp-solid-pill *,
+.ncu-ios-liquid .ui-list-icon,
+.ncu-ios-liquid .ui-list-icon svg,
+.ncu-ios-liquid #mobile-bottom-nav .mobile-nav-item.active,
+.ncu-ios-liquid #mobile-bottom-nav .mobile-nav-item.active *,
+.ncu-ios-liquid #mobile-bottom-nav .mobile-nav-item.active svg {
+  color: #0A0A0D !important;
+  stroke: currentColor;
+}
+
+.ncu-ios-liquid .ui-seg {
+  background: rgba(255, 255, 255, 0.10) !important;
+}
+
+.ncu-ios-liquid .ui-seg-btn.is-active {
+  background: #FFFFFF !important;
+}
+
+.ncu-ios-liquid .pp-child-pill.is-active .pp-child-av {
+  background: #111113 !important;
+  color: #FFFFFF !important;
+}
+
+/* Hide legacy frozen top icicles inside clean iPhone Liquid Glass portal mode */
+body.ncu-ios-liquid.ncu-portal-ice-mode::before {
+  display: none !important;
+}
+
+.ncu-ios-liquid .ds-input,
+.ncu-ios-liquid .ds-select,
+.ncu-ios-liquid .ds-textarea {
+  background: rgba(24, 28, 40, 0.78) !important;
+  color: #F5F5F7 !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  backdrop-filter: blur(16px);
+}
+
+.ncu-ios-liquid .ds-btn-secondary {
+  background: rgba(255, 255, 255, 0.12) !important;
+  color: #F5F5F7 !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+}
+
+.ncu-ios-liquid .ds-btn-primary {
+  background: #FFFFFF !important;
+  color: #0A0A0D !important;
+  border: none !important;
+}
+
+.ncu-ios-liquid .ds-btn-primary span,
+.ncu-ios-liquid .ds-btn-primary svg {
+  color: #0A0A0D !important;
+}
+
+.ncu-ios-liquid .ncu-pill-tabs {
+  border-radius: 9999px !important;
+}
+
+.ncu-ios-liquid .ncu-pill-tab.is-active {
+  background: var(--action-bg) !important;
+  color: var(--action-text) !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
+}
+
+/* ==========================================================================
+   CORE PORTAL SHELL & LIQUID GLASS CARD COMPONENTS
+   ========================================================================== */
 .pp-shell {
   width: 100%;
   max-width: 1120px;
   margin: 0 auto;
-  padding: var(--space-3) var(--space-4) 72px;
+  padding: var(--space-3) var(--space-4) 88px;
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
   font-family: var(--font-sans);
   color: var(--text-primary);
   box-sizing: border-box;
+  position: relative;
+  z-index: 1;
 }
 
 .pp-shell h1,
@@ -24,7 +370,64 @@
   letter-spacing: -0.02em;
 }
 
-/* 1. Top Capsule Bar (Avatar + Rank Chip Left | Two Circular Icon Buttons Right) */
+/* Reusable Corner Glint Specular Rim Mixin */
+.pp-showcase-card,
+.pp-card,
+.pp-upcoming-glow,
+.pp-banner,
+.pp-child-switcher {
+  position: relative;
+  overflow: hidden;
+  background: var(--lg-glass-bg);
+  backdrop-filter: blur(28px) saturate(200%);
+  -webkit-backdrop-filter: blur(28px) saturate(200%);
+  border: 1px solid var(--lg-glass-border);
+  box-shadow: var(--lg-glass-shadow);
+  isolation: isolate;
+}
+
+/* Specular Corner Light Glint + Subtle Liquid Chromatic "Glistch" */
+.pp-showcase-card::before,
+.pp-card::before,
+.pp-upcoming-glow::before,
+.pp-child-switcher::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.25px;
+  background: var(--lg-glass-glint);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 2;
+  animation: ncuCornerGlitchShimmer 7s ease-in-out infinite;
+}
+
+/* Top-left / Bottom-right Liquid Refraction Highlight inside Cards */
+.pp-showcase-card::after,
+.pp-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(220px 140px at 0% 0%, rgba(255, 255, 255, 0.34) 0%, rgba(125, 211, 252, 0.12) 38%, transparent 72%),
+    radial-gradient(180px 120px at 100% 100%, rgba(56, 189, 248, 0.16) 0%, rgba(244, 114, 182, 0.10) 42%, transparent 75%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.pp-showcase-card > *,
+.pp-card > *,
+.pp-upcoming-glow > *,
+.pp-child-switcher > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* 1. Top Capsule Bar */
 .pp-topbar {
   display: flex;
   align-items: center;
@@ -38,17 +441,23 @@
   gap: 10px;
   padding: 5px 16px 5px 5px;
   border-radius: var(--radius-pill);
-  background: var(--surface-raised);
-  border: 1px solid var(--border);
+  background: var(--lg-glass-raised);
+  backdrop-filter: blur(22px) saturate(190%);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  border: 1px solid var(--lg-glass-border);
+  box-shadow: var(--lg-glass-shadow);
   min-width: 0;
   max-width: 72%;
   cursor: pointer;
-  transition: background var(--transition), border-color var(--transition);
+  transition: transform 200ms cubic-bezier(0.32, 0.72, 0, 1), background var(--transition);
 }
 
 .pp-user-chip:hover {
-  background: var(--input);
-  border-color: var(--text-secondary);
+  transform: translateY(-1px);
+}
+
+.pp-user-chip:active {
+  transform: scale(0.97);
 }
 
 .pp-user-chip-av {
@@ -91,7 +500,7 @@
 }
 
 .pp-user-chip-sub {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
   line-height: 1.2;
   white-space: nowrap;
@@ -112,8 +521,11 @@
   width: 44px;
   height: 44px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
-  background: var(--surface-raised);
+  border: 1px solid var(--lg-glass-border);
+  background: var(--lg-glass-raised);
+  backdrop-filter: blur(22px) saturate(190%);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  box-shadow: var(--lg-glass-shadow);
   color: var(--text-primary);
   display: inline-flex;
   align-items: center;
@@ -121,17 +533,17 @@
   cursor: pointer;
   flex-shrink: 0;
   text-decoration: none;
-  transition: background var(--transition), color var(--transition), transform var(--transition);
+  transition: background var(--transition), color var(--transition), transform 200ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .pp-circle-btn:hover {
   background: var(--action-bg);
   color: var(--action-text);
-  border-color: var(--action-bg);
+  border-color: transparent;
 }
 
 .pp-circle-btn:active {
-  transform: scale(0.95);
+  transform: scale(0.93);
 }
 
 .pp-circle-btn-dot {
@@ -142,10 +554,10 @@
   height: 7px;
   border-radius: var(--radius-pill);
   background: var(--danger);
-  border: 1.5px solid var(--surface-raised);
+  border: 1.5px solid #ffffff;
 }
 
-/* 2. Section Title + Solid Action Pill Row */
+/* 2. Section Title + Liquid Glass Action Pill Row */
 .pp-section-bar {
   display: flex;
   align-items: center;
@@ -156,7 +568,7 @@
 
 .pp-section-heading {
   margin: 0;
-  font-size: clamp(26px, 4vw, 38px);
+  font-size: clamp(28px, 4vw, 42px);
   font-weight: 500;
   letter-spacing: -0.03em;
   line-height: 1.1;
@@ -173,8 +585,11 @@
   gap: 6px;
   padding: 4px;
   border-radius: var(--radius-pill);
-  background: var(--surface-raised);
-  border: 1px solid var(--border);
+  background: var(--lg-glass-raised);
+  backdrop-filter: blur(22px) saturate(190%);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  border: 1px solid var(--lg-glass-border);
+  box-shadow: var(--lg-glass-shadow);
 }
 
 .pp-solid-pill {
@@ -192,15 +607,16 @@
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: opacity var(--transition), transform var(--transition);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  transition: opacity var(--transition), transform 200ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .pp-solid-pill:hover {
-  opacity: 0.9;
+  opacity: 0.92;
 }
 
 .pp-solid-pill:active {
-  transform: scale(0.97);
+  transform: scale(0.95);
 }
 
 .pp-mode-icon-btn {
@@ -215,14 +631,22 @@
   justify-content: center;
   cursor: pointer;
   text-decoration: none;
-  transition: background var(--transition);
+  transition: background var(--transition), transform 180ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .pp-mode-icon-btn:hover {
-  background: var(--surface);
+  background: rgba(255, 255, 255, 0.45);
 }
 
-/* 3. Hero Showcase Card (Matches Reference Screenshot Card Architecture) */
+html[data-theme="dark"] .pp-mode-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.pp-mode-icon-btn:active {
+  transform: scale(0.92);
+}
+
+/* 3. Hero Showcase Card */
 .pp-showcase-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -237,9 +661,7 @@
 }
 
 .pp-showcase-card {
-  background: var(--surface-raised);
-  border: 1px solid var(--border);
-  border-radius: 28px;
+  border-radius: 30px;
   padding: var(--space-3);
   display: flex;
   flex-direction: column;
@@ -253,7 +675,7 @@
   min-height: 300px;
   aspect-ratio: 4 / 3.4;
   max-height: 380px;
-  border-radius: 22px;
+  border-radius: 24px;
   overflow: hidden;
   background: var(--sidebar);
   display: flex;
@@ -262,6 +684,9 @@
   padding: var(--space-4);
   box-sizing: border-box;
   isolation: isolate;
+  box-shadow:
+    0 12px 32px rgba(10, 16, 36, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.36);
 }
 
 .pp-portrait-bg-img {
@@ -279,10 +704,10 @@
   inset: 0;
   z-index: -2;
   background:
-    radial-gradient(circle at 22% 24%, rgba(255, 154, 61, 0.72) 0%, transparent 52%),
-    radial-gradient(circle at 82% 28%, rgba(47, 174, 122, 0.65) 0%, transparent 54%),
-    radial-gradient(circle at 50% 90%, rgba(28, 107, 104, 0.78) 0%, transparent 58%),
-    linear-gradient(155deg, #17171a 0%, #0c0c0e 100%);
+    radial-gradient(circle at 22% 24%, rgba(56, 189, 248, 0.72) 0%, transparent 52%),
+    radial-gradient(circle at 82% 28%, rgba(168, 85, 247, 0.62) 0%, transparent 54%),
+    radial-gradient(circle at 50% 90%, rgba(16, 185, 129, 0.68) 0%, transparent 58%),
+    linear-gradient(155deg, #121826 0%, #090c14 100%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -292,7 +717,7 @@
   font-size: 76px;
   font-weight: 600;
   letter-spacing: -0.04em;
-  color: rgba(255, 255, 255, 0.28);
+  color: rgba(255, 255, 255, 0.32);
   user-select: none;
 }
 
@@ -302,9 +727,9 @@
   z-index: -1;
   background: linear-gradient(
     180deg,
-    rgba(12, 12, 14, 0.36) 0%,
-    rgba(12, 12, 14, 0.08) 42%,
-    rgba(12, 12, 14, 0.84) 100%
+    rgba(12, 14, 22, 0.34) 0%,
+    rgba(12, 14, 22, 0.08) 42%,
+    rgba(10, 12, 18, 0.84) 100%
   );
   pointer-events: none;
 }
@@ -320,14 +745,15 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 12px;
+  padding: 6px 13px;
   border-radius: var(--radius-pill);
-  background: rgba(17, 17, 19, 0.56);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(18px) saturate(190%);
+  -webkit-backdrop-filter: blur(18px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
   color: #ffffff;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -336,25 +762,26 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 12px;
+  padding: 6px 13px;
   border-radius: var(--radius-pill);
-  background: rgba(17, 17, 19, 0.62);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(18px) saturate(190%);
+  -webkit-backdrop-filter: blur(18px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
   color: #ffffff;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: background var(--transition), transform var(--transition);
+  transition: background var(--transition), transform 180ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .pp-cam-btn:hover {
-  background: rgba(17, 17, 19, 0.86);
+  background: rgba(255, 255, 255, 0.34);
 }
 
 .pp-cam-btn:active {
-  transform: scale(0.96);
+  transform: scale(0.95);
 }
 
 .pp-portrait-bottom {
@@ -384,7 +811,7 @@
   align-items: center;
   gap: 7px;
   font-size: 13px;
-  color: rgba(255, 255, 255, 0.86);
+  color: rgba(255, 255, 255, 0.88);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -397,15 +824,15 @@
 }
 
 .pp-portrait-stat-val {
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 
 .pp-portrait-stat-lbl {
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.78);
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.82);
   margin-top: 2px;
 }
 
@@ -420,7 +847,7 @@
 .pp-tri-cell {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -428,7 +855,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--text-secondary);
   white-space: nowrap;
@@ -457,33 +884,39 @@
 .pp-thumb-tile {
   position: relative;
   aspect-ratio: 1 / 1;
-  border-radius: 16px;
+  border-radius: 20px;
   overflow: hidden;
-  border: 1px solid var(--border);
-  background: var(--surface);
+  border: 1px solid var(--lg-glass-border);
+  background: var(--lg-glass-raised);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 6px 16px rgba(10, 20, 48, 0.08);
   color: var(--text-primary);
-  padding: 8px;
+  padding: 10px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   align-items: flex-start;
   cursor: pointer;
   text-align: left;
-  transition: transform var(--transition), border-color var(--transition);
+  transition: transform 200ms cubic-bezier(0.32, 0.72, 0, 1), background var(--transition);
+}
+
+html[data-theme="dark"] .pp-thumb-tile {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 8px 20px rgba(0, 0, 0, 0.36);
 }
 
 .pp-thumb-tile:hover {
-  transform: translateY(-1px);
-  border-color: var(--text-secondary);
+  transform: translateY(-2px);
 }
 
 .pp-thumb-tile:active {
-  transform: scale(0.97);
+  transform: scale(0.95);
 }
 
 .pp-thumb-tile.has-media {
   color: #ffffff;
-  border-color: transparent;
+  border-color: rgba(255, 255, 255, 0.36);
 }
 
 .pp-thumb-tile-img {
@@ -520,15 +953,15 @@
 }
 
 .pp-thumb-tile-lbl {
-  font-size: 10.5px;
+  font-size: 13px;
   font-weight: 500;
-  opacity: 0.82;
+  opacity: 0.84;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* Bottom Pill Action Row inside Showcase Card */
+/* Bottom Liquid Glass Action Row inside Showcase Card */
 .pp-action-bar {
   display: flex;
   align-items: center;
@@ -540,34 +973,37 @@
   width: 44px;
   height: 44px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
-  background: var(--surface);
+  border: 1px solid var(--lg-glass-border);
+  background: var(--lg-glass-raised);
+  backdrop-filter: blur(20px) saturate(190%);
+  -webkit-backdrop-filter: blur(20px) saturate(190%);
+  box-shadow: var(--lg-glass-shadow);
   color: var(--text-primary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background var(--transition), color var(--transition), transform var(--transition);
+  transition: background var(--transition), color var(--transition), transform 200ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .pp-action-circle:hover {
-  background: var(--input);
+  transform: translateY(-1px);
 }
 
 .pp-action-circle:active {
-  transform: scale(0.95);
+  transform: scale(0.93);
 }
 
 .pp-action-circle--accent {
-  background: var(--info);
-  border-color: var(--info);
+  background: linear-gradient(145deg, rgba(10, 132, 255, 0.88) 0%, rgba(56, 189, 248, 0.84) 100%);
+  border-color: rgba(255, 255, 255, 0.56);
+  box-shadow: 0 10px 24px rgba(10, 132, 255, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.72);
   color: #ffffff;
 }
 
 .pp-action-circle--accent:hover {
-  opacity: 0.92;
-  background: var(--info);
+  opacity: 0.94;
 }
 
 .pp-cta-pill {
@@ -575,8 +1011,11 @@
   min-height: 44px;
   padding: 0 16px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
-  background: var(--surface);
+  border: 1px solid var(--lg-glass-border);
+  background: var(--lg-glass-raised);
+  backdrop-filter: blur(20px) saturate(190%);
+  -webkit-backdrop-filter: blur(20px) saturate(190%);
+  box-shadow: var(--lg-glass-shadow);
   color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: 14px;
@@ -586,20 +1025,20 @@
   justify-content: center;
   gap: 8px;
   cursor: pointer;
-  transition: background var(--transition), color var(--transition), transform var(--transition);
+  transition: background var(--transition), color var(--transition), transform 200ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .pp-cta-pill:hover {
   background: var(--action-bg);
   color: var(--action-text);
-  border-color: var(--action-bg);
+  border-color: transparent;
 }
 
 .pp-cta-pill:active {
-  transform: scale(0.98);
+  transform: scale(0.97);
 }
 
-/* Right-side stacked details card on desktop / below on mobile */
+/* Right-side stacked details card */
 .pp-side-stack {
   display: flex;
   flex-direction: column;
@@ -608,9 +1047,7 @@
 }
 
 .pp-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
+  border-radius: 26px;
   padding: var(--space-4);
   display: flex;
   flex-direction: column;
@@ -627,7 +1064,7 @@
 
 .pp-card-title {
   margin: 0;
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 600;
   color: var(--text-primary);
 }
@@ -638,9 +1075,7 @@
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-card);
-  background: var(--surface-raised);
-  border: 1px solid var(--border);
+  border-radius: 26px;
 }
 
 .pp-child-pills {
@@ -662,21 +1097,25 @@
   min-height: 44px;
   padding: 5px 14px 5px 5px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
-  background: var(--surface);
+  border: 1px solid var(--lg-glass-border);
+  background: var(--lg-glass-raised);
   color: var(--text-primary);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: background var(--transition), color var(--transition), transform var(--transition);
+  transition: background var(--transition), color var(--transition), transform 180ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.pp-child-pill:active {
+  transform: scale(0.96);
 }
 
 .pp-child-pill.is-active {
   background: var(--action-bg);
   color: var(--action-text);
-  border-color: var(--action-bg);
+  border-color: transparent;
 }
 
 .pp-child-av {
@@ -689,7 +1128,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   flex-shrink: 0;
 }
@@ -720,21 +1159,21 @@
   gap: 6px;
   padding: 6px 12px;
   border-radius: var(--radius-pill);
-  background: var(--surface-raised);
-  border: 1px solid var(--border);
+  background: var(--lg-glass-raised);
+  border: 1px solid var(--lg-glass-border);
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
 .pp-badge-chip.is-locked {
-  opacity: 0.55;
+  opacity: 0.56;
   border-style: dashed;
 }
 
-/* Glowing Next Class Banner */
+/* Liquid Glass Glowing Next Class Card */
 .pp-upcoming-glow {
   display: flex;
   align-items: center;
@@ -742,13 +1181,14 @@
   gap: var(--space-3);
   flex-wrap: wrap;
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-row);
-  background: var(--surface-raised);
-  border: 1px solid var(--info);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--info) 16%, transparent);
+  border-radius: 24px;
+  border: 1px solid rgba(56, 189, 248, 0.58) !important;
+  box-shadow:
+    var(--lg-glass-shadow),
+    0 0 0 3px color-mix(in srgb, var(--info) 16%, transparent) !important;
 }
 
-/* Alert Banner (Admin Preview / Pending Name Req) */
+/* Alert Banner */
 .pp-banner {
   display: flex;
   align-items: center;
@@ -756,16 +1196,14 @@
   gap: var(--space-3);
   flex-wrap: wrap;
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-row);
-  background: var(--surface-raised);
-  border: 1px solid var(--border);
-  font-size: 13px;
+  border-radius: 22px;
+  font-size: 13.5px;
   color: var(--text-primary);
 }
 
 @media (max-width: 768px) {
   .pp-shell {
-    padding: 10px 12px 96px;
+    padding: 10px 12px 104px;
     gap: var(--space-3);
   }
   .pp-portrait-box {
@@ -773,5 +1211,12 @@
   }
   .pp-tri-value {
     font-size: 16px;
+  }
+  .pp-thumb-strip {
+    gap: 6px;
+  }
+  .pp-thumb-tile {
+    border-radius: 16px;
+    padding: 8px;
   }
 }

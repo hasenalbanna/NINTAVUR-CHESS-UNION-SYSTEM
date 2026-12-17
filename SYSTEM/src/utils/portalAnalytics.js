@@ -189,37 +189,44 @@ export const PORTAL_ANALYTICS_STYLES = `
   .ncu-tile-card {
     position: relative;
     overflow: hidden;
-    border-radius: 14px;
-    padding: 15px 16px;
+    border-radius: 22px;
+    padding: 16px 17px;
     color: #ffffff;
-    box-shadow: 0 10px 24px -8px rgba(2, 6, 23, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    box-shadow:
+      0 14px 30px -10px rgba(2, 6, 23, 0.36),
+      inset 0 1px 0 rgba(255, 255, 255, 0.44);
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     min-height: 102px;
-    transition: transform 0.16s ease, box-shadow 0.16s ease;
+    transition: transform 0.2s cubic-bezier(0.32, 0.72, 0, 1), box-shadow 0.2s ease;
   }
   .ncu-tile-card:hover {
     transform: translateY(-2px);
-    box-shadow: 0 14px 28px -8px rgba(2, 6, 23, 0.45);
+    box-shadow:
+      0 18px 36px -10px rgba(2, 6, 23, 0.44),
+      inset 0 1px 0 rgba(255, 255, 255, 0.56);
   }
-  .ncu-tile-obsidian { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); }
-  .ncu-tile-sky { background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%); }
-  .ncu-tile-indigo { background: linear-gradient(135deg, #3b82f6 0%, #4f46e5 100%); }
-  .ncu-tile-violet { background: linear-gradient(135deg, #7c3aed 0%, #9333ea 100%); }
-  .ncu-tile-emerald { background: linear-gradient(135deg, #059669 0%, #10b981 100%); }
+  .ncu-tile-obsidian { background: linear-gradient(135deg, rgba(15, 23, 42, 0.88) 0%, rgba(30, 41, 59, 0.84) 100%); backdrop-filter: blur(18px); }
+  .ncu-tile-sky { background: linear-gradient(135deg, rgba(2, 132, 199, 0.86) 0%, rgba(37, 99, 235, 0.84) 100%); backdrop-filter: blur(18px); }
+  .ncu-tile-indigo { background: linear-gradient(135deg, rgba(59, 130, 246, 0.86) 0%, rgba(79, 70, 229, 0.84) 100%); backdrop-filter: blur(18px); }
+  .ncu-tile-violet { background: linear-gradient(135deg, rgba(124, 58, 237, 0.86) 0%, rgba(147, 51, 234, 0.84) 100%); backdrop-filter: blur(18px); }
+  .ncu-tile-emerald { background: linear-gradient(135deg, rgba(5, 150, 105, 0.86) 0%, rgba(16, 185, 129, 0.84) 100%); backdrop-filter: blur(18px); }
   .ncu-tile-wm {
     position: absolute;
     right: -8px;
     bottom: -10px;
-    opacity: 0.14;
+    opacity: 0.16;
     pointer-events: none;
   }
   .ncu-hm-shell {
-    border-radius: 14px;
-    padding: 14px 16px;
-    border: 1px solid rgba(16, 185, 129, 0.28);
-    background: var(--ds-surface-2);
+    border-radius: 22px;
+    padding: 16px;
+    border: 1px solid var(--lg-glass-border, rgba(255, 255, 255, 0.35));
+    background: var(--lg-glass-bg, var(--ds-surface-2));
+    backdrop-filter: blur(22px) saturate(190%);
+    -webkit-backdrop-filter: blur(22px) saturate(190%);
   }
   .ncu-hm-scroll {
     overflow-x: auto;
@@ -231,34 +238,37 @@ export const PORTAL_ANALYTICS_STYLES = `
     gap: 6px;
     padding: 5px;
     border-radius: 999px;
-    background: var(--ds-surface);
-    border: 1px solid var(--ds-border);
+    background: var(--lg-glass-raised, var(--ds-surface));
+    backdrop-filter: blur(22px) saturate(190%);
+    -webkit-backdrop-filter: blur(22px) saturate(190%);
+    border: 1px solid var(--lg-glass-border, var(--ds-border));
     margin: 0 auto;
-    box-shadow: 0 4px 14px rgba(2, 6, 23, 0.06);
+    box-shadow: var(--lg-glass-shadow, 0 8px 24px rgba(2, 6, 23, 0.08));
   }
   .ncu-pill-tab {
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    min-height: 40px;
     padding: 7px 16px;
     border-radius: 999px;
     border: none;
     background: transparent;
-    color: var(--ds-text-muted);
-    font-size: 12.5px;
-    font-weight: 700;
+    color: var(--text-secondary, var(--ds-text-muted));
+    font-size: 13px;
+    font-weight: 600;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: all 0.18s cubic-bezier(0.32, 0.72, 0, 1);
     white-space: nowrap;
   }
   .ncu-pill-tab:hover {
-    color: var(--ds-text);
-    background: var(--ds-surface-2);
+    color: var(--text-primary, var(--ds-text));
+    background: rgba(255, 255, 255, 0.25);
   }
   .ncu-pill-tab.is-active {
-    background: linear-gradient(135deg, #059669, #10b981);
-    color: #ffffff;
-    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.32);
+    background: var(--action-bg, #111113);
+    color: var(--action-text, #ffffff);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
   }
   .ncu-analytics-row > *, .ncu-3bento > * {
     min-width: 0;

@@ -621,6 +621,21 @@ function computeViewDataSig() {
   return `${activeTab}_${store.products?.length || 0}_${stockSum}_${store.orders?.length || 0}_${store.quotations?.length || 0}_${store.customers?.length || 0}_${store.payments?.length || 0}_${store.recycleBin?.length || 0}_${fbSig}_${ordersSig}_${quotesSig}`;
 }
 
+function syncPortalLiquidClass(activeTabName = activeTab) {
+  if (typeof document === 'undefined') return;
+  const role = String(store?.currentUser?.role || '').toLowerCase().trim();
+  const previewMode = String(store?.viewAsPreview?.mode || '').toLowerCase().trim();
+  const isPortalLiquid =
+    role === 'student' ||
+    role === 'coach' ||
+    previewMode === 'student' ||
+    previewMode === 'coach' ||
+    activeTabName === 'student_portal' ||
+    activeTabName === 'coach_portal';
+  document.documentElement.classList.toggle('ncu-ios-liquid', isPortalLiquid);
+  document.body.classList.toggle('ncu-ios-liquid', isPortalLiquid);
+}
+
 function switchTab(newTab, options = {}, updateUrl = true) {
   const linkState = store.getPortalLinkState?.() || 'none';
   if (linkState === 'verifying' || linkState === 'unlinked') {
@@ -657,6 +672,7 @@ function switchTab(newTab, options = {}, updateUrl = true) {
   closeMobileSidebar();
   activeTab = normTab;
   if (typeof window !== 'undefined') window.__ncuActiveTab = activeTab;
+  syncPortalLiquidClass(activeTab);
   tabOptions = options;
   if (updateUrl) {
     syncHashAndStorage(activeTab, true);
@@ -1246,6 +1262,7 @@ function renderShell(forceFullRebuild = false) {
   } else {
     syncHashAndStorage(activeTab, false);
   }
+  syncPortalLiquidClass(activeTab);
 
   const existingShell = appRoot.querySelector('.erp-shell');
   if (existingShell && !forceFullRebuild) {

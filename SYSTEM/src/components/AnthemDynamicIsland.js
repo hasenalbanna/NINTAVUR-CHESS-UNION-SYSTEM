@@ -153,22 +153,43 @@ function injectDynamicIslandStyles() {
       box-shadow: 0 18px 44px rgba(2, 6, 23, 0.58), 0 0 0 2px rgba(255, 255, 255, 0.28);
     }
     .ncu-di-shell {
+      position: relative;
       pointer-events: auto;
       touch-action: none;
-      background: linear-gradient(145deg, #0b101b 0%, #05070c 100%);
+      background:
+        radial-gradient(120% 80% at 8% 0%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 48%),
+        radial-gradient(90% 80% at 96% 100%, rgba(56, 189, 248, 0.22) 0%, rgba(244, 114, 182, 0.08) 45%, transparent 72%),
+        linear-gradient(155deg, rgba(18, 22, 34, 0.86) 0%, rgba(6, 8, 14, 0.92) 100%);
+      backdrop-filter: blur(26px) saturate(210%);
+      -webkit-backdrop-filter: blur(26px) saturate(210%);
       color: #ffffff;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 12px 32px rgba(2, 6, 23, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      box-shadow:
+        0 14px 36px rgba(2, 6, 23, 0.45),
+        inset 0 1px 0 rgba(255, 255, 255, 0.34),
+        inset 0 -1px 0 rgba(56, 189, 248, 0.18);
       border-radius: 999px;
-      transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-                  border-radius 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-                  padding 0.24s ease,
-                  box-shadow 0.24s ease,
-                  transform 0.18s ease;
+      transition: width 0.34s cubic-bezier(0.32, 1.18, 0.56, 1),
+                  border-radius 0.34s cubic-bezier(0.32, 1.18, 0.56, 1),
+                  padding 0.26s ease,
+                  box-shadow 0.26s ease,
+                  transform 0.2s cubic-bezier(0.32, 0.72, 0, 1);
       overflow: hidden;
       font-family: var(--font-sans, 'Inter Tight Variable', sans-serif);
       user-select: none;
       -webkit-tap-highlight-color: transparent;
+    }
+    .ncu-di-shell::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      padding: 1px;
+      background: linear-gradient(135deg, rgba(255,255,255,0.62) 0%, rgba(125,211,252,0.34) 24%, transparent 52%, rgba(244,114,182,0.28) 84%, rgba(255,255,255,0.45) 100%);
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      pointer-events: none;
     }
     .ncu-di-grip {
       display: inline-flex;
