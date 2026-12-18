@@ -3631,6 +3631,17 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                 </div>
               </div>
               <div>
+                <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Department (Head Office / Optional)</label>
+                <select id="cpay-department" class="ds-select">
+                  <option value="">General / Branch Payroll</option>
+                  <option value="IT Department">NCU Head Office · IT Department</option>
+                  <option value="Social Work Department">NCU Head Office · Social Work Department</option>
+                  <option value="Administration & Finance Department">NCU Head Office · Admin &amp; Finance Dept</option>
+                  <option value="Tournament & Arbiting Department">NCU Head Office · Tournament Dept</option>
+                  <option value="Media & Design Department">NCU Head Office · Media &amp; Design Dept</option>
+                </select>
+              </div>
+              <div>
                 <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Note</label>
                 <input id="cpay-note" type="text" class="ds-input" placeholder="e.g. Monthly coaching salary payout" />
               </div>
@@ -3652,6 +3663,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           const category = modal.querySelector('#cpay-category')?.value || 'Admin Payout';
           const method = modal.querySelector('#cpay-method')?.value || 'Bank Transfer';
           const dateVal = modal.querySelector('#cpay-date')?.value || todayStr;
+          const department = modal.querySelector('#cpay-department')?.value || '';
           const note = modal.querySelector('#cpay-note')?.value?.trim() || '';
           if (amount <= 0) return showToast('Enter a valid payroll amount (> 0).', 'error');
           const res = store.recordCoachPayment(coachId, activeBranch.id, {
@@ -3660,6 +3672,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             category,
             method,
             date: `${dateVal}T12:00:00`,
+            department,
             note
           });
           if (!res) return showToast('Only Super Admin can record coach payouts.', 'error');

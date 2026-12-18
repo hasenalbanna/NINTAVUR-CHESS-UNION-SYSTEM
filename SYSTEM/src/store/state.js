@@ -5340,25 +5340,29 @@ class Store {
     return this.customers[idx];
   }
 
-  recordCoachPayment(coachId, branchId, { amount = 25000, month = '', method = 'Bank Transfer', date = '', note = '', category = 'Admin Payout' } = {}) {
+  recordCoachPayment(coachId, branchId, { amount = 25000, month = '', method = 'Bank Transfer', date = '', note = '', category = 'Admin Payout', department = '' } = {}) {
     if (this.isBranchAdmin?.() || this.isCoach?.() || this.isStudent?.() || this.isViewer?.()) return null;
     if (!Array.isArray(this.coachPayments)) this.coachPayments = [];
     const coach = (this.coaches || []).find(c => c.id === coachId) || {};
     const branch = (this.branches || []).find(b => b.id === branchId) || {};
     const paidIso = date ? new Date(date).toISOString() : new Date().toISOString();
     const monthKey = month || paidIso.slice(0, 7);
+    const cleanDept = String(department || '').trim();
+    const baseBranchName = branch.name || 'Academy Branch';
+    const fullBranchLabel = cleanDept ? `${baseBranchName} · ${cleanDept}` : baseBranchName;
     const entry = {
       id: 'cpay-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
       coachId,
       coachName: coach.name || 'Academy Coach',
       branchId,
-      branchName: branch.name || 'Academy Branch',
+      branchName: fullBranchLabel,
+      department: cleanDept,
       amount: Number(amount) || 25000,
       month: monthKey,
       category: String(category || 'Admin Payout').trim(),
       method,
       date: paidIso,
-      note: note || `Coach Salary — ${branch.name || 'Branch'} (${monthKey})`,
+      note: note || `Coach Salary — ${fullBranchLabel} (${monthKey})`,
       status: 'Paid'
     };
     this.coachPayments.unshift(entry);
@@ -5368,7 +5372,7 @@ class Store {
     return entry;
   }
 
-  addCoachExtraMoney({ coachId, amount = 0, reason = '', date = '', branchId = '', month = '' } = {}) {
+  addCoachExtraMoney({ coachId, amount = 0, reason = '', date = '', branchId = '', month = '', department = '' } = {}) {
     if (this.isBranchAdmin?.() || this.isCoach?.() || this.isStudent?.() || this.isViewer?.()) return null;
     if (!Array.isArray(this.coachPayments)) this.coachPayments = [];
     const coach = (this.coaches || []).find(c => c && String(c.id) === String(coachId)) || {};
@@ -5379,19 +5383,23 @@ class Store {
     const isoDate = `${cleanDate}T12:00:00.000Z`;
     const monthKey = month || cleanDate.slice(0, 7);
     const cleanReason = String(reason || '').trim() || 'Extra Money Allowance';
+    const cleanDept = String(department || '').trim();
+    const baseBranchName = branch.name || 'All Branches (Common)';
+    const fullBranchLabel = cleanDept ? `${branch.name || 'NCU HEAD OFFICE'} · ${cleanDept}` : baseBranchName;
     const entry = {
       id: 'cpay-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
       coachId: coach.id || String(coachId),
       coachName: coach.name || 'Academy Coach',
-      branchId: branch.id || '',
-      branchName: branch.name || 'All Branches (Common)',
+      branchId: branch.id || (cleanDept ? 'br-ncu-head-office' : ''),
+      branchName: fullBranchLabel,
+      department: cleanDept,
       entryType: 'extra',
       category: 'Extra Money (+)',
       amount: amt,
       month: monthKey,
       reason: cleanReason,
       note: cleanReason,
-      method: 'Extra Money (+)',
+      method: cleanDept ? `Extra Money · ${cleanDept}` : 'Extra Money (+)',
       date: isoDate,
       status: 'Earned',
       createdAt: new Date().toISOString(),

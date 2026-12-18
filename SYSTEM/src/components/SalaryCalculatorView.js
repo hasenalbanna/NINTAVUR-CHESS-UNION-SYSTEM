@@ -9,6 +9,15 @@ import { formatYmLabel } from '../utils/academyMetrics.js';
 import { coachMatchesRecord } from '../utils/coachAnalyzer.js';
 import { computeCoachWalletLedger, getCoachDailyRateForBranch } from '../utils/coachPayrollEngine.js';
 
+export const NCU_HEAD_OFFICE_DEPARTMENTS = [
+  'IT Department',
+  'Social Work Department',
+  'Administration & Finance Department',
+  'Tournament & Arbiting Department',
+  'Media & Design Department',
+  'Coaching & Training Department'
+];
+
 let activeCalcTab = 'branches'; // 'branches' | 'calculation' | 'ledger'
 let selectedMonth = new Date().toISOString().slice(0, 7);
 let expandedBranchIds = new Set();
@@ -17,6 +26,8 @@ let applyRateToExisting = true;
 let showExtraDropdown = false;
 let extraDraftCoachId = '';
 let extraDraftBranchId = '';
+let extraDraftDepartment = '';
+let extraDraftCustomDept = '';
 let extraDraftAmount = '1000';
 let extraDraftReason = '';
 let extraDraftDate = new Date().toISOString().slice(0, 10);
@@ -151,11 +162,23 @@ export function renderSalaryCalculatorView(container, store) {
                 <input id="sc-extra-amount" type="number" min="1" step="50" class="ds-input ds-num" value="${escapeHtml(extraDraftAmount)}" placeholder="e.g. 2000" required />
               </div>
               <div>
-                <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Branch (Optional)</label>
+                <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Branch / Head Office</label>
                 <select id="sc-extra-branch" class="ds-select">
                   <option value="">All Branches (Common)</option>
                   ${branches.map(b => `<option value="${escapeHtml(b.id)}" ${String(b.id) === String(extraDraftBranchId) ? 'selected' : ''}>${escapeHtml(b.name)}</option>`).join('')}
                 </select>
+              </div>
+              <div>
+                <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Department (Head Office / Optional)</label>
+                <select id="sc-extra-dept" class="ds-select">
+                  <option value="" ${!extraDraftDepartment ? 'selected' : ''}>General / No Department</option>
+                  ${NCU_HEAD_OFFICE_DEPARTMENTS.map(d => `<option value="${escapeHtml(d)}" ${extraDraftDepartment === d ? 'selected' : ''}>${escapeHtml(d)}</option>`).join('')}
+                  <option value="__CUSTOM__" ${extraDraftDepartment === '__CUSTOM__' ? 'selected' : ''}>Other Custom Department...</option>
+                </select>
+              </div>
+              <div id="sc-extra-custom-dept-wrap" style="display:${extraDraftDepartment === '__CUSTOM__' ? 'block' : 'none'};">
+                <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Custom Department Name</label>
+                <input id="sc-extra-custom-dept" type="text" class="ds-input" value="${escapeHtml(extraDraftCustomDept)}" placeholder="e.g. Logistics Department" />
               </div>
               <div>
                 <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Date</label>
@@ -480,19 +503,36 @@ export function renderSalaryCalculatorView(container, store) {
       if (inp) inp.value = extraDraftAmount;
     });
   });
+  container.querySelector('#sc-extra-dept')?.addEventListener('change', (e) => {
+    extraDraftDepartment = e.target.value || '';
+    const cw = container.querySelector('#sc-extra-custom-dept-wrap');
+    if (cw) cw.style.display = extraDraftDepartment === '__CUSTOM__' ? 'block' : 'none';
+    if (extraDraftDepartment && !container.querySelector('#sc-extra-branch')?.value) {
+      const hoBr = branches.find(b => String(b.id) === 'br-ncu-head-office' || String(b.name || '').toUpperCase().includes('HEAD OFFICE'));
+      if (hoBr && container.querySelector('#sc-extra-branch')) {
+        container.querySelector('#sc-extra-branch').value = hoBr.id;
+        extraDraftBranchId = String(hoBr.id);
+      }
+    }
+  });
   container.querySelector('#sc-extra-form')?.addEventListener('submit', (e) => {
     e.preventDefault();
     const coachId = container.querySelector('#sc-extra-coach')?.value || '';
     const amount = Number(container.querySelector('#sc-extra-amount')?.value) || 0;
     const branchId = container.querySelector('#sc-extra-branch')?.value || '';
+    const deptSel = container.querySelector('#sc-extra-dept')?.value || '';
+    const customDept = container.querySelector('#sc-extra-custom-dept')?.value?.trim() || '';
+    const department = deptSel === '__CUSTOM__' ? customDept : deptSel;
     const date = container.querySelector('#sc-extra-date')?.value || new Date().toISOString().slice(0, 10);
     const reason = container.querySelector('#sc-extra-reason')?.value?.trim() || '';
     if (!coachId || amount <= 0) return showToast('Select a coach and enter a valid amount (> 0).', 'error');
     if (!reason) return showToast('Please enter a reason for the extra money.', 'error');
-    const created = store.addCoachExtraMoney?.({ coachId, amount, reason, date, branchId });
+    const created = store.addCoachExtraMoney?.({ coachId, amount, reason, date, branchId, department });
     if (created) {
       extraDraftReason = '';
       extraDraftAmount = '1000';
+      extraDraftDepartment = '';
+      extraDraftCustomDept = '';
       showExtraDropdown = false;
       showToast(`Added +Rs. ${amount.toLocaleString()} extra money for ${created.coachName}!`, 'success');
       renderSalaryCalculatorView(container, store);
@@ -592,7 +632,7 @@ export function renderSalaryCalculatorView(container, store) {
     });
   });
 
-  // Quick Pay Due button in Monthly Calculation tab
+  // Payout modal supporting Branch / NCU Head Office + Department (IT, Social Work, etc.)
   container.querySelectorAll('.sc-coach-pay-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       const cid = btn.dataset.coachId || '';
@@ -600,19 +640,87 @@ export function renderSalaryCalculatorView(container, store) {
       const co = coaches.find(c => String(c.id) === String(cid));
       if (!co) return;
       const due = Math.max(0, Number(btn.dataset.due) || 0);
-      const rawAmt = window.prompt(`Enter salary payout amount (LKR) for ${co.name}:`, String(due > 0 ? due : (Number(co.baseSalary) || 5000)));
-      if (rawAmt === null) return;
-      const amt = Number(rawAmt);
-      if (!Number.isFinite(amt) || amt <= 0) return showToast('Enter a valid amount > 0.', 'error');
       const mKey = selectedMonth !== 'ALL' ? selectedMonth : curMonth;
-      store.recordCoachPayment?.(cid, bid || co.branchId || (branches[0]?.id || ''), {
-        amount: amt,
-        month: mKey,
-        method: 'Bank Transfer',
-        note: `Salary Payout (${formatYmLabel(mKey)})`
+      document.getElementById('sc-payout-modal')?.remove();
+      const modal = document.createElement('div');
+      modal.id = 'sc-payout-modal';
+      modal.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,0.68);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:14px;';
+      const defaultBrId = bid || co.branchId || (branches[0]?.id || '');
+      modal.innerHTML = `
+        <div class="ds-card" style="max-width:460px;width:100%;padding:18px 20px;border-radius:20px;display:flex;flex-direction:column;gap:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:10px;border-bottom:1px solid var(--border);">
+            <div>
+              <h3 style="margin:0;font-size:16px;font-weight:700;">Record Salary Payout</h3>
+              <div class="ds-caption">${escapeHtml(co.name)} · ${escapeHtml(formatYmLabel(mKey))}</div>
+            </div>
+            <button type="button" id="sc-pay-close" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('x', { size: 14 })}</button>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Amount (Rs.) *</label>
+              <input id="sc-pay-amt" type="number" min="1" step="50" class="ds-input ds-num" value="${due > 0 ? due : (Number(co.baseSalary) || 5000)}" />
+            </div>
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Method</label>
+              <select id="sc-pay-method" class="ds-select">
+                <option value="Bank Transfer">Bank Transfer</option>
+                <option value="Cash">Cash</option>
+                <option value="Online">Online</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Branch / Head Office</label>
+            <select id="sc-pay-branch" class="ds-select">
+              ${branches.map(b => `<option value="${escapeHtml(b.id)}" ${String(b.id) === String(defaultBrId) ? 'selected' : ''}>${escapeHtml(b.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Department (Head Office / Optional)</label>
+            <select id="sc-pay-dept" class="ds-select">
+              <option value="">General / Branch Payroll</option>
+              ${NCU_HEAD_OFFICE_DEPARTMENTS.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Note</label>
+            <input id="sc-pay-note" type="text" class="ds-input" placeholder="e.g. Monthly Salary Payout (${escapeHtml(formatYmLabel(mKey))})" />
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:8px;border-top:1px solid var(--border);">
+            <button type="button" id="sc-pay-cancel" class="ds-btn ds-btn-secondary ds-btn-sm">Cancel</button>
+            <button type="button" id="sc-pay-save" class="ds-btn ds-btn-primary ds-btn-sm">${Icon('check', { size: 13 })}<span>Save Payout</span></button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+      const closeM = () => modal.remove();
+      modal.querySelector('#sc-pay-close').onclick = closeM;
+      modal.querySelector('#sc-pay-cancel').onclick = closeM;
+      modal.addEventListener('click', (ev) => { if (ev.target === modal) closeM(); });
+      modal.querySelector('#sc-pay-dept')?.addEventListener('change', (ev) => {
+        if (ev.target.value) {
+          const ho = branches.find(b => String(b.id) === 'br-ncu-head-office' || String(b.name || '').toUpperCase().includes('HEAD OFFICE'));
+          if (ho && modal.querySelector('#sc-pay-branch')) modal.querySelector('#sc-pay-branch').value = ho.id;
+        }
       });
-      showToast(`Recorded Rs. ${amt.toLocaleString()} payout for ${co.name}!`, 'success');
-      renderSalaryCalculatorView(container, store);
+      modal.querySelector('#sc-pay-save').onclick = () => {
+        const amt = Number(modal.querySelector('#sc-pay-amt')?.value) || 0;
+        if (!Number.isFinite(amt) || amt <= 0) return showToast('Enter a valid amount > 0.', 'error');
+        const selBr = modal.querySelector('#sc-pay-branch')?.value || defaultBrId;
+        const selDept = modal.querySelector('#sc-pay-dept')?.value || '';
+        const method = modal.querySelector('#sc-pay-method')?.value || 'Bank Transfer';
+        const note = modal.querySelector('#sc-pay-note')?.value?.trim() || `Salary Payout (${formatYmLabel(mKey)})`;
+        store.recordCoachPayment?.(cid, selBr, {
+          amount: amt,
+          month: mKey,
+          method,
+          department: selDept,
+          note
+        });
+        closeM();
+        showToast(`Recorded Rs. ${amt.toLocaleString()} payout for ${co.name}!`, 'success');
+        renderSalaryCalculatorView(container, store);
+      };
     });
   });
 
