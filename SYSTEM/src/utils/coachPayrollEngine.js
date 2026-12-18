@@ -4,8 +4,107 @@
 // + Admin Manual Payouts / Bonuses. Never exposed to other coaches or students.
 // ==========================================================================
 
-export function getCoachDailyRateForBranch(branch = null, coach = null) {
+export function getPreviousMonthKey(ym = '') {
+  const m = String(ym || '').match(/^(\d{4})-(\d{2})$/);
+  if (!m) {
+    const d = new Date();
+    d.setDate(1);
+    d.setMonth(d.getMonth() - 1);
+    return d.toISOString().slice(0, 7);
+  }
+  let year = Number(m[1]);
+  let month = Number(m[2]) - 1;
+  if (month < 1) {
+    year -= 1;
+    month = 12;
+  }
+  return `${year}-${String(month).padStart(2, '0')}`;
+}
+
+export function getBranchMonthRateConfig(branch = null, monthKey = '') {
+  const cleanYm = /^\d{4}-\d{2}$/.test(String(monthKey || '').trim()) ? String(monthKey).trim() : '';
+  const monthlyMap = branch?.coachMonthlyRates && typeof branch.coachMonthlyRates === 'object'
+    ? branch.coachMonthlyRates
+    : null;
+  if (cleanYm && monthlyMap && monthlyMap[cleanYm] && typeof monthlyMap[cleanYm] === 'object') {
+    const mCfg = monthlyMap[cleanYm];
+    const cleanRates = {};
+    if (mCfg.coachRates && typeof mCfg.coachRates === 'object') {
+      Object.entries(mCfg.coachRates).forEach(([k, v]) => {
+        if (v !== '' && v !== null && v !== undefined && Number.isFinite(Number(v)) && Number(v) >= 0) {
+          cleanRates[String(k)] = Number(v);
+        }
+      });
+    }
+    return {
+      defaultRateLkr: Math.max(0, Number(mCfg.defaultRateLkr) || 0),
+      coachRates: cleanRates,
+      hasExplicitMonthConfig: true
+    };
+  }
+
+  const baseRates = {};
+  if (branch?.coachBranchRates && typeof branch.coachBranchRates === 'object') {
+    Object.entries(branch.coachBranchRates).forEach(([k, v]) => {
+      if (v !== '' && v !== null && v !== undefined && Number.isFinite(Number(v)) && Number(v) >= 0) {
+        baseRates[String(k)] = Number(v);
+      }
+    });
+  }
+  return {
+    defaultRateLkr: Math.max(0, Number(branch?.coachDailyRateLkr) || 0),
+    coachRates: baseRates,
+    hasExplicitMonthConfig: false
+  };
+}
+
+export function getPreviousMonthBranchRateConfig(branch = null, targetYm = '') {
+  const cleanTarget = /^\d{4}-\d{2}$/.test(String(targetYm || '').trim())
+    ? String(targetYm).trim()
+    : new Date().toISOString().slice(0, 7);
+  const prevYm = getPreviousMonthKey(cleanTarget);
+  const monthlyMap = branch?.coachMonthlyRates && typeof branch.coachMonthlyRates === 'object'
+    ? branch.coachMonthlyRates
+    : {};
+
+  if (monthlyMap[prevYm] && typeof monthlyMap[prevYm] === 'object') {
+    const cfg = getBranchMonthRateConfig(branch, prevYm);
+    return { ...cfg, sourceMonth: prevYm };
+  }
+
+  const priorMonths = Object.keys(monthlyMap)
+    .filter(k => /^\d{4}-\d{2}$/.test(k) && k < cleanTarget && monthlyMap[k] && typeof monthlyMap[k] === 'object')
+    .sort((a, b) => b.localeCompare(a));
+
+  if (priorMonths.length > 0) {
+    const cfg = getBranchMonthRateConfig(branch, priorMonths[0]);
+    return { ...cfg, sourceMonth: priorMonths[0] };
+  }
+
+  const baseCfg = getBranchMonthRateConfig(branch, '');
+  return { ...baseCfg, sourceMonth: '' };
+}
+
+export function getCoachDailyRateForBranch(branch = null, coach = null, monthKey = '') {
   const cid = String(coach?.id || '');
+  const cleanYm = /^\d{4}-\d{2}$/.test(String(monthKey || '').trim()) ? String(monthKey).trim() : '';
+
+  if (branch && cleanYm && branch.coachMonthlyRates && typeof branch.coachMonthlyRates === 'object') {
+    const mCfg = branch.coachMonthlyRates[cleanYm];
+    if (mCfg && typeof mCfg === 'object') {
+      if (cid && mCfg.coachRates && typeof mCfg.coachRates === 'object') {
+        const mCustom = Number(mCfg.coachRates[cid]);
+        if (Number.isFinite(mCustom) && mCustom >= 0 && mCfg.coachRates[cid] !== '' && mCfg.coachRates[cid] !== undefined) {
+          return mCustom;
+        }
+      }
+      const mDef = Number(mCfg.defaultRateLkr);
+      if (Number.isFinite(mDef) && mDef >= 0 && mCfg.defaultRateLkr !== undefined && mCfg.defaultRateLkr !== '') {
+        return mDef;
+      }
+    }
+  }
+
   if (branch && cid && branch.coachBranchRates && typeof branch.coachBranchRates === 'object') {
     const custom = Number(branch.coachBranchRates[cid]);
     if (Number.isFinite(custom) && custom >= 0 && branch.coachBranchRates[cid] !== '' && branch.coachBranchRates[cid] !== undefined) {
@@ -75,7 +174,7 @@ export function computeCoachWalletLedger(
     const explicitRateSet = log.dailyRateLkr !== undefined && log.dailyRateLkr !== null && log.dailyRateLkr !== '';
     const baseRate = explicitRateSet && Number.isFinite(Number(log.dailyRateLkr)) && Number(log.dailyRateLkr) >= 0
       ? Number(log.dailyRateLkr)
-      : getCoachDailyRateForBranch(branchObj, coach);
+      : getCoachDailyRateForBranch(branchObj, coach, dateStr.slice(0, 7));
     const resolvedAmount = log.earnedAmountLkr !== undefined && log.earnedAmountLkr !== null && Number.isFinite(Number(log.earnedAmountLkr)) && (Number(log.earnedAmountLkr) > 0 || explicitRateSet)
       ? Math.max(0, Number(log.earnedAmountLkr))
       : (isHalfDay ? Math.round((baseRate / 2) * 100) / 100 : baseRate);

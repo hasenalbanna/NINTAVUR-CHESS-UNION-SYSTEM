@@ -7,7 +7,13 @@ import { escapeHtml, formatCurrency, formatSimpleDate, showToast } from '../util
 import { Icon, renderEmptyState, renderPageHeader } from '../utils/uiSystem.js';
 import { formatYmLabel } from '../utils/academyMetrics.js';
 import { coachMatchesRecord } from '../utils/coachAnalyzer.js';
-import { computeCoachWalletLedger, getCoachDailyRateForBranch } from '../utils/coachPayrollEngine.js';
+import {
+  computeCoachWalletLedger,
+  getCoachDailyRateForBranch,
+  getBranchMonthRateConfig,
+  getPreviousMonthBranchRateConfig,
+  getPreviousMonthKey
+} from '../utils/coachPayrollEngine.js';
 
 export const NCU_HEAD_OFFICE_DEPARTMENTS = [
   'IT Department',
@@ -20,6 +26,7 @@ export const NCU_HEAD_OFFICE_DEPARTMENTS = [
 
 let activeCalcTab = 'branches'; // 'branches' | 'earnings' | 'calculation' | 'ledger'
 let selectedMonth = new Date().toISOString().slice(0, 7);
+let selectedRateMonth = new Date().toISOString().slice(0, 7);
 let earningsCategoryFilter = 'ALL'; // 'ALL' | 'Class Attendance' | 'Half Day (50%)' | 'Extra Money (+)'
 let earningsSortOrder = 'high_to_low'; // 'high_to_low' | 'low_to_high' | 'days_desc' | 'name_asc'
 let expandedBranchIds = new Set();
@@ -83,10 +90,18 @@ export function renderSalaryCalculatorView(container, store) {
   if (!extraDraftCoachId && coaches.length > 0) extraDraftCoachId = String(coaches[0].id);
 
   // Build calculation ledgers across all coaches
-  const allMonthKeys = new Set([curMonth, selectedMonth].filter(m => /^\d{4}-\d{2}$/.test(m)));
+  const allMonthKeys = new Set([curMonth, selectedMonth, selectedRateMonth].filter(m => /^\d{4}-\d{2}$/.test(m)));
   coachLogs.forEach(l => { const m = String(l?.date || '').slice(0, 7); if (/^\d{4}-\d{2}$/.test(m)) allMonthKeys.add(m); });
   coachPayments.forEach(p => { const m = String(p?.month || p?.date || '').slice(0, 7); if (/^\d{4}-\d{2}$/.test(m)) allMonthKeys.add(m); });
+  branches.forEach(b => {
+    if (b?.coachMonthlyRates && typeof b.coachMonthlyRates === 'object') {
+      Object.keys(b.coachMonthlyRates).forEach(m => { if (/^\d{4}-\d{2}$/.test(m)) allMonthKeys.add(m); });
+    }
+  });
   const monthOptions = Array.from(allMonthKeys).sort((a, b) => b.localeCompare(a));
+  const rateMonthLabel = formatYmLabel(selectedRateMonth);
+  const prevRateMonth = getPreviousMonthKey(selectedRateMonth);
+  const prevRateMonthLabel = formatYmLabel(prevRateMonth);
 
   const coachSummaries = coaches.map(c => {
     const ledger = computeCoachWalletLedger(c, branches, coachLogs, coachPayments, {
@@ -371,14 +386,24 @@ export function renderSalaryCalculatorView(container, store) {
 
         ${activeCalcTab === 'branches' ? `
           <section class="ds-card" style="padding:18px;display:flex;flex-direction:column;gap:14px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
               <div>
-                <h2 style="margin:0;font-size:17px;font-weight:700;color:var(--text-primary);">Branches Default Daily Coach Payment</h2>
-                <p class="ds-caption" style="margin:2px 0 0;">Set the default payment per attended day for each branch, or click the down-arrow (▼) in Action to view coaches there and edit position-based rates separately.</p>
+                <h2 style="margin:0;font-size:17px;font-weight:700;color:var(--text-primary);">Branches Monthly Daily Coach Salary (${escapeHtml(rateMonthLabel)})</h2>
+                <p class="ds-caption" style="margin:2px 0 0;">Select any month to set different salary rates for that month, or click <strong>Get Previous Month Salary</strong> to carry forward ${escapeHtml(prevRateMonthLabel)} rates into ${escapeHtml(rateMonthLabel)}.</p>
               </div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <label class="ds-caption" style="font-weight:700;">Salary Month:</label>
+                <input id="sc-rate-month-inp" type="month" class="ds-input ds-num" value="${escapeHtml(selectedRateMonth)}" style="width:auto;min-width:155px;height:38px;font-size:13px;" title="Select Month to configure or view coach daily salaries" />
+                <button type="button" id="sc-copy-prev-all-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:38px;" title="Copy ${escapeHtml(prevRateMonthLabel)} salary rates across all branches into ${escapeHtml(rateMonthLabel)}">
+                  ${Icon('refresh-cw', { size: 14 })}<span>Get ${escapeHtml(prevRateMonthLabel)} Salary</span>
+                </button>
+              </div>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;border-radius:12px;background:var(--surface-raised,#f2f3f5);border:1px solid var(--border);">
+              <span class="ds-caption">Editing daily salary rates for <strong>${escapeHtml(rateMonthLabel)}</strong> (historical months stay separate unless you apply changes).</span>
               <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;cursor:pointer;">
                 <input id="sc-apply-existing" type="checkbox" ${applyRateToExisting ? 'checked' : ''} />
-                <span>Update existing Present attendance logs when saving</span>
+                <span>Update existing Present / Half-Day logs in ${escapeHtml(rateMonthLabel)} when saving</span>
               </label>
             </div>
 
@@ -393,22 +418,25 @@ export function renderSalaryCalculatorView(container, store) {
                     <tr>
                       <th>Branch Name</th>
                       <th>Coaches</th>
-                      <th>Default Payment / Day (Rs.)</th>
-                      <th>Custom Overrides</th>
+                      <th>Default / Day (${escapeHtml(rateMonthLabel)})</th>
+                      <th>Status &amp; Overrides</th>
                       <th style="text-align:right;">Action</th>
                     </tr>
                   </thead>
                   <tbody>
                     ${branches.map(br => {
                       const brId = String(br.id);
+                      const draftKey = `${brId}__${selectedRateMonth}`;
                       const isExpanded = expandedBranchIds.has(brId);
                       const showAllCoa = showAllCoachesInExpanded.has(brId);
                       const brCoaches = getCoachesForSalaryBranch(br, coaches, coachLogs);
                       const displayCoaches = showAllCoa ? coaches : (brCoaches.length > 0 ? brCoaches : coaches);
-                      const customMap = br.coachBranchRates && typeof br.coachBranchRates === 'object' ? br.coachBranchRates : {};
+                      const monthCfg = getBranchMonthRateConfig(br, selectedRateMonth);
+                      const customMap = monthCfg.coachRates || {};
                       const overrideCount = Object.keys(customMap).filter(k => customMap[k] !== '' && customMap[k] !== undefined && customMap[k] !== null).length;
-                      const defRate = Number(br.coachDailyRateLkr) || 0;
-                      const shownDefVal = draftDefRatesByBranch.has(brId) ? draftDefRatesByBranch.get(brId) : defRate;
+                      const defRate = Number(monthCfg.defaultRateLkr) || 0;
+                      const shownDefVal = draftDefRatesByBranch.has(draftKey) ? draftDefRatesByBranch.get(draftKey) : defRate;
+                      const prevPreview = getPreviousMonthBranchRateConfig(br, selectedRateMonth);
                       return `
                         <tr>
                           <td>
@@ -424,14 +452,22 @@ export function renderSalaryCalculatorView(container, store) {
                             </div>
                           </td>
                           <td class="ds-num">
-                            ${overrideCount > 0
-                              ? `<span class="ds-badge primary">${overrideCount} coach override${overrideCount > 1 ? 's' : ''}</span>`
-                              : `<span class="ds-caption">Using branch default</span>`
-                            }
+                            <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                              <span class="ds-badge ${monthCfg.hasExplicitMonthConfig ? 'success' : 'neutral'}" style="font-size:11px;">
+                                ${monthCfg.hasExplicitMonthConfig ? `${escapeHtml(rateMonthLabel)} Set` : 'Inherited Base'}
+                              </span>
+                              ${overrideCount > 0
+                                ? `<span class="ds-badge primary">${overrideCount} coach override${overrideCount > 1 ? 's' : ''}</span>`
+                                : `<span class="ds-caption">Branch default</span>`
+                              }
+                            </div>
                           </td>
                           <td style="text-align:right;white-space:nowrap;">
                             <div style="display:inline-flex;align-items:center;gap:6px;">
-                              <button type="button" class="ds-btn ds-btn-primary ds-btn-sm sc-save-branch-btn" data-branch-id="${escapeHtml(brId)}" title="Save branch default rate">
+                              <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-copy-prev-branch-btn" data-branch-id="${escapeHtml(brId)}" title="Use ${prevPreview.sourceMonth ? formatYmLabel(prevPreview.sourceMonth) : 'Previous Month'} salary (Rs. ${prevPreview.defaultRateLkr.toLocaleString()}/day)" style="font-size:12px;padding:0 10px;">
+                                Prev Month
+                              </button>
+                              <button type="button" class="ds-btn ds-btn-primary ds-btn-sm sc-save-branch-btn" data-branch-id="${escapeHtml(brId)}" title="Save ${escapeHtml(rateMonthLabel)} rate">
                                 ${Icon('check', { size: 14 })}<span>Save</span>
                               </button>
                               <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-expand-branch-btn" data-branch-id="${escapeHtml(brId)}" title="${isExpanded ? 'Hide coaches' : 'Show coaches & customize rates'}" aria-expanded="${isExpanded ? 'true' : 'false'}" style="min-width:38px;padding:0 10px;">
@@ -446,15 +482,15 @@ export function renderSalaryCalculatorView(container, store) {
                               <div style="display:flex;flex-direction:column;gap:12px;">
                                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
                                   <div>
-                                    <strong style="font-size:13.5px;color:var(--text-primary);">Coaches in ${escapeHtml(br.name)} — Separate Position Salary &amp; Extra Money</strong>
-                                    <div class="ds-caption">Leave Custom Rate blank to inherit the branch default (Rs. ${defRate.toLocaleString()}/day), or enter a separate rate per coach position.</div>
+                                    <strong style="font-size:13.5px;color:var(--text-primary);">Coaches in ${escapeHtml(br.name)} — ${escapeHtml(rateMonthLabel)} Position Salary &amp; Extra Money</strong>
+                                    <div class="ds-caption">Leave Custom Rate blank to inherit the ${escapeHtml(rateMonthLabel)} branch default (Rs. ${defRate.toLocaleString()}/day), or enter a separate rate per coach position.</div>
                                   </div>
                                   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                                     <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-toggle-all-coaches-btn" data-branch-id="${escapeHtml(brId)}" style="font-size:12px;">
                                       ${showAllCoa ? 'Show Branch Coaches Only' : `Show All Academy Coaches (${coaches.length})`}
                                     </button>
                                     <button type="button" class="ds-btn ds-btn-primary ds-btn-sm sc-save-branch-btn" data-branch-id="${escapeHtml(brId)}">
-                                      ${Icon('check', { size: 13 })}<span>Save Coach Overrides</span>
+                                      ${Icon('check', { size: 13 })}<span>Save ${escapeHtml(rateMonthLabel)} Overrides</span>
                                     </button>
                                   </div>
                                 </div>
@@ -467,10 +503,10 @@ export function renderSalaryCalculatorView(container, store) {
                                       const cid = String(co.id);
                                       const hasCustom = customMap[cid] !== undefined && customMap[cid] !== '' && customMap[cid] !== null;
                                       const customVal = hasCustom ? Number(customMap[cid]) : '';
-                                      const brDraftMap = draftCoachRatesByBranch.get(brId);
+                                      const brDraftMap = draftCoachRatesByBranch.get(draftKey);
                                       const shownOverrideVal = (brDraftMap && brDraftMap.has(cid)) ? brDraftMap.get(cid) : customVal;
-                                      const effectiveRate = getCoachDailyRateForBranch(br, co);
-                                      const moLed = computeCoachWalletLedger(co, branches, coachLogs, coachPayments, { month: selectedMonth, branchId: brId });
+                                      const effectiveRate = getCoachDailyRateForBranch(br, co, selectedRateMonth);
+                                      const moLed = computeCoachWalletLedger(co, branches, coachLogs, coachPayments, { month: selectedRateMonth, branchId: brId });
                                       const brPresentDays = (moLed.items || [])
                                         .filter(x => x.type === 'earning' && x.category !== 'Extra Money (+)')
                                         .reduce((s, x) => s + (Number(x.dayWeight) || 1), 0);
@@ -697,7 +733,63 @@ export function renderSalaryCalculatorView(container, store) {
   });
   container.querySelector('#sc-month-select')?.addEventListener('change', (e) => {
     selectedMonth = e.target.value || curMonth;
+    if (/^\d{4}-\d{2}$/.test(selectedMonth)) selectedRateMonth = selectedMonth;
     renderSalaryCalculatorView(container, store);
+  });
+  container.querySelector('#sc-rate-month-inp')?.addEventListener('change', (e) => {
+    const val = String(e.target.value || '').trim();
+    if (/^\d{4}-\d{2}$/.test(val)) {
+      selectedRateMonth = val;
+      if (selectedMonth !== 'ALL') selectedMonth = val;
+      renderSalaryCalculatorView(container, store);
+    }
+  });
+  container.querySelector('#sc-copy-prev-all-btn')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    if (!store.copyPreviousMonthBranchRates) return;
+    if (btn) { btn.disabled = true; btn.textContent = 'Copying...'; }
+    const res = store.copyPreviousMonthBranchRates(selectedRateMonth, null, applyRateToExisting);
+    if (!res) {
+      if (btn) btn.disabled = false;
+      return showToast('Super Admin access required to copy salary rates.', 'error');
+    }
+    res.updatedBranches.forEach(b => {
+      const k = `${b.id}__${selectedRateMonth}`;
+      draftDefRatesByBranch.delete(k);
+      draftCoachRatesByBranch.delete(k);
+    });
+    const syncRes = await (res.cloudSyncPromise || store._lastCriticalSyncPromise || Promise.resolve({ ok: true }));
+    if (syncRes && syncRes.ok === false) {
+      showToast(`Copied locally ONLY — Cloud D1 sync failed: ${syncRes.error || 'Unknown error'}`, 'error');
+    } else {
+      showToast(`Copied ${prevRateMonthLabel} salary rates into ${rateMonthLabel} for all branches & synced to Cloud D1!`, 'success');
+    }
+    renderSalaryCalculatorView(container, store);
+  });
+  container.querySelectorAll('.sc-copy-prev-branch-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const brId = String(btn.dataset.branchId || '');
+      const brObj = branches.find(b => String(b.id) === brId);
+      if (!brObj || !store.copyPreviousMonthBranchRates) return;
+      btn.disabled = true;
+      btn.textContent = 'Copying...';
+      const res = store.copyPreviousMonthBranchRates(selectedRateMonth, [brId], applyRateToExisting);
+      if (!res) {
+        btn.disabled = false;
+        btn.textContent = 'Prev Month';
+        return showToast('Super Admin access required.', 'error');
+      }
+      const draftKey = `${brId}__${selectedRateMonth}`;
+      draftDefRatesByBranch.delete(draftKey);
+      draftCoachRatesByBranch.delete(draftKey);
+      const syncRes = await (res.cloudSyncPromise || store._lastCriticalSyncPromise || Promise.resolve({ ok: true }));
+      if (syncRes && syncRes.ok === false) {
+        showToast(`Copied locally ONLY — Cloud D1 sync failed: ${syncRes.error || 'Unknown error'}`, 'error');
+      } else {
+        showToast(`Applied previous month salary to ${brObj.name} for ${rateMonthLabel} & synced to Cloud D1!`, 'success');
+      }
+      renderSalaryCalculatorView(container, store);
+    });
   });
   container.querySelector('#sc-earn-month-filter')?.addEventListener('change', (e) => {
     selectedMonth = e.target.value || curMonth;
@@ -746,11 +838,13 @@ export function renderSalaryCalculatorView(container, store) {
     btn.addEventListener('click', async () => {
       const brId = String(btn.dataset.branchId || '');
       const cid = String(btn.dataset.coachId || '');
+      const draftKey = `${brId}__${selectedRateMonth}`;
       const inp = container.querySelector(`.sc-coach-override-inp[data-branch-id="${brId}"][data-coach-id="${cid}"]`);
       if (inp) inp.value = '';
       const defInp = container.querySelector(`.sc-br-def-inp[data-branch-id="${brId}"]`);
       const brObj = branches.find(b => String(b.id) === brId);
-      const nextRates = { ...(brObj?.coachBranchRates || {}) };
+      const monthCfg = getBranchMonthRateConfig(brObj, selectedRateMonth);
+      const nextRates = { ...(monthCfg.coachRates || {}) };
       delete nextRates[cid];
       container.querySelectorAll(`.sc-coach-override-inp[data-branch-id="${brId}"]`).forEach(el => {
         const v = String(el.value || '').trim();
@@ -759,15 +853,17 @@ export function renderSalaryCalculatorView(container, store) {
       });
       btn.disabled = true;
       const updated = store.setBranchCoachDailyRates?.(brId, {
-        defaultRateLkr: Number(defInp?.value ?? brObj?.coachDailyRateLkr) || 0,
+        defaultRateLkr: Number(defInp?.value ?? monthCfg.defaultRateLkr) || 0,
         coachRates: nextRates,
+        monthKey: selectedRateMonth,
         applyToExisting
       });
+      draftCoachRatesByBranch.delete(draftKey);
       const syncRes = await (updated?._cloudSyncPromise || store._lastCriticalSyncPromise || Promise.resolve({ ok: true }));
       if (syncRes && syncRes.ok === false) {
         showToast(`Reset locally ONLY — Cloud D1 sync failed: ${syncRes.error || 'Unknown error'}`, 'error');
       } else {
-        showToast('Coach rate reset to branch default & synced to Cloud D1.', 'info');
+        showToast(`Coach rate reset to ${rateMonthLabel} branch default & synced to Cloud D1.`, 'info');
       }
       renderSalaryCalculatorView(container, store);
     });
@@ -777,7 +873,7 @@ export function renderSalaryCalculatorView(container, store) {
   container.querySelectorAll('.sc-br-def-inp').forEach(inp => {
     inp.addEventListener('input', () => {
       const brId = String(inp.dataset.branchId || '');
-      if (brId) draftDefRatesByBranch.set(brId, inp.value);
+      if (brId) draftDefRatesByBranch.set(`${brId}__${selectedRateMonth}`, inp.value);
     });
     inp.addEventListener('keydown', (ev) => {
       if (ev.key === 'Enter') {
@@ -792,8 +888,9 @@ export function renderSalaryCalculatorView(container, store) {
       const brId = String(inp.dataset.branchId || '');
       const cid = String(inp.dataset.coachId || '');
       if (!brId || !cid) return;
-      if (!draftCoachRatesByBranch.has(brId)) draftCoachRatesByBranch.set(brId, new Map());
-      draftCoachRatesByBranch.get(brId).set(cid, inp.value);
+      const draftKey = `${brId}__${selectedRateMonth}`;
+      if (!draftCoachRatesByBranch.has(draftKey)) draftCoachRatesByBranch.set(draftKey, new Map());
+      draftCoachRatesByBranch.get(draftKey).set(cid, inp.value);
     });
     inp.addEventListener('keydown', (ev) => {
       if (ev.key === 'Enter') {
@@ -810,11 +907,13 @@ export function renderSalaryCalculatorView(container, store) {
       const brId = String(btn.dataset.branchId || '');
       const brObj = branches.find(b => String(b.id) === brId);
       if (!brObj) return;
+      const draftKey = `${brId}__${selectedRateMonth}`;
+      const monthCfg = getBranchMonthRateConfig(brObj, selectedRateMonth);
       const defInp = container.querySelector(`.sc-br-def-inp[data-branch-id="${brId}"]`);
-      const rawDef = defInp ? String(defInp.value || '').trim() : (draftDefRatesByBranch.has(brId) ? String(draftDefRatesByBranch.get(brId) || '').trim() : '');
-      const defaultRateLkr = rawDef !== '' ? Math.max(0, Number(rawDef) || 0) : (Number(brObj?.coachDailyRateLkr) || 0);
-      const coachRates = { ...(brObj?.coachBranchRates || {}) };
-      const brDraftMap = draftCoachRatesByBranch.get(brId);
+      const rawDef = defInp ? String(defInp.value || '').trim() : (draftDefRatesByBranch.has(draftKey) ? String(draftDefRatesByBranch.get(draftKey) || '').trim() : '');
+      const defaultRateLkr = rawDef !== '' ? Math.max(0, Number(rawDef) || 0) : (Number(monthCfg.defaultRateLkr) || 0);
+      const coachRates = { ...(monthCfg.coachRates || {}) };
+      const brDraftMap = draftCoachRatesByBranch.get(draftKey);
       if (brDraftMap) {
         brDraftMap.forEach((val, cid) => {
           const clean = String(val ?? '').trim();
@@ -834,15 +933,15 @@ export function renderSalaryCalculatorView(container, store) {
       });
       btn.disabled = true;
       btn.textContent = 'Saving...';
-      const updated = store.setBranchCoachDailyRates?.(brId, { defaultRateLkr, coachRates, applyToExisting });
+      const updated = store.setBranchCoachDailyRates?.(brId, { defaultRateLkr, coachRates, monthKey: selectedRateMonth, applyToExisting });
       if (updated) {
         const syncRes = await (updated._cloudSyncPromise || store._lastCriticalSyncPromise || Promise.resolve({ ok: true }));
-        draftDefRatesByBranch.delete(brId);
-        draftCoachRatesByBranch.delete(brId);
+        draftDefRatesByBranch.delete(draftKey);
+        draftCoachRatesByBranch.delete(draftKey);
         if (syncRes && syncRes.ok === false) {
           showToast(`Saved locally ONLY — Cloud D1 sync failed: ${syncRes.error || 'Unknown error'}`, 'error');
         } else {
-          showToast(`Saved salary rates for ${updated.name} (Default Rs. ${defaultRateLkr.toLocaleString()}/day) & synced to Cloud D1!`, 'success');
+          showToast(`Saved ${rateMonthLabel} salary rates for ${updated.name} (Default Rs. ${defaultRateLkr.toLocaleString()}/day) & synced to Cloud D1!`, 'success');
         }
         renderSalaryCalculatorView(container, store);
       } else {

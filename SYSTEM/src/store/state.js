@@ -24,6 +24,7 @@ import {
 import { canAccessPage, canPerformAction, isAdminRole, isBranchAdminRole, isCoachRole, isStudentRole, isGuestRole, getAllowedBranchIds, getRolePreset } from '../utils/permissions.js';
 import { getStudentMonthlyAttendanceData, getStudentEnrolledYM } from '../utils/academyMetrics.js';
 import { normalizeInternationalCountries } from '../utils/internationalFlags.js';
+import { getCoachDailyRateForBranch, getPreviousMonthBranchRateConfig } from '../utils/coachPayrollEngine.js';
 // Unique Tab Session ID & User Activity Tracker for Multi-Tab Presence Deduplication
 const getTabSessionId = () => {
   if (typeof sessionStorage !== 'undefined') {
@@ -5478,12 +5479,14 @@ class Store {
     return true;
   }
 
-  setBranchCoachDailyRates(branchId, { defaultRateLkr = 0, coachRates = {}, applyToExisting = true } = {}) {
+  setBranchCoachDailyRates(branchId, { defaultRateLkr = 0, coachRates = {}, monthKey = '', applyToExisting = true } = {}) {
     if (this.isBranchAdmin?.() || this.isCoach?.() || this.isStudent?.() || this.isViewer?.()) return null;
     if (!Array.isArray(this.branches)) return null;
     const bIdx = this.branches.findIndex(b => b && String(b.id) === String(branchId));
     if (bIdx < 0) return null;
 
+    const cleanMonth = /^\d{4}-\d{2}$/.test(String(monthKey || '').trim()) ? String(monthKey).trim() : '';
+    const currentYm = new Date().toISOString().slice(0, 7);
     const cleanDefault = Math.max(0, Number(defaultRateLkr) || 0);
     const cleanCoachRates = {};
     if (coachRates && typeof coachRates === 'object') {
@@ -5495,10 +5498,26 @@ class Store {
       });
     }
     const nowIso = new Date().toISOString();
+    const prevBranch = this.branches[bIdx];
+    const nextMonthlyRates = {
+      ...(prevBranch.coachMonthlyRates && typeof prevBranch.coachMonthlyRates === 'object' ? prevBranch.coachMonthlyRates : {})
+    };
+    if (cleanMonth) {
+      nextMonthlyRates[cleanMonth] = {
+        defaultRateLkr: cleanDefault,
+        coachRates: cleanCoachRates,
+        updatedAt: nowIso
+      };
+    }
+
+    const shouldUpdateBaseFallback = !cleanMonth || cleanMonth === currentYm || (Number(prevBranch.coachDailyRateLkr) || 0) === 0;
     const updatedBranch = {
-      ...this.branches[bIdx],
-      coachDailyRateLkr: cleanDefault,
-      coachBranchRates: cleanCoachRates,
+      ...prevBranch,
+      ...(shouldUpdateBaseFallback ? {
+        coachDailyRateLkr: cleanDefault,
+        coachBranchRates: cleanCoachRates
+      } : {}),
+      coachMonthlyRates: nextMonthlyRates,
       updatedAt: nowIso
     };
     this.branches[bIdx] = updatedBranch;
@@ -5511,6 +5530,7 @@ class Store {
         const matchesId = String(log.branchId || '') === String(branchId);
         const matchesName = !log.branchId && targetBrNameLow && String(log.branchName || '').toLowerCase().trim() === targetBrNameLow;
         if (!matchesId && !matchesName) return log;
+        if (cleanMonth && String(log.date || '').slice(0, 7) !== cleanMonth) return log;
         const cid = String(log.coachId || '');
         const resolvedRate = cleanCoachRates[cid] !== undefined ? cleanCoachRates[cid] : cleanDefault;
         const nextEarned = log.status === 'Present'
@@ -5529,9 +5549,10 @@ class Store {
     }
 
     this._markOwnTimestamp?.(nowIso);
-    this.logAuditAction('SET_BRANCH_COACH_RATES', `Updated per-day coach salary rates for ${updatedBranch.name} (Default Rs. ${cleanDefault.toLocaleString()}/day)`, 'Branch Payroll');
+    const moLabel = cleanMonth ? ` [${cleanMonth}]` : '';
+    this.logAuditAction('SET_BRANCH_COACH_RATES', `Updated per-day coach salary rates for ${updatedBranch.name}${moLabel} (Default Rs. ${cleanDefault.toLocaleString()}/day)`, 'Branch Payroll');
     const latestAudit = Array.isArray(this.auditLogs) && this.auditLogs[0]?.id ? this.auditLogs[0] : null;
-    this.persist(true, `Branch Coach Rates: ${updatedBranch.name}`, true);
+    this.persist(true, `Branch Coach Rates: ${updatedBranch.name}${moLabel}`, true);
     updatedBranch._cloudSyncPromise = this._pushCriticalD1Batch({
       upserts: [
         { collection: 'branches', id: String(updatedBranch.id), data: updatedBranch, updatedAt: nowIso },
@@ -5546,6 +5567,93 @@ class Store {
     });
     this.notify();
     return updatedBranch;
+  }
+
+  copyPreviousMonthBranchRates(targetMonth, branchIds = null, applyToExisting = true) {
+    if (this.isBranchAdmin?.() || this.isCoach?.() || this.isStudent?.() || this.isViewer?.()) return null;
+    if (!Array.isArray(this.branches)) return null;
+    const cleanTarget = /^\d{4}-\d{2}$/.test(String(targetMonth || '').trim())
+      ? String(targetMonth).trim()
+      : new Date().toISOString().slice(0, 7);
+    const targetSet = Array.isArray(branchIds) && branchIds.length > 0 ? new Set(branchIds.map(String)) : null;
+    const currentYm = new Date().toISOString().slice(0, 7);
+    const nowIso = new Date().toISOString();
+
+    const updatedBranches = [];
+    const updatedLogsForPush = [];
+
+    this.branches = this.branches.map(br => {
+      if (!br || (targetSet && !targetSet.has(String(br.id)))) return br;
+      const prevCfg = getPreviousMonthBranchRateConfig(br, cleanTarget);
+      const nextMonthlyRates = {
+        ...(br.coachMonthlyRates && typeof br.coachMonthlyRates === 'object' ? br.coachMonthlyRates : {}),
+        [cleanTarget]: {
+          defaultRateLkr: prevCfg.defaultRateLkr,
+          coachRates: prevCfg.coachRates,
+          copiedFromMonth: prevCfg.sourceMonth || 'base',
+          updatedAt: nowIso
+        }
+      };
+      const shouldSyncBase = cleanTarget === currentYm || (Number(br.coachDailyRateLkr) || 0) === 0;
+      const updatedBr = {
+        ...br,
+        ...(shouldSyncBase ? {
+          coachDailyRateLkr: prevCfg.defaultRateLkr,
+          coachBranchRates: prevCfg.coachRates
+        } : {}),
+        coachMonthlyRates: nextMonthlyRates,
+        updatedAt: nowIso
+      };
+      updatedBranches.push(updatedBr);
+      return updatedBr;
+    });
+
+    if (updatedBranches.length === 0) return null;
+
+    if (applyToExisting && Array.isArray(this.coachAttendanceLogs)) {
+      const brMap = new Map(updatedBranches.map(b => [String(b.id), b]));
+      this.coachAttendanceLogs = this.coachAttendanceLogs.map(log => {
+        if (!log || String(log.date || '').slice(0, 7) !== cleanTarget) return log;
+        const brObj = brMap.get(String(log.branchId || '')) || updatedBranches.find(b => b.name && String(b.name).toLowerCase().trim() === String(log.branchName || '').toLowerCase().trim());
+        if (!brObj) return log;
+        const mCfg = brObj.coachMonthlyRates?.[cleanTarget] || {};
+        const cid = String(log.coachId || '');
+        const resolvedRate = mCfg.coachRates && mCfg.coachRates[cid] !== undefined
+          ? Number(mCfg.coachRates[cid])
+          : (Number(mCfg.defaultRateLkr) || 0);
+        const nextEarned = log.status === 'Present'
+          ? resolvedRate
+          : (log.status === 'Half Day' ? Math.round((resolvedRate / 2) * 100) / 100 : 0);
+        const nextLog = {
+          ...log,
+          branchId: log.branchId || brObj.id,
+          dailyRateLkr: resolvedRate,
+          earnedAmountLkr: nextEarned,
+          updatedAt: nowIso
+        };
+        updatedLogsForPush.push(nextLog);
+        return nextLog;
+      });
+    }
+
+    this._markOwnTimestamp?.(nowIso);
+    this.logAuditAction('COPY_PREV_MONTH_RATES', `Copied previous month coach salary rates into ${cleanTarget} for ${updatedBranches.length} branch(es)`, 'Branch Payroll');
+    const latestAudit = Array.isArray(this.auditLogs) && this.auditLogs[0]?.id ? this.auditLogs[0] : null;
+    this.persist(true, `Copy Previous Month Salary → ${cleanTarget}`, true);
+    const cloudSyncPromise = this._pushCriticalD1Batch({
+      upserts: [
+        ...updatedBranches.map(b => ({ collection: 'branches', id: String(b.id), data: b, updatedAt: nowIso })),
+        ...updatedLogsForPush.slice(0, 200).map(l => ({
+          collection: 'coachAttendanceLogs',
+          id: String(l.id),
+          data: l,
+          updatedAt: nowIso
+        })),
+        latestAudit ? { collection: 'auditLogs', id: String(latestAudit.id), data: latestAudit, updatedAt: nowIso } : null
+      ]
+    });
+    this.notify();
+    return { updatedBranches, updatedLogsCount: updatedLogsForPush.length, cloudSyncPromise };
   }
 
   saveBranch(branchData) {
@@ -6394,13 +6502,7 @@ class Store {
       );
     }
     const finalId = existingIdx >= 0 ? this.coachAttendanceLogs[existingIdx].id : id;
-    const cidStr = String(coachId || '');
-    const customBrRate = branchObj?.coachBranchRates && branchObj.coachBranchRates[cidStr] !== undefined
-      ? Number(branchObj.coachBranchRates[cidStr])
-      : NaN;
-    const resolvedDailyRate = Number.isFinite(customBrRate) && customBrRate >= 0
-      ? customBrRate
-      : (Number(branchObj?.coachDailyRateLkr) > 0 ? Number(branchObj.coachDailyRateLkr) : (Number(coachObj?.dailyRateLkr) > 0 ? Number(coachObj.dailyRateLkr) : 0));
+    const resolvedDailyRate = getCoachDailyRateForBranch(branchObj, coachObj, dateStr.slice(0, 7));
     const finalDailyRate = (!this.isBranchAdmin?.() && Number(entry.dailyRateLkr) >= 0 && entry.dailyRateLkr !== undefined)
       ? Number(entry.dailyRateLkr)
       : resolvedDailyRate;

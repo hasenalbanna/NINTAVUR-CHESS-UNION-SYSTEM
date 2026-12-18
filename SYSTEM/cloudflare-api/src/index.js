@@ -1201,7 +1201,7 @@ export default {
             }).filter(Boolean),
             branches: (collections.branches || []).map(b => {
               if (!b || typeof b !== 'object') return b;
-              const { coachDailyRateLkr, coachBranchRates, ...safeBranch } = b;
+              const { coachDailyRateLkr, coachBranchRates, coachMonthlyRates, ...safeBranch } = b;
               return safeBranch;
             }),
             coaches: (collections.coaches || []).map(ch => ({
@@ -1403,12 +1403,31 @@ export default {
                   if (b.coachBranchRates[cid] !== undefined) myOnlyRates[cid] = b.coachBranchRates[cid];
                 });
               }
-              const { coachDailyRateLkr, coachBranchRates, ...safeB } = b;
+              const { coachDailyRateLkr, coachBranchRates, coachMonthlyRates, ...safeB } = b;
               const isMyBr = myBranchIds.has(String(b.id || '')) || (String(b.headCoachId || '') && myCoachIds.has(String(b.headCoachId))) || (Array.isArray(b.coachIds) && b.coachIds.some(id => myCoachIds.has(String(id))));
+              const scopedMonthlyRates = {};
+              if (coachMonthlyRates && typeof coachMonthlyRates === 'object') {
+                for (const [ym, mCfg] of Object.entries(coachMonthlyRates)) {
+                  if (!mCfg || typeof mCfg !== 'object') continue;
+                  const myMoRates = {};
+                  if (mCfg.coachRates && typeof mCfg.coachRates === 'object') {
+                    myCoachIds.forEach(cid => {
+                      if (mCfg.coachRates[cid] !== undefined) myMoRates[cid] = mCfg.coachRates[cid];
+                    });
+                  }
+                  if (isMyBr || Object.keys(myMoRates).length > 0) {
+                    scopedMonthlyRates[ym] = {
+                      ...(isMyBr && Number(mCfg.defaultRateLkr) >= 0 ? { defaultRateLkr: Number(mCfg.defaultRateLkr) || 0 } : {}),
+                      ...(Object.keys(myMoRates).length > 0 ? { coachRates: myMoRates } : {})
+                    };
+                  }
+                }
+              }
               return {
                 ...safeB,
                 ...(isMyBr && Number(coachDailyRateLkr) > 0 ? { coachDailyRateLkr: Number(coachDailyRateLkr) } : {}),
-                ...(Object.keys(myOnlyRates).length > 0 ? { coachBranchRates: myOnlyRates } : {})
+                ...(Object.keys(myOnlyRates).length > 0 ? { coachBranchRates: myOnlyRates } : {}),
+                ...(Object.keys(scopedMonthlyRates).length > 0 ? { coachMonthlyRates: scopedMonthlyRates } : {})
               };
             }),
             classSchedules: collections.classSchedules || [],
@@ -2121,13 +2140,14 @@ export default {
           }
           let payloadData = item.data || {};
           if (isBranchScopedWriter && col === 'branches') {
-            const { coachDailyRateLkr: _dr, coachBranchRates: _cbr, ...restBr } = payloadData;
+            const { coachDailyRateLkr: _dr, coachBranchRates: _cbr, coachMonthlyRates: _cmr, ...restBr } = payloadData;
             try {
               const exBr = await env.DB.prepare("SELECT data FROM records WHERE collection = 'branches' AND id = ?").bind(String(item.id)).first();
               if (exBr?.data) {
                 const parsedExBr = JSON.parse(exBr.data);
                 if (parsedExBr?.coachDailyRateLkr !== undefined) restBr.coachDailyRateLkr = parsedExBr.coachDailyRateLkr;
                 if (parsedExBr?.coachBranchRates !== undefined) restBr.coachBranchRates = parsedExBr.coachBranchRates;
+                if (parsedExBr?.coachMonthlyRates !== undefined) restBr.coachMonthlyRates = parsedExBr.coachMonthlyRates;
               }
             } catch (_) {}
             payloadData = restBr;
@@ -2136,14 +2156,22 @@ export default {
             try {
               const brIdForRate = String(payloadData.branchId || '');
               const cidForRate = String(payloadData.coachId || '');
+              const logYm = String(payloadData.date || '').slice(0, 7);
               const brRow = brIdForRate ? await env.DB.prepare("SELECT data FROM records WHERE collection = 'branches' AND id = ?").bind(brIdForRate).first() : null;
               const brData = brRow?.data ? JSON.parse(brRow.data) : null;
               const coRow = cidForRate ? await env.DB.prepare("SELECT data FROM records WHERE collection = 'coaches' AND id = ?").bind(cidForRate).first() : null;
               const coData = coRow?.data ? JSON.parse(coRow.data) : null;
+              const moCfg = (logYm && brData?.coachMonthlyRates && typeof brData.coachMonthlyRates === 'object') ? brData.coachMonthlyRates[logYm] : null;
+              const moCustomRate = (moCfg?.coachRates && moCfg.coachRates[cidForRate] !== undefined) ? Number(moCfg.coachRates[cidForRate]) : NaN;
+              const moDefaultRate = (moCfg && moCfg.defaultRateLkr !== undefined && moCfg.defaultRateLkr !== '') ? Number(moCfg.defaultRateLkr) : NaN;
               const customBrRate = brData?.coachBranchRates && brData.coachBranchRates[cidForRate] !== undefined ? Number(brData.coachBranchRates[cidForRate]) : NaN;
-              const serverRate = Number.isFinite(customBrRate) && customBrRate >= 0
-                ? customBrRate
-                : (Number(brData?.coachDailyRateLkr) > 0 ? Number(brData.coachDailyRateLkr) : (Number(coData?.dailyRateLkr) > 0 ? Number(coData.dailyRateLkr) : 0));
+              const serverRate = (Number.isFinite(moCustomRate) && moCustomRate >= 0)
+                ? moCustomRate
+                : ((Number.isFinite(moDefaultRate) && moDefaultRate >= 0)
+                    ? moDefaultRate
+                    : (Number.isFinite(customBrRate) && customBrRate >= 0
+                        ? customBrRate
+                        : (Number(brData?.coachDailyRateLkr) > 0 ? Number(brData.coachDailyRateLkr) : (Number(coData?.dailyRateLkr) > 0 ? Number(coData.dailyRateLkr) : 0))));
               payloadData = {
                 ...payloadData,
                 dailyRateLkr: serverRate,
