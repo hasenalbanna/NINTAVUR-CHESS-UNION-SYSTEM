@@ -286,7 +286,14 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
   const previewMode = store?.viewAsPreview?.mode || '';
   const isStu = previewMode === 'student' || (!previewMode && Boolean(store?.isStudent?.()));
   const isCoa = previewMode === 'coach' || (!previewMode && Boolean(store?.isCoach?.()));
-  const isBrAdm = !previewMode && !isStu && !isCoa && Boolean(store?.isBranchAdmin?.());
+  const isGuest = !previewMode && !isStu && !isCoa && Boolean(store?.isGuest?.() || store?.currentUser?.role === 'guest');
+  const isBrAdm = !previewMode && !isStu && !isCoa && !isGuest && Boolean(store?.isBranchAdmin?.());
+  const exploreNavItem = {
+    id: 'public_explore',
+    label: 'Tournaments & Branches',
+    icon: 'trophy',
+    tooltip: 'Explore Live Tournaments, Results & NCU Branches'
+  };
   const palaceNavItem = {
     id: 'palace_3d',
     label: '3D Royal Palace',
@@ -334,7 +341,19 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
       return unread > 0 ? { count: unread, type: 'danger', title: `${unread} New Admin Replies` } : null;
     }
   };
-  const filteredGroups = isStu
+  const filteredGroups = isGuest
+    ? [
+        {
+          id: 'guest_explore',
+          label: 'PUBLIC EXPLORER',
+          items: [
+            exploreNavItem,
+            historyNavItem,
+            shopNavItem
+          ]
+        }
+      ]
+    : isStu
     ? [
         {
           id: 'student',

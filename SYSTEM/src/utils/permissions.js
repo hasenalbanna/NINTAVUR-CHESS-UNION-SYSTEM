@@ -7,6 +7,7 @@
 export const ALL_SYSTEM_PAGES = [
   { id: 'dashboard', label: 'Academy Dashboard & 3D' },
   { id: 'palace_3d', label: '3D Royal Chess Palace' },
+  { id: 'public_explore', label: 'Public Global Explorer (Tournaments, Branches & Shop)' },
   { id: 'ncu_history', label: 'NCU History (Public Story)' },
   { id: 'certificates_studio', label: 'Certificates & Awards Studio' },
   { id: 'shop_pos', label: 'Fee Billing & Chess POS' },
@@ -118,6 +119,11 @@ export const ROLE_PRESETS = {
     label: 'Student Portal (Profile & Class Times)',
     pages: ['student_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'],
     actions: []
+  },
+  guest: {
+    label: 'Global Public Explorer (Read-Only)',
+    pages: ['public_explore', 'ncu_history', 'ncu_shopping'],
+    actions: []
   }
 };
 
@@ -141,6 +147,11 @@ export function isBranchAdminRole(user) {
   if (!user || isAdminRole(user)) return false;
   if (String(user.role || '').toLowerCase().trim() === 'branch_admin') return true;
   return Array.isArray(user.allowedBranchIds) && user.allowedBranchIds.map(id => String(id || '').trim()).filter(Boolean).length > 0;
+}
+
+export function isGuestRole(user) {
+  if (!user) return false;
+  return String(user.role || '').toLowerCase().trim() === 'guest';
 }
 
 export function getAllowedBranchIds(user) {
@@ -173,6 +184,9 @@ export function getAllowedPages(user) {
   }
   if (isCoachRole(user)) {
     return ['coach_portal', 'palace_3d', 'ncu_history', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];
+  }
+  if (isGuestRole(user)) {
+    return ['public_explore', 'ncu_history', 'ncu_shopping'];
   }
   if (isBranchAdminRole(user)) {
     return ['coach_portal', 'palace_3d', 'ncu_history', 'branches_coaches', 'customers', 'tournaments', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];
@@ -208,6 +222,7 @@ export function getAllowedActions(user) {
 
 export function getDefaultPageForUser(user) {
   if (!user) return 'dashboard';
+  if (isGuestRole(user)) return 'public_explore';
   if (isStudentRole(user)) return 'student_portal';
   if (isCoachRole(user) || isBranchAdminRole(user)) {
     const allowedCoach = getAllowedPages(user);
@@ -234,6 +249,6 @@ export function canPerformAction(user, actionId) {
   if (!user) return false; // Fail-closed when unauthenticated
   if (!actionId) return false;
   if (isAdminRole(user) && !(user.explicitPermissions === true && Array.isArray(user.allowedActions))) return true;
-  if (isStudentRole(user) || isCoachRole(user) || String(user.role || '').toLowerCase().trim() === 'viewer') return false;
+  if (isStudentRole(user) || isCoachRole(user) || isGuestRole(user) || String(user.role || '').toLowerCase().trim() === 'viewer') return false;
   return getAllowedActions(user).includes(actionId);
 }

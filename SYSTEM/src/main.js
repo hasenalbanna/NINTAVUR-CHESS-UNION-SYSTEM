@@ -134,6 +134,7 @@ let _activeRenderSeq = 0;
 const VIEW_LOADERS = {
   dashboard: () => import('./components/DashboardView.js'),
   palace_3d: () => import('./components/Palace3DView.js'),
+  public_explore: () => import('./components/PublicExploreView.js'),
   ncu_history: () => import('./components/NcuHistoryView.js'),
   certificates_studio: () => import('./components/CertificateStudioView.js'),
   student_portal: () => import('./components/StudentPortalView.js'),
@@ -188,10 +189,13 @@ function scheduleBackgroundPreload(curStore) {
   const run = () => {
     const isStu = curStore?.isStudent?.();
     const isCoa = curStore?.isCoach?.();
+    const isGuest = curStore?.isGuest?.();
     // Prefetch ONLY the 2 lightweight immediate portal tabs after main UI settles (never download Three.js or MapLibre in background)
-    const queue = (isStu || isCoa)
-      ? ['ncu_coaches', 'ncu_shopping']
-      : ['customers'];
+    const queue = isGuest
+      ? ['ncu_shopping']
+      : (isStu || isCoa)
+        ? ['ncu_coaches', 'ncu_shopping']
+        : ['customers'];
     let i = 0;
     const step = () => {
       if (i >= queue.length) return;
@@ -213,6 +217,7 @@ function scheduleBackgroundPreload(curStore) {
 const VALID_TABS = [
   'dashboard',
   'palace_3d',
+  'public_explore',
   'ncu_history',
   'certificates_studio',
   'student_portal',
@@ -244,6 +249,7 @@ const VALID_TABS = [
 const PAGE_LABELS = {
   dashboard: 'Academy Dashboard & 3D',
   palace_3d: '3D Royal Chess Palace',
+  public_explore: 'Explore NCU (Public)',
   ncu_history: 'NCU History (Public)',
   certificates_studio: 'Certificates & Awards Studio',
   student_portal: 'Student Portal & Profile',
@@ -280,6 +286,9 @@ const TAB_ALIASES = {
   'palace': 'palace_3d',
   '3d': 'palace_3d',
   '3d_palace': 'palace_3d',
+  'explore': 'public_explore',
+  'public': 'public_explore',
+  'public_explore': 'public_explore',
   'history': 'ncu_history',
   'certificates': 'certificates_studio',
   'certs': 'certificates_studio',
@@ -456,6 +465,10 @@ async function initApp() {
   };
   window.addEventListener('hashchange', () => {
     const targetTab = getTabFromHash();
+    if (!store.currentUser) {
+      renderShell(true);
+      return;
+    }
     if (targetTab && targetTab !== activeTab && canNavigateHash(targetTab)) {
       switchTab(targetTab, {}, false);
     }
@@ -463,6 +476,10 @@ async function initApp() {
 
   window.addEventListener('popstate', () => {
     const targetTab = getTabFromHash();
+    if (!store.currentUser) {
+      renderShell(true);
+      return;
+    }
     if (targetTab && targetTab !== activeTab && canNavigateHash(targetTab)) {
       switchTab(targetTab, {}, false);
     }
@@ -719,7 +736,8 @@ function renderMobileBottomNav() {
   const pMode = store.viewAsPreview?.mode || '';
   const isStu = pMode === 'student' || (!pMode && Boolean(store.isStudent && store.isStudent()));
   const isCoa = pMode === 'coach' || (!pMode && Boolean(store.isCoach && store.isCoach()));
-  const isBrAdm = !pMode && !isStu && !isCoa && Boolean(store.isBranchAdmin && store.isBranchAdmin());
+  const isGuest = !pMode && !isStu && !isCoa && Boolean(store.isGuest && store.isGuest());
+  const isBrAdm = !pMode && !isStu && !isCoa && !isGuest && Boolean(store.isBranchAdmin && store.isBranchAdmin());
   nav.classList.toggle('is-instagram-portal', Boolean(isStu || isCoa || isBrAdm));
   document.body.classList.toggle('ncu-portal-ice-mode', Boolean(isStu || isCoa || isBrAdm));
 
@@ -736,7 +754,13 @@ function renderMobileBottomNav() {
   const chatTab = { id: 'feedback_chat', label: 'Chat', badge: unreadReplies, svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>' };
   const tournamentsTab = { id: 'tournaments', label: 'Events', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>' };
 
-  const tabs = isStu
+  const tabs = isGuest
+    ? [
+        { id: 'public_explore', label: 'Explore', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>' },
+        { id: 'ncu_history', label: 'History', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4l3 3"/><circle cx="12" cy="12" r="9"/></svg>' },
+        shopTab
+      ]
+    : isStu
     ? [
         { id: 'student_portal', label: 'Profile', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>' },
         palaceTab,
@@ -987,6 +1011,10 @@ function renderActiveView() {
       runViewMod('palace_3d', m => m.renderPalace3DView(viewportContainer, store, switchTab));
       break;
 
+    case 'public_explore':
+      runViewMod('public_explore', m => m.renderPublicExploreView(viewportContainer, store, { isPublicStandalone: false }));
+      break;
+
     case 'ncu_history':
       runViewMod('ncu_history', m => m.renderNcuHistoryView(viewportContainer, store));
       break;
@@ -1175,9 +1203,23 @@ function renderShell(forceFullRebuild = false) {
     return;
   }
 
-  // Public Standalone NCU History Page (accessible to EVERYONE without logging in at #/ncu_history)
+  // Public Standalone Pages (accessible to EVERYONE worldwide without logging in at #/explore or #/ncu_history)
   if (!store.currentUser) {
     const reqHashTab = getTabFromHash();
+    if (reqHashTab === 'public_explore') {
+      _lastPortalLinkState = '';
+      appRoot.innerHTML = '';
+      getViewMod('public_explore').then((m) => {
+        m?.renderPublicExploreView?.(appRoot, store, {
+          isPublicStandalone: true,
+          onBackToLogin: () => {
+            window.location.hash = '#/dashboard';
+            renderShell(true);
+          }
+        });
+      });
+      return;
+    }
     if (reqHashTab === 'ncu_history') {
       _lastPortalLinkState = '';
       appRoot.innerHTML = '';
@@ -1216,7 +1258,8 @@ function renderShell(forceFullRebuild = false) {
     window.__pkcaViewerGuardInstalled = true;
     const blockIfReadOnly = (e) => {
       const isPortalSelfUser = (store.isStudent && store.isStudent()) || (store.isCoach && store.isCoach());
-      const isReadOnlyRole = (store.isViewer && store.isViewer()) || isPortalSelfUser;
+      const isGuestUser = Boolean(store.isGuest && store.isGuest());
+      const isReadOnlyRole = (store.isViewer && store.isViewer()) || isPortalSelfUser || isGuestUser;
       if (!isReadOnlyRole) return;
       const t = e.target;
       if (!t || !t.closest) return;

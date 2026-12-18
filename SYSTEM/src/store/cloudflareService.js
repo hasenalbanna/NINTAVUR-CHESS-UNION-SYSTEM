@@ -83,6 +83,15 @@ export async function cloudflareHealth() {
   return await cfFetch('/api/health', { method: 'GET' });
 }
 
+export async function cloudflareFetchPublicExplore() {
+  const { workerUrl } = getCloudflareConfig();
+  if (!workerUrl) throw new Error('Cloudflare Worker URL is not configured.');
+  const res = await fetch(`${workerUrl}/api/public/explore`, { method: 'GET' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Failed to load public NCU data (${res.status})`);
+  return data;
+}
+
 export async function cloudflareLogin(email, password, turnstileToken = '') {
   const data = await cfFetch('/api/auth/login', {
     method: 'POST',

@@ -115,13 +115,14 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
   const previewMode = store?.viewAsPreview?.mode || '';
   const isStudent = previewMode === 'student' || (!previewMode && Boolean(store?.isStudent?.() || store?.currentUser?.role === 'student'));
   const isCoachPortal = previewMode === 'coach' || (!previewMode && Boolean(store?.isCoach?.() || store?.currentUser?.role === 'coach'));
-  const isBranchAdmin = !previewMode && !isStudent && !isCoachPortal && Boolean(store?.isBranchAdmin?.());
-  const isPortalRestricted = isStudent || isCoachPortal || isBranchAdmin;
-  const isRealAdminOrStaff = Boolean(store?.currentUser && !['student', 'coach', 'viewer', 'branch_admin'].includes(String(store.currentUser.role || '').toLowerCase().trim()) && !store?.isBranchAdmin?.());
+  const isGuest = !previewMode && !isStudent && !isCoachPortal && Boolean(store?.isGuest?.() || store?.currentUser?.role === 'guest');
+  const isBranchAdmin = !previewMode && !isStudent && !isCoachPortal && !isGuest && Boolean(store?.isBranchAdmin?.());
+  const isPortalRestricted = isStudent || isCoachPortal || isBranchAdmin || isGuest;
+  const isRealAdminOrStaff = Boolean(store?.currentUser && !['student', 'coach', 'viewer', 'branch_admin', 'guest'].includes(String(store.currentUser.role || '').toLowerCase().trim()) && !store?.isBranchAdmin?.());
   const isViewer = store?.currentUser?.role === 'viewer';
   const canPos = !isPortalRestricted && !previewMode && !isViewer && (!store?.hasPermission || (store.hasPermission('shop_pos') && (!store?.can || store.can('pos.sell'))));
   const canRecycle = !isPortalRestricted && !previewMode && !isViewer && (store?.can ? store.can('recycle.manage') : store?.currentUser?.role === 'admin');
-  const canAlerts = isStudent || isCoachPortal || !store?.hasPermission || store.hasPermission('customers');
+  const canAlerts = !isGuest && (isStudent || isCoachPortal || !store?.hasPermission || store.hasPermission('customers'));
   const canUndoRedo = !isPortalRestricted && !previewMode && !isViewer;
 
   container.innerHTML = `
@@ -150,7 +151,7 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
           <div class="pk-hdr-mobile-emblem" title="${isCoachPortal ? 'Coach Portal' : 'Student Portal'}" style="display:none;width:30px;height:30px;border-radius:9px;background:var(--ds-surface-2);border:1px solid var(--ds-border);align-items:center;justify-content:center;color:var(--ds-text);">
             ${Icon('chess-knight', { size: 15 })}
           </div>
-          <div class="pk-hdr-portal-title" style="font-size:13px;font-weight:700;color:var(--ds-text);padding-left:4px;">${isCoachPortal ? 'Coach Portal' : 'Student Portal'}</div>
+          <div class="pk-hdr-portal-title" style="font-size:13px;font-weight:700;color:var(--ds-text);padding-left:4px;">${isCoachPortal ? 'Coach Portal' : isGuest ? 'Public Explorer' : 'Student Portal'}</div>
         `}
       </div>
 
@@ -175,6 +176,11 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
           <span class="pk-hdr-role-pill" style="padding:3px 9px;border-radius:99px;background:rgba(37,99,235,0.16);border:1px solid rgba(37,99,235,0.4);color:#2563eb;font-size:10.5px;font-weight:800;letter-spacing:0.04em;white-space:nowrap;">STUDENT PORTAL</span>
         ` : isCoachPortal ? `
           <span class="pk-hdr-role-pill" style="padding:3px 9px;border-radius:99px;background:rgba(217,119,6,0.16);border:1px solid rgba(217,119,6,0.4);color:#d97706;font-size:10.5px;font-weight:800;letter-spacing:0.04em;white-space:nowrap;">COACH PORTAL</span>
+        ` : isGuest ? `
+          <a href="https://wa.me/94761123832?text=${encodeURIComponent('Hello Nintavur Chess Union Support! I need assistance from the Public Explorer.')}" target="_blank" rel="noopener noreferrer" class="ds-btn ds-btn-secondary ds-btn-sm" style="white-space:nowrap;">
+            ${Icon('phone', { size: 13 })}
+            <span>Support 076 112 3832</span>
+          </a>
         ` : isViewer ? `
           <span class="pk-hdr-role-pill" style="padding:3px 9px;border-radius:99px;background:rgba(245,158,11,0.16);border:1px solid rgba(245,158,11,0.4);color:#d97706;font-size:10.5px;font-weight:800;letter-spacing:0.04em;white-space:nowrap;">VIEW ONLY</span>
         ` : ''}
@@ -562,6 +568,7 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
             stock_keeper: 'Stock Keeper',
             accountant: 'Accountant',
             viewer: 'Viewer (Read-Only)',
+            guest: 'Global Public Explorer',
             student: 'Student'
           };
           const roleTitle = roleMap[String(currentUser.role || '').toLowerCase()] || 'Staff Member';

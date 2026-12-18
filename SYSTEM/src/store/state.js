@@ -21,7 +21,7 @@ import {
   clearLoginFailures,
   broadcastForceLogout
 } from '../utils/securityGuard.js';
-import { canAccessPage, canPerformAction, isAdminRole, isBranchAdminRole, isCoachRole, isStudentRole, getAllowedBranchIds, getRolePreset } from '../utils/permissions.js';
+import { canAccessPage, canPerformAction, isAdminRole, isBranchAdminRole, isCoachRole, isStudentRole, isGuestRole, getAllowedBranchIds, getRolePreset } from '../utils/permissions.js';
 import { getStudentMonthlyAttendanceData, getStudentEnrolledYM } from '../utils/academyMetrics.js';
 // Unique Tab Session ID & User Activity Tracker for Multi-Tab Presence Deduplication
 const getTabSessionId = () => {
@@ -1038,7 +1038,7 @@ class Store {
       } catch (_) {}
 
       // Pre-hydrate from high-capacity IndexedDB for full admins/staff, or per-user scoped fast cache for Students/Coaches/Branch Admins (zero cross-user leakage, instant paint)
-      const isRestrictedPortalSession = (this.isStudent() || this.isCoach() || this.isBranchAdmin()) && !this.viewAsPreview && isCloudflareConfigured();
+      const isRestrictedPortalSession = (this.isStudent() || this.isCoach() || this.isBranchAdmin() || this.isGuest()) && !this.viewAsPreview && isCloudflareConfigured();
       if (isRestrictedPortalSession) {
         if (this._hydratePortalFastCache()) {
           this.notify();
@@ -2047,7 +2047,7 @@ class Store {
   loadState() {
     this._stateHydrated = true;
     const sysDefaults = SYSTEM_DEFAULTS[this.activeSystem] || SYSTEM_DEFAULTS.solutions;
-    const isPortalScoped = this.currentUser && (this.isStudent() || this.isCoach() || this.isBranchAdmin()) && !this.viewAsPreview && isCloudflareConfigured();
+    const isPortalScoped = this.currentUser && (this.isStudent() || this.isCoach() || this.isBranchAdmin() || this.isGuest()) && !this.viewAsPreview && isCloudflareConfigured();
     if (isPortalScoped) {
       this._initMinimalLoggedOutState();
       this._stateHydrated = true;
@@ -2773,6 +2773,10 @@ class Store {
     return this.currentUser?.role === 'viewer';
   }
 
+  isGuest() {
+    return isGuestRole(this.currentUser);
+  }
+
   isStudent() {
     if (this.viewAsPreview?.mode === 'student') return true;
     return isStudentRole(this.currentUser);
@@ -2822,7 +2826,7 @@ class Store {
         const cloudData = await fetchFromFirestore();
         if (cloudData && Object.keys(cloudData).length > 0) {
           this.applyCloudData(cloudData);
-          const isRestrictedPortalSession = (this.isStudent() || this.isCoach() || this.isBranchAdmin()) && !this.viewAsPreview && isCloudflareConfigured();
+          const isRestrictedPortalSession = (this.isStudent() || this.isCoach() || this.isBranchAdmin() || this.isGuest()) && !this.viewAsPreview && isCloudflareConfigured();
           if (isRestrictedPortalSession) {
             this._savePortalFastCache(cloudData);
           }
@@ -2976,7 +2980,7 @@ class Store {
   }
 
   persist(recordUndo = false, actionName = '', immediate = false) {
-    if (this.isViewer() || this.isStudent() || this.isCoach()) {
+    if (this.isViewer() || this.isStudent() || this.isCoach() || this.isGuest()) {
       return;
     }
     if (recordUndo) {
@@ -7454,7 +7458,7 @@ class Store {
     } else {
       this._hydratePortalFastCache(user);
     }
-    if (!(this.isStudent() || this.isCoach() || this.isBranchAdmin())) {
+    if (!(this.isStudent() || this.isCoach() || this.isBranchAdmin() || this.isGuest())) {
       this.initAsyncDatabases().catch(() => {});
     } else {
       this.refreshCloudBootstrap().catch(() => {});

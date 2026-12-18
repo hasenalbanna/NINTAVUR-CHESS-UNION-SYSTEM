@@ -371,7 +371,7 @@ export default {
         return json({ error: 'Forbidden: Origin not allowlisted.' }, 403, secHeaders);
       }
 
-      // 3. Health check & Public NCU History page (exempt from auth & geo-fence)
+      // 3. Health check & Public NCU Routes (exempt from auth & geo-fence)
       if (path === '/api/health' && request.method === 'GET') {
         return json({ ok: true, engine: 'cloudflare-d1', ts: new Date().toISOString() }, 200, secHeaders);
       }
@@ -383,11 +383,119 @@ export default {
         return json({ ok: true, history: doc, updatedAt: row?.updated_at || null }, 200, secHeaders);
       }
 
-      // 4. Edge Geo-Fence (LK by default when cf.country is present)
+      const loadSanitizedExploreData = async () => {
+        const [{ results: pubRows }, histRow] = await Promise.all([
+          env.DB.prepare("SELECT collection, id, data FROM records WHERE deleted = 0 AND collection IN ('branches', 'tournaments', 'products', 'categories')").all(),
+          env.DB.prepare("SELECT value, updated_at FROM kv_settings WHERE key = 'ncu_history_doc'").first()
+        ]);
+        const pubCols = { branches: [], tournaments: [], products: [], categories: [] };
+        (pubRows || []).forEach(r => {
+          try {
+            const d = JSON.parse(r.data);
+            if (!d) return;
+            if (r.collection === 'branches') {
+              pubCols.branches.push({
+                id: String(d.id || r.id || ''),
+                name: String(d.name || 'NCU Branch'),
+                code: String(d.code || ''),
+                address: String(d.address || ''),
+                city: String(d.city || ''),
+                district: String(d.district || ''),
+                schedule: String(d.schedule || d.timings || ''),
+                seatCapacity: Number(d.seatCapacity ?? d.capacity ?? 0) || 0,
+                locationLat: d.locationLat ?? d.lat ?? null,
+                locationLng: d.locationLng ?? d.lng ?? null,
+                lat: d.locationLat ?? d.lat ?? null,
+                lng: d.locationLng ?? d.lng ?? null,
+                active: d.active !== false
+              });
+            } else if (r.collection === 'tournaments') {
+              const rawParts = Array.isArray(d.participants) ? d.participants : [];
+              const rawPairs = Array.isArray(d.pairings) ? d.pairings : [];
+              pubCols.tournaments.push({
+                id: String(d.id || r.id || ''),
+                code: String(d.code || 'NCU-TRN'),
+                name: String(d.name || 'NCU Tournament'),
+                date: String(d.date || ''),
+                branchName: String(d.branchName || 'All Branches'),
+                timeControl: String(d.timeControl || 'Rapid'),
+                rounds: Number(d.rounds || 5) || 5,
+                status: String(d.status || 'Active'),
+                entryFee: Number(d.entryFee || 0) || 0,
+                chiefArbiter: String(d.chiefArbiter || 'FA'),
+                updatedAt: String(d.updatedAt || ''),
+                participants: rawParts.map((p, i) => ({
+                  rank: p.rank || i + 1,
+                  name: String(p.name || 'Player'),
+                  fideId: String(p.fideId || ''),
+                  rating: Number(p.rating || 1200) || 1200,
+                  branchName: String(p.branchName || ''),
+                  category: String(p.category || 'Open'),
+                  points: Number(p.points ?? 0) || 0,
+                  achievement: String(p.achievement || '')
+                })),
+                pairings: rawPairs.map(pr => ({
+                  round: pr.round || 1,
+                  board: pr.board || 1,
+                  whiteName: String(pr.whiteName || 'White'),
+                  blackName: String(pr.blackName || 'Black'),
+                  result: String(pr.result || 'Pending')
+                }))
+              });
+            } else if (r.collection === 'products') {
+              if (d.deleted || d.archived) return;
+              pubCols.products.push({
+                id: String(d.id || r.id || ''),
+                name: String(d.name || ''),
+                sku: String(d.sku || ''),
+                category: String(d.category || ''),
+                subcategory: String(d.subcategory || ''),
+                brand: String(d.brand || ''),
+                sellingPrice: Number(d.sellingPrice ?? d.price ?? 0) || 0,
+                stock: Number(d.stock) || 0,
+                warranty: String(d.warranty || ''),
+                imageUrl: String(d.imageUrl || d.image || ''),
+                description: String(d.description || ''),
+                updatedAt: String(d.updatedAt || '')
+              });
+            } else if (r.collection === 'categories') {
+              pubCols.categories.push(d);
+            }
+          } catch (_) {}
+        });
+        let historyDoc = null;
+        try { historyDoc = histRow?.value ? JSON.parse(histRow.value) : null; } catch (_) {}
+        return {
+          collections: pubCols,
+          history: historyDoc,
+          historyUpdatedAt: histRow?.updated_at || null,
+          support: { whatsapp: '94761123832', phoneDisplay: '0761123832' }
+        };
+      };
+
+      if (path === '/api/public/explore' && request.method === 'GET') {
+        const pub = await loadSanitizedExploreData();
+        return json({ ok: true, ...pub, ts: new Date().toISOString() }, 200, secHeaders);
+      }
+
+      // 4. Edge Geo-Fence (LK by default when cf.country is present; global public guest Google login & guest bootstrap permitted)
       const geoAllow = String(env.GEO_ALLOW_COUNTRIES || 'LK').split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+      const isGlobalGuestEligiblePath =
+        path === '/api/auth/google' ||
+        path === '/api/sync/bootstrap' ||
+        path === '/api/telemetry/track';
       if (country && geoAllow.length > 0 && !geoAllow.includes(country.toUpperCase())) {
-        await logSecurityEvent(env, { eventType: 'country_blocked', ip, country, path });
-        return json({ error: 'Forbidden: Region restricted.' }, 403, secHeaders);
+        if (!isGlobalGuestEligiblePath) {
+          await logSecurityEvent(env, { eventType: 'country_blocked', ip, country, path });
+          return json({ error: 'Forbidden: Region restricted.' }, 403, secHeaders);
+        }
+        if (path !== '/api/auth/google') {
+          const guestCheck = await requireAuth(request, env);
+          if (!guestCheck || guestCheck.role !== 'guest') {
+            await logSecurityEvent(env, { eventType: 'country_blocked', ip, country, path, email: guestCheck?.email || '' });
+            return json({ error: 'Forbidden: Region restricted.' }, 403, secHeaders);
+          }
+        }
       }
 
       await ensureSeedUsers(env);
@@ -529,11 +637,34 @@ export default {
             }
           }
         }
+        if (!userRow && !existingAnyUser) {
+          // Auto-provision read-only global Public Explorer guest account for any verified Google visitor
+          const nowIso = new Date().toISOString();
+          const emailBytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(cleanEmail));
+          const emailHash = Array.from(new Uint8Array(emailBytes)).slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('');
+          const guestUid = `guest-${emailHash}`;
+          const randHash = await hashPassword(`NcuGuest#${crypto.randomUUID().slice(0, 12)}A1`);
+          const permsJson = JSON.stringify({
+            allowedPages: ['public_explore', 'ncu_history', 'ncu_shopping'],
+            allowedActions: [],
+            explicitPermissions: true
+          });
+          const avatarTxt = String(gInfo.name || cleanEmail || 'GU').substring(0, 2).toUpperCase();
+          await env.DB.prepare(
+            'INSERT OR IGNORE INTO users (id, email, name, role, password_hash, allow_google, active, permissions_json, avatar, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?)'
+          ).bind(guestUid, cleanEmail, gInfo.name || cleanEmail.split('@')[0] || 'Global Explorer', 'guest', randHash, permsJson, avatarTxt, nowIso, nowIso).run();
+          userRow = await env.DB.prepare('SELECT * FROM users WHERE email = ? AND allow_google = 1 AND active = 1').bind(cleanEmail).first();
+        }
         if (!userRow) {
           await logSecurityEvent(env, { eventType: 'google_unlisted_blocked', ip, country, path, email: cleanEmail });
-          return json({ error: 'Account is not allowlisted in D1 users.' }, 403, secHeaders);
+          return json({ error: 'Account is inactive or not allowlisted.' }, 403, secHeaders);
         }
         const user = sanitizeUser(userRow);
+        // Preserve LK Geo-Fence on all academy/staff/student/coach accounts even on Google Sign-In; allow global 'guest' explorers worldwide
+        if (user.role !== 'guest' && country && geoAllow.length > 0 && !geoAllow.includes(country.toUpperCase())) {
+          await logSecurityEvent(env, { eventType: 'country_blocked', ip, country, path, email: cleanEmail });
+          return json({ error: 'Forbidden: Region restricted for academy member accounts.' }, 403, secHeaders);
+        }
         await recordActivityEvent(env, {
           userId: user.id,
           email: user.email,
@@ -903,6 +1034,43 @@ export default {
       }
 
       if (path === '/api/sync/bootstrap' && request.method === 'GET') {
+        if (authUser.role === 'guest') {
+          const pub = await loadSanitizedExploreData();
+          return json({
+            ok: true,
+            profileLinked: true,
+            user: authUser,
+            collections: {
+              ...pub.collections,
+              customers: [],
+              coaches: [],
+              orders: [],
+              payments: [],
+              quotations: [],
+              purchases: [],
+              suppliers: [],
+              classSchedules: [],
+              attendanceSessions: [],
+              coachAttendanceLogs: [],
+              coachPayments: [],
+              expenses: [],
+              profileChangeRequests: [],
+              feedbackMessages: [],
+              auditLogs: [],
+              recycleBin: []
+            },
+            settings: {
+              settings: {
+                companyName: 'NINTAVUR CHESS UNION',
+                currency: 'LKR',
+                whatsappNumber: '94761123832',
+                academyPhone: '0761123832',
+                phone: '0761123832'
+              }
+            },
+            ts: new Date().toISOString()
+          }, 200, secHeaders);
+        }
         const isBranchAdminReq = authUser.role === 'branch_admin' || (authUser.role !== 'admin' && Array.isArray(authUser.allowedBranchIds) && authUser.allowedBranchIds.length > 0);
         const roleCols = authUser.role === 'student'
           ? ['customers', 'orders', 'payments', 'classSchedules', 'attendanceSessions', 'branches', 'coaches', 'tournaments', 'profileChangeRequests', 'feedbackMessages', 'products', 'categories']
@@ -1358,8 +1526,8 @@ export default {
 
       // 6B. Self-Service Profile Edit & Photo Upload + Name Change Requests (Coach & Student)
       if (path === '/api/portal/profile' && request.method === 'POST') {
-        if (authUser.role === 'viewer') {
-          return json({ error: 'Read-Only Mode: viewer accounts cannot edit profiles.' }, 403, secHeaders);
+        if (authUser.role === 'viewer' || authUser.role === 'guest') {
+          return json({ error: 'Read-Only Mode: public explorer and viewer accounts cannot edit profiles.' }, 403, secHeaders);
         }
         const rl = await checkIpRateLimit(env, `ip_portal_prof:${ip}`, 40, 600000);
         if (!rl.allowed) {
@@ -1467,8 +1635,8 @@ export default {
       }
 
       if (path === '/api/portal/name-request' && request.method === 'POST') {
-        if (authUser.role === 'viewer') {
-          return json({ error: 'Read-Only Mode: viewer accounts cannot submit requests.' }, 403, secHeaders);
+        if (authUser.role === 'viewer' || authUser.role === 'guest') {
+          return json({ error: 'Read-Only Mode: public explorer and viewer accounts cannot submit requests.' }, 403, secHeaders);
         }
         const rl = await checkIpRateLimit(env, `ip_namereq:${ip}`, 20, 600000);
         if (!rl.allowed) {
@@ -1517,6 +1685,9 @@ export default {
 
       // 6C. Student / Coach / Admin Feedback, Improvements, Suggestions & 2-Way Chat
       if (path === '/api/portal/feedback' && request.method === 'GET') {
+        if (authUser.role === 'guest') {
+          return json({ ok: true, threads: [], profileChangeRequests: [], ts: new Date().toISOString() }, 200, secHeaders);
+        }
         const [{ results: fbRows }, { results: reqRows }] = await Promise.all([
           env.DB.prepare("SELECT data FROM records WHERE collection = 'feedbackMessages' AND deleted = 0").all(),
           env.DB.prepare("SELECT data FROM records WHERE collection = 'profileChangeRequests' AND deleted = 0").all()
@@ -1574,8 +1745,8 @@ export default {
       }
 
       if (path === '/api/portal/feedback' && request.method === 'POST') {
-        if (authUser.role === 'viewer') {
-          return json({ error: 'Read-Only Mode: viewer accounts cannot send feedback.' }, 403, secHeaders);
+        if (authUser.role === 'viewer' || authUser.role === 'guest') {
+          return json({ error: 'Read-Only Mode: public explorer accounts use WhatsApp Support (0761123832).' }, 403, secHeaders);
         }
         const roleLowerCheck = String(authUser.role || '').toLowerCase();
         if (roleLowerCheck === 'student' || roleLowerCheck === 'coach') {
@@ -1635,8 +1806,8 @@ export default {
       }
 
       if (path === '/api/portal/feedback/reply' && request.method === 'POST') {
-        if (authUser.role === 'viewer') {
-          return json({ error: 'Read-Only Mode: viewer accounts cannot reply.' }, 403, secHeaders);
+        if (authUser.role === 'viewer' || authUser.role === 'guest') {
+          return json({ error: 'Read-Only Mode: accounts cannot reply.' }, 403, secHeaders);
         }
         const rl = await checkIpRateLimit(env, `ip_fbreply:${ip}`, 60, 600000);
         if (!rl.allowed) {
@@ -1692,9 +1863,9 @@ export default {
       }
 
       if (path === '/api/sync/batch' && request.method === 'POST') {
-        if (authUser.role === 'viewer' || authUser.role === 'student' || authUser.role === 'coach') {
+        if (authUser.role === 'viewer' || authUser.role === 'guest' || authUser.role === 'student' || authUser.role === 'coach') {
           await logSecurityEvent(env, { eventType: 'readonly_write_blocked', ip, country, path, email: authUser.email, detail: authUser.role });
-          return json({ error: authUser.role === 'viewer' ? 'Read-Only Mode: viewer accounts cannot write.' : 'Portal accounts can only update their own profile, name request, and feedback chat.' }, 403, secHeaders);
+          return json({ error: authUser.role === 'viewer' || authUser.role === 'guest' ? 'Read-Only Mode: cannot write.' : 'Portal accounts can only update their own profile, name request, and feedback chat.' }, 403, secHeaders);
         }
         const rl = await checkIpRateLimit(env, `ip_sync:${ip}`, 60, 600000);
         if (!rl.allowed) {

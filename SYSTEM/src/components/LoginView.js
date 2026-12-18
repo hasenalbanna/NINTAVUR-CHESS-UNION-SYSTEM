@@ -309,9 +309,9 @@ export function renderLoginView(container, store, onLoginSuccess, onBackToHub) {
               Track daily chess classes, FIDE progress, monthly fee receipts, NCU Shopping, and live coach feedback — all synced in real time.
             </p>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
-              <span style="padding:6px 13px;border-radius:999px;background:rgba(224,242,254,0.15);border:1px solid rgba(186,230,253,0.38);font-size:12px;font-weight:700;color:#f0f9ff;backdrop-filter:blur(8px);">❄️ 30-Day Stay Signed In</span>
-              <span style="padding:6px 13px;border-radius:999px;background:rgba(224,242,254,0.15);border:1px solid rgba(186,230,253,0.38);font-size:12px;font-weight:700;color:#f0f9ff;backdrop-filter:blur(8px);">♟️ Live Class Timetable</span>
-              <a href="#/ncu_history" onclick="window.location.hash='#/ncu_history';window.location.reload();" style="padding:6px 14px;border-radius:999px;background:linear-gradient(135deg,rgba(217,119,6,0.88),rgba(180,83,9,0.92));border:1px solid rgba(251,191,36,0.75);font-size:12px;font-weight:800;color:#fffbeb;text-decoration:none;box-shadow:0 4px 14px rgba(217,119,6,0.35);">📜 Explore NCU History (Public) →</a>
+              <a href="#/explore" class="ncu-explore-cta-link" style="padding:7px 15px;border-radius:999px;background:#ffffff;color:#0e0e10;font-size:12.5px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:6px;">🌐 Explore Tournaments, Branches &amp; Shop →</a>
+              <a href="#/ncu_history" style="padding:7px 14px;border-radius:999px;background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.28);font-size:12px;font-weight:700;color:#ffffff;text-decoration:none;">📜 NCU History</a>
+              <a href="https://wa.me/94761123832?text=Hello%20Nintavur%20Chess%20Union%20Support!" target="_blank" rel="noopener noreferrer" style="padding:7px 14px;border-radius:999px;background:rgba(22,163,74,0.24);border:1px solid rgba(74,222,128,0.45);font-size:12px;font-weight:700;color:#dcfce7;text-decoration:none;">💬 Support: 076 112 3832</a>
             </div>
           </div>
 
@@ -373,8 +373,11 @@ export function renderLoginView(container, store, onLoginSuccess, onBackToHub) {
                 </div>
               `}
               <p style="font-size:12px;color:#475569;margin:0;line-height:1.45;text-align:center;">
-                Use your registered Google account to open your Nintavur Chess Union Student, Coach, or Admin portal.
+                Academy members &amp; global guests can sign in with Google, or explore tournaments, branches &amp; shop without signing in.
               </p>
+              <a href="#/explore" id="btn-public-explore-guest" style="width:100%;min-height:42px;border-radius:999px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;font-size:13.5px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;box-sizing:border-box;">
+                <span>🌐 Explore NCU Public (No Login)</span>
+              </a>
             </div>
           ` : `
             <form id="form-company-login" style="display:flex;flex-direction:column;gap:14px;">
@@ -395,8 +398,9 @@ export function renderLoginView(container, store, onLoginSuccess, onBackToHub) {
             </form>
           `}
 
-          <div style="margin-top:20px;padding-top:12px;border-top:1px solid rgba(125,211,252,0.45);text-align:center;font-size:11px;color:#475569;letter-spacing:0.04em;">
-            ❄️ Created by <strong style="color:#0c4a6e;">MOYLOXOR SYNDICATE</strong>
+          <div style="margin-top:16px;padding-top:12px;border-top:1px solid rgba(125,211,252,0.45);text-align:center;font-size:11.5px;color:#475569;letter-spacing:0.02em;display:flex;flex-direction:column;gap:6px;">
+            <div>WhatsApp Support: <a href="https://wa.me/94761123832" target="_blank" rel="noopener noreferrer" style="color:#0284c7;font-weight:700;text-decoration:none;">076 112 3832</a></div>
+            <div>❄️ Created by <strong style="color:#0c4a6e;">MOYLOXOR SYNDICATE</strong></div>
           </div>
         </div>
       </div>
