@@ -5532,7 +5532,7 @@ class Store {
         branchId: branchObj ? branchObj.id : (coachData.branchId !== undefined ? coachData.branchId : this.coaches[idx].branchId),
         branchName: branchObj ? branchObj.name : (coachData.branchName || this.coaches[idx].branchName || 'Nintavur Chess Union HQ'),
         fideRating: coachData.fideRating !== undefined ? (Number(coachData.fideRating) > 0 ? Number(coachData.fideRating) : 0) : (Number(this.coaches[idx].fideRating) || 0),
-        adminRatingStars: Math.max(1, Math.min(5, Number(coachData.adminRatingStars ?? this.coaches[idx].adminRatingStars ?? 1) || 1)),
+        adminRatingStars: Math.max(0.5, Math.min(5, Math.round((Number(coachData.adminRatingStars ?? this.coaches[idx].adminRatingStars ?? 1) || 1) * 2) / 2)),
         commissionPct: 0,
         baseSalary: Number(coachData.baseSalary ?? this.coaches[idx].baseSalary ?? 1000),
         updatedAt: nowIso
@@ -5564,7 +5564,7 @@ class Store {
         commissionPct: 0,
         baseSalary: Number(coachData.baseSalary ?? 1000),
         experienceYears: Number(coachData.experienceYears) || 5,
-        adminRatingStars: Math.max(1, Math.min(5, Number(coachData.adminRatingStars) || 1)),
+        adminRatingStars: Math.max(0.5, Math.min(5, Math.round((Number(coachData.adminRatingStars) || 1) * 2) / 2)),
         status: coachData.status || 'Active',
         createdAt: nowIso,
         updatedAt: nowIso
@@ -6037,7 +6037,7 @@ class Store {
     if (!Array.isArray(this.coaches)) return null;
     const idx = this.coaches.findIndex(c => c && String(c.id) === String(coachId));
     if (idx < 0) return null;
-    const clamped = Math.max(1, Math.min(5, Math.round(Number(stars) || 1)));
+    const clamped = Math.max(0.5, Math.min(5, Math.round((Number(stars) || 1) * 2) / 2));
     const nowIso = new Date().toISOString();
     const updated = { ...this.coaches[idx], adminRatingStars: clamped, updatedAt: nowIso };
     this.coaches[idx] = updated;

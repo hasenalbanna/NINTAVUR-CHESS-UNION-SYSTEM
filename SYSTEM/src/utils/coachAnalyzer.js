@@ -51,7 +51,7 @@ export function computeCoachStats(coach, coachAttendanceLogs = [], attendanceSes
   const awardsCount = Array.isArray(c.awards) ? c.awards.length : 0;
   const experienceYears = Math.max(0, Number(c.experienceYears) || 0);
   const fideRating = Math.max(0, Number(c.fideRating) || 0);
-  const adminRatingStars = Math.max(1, Math.min(5, Math.round(Number(c.adminRatingStars) || 1)));
+  const adminRatingStars = normalizeCoachStars(c.adminRatingStars, 1);
 
   const totalPortfolioCount = tournamentsPlayedCount + tournamentsArbitedCount + leadershipCount + schoolsCount + awardsCount;
 
@@ -64,7 +64,7 @@ export function computeCoachStats(coach, coachAttendanceLogs = [], attendanceSes
     awardsCount * 12 +
     Math.min(20, experienceYears) * 5 +
     (fideRating > 1000 ? Math.round((fideRating - 1000) / 40) : 0);
-  const ratingScore = adminRatingStars * 25;
+  const ratingScore = Math.round(adminRatingStars * 25);
   const totalScore = attendanceScore + experienceScore + ratingScore;
 
   let tierLabel = 'Foundation Coach';
@@ -119,16 +119,38 @@ export function analyzeAndRankCoaches(coaches = [], coachAttendanceLogs = [], at
   return { ranked, byId };
 }
 
+let _starGradSeq = 0;
+
+export function normalizeCoachStars(val, fallback = 1) {
+  const n = Number(val);
+  if (!Number.isFinite(n) || n <= 0) return fallback;
+  return Math.max(0.5, Math.min(5, Math.round(n * 2) / 2));
+}
+
 export function renderStarRatingHtml(stars = 1, { interactive = false, coachId = '', size = 14, showLabel = true } = {}) {
-  const count = Math.max(1, Math.min(5, Math.round(Number(stars) || 1)));
-  const starSvg = (filled) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${filled ? '#f59e0b' : 'none'}" stroke="${filled ? '#f59e0b' : 'currentColor'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex-shrink:0;"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+  const count = normalizeCoachStars(stars, 1);
+  const starSvg = (mode) => {
+    // mode: 'full' | 'half' | 'empty'
+    if (mode === 'half') {
+      const gid = `ncuHalfStar_${++_starGradSeq}`;
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex-shrink:0;"><defs><linearGradient id="${gid}" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="50%" stop-color="#f59e0b"/><stop offset="50%" stop-color="transparent" stop-opacity="0"/></linearGradient></defs><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="url(#${gid})"/></svg>`;
+    }
+    const filled = mode === 'full';
+    return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${filled ? '#f59e0b' : 'none'}" stroke="${filled ? '#f59e0b' : 'currentColor'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex-shrink:0;"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+  };
   const cid = escapeHtml(String(coachId || ''));
   const items = [1, 2, 3, 4, 5].map(n => {
-    const filled = n <= count;
+    const mode = count >= n ? 'full' : (count >= n - 0.5 ? 'half' : 'empty');
     if (interactive) {
-      return `<button type="button" class="ncu-star-rate-btn" data-coach-star="${n}" data-coach-id="${cid}" title="Set ${n} Star${n > 1 ? 's' : ''}" aria-label="Rate ${n} stars" style="background:none;border:none;padding:2px;cursor:pointer;color:var(--text-secondary,#7a869a);display:inline-flex;align-items:center;transition:transform .14s ease;">${starSvg(filled)}</button>`;
+      const halfVal = n - 0.5;
+      return `
+        <span style="position:relative;display:inline-flex;align-items:center;padding:2px;color:var(--text-secondary,#7a869a);opacity:${mode === 'empty' ? '0.42' : '1'};">
+          ${starSvg(mode)}
+          <button type="button" class="ncu-star-rate-btn" data-coach-star="${halfVal}" data-coach-id="${cid}" title="Set ${halfVal} Stars" aria-label="Rate ${halfVal} stars" style="position:absolute;inset:0 auto 0 0;width:50%;height:100%;background:transparent;border:none;padding:0;cursor:pointer;z-index:2;"></button>
+          <button type="button" class="ncu-star-rate-btn" data-coach-star="${n}" data-coach-id="${cid}" title="Set ${n}.0 Stars" aria-label="Rate ${n} stars" style="position:absolute;inset:0 0 0 50%;width:50%;height:100%;background:transparent;border:none;padding:0;cursor:pointer;z-index:2;"></button>
+        </span>`;
     }
-    return `<span style="display:inline-flex;align-items:center;color:var(--text-secondary,#7a869a);opacity:${filled ? '1' : '0.35'};">${starSvg(filled)}</span>`;
+    return `<span style="display:inline-flex;align-items:center;color:var(--text-secondary,#7a869a);opacity:${mode === 'empty' ? '0.35' : '1'};">${starSvg(mode)}</span>`;
   }).join('');
-  return `<span class="ncu-star-rating" style="display:inline-flex;align-items:center;gap:2px;vertical-align:middle;">${items}${showLabel ? `<span style="margin-left:5px;font-size:12px;font-weight:700;color:var(--text-primary);font-variant-numeric:tabular-nums;">${count}.0</span>` : ''}</span>`;
+  return `<span class="ncu-star-rating" style="display:inline-flex;align-items:center;gap:2px;vertical-align:middle;">${items}${showLabel ? `<span style="margin-left:5px;font-size:12px;font-weight:700;color:var(--text-primary);font-variant-numeric:tabular-nums;">${count.toFixed(1)}</span>` : ''}</span>`;
 }

@@ -30,7 +30,7 @@ function renderDirectoryCoachCardHtml(c, branches, rankInfo = null) {
   const expYears = Number(c.experienceYears);
   const stats = rankInfo?.stats || {};
   const rankNum = rankInfo?.rank || null;
-  const stars = Math.max(1, Math.min(5, Number(c.adminRatingStars) || 1));
+  const stars = Math.max(0.5, Math.min(5, Math.round((Number(c.adminRatingStars) || 1) * 2) / 2));
   const tourCount = (c.tournamentsPlayed?.length || 0) + (c.tournamentsArbited?.length || 0);
 
   return `

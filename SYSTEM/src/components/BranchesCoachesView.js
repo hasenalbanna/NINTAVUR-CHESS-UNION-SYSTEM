@@ -4372,6 +4372,23 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       });
     });
 
+    container.querySelectorAll('.ncu-star-rate-btn[data-coach-star]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!store?.isSuperAdmin?.() && store?.currentUser?.role !== 'admin') {
+          showToast('Only Super Admin can change Coach star ratings.', 'error');
+          return;
+        }
+        const cid = btn.dataset.coachId;
+        const stars = Math.max(0.5, Math.min(5, Math.round((Number(btn.dataset.coachStar) || 1) * 2) / 2));
+        const updated = store.setCoachAdminRating?.(cid, stars);
+        if (updated) {
+          showToast(`Rated ${updated.name} ${stars.toFixed(1)}/5 stars!`, 'success');
+          renderBranchesCoachesView(container);
+        }
+      });
+    });
+
     container.querySelectorAll('.coa-del-btn').forEach(btn => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();

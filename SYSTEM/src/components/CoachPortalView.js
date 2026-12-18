@@ -317,7 +317,7 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
   const { byId: coachRankMap } = analyzeAndRankCoaches(Array.isArray(store.coaches) ? store.coaches : [], allCoachLogs, allAttSessions);
   const myRankEntry = coach ? coachRankMap.get(String(coach.id)) : null;
   const myRankNum = myRankEntry?.rank || null;
-  const myStars = myRankEntry?.stats?.adminRatingStars || Math.max(1, Math.min(5, Number(coach?.adminRatingStars) || 1));
+  const myStars = myRankEntry?.stats?.adminRatingStars ?? Math.max(0.5, Math.min(5, Math.round((Number(coach?.adminRatingStars) || 1) * 2) / 2));
   const myAnalyzerScore = myRankEntry?.stats?.totalScore || 0;
 
   container.innerHTML = `

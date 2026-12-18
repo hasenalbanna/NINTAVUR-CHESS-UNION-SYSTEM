@@ -9,7 +9,7 @@ import { escapeHtml, showToast } from '../utils/helpers.js';
 import { openCoachPublicProfileModal } from './CoachPublicProfileModal.js';
 import { Icon, renderPageHeader, renderEmptyState, bindSafeBackdropClose } from '../utils/uiSystem.js';
 import { renderAdminNameRequestsBannerHtml, bindAdminNameRequestsHandlers, openProfilePhotoCropModal } from '../utils/profileSelfService.js';
-import { analyzeAndRankCoaches, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
+import { analyzeAndRankCoaches, normalizeCoachStars, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
 import { COACH_SECTION_STYLES, renderCoachLuxuryCardHtml } from './CoachProfileSection.js';
 
 let coachesSearchQuery = '';
@@ -144,9 +144,16 @@ function openCoachFullEditModal(coach, store, onSaved) {
               <input id="ch-ec-exp" type="number" class="ds-input ds-num" value="${c.experienceYears ?? 1}" min="0" />
             </div>
             <div>
-              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Super Admin Star Rating (1–5★)</label>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Super Admin Star Rating (0.5–5★)</label>
               <select id="ch-ec-stars" class="ds-select">
-                ${[1, 2, 3, 4, 5].map(st => `<option value="${st}" ${(Math.max(1, Math.min(5, Number(c.adminRatingStars) || 1))) === st ? 'selected' : ''}>${'★'.repeat(st)}${'☆'.repeat(5 - st)} (${st} Star${st > 1 ? 's' : ''})</option>`).join('')}
+                ${[0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].map(st => {
+                  const full = Math.floor(st);
+                  const half = (st % 1) >= 0.5 ? 1 : 0;
+                  const empty = 5 - full - half;
+                  const iconTxt = '★'.repeat(full) + (half ? '½' : '') + '☆'.repeat(empty);
+                  const curVal = normalizeCoachStars(c.adminRatingStars, 1);
+                  return `<option value="${st}" ${curVal === st ? 'selected' : ''}>${iconTxt} (${st.toFixed(1)} Stars)</option>`;
+                }).join('')}
               </select>
             </div>
           </div>
@@ -230,7 +237,7 @@ function openCoachFullEditModal(coach, store, onSaved) {
       branchName: branchObj?.name || c.branchName || 'Main Academy',
       baseSalary: Number(backdrop.querySelector('#ch-ec-salary')?.value) || 0,
       experienceYears: Number(backdrop.querySelector('#ch-ec-exp')?.value) || 0,
-      adminRatingStars: Math.max(1, Math.min(5, Number(backdrop.querySelector('#ch-ec-stars')?.value) || 1)),
+      adminRatingStars: normalizeCoachStars(backdrop.querySelector('#ch-ec-stars')?.value, 1),
       specialization: backdrop.querySelector('#ch-ec-spec')?.value?.trim() || '',
       qualifications: backdrop.querySelector('#ch-ec-qual')?.value?.trim() || '',
       photoUrl: draftPhotoUrl,
@@ -622,10 +629,10 @@ export function renderCoachesManagementView(container, store, switchTab) {
       e.stopPropagation();
       if (!isSuperAdmin) return showToast('Only Super Admin can change Coach star ratings.', 'error');
       const cid = btn.dataset.coachId;
-      const stars = Number(btn.dataset.coachStar) || 1;
+      const stars = normalizeCoachStars(btn.dataset.coachStar, 1);
       const updated = store.setCoachAdminRating?.(cid, stars);
       if (updated) {
-        showToast(`Rated ${updated.name} ${stars}/5 stars!`, 'success');
+        showToast(`Rated ${updated.name} ${stars.toFixed(1)}/5 stars!`, 'success');
         renderCoachesManagementView(container, store, switchTab);
       }
     });
