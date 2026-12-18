@@ -135,6 +135,7 @@ let _activeRenderSeq = 0;
 
 const VIEW_LOADERS = {
   dashboard: () => import('./components/DashboardView.js'),
+  my_coach_view: () => import('./components/AdminCoachMobileView.js'),
   palace_3d: () => import('./components/Palace3DView.js'),
   public_explore: () => import('./components/PublicExploreView.js'),
   ncu_history: () => import('./components/NcuHistoryView.js'),
@@ -219,6 +220,7 @@ function scheduleBackgroundPreload(curStore) {
 // Valid application view tabs
 const VALID_TABS = [
   'dashboard',
+  'my_coach_view',
   'palace_3d',
   'public_explore',
   'ncu_history',
@@ -252,6 +254,7 @@ const VALID_TABS = [
 
 const PAGE_LABELS = {
   dashboard: 'Academy Dashboard & 3D',
+  my_coach_view: 'My Profile & Quick Attendance',
   palace_3d: '3D Royal Chess Palace',
   public_explore: 'Explore NCU (Public)',
   ncu_history: 'NCU History (Public)',
@@ -304,6 +307,8 @@ const TAB_ALIASES = {
   'my_profile': 'student_portal',
   'coach': 'coach_portal',
   'coach_profile': 'coach_portal',
+  'my_profile_admin': 'my_coach_view',
+  'quick_mark': 'my_coach_view',
   'coaches': 'ncu_coaches',
   'faculty': 'ncu_coaches',
   'shopping': 'ncu_shopping',
@@ -794,6 +799,7 @@ function renderMobileBottomNav() {
           ]
         : [
             { id: 'dashboard',        label: 'Home',     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>' },
+            ...(store?.isSuperAdmin?.() && !store?.isBranchAdmin?.() ? [{ id: 'my_coach_view', label: 'My Profile', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>' }] : []),
             { id: 'customers',        label: 'Students', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>' },
             chatTab,
             { id: '__menu',           label: 'Menu',     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>' }
@@ -1086,6 +1092,10 @@ function renderActiveView() {
 
     case 'coaches_hub':
       runViewMod('coaches_hub', m => m.renderCoachesManagementView(viewportContainer, store, switchTab));
+      break;
+
+    case 'my_coach_view':
+      runViewMod('my_coach_view', m => m.renderAdminCoachMobileView(viewportContainer, store));
       break;
 
     case 'tournaments':

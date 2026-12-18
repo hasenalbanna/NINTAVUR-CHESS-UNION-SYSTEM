@@ -6,6 +6,7 @@
 
 export const ALL_SYSTEM_PAGES = [
   { id: 'dashboard', label: 'Academy Dashboard & 3D' },
+  { id: 'my_coach_view', label: 'My Profile & Quick Attendance (Super Admin)' },
   { id: 'palace_3d', label: '3D Royal Chess Palace' },
   { id: 'public_explore', label: 'Public Global Explorer (Tournaments, Branches & Shop)' },
   { id: 'ncu_history', label: 'NCU History (Public Story)' },
@@ -78,7 +79,7 @@ export const ROLE_PRESETS = {
   },
   manager: {
     label: 'Academy Manager',
-    pages: [...ALL_PAGE_IDS],
+    pages: ALL_PAGE_IDS.filter(id => id !== 'my_coach_view'),
     actions: [...NON_ADMIN_ACTIONS]
   },
   branch_admin: {

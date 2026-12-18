@@ -683,6 +683,12 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
                       <span>Install App Shortcut</span>
                     </button>
                   ` : ''}
+                  ${!isPortalRestricted && store?.isSuperAdmin?.() && !store?.isBranchAdmin?.() ? `
+                    <button type="button" id="user-menu-my-coach-btn" onclick="window.switchTab && window.switchTab('my_coach_view')" style="width: 100%; text-align: left; background: none; border: none; padding: 8px 10px; border-radius: 8px; font-size: 0.8rem; font-weight: 700; color: var(--info, #2456c9); cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 40px;">
+                      ${Icon('user', { size: 15 })}
+                      <span>My Coach & Quick Mark</span>
+                    </button>
+                  ` : ''}
                   ${!isPortalRestricted ? `
                     <button type="button" id="user-menu-home-btn" onclick="window.switchTab && window.switchTab('dashboard')" style="width: 100%; text-align: left; background: none; border: none; padding: 8px 10px; border-radius: 8px; font-size: 0.8rem; font-weight: 600; color: var(--ds-text, #334155); cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 40px;">
                       ${Icon('home', { size: 15 })}

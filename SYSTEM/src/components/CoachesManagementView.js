@@ -116,8 +116,12 @@ function openCoachFullEditModal(coach, store, onSaved) {
               </select>
             </div>
             <div>
-              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Gmail / Portal Email</label>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Primary Gmail / Portal Email</label>
               <input id="ch-ec-email" type="email" class="ds-input" value="${escapeHtml(c.email || '')}" placeholder="coach@gmail.com" />
+            </div>
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Extra Access Gmail(s) <span style="font-weight:500;">(Optional, comma-separated)</span></label>
+              <input id="ch-ec-access-emails" type="text" class="ds-input" value="${escapeHtml(Array.isArray(c.accessEmails) ? c.accessEmails.join(', ') : '')}" placeholder="other.gmail@gmail.com" />
             </div>
             <div>
               <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Phone / WhatsApp</label>
@@ -216,6 +220,10 @@ function openCoachFullEditModal(coach, store, onSaved) {
       fideRating: parsedRating,
       fideId: backdrop.querySelector('#ch-ec-fideid')?.value?.trim() || '',
       email: backdrop.querySelector('#ch-ec-email')?.value?.trim().toLowerCase() || '',
+      accessEmails: String(backdrop.querySelector('#ch-ec-access-emails')?.value || '')
+        .split(/[,\s;]+/)
+        .map(s => s.trim().toLowerCase())
+        .filter(s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)),
       phone,
       whatsapp: phone,
       branchId,

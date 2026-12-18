@@ -2958,7 +2958,10 @@ class Store {
     const nameLower = String(this.currentUser.name || '').toLowerCase().trim();
     const matched =
       (cid ? list.find(c => String(c.id || '') === cid) : null) ||
-      (email ? list.find(c => String(c.email || '').toLowerCase().trim() === email) : null) ||
+      (email ? list.find(c =>
+        String(c.email || '').toLowerCase().trim() === email ||
+        (Array.isArray(c.accessEmails) && c.accessEmails.some(e => String(e || '').toLowerCase().trim() === email))
+      ) : null) ||
       (nameLower ? list.find(c => String(c.name || '').toLowerCase().trim() === nameLower) : null) ||
       (isBrAdm && nameLower
         ? list.find(c => {
@@ -5517,11 +5520,15 @@ class Store {
 
     if (idx >= 0) {
       this.recordSnapshot('Update Coach / Official');
+      const cleanAccessEmails = Array.isArray(coachData.accessEmails)
+        ? Array.from(new Set(coachData.accessEmails.map(e => String(e || '').toLowerCase().trim()).filter(e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))))
+        : (Array.isArray(this.coaches[idx].accessEmails) ? this.coaches[idx].accessEmails : []);
       saved = {
         ...this.coaches[idx],
         ...coachData,
         post: nextPost,
         towerFloor: nextFloor,
+        accessEmails: cleanAccessEmails,
         branchId: branchObj ? branchObj.id : (coachData.branchId !== undefined ? coachData.branchId : this.coaches[idx].branchId),
         branchName: branchObj ? branchObj.name : (coachData.branchName || this.coaches[idx].branchName || 'Nintavur Chess Union HQ'),
         fideRating: coachData.fideRating !== undefined ? (Number(coachData.fideRating) > 0 ? Number(coachData.fideRating) : 0) : (Number(this.coaches[idx].fideRating) || 0),
@@ -5547,7 +5554,10 @@ class Store {
         branchName: branchObj ? branchObj.name : (coachData.branchName || (this.branches?.[0]?.name || 'Nintavur Chess Union HQ')),
         phone: String(coachData.phone || '').trim(),
         whatsapp: String(coachData.whatsapp || coachData.phone || '').trim(),
-        email: String(coachData.email || '').trim(),
+        email: String(coachData.email || '').trim().toLowerCase(),
+        accessEmails: Array.isArray(coachData.accessEmails)
+          ? Array.from(new Set(coachData.accessEmails.map(e => String(e || '').toLowerCase().trim()).filter(e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))))
+          : [],
         specialization: coachData.specialization || 'Chess Coaching & Union Administration',
         photoUrl: coachData.photoUrl || '',
         assignedBatches: Array.isArray(coachData.assignedBatches) ? coachData.assignedBatches : ['Beginner / Foundation', 'Intermediate / FIDE Rated'],

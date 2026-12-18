@@ -659,6 +659,8 @@ export function openCoachPortfolioEditorModal(coachObj, store, onSaved) {
     federation: coachObj.federation || 'Sri Lanka',
     birthYear: coachObj.birthYear || '',
     gender: coachObj.gender || 'Male',
+    email: coachObj.email || '',
+    accessEmailsText: Array.isArray(coachObj.accessEmails) ? coachObj.accessEmails.join(', ') : '',
     fideTitle: coachObj.fideTitle || 'None',
     foaTitle: coachObj.foaTitle || 'None',
     experienceYears: coachObj.experienceYears || '',
@@ -757,6 +759,20 @@ export function openCoachPortfolioEditorModal(coachObj, store, onSaved) {
             <div><label style="font-size:11px;font-weight:700;">Experience (Years)</label><input id="pe-exp" type="number" min="0" class="ds-input" value="${escapeHtml(String(draft.experienceYears))}" placeholder="e.g., 5" /></div>
           </div>
 
+          ${(store.isSuperAdmin?.() && !store.isBranchAdmin?.()) ? `
+            <div style="border:1.5px solid rgba(37,99,235,0.38);border-radius:14px;padding:12px;background:var(--surface-raised);display:flex;flex-direction:column;gap:8px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                <strong style="font-size:13.5px;color:var(--text-primary);">Profile Accessor Gmail(s) — Super Admin Only</strong>
+                <span class="ds-badge primary" style="font-size:11px;">Safe Single-Profile Access</span>
+              </div>
+              <p style="margin:0;font-size:12px;color:var(--text-secondary);">Safely edit this profile's login Gmail or add a second Gmail address to access <strong>${escapeHtml(coachObj.name)}</strong>'s Coach Portal without affecting your Super Admin account or any other profile.</p>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;">
+                <div><label style="font-size:12.5px;font-weight:600;">Primary Gmail</label><input id="pe-email" type="email" class="ds-input" value="${escapeHtml(draft.email)}" placeholder="coach@gmail.com" /></div>
+                <div><label style="font-size:12.5px;font-weight:600;">Extra Access Gmail (e.g. second email)</label><input id="pe-access-emails" type="text" class="ds-input" value="${escapeHtml(draft.accessEmailsText)}" placeholder="myother@gmail.com" /></div>
+              </div>
+            </div>
+          ` : ''}
+
           <div style="border:1px solid var(--border);border-radius:14px;padding:12px;background:var(--surface-raised);display:flex;flex-direction:column;gap:10px;">
             <strong style="font-size:13.5px;color:var(--text-primary);">Connected Chess Platform Profiles</strong>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;">
@@ -801,6 +817,10 @@ export function openCoachPortfolioEditorModal(coachObj, store, onSaved) {
       draft.foaTitle = modal.querySelector('#pe-foa')?.value || 'None';
       draft.experienceYears = modal.querySelector('#pe-exp')?.value || '';
       draft.bio = modal.querySelector('#pe-bio')?.value || '';
+      const emInp = modal.querySelector('#pe-email');
+      if (emInp) draft.email = emInp.value.trim().toLowerCase();
+      const accInp = modal.querySelector('#pe-access-emails');
+      if (accInp) draft.accessEmailsText = accInp.value;
     };
 
     modal.querySelector('#ncu-pe-close').onclick = () => modal.remove();
@@ -878,9 +898,19 @@ export function openCoachPortfolioEditorModal(coachObj, store, onSaved) {
         })
         .filter((it) => it.name || it.photos.length > 0);
 
+      const emailEl = modal.querySelector('#pe-email');
+      if (emailEl) draft.email = emailEl.value.trim().toLowerCase();
+      const accEl = modal.querySelector('#pe-access-emails');
+      if (accEl) draft.accessEmailsText = accEl.value;
+      const cleanAccessEmails = String(draft.accessEmailsText || '')
+        .split(/[,\s;]+/)
+        .map(s => s.trim().toLowerCase())
+        .filter(s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s));
+
       const stdNum = Number(draft.standardRating) > 0 ? Number(draft.standardRating) : '';
       const updated = {
         ...coachObj,
+        ...(store.isSuperAdmin?.() && !store.isBranchAdmin?.() ? { email: String(draft.email || '').trim().toLowerCase(), accessEmails: cleanAccessEmails } : {}),
         fideRating: stdNum !== '' ? stdNum : (coachObj.fideRating || ''),
         standardRating: stdNum,
         rapidRating: Number(draft.rapidRating) > 0 ? Number(draft.rapidRating) : '',

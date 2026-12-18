@@ -62,6 +62,7 @@ export const NAV_GROUPS = [
     icon: 'building',
     items: [
       { id: 'dashboard', label: 'Dashboard & 3D', icon: 'layout-dashboard', tooltip: 'Academy Dashboard & 3D Arena' },
+      { id: 'my_coach_view', label: 'My Coach & Mark', icon: 'user', badgeText: 'ME', badgeType: 'pos', tooltip: 'Super Admin Mobile Profile, Extra Gmail & Quick Attendance' },
       {
         id: 'branches_coaches',
         label: 'Branches & Coaches',
@@ -311,6 +312,9 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
       items: (g.items || []).filter(item => {
         if (item.id === 'recycle_bin') {
           return store?.can ? store.can('recycle.manage') : (!store?.hasPermission || store.hasPermission('settings'));
+        }
+        if (item.id === 'my_coach_view') {
+          return Boolean(store?.isSuperAdmin?.() && !store?.isBranchAdmin?.() && !store?.viewAsPreview);
         }
         return !store?.hasPermission || store.hasPermission(item.id);
       })
