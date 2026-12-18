@@ -282,9 +282,14 @@
   color: var(--text-primary);
 }
 
-.erp-viewport .ds-tab.is-active {
+.erp-viewport .ds-tab.is-active,
+.erp-viewport .ds-tab.is-active * {
   background: var(--action-bg);
-  color: var(--action-text);
+  color: var(--action-text) !important;
+}
+
+.erp-viewport .ds-tab.is-active * {
+  background: transparent;
 }
 
 .erp-viewport .erp-input,
