@@ -9,6 +9,7 @@ import { getStudentMonthlyAttendanceData, formatYmLabel } from '../utils/academy
 import { openPortalEditProfileModal, openNameChangeRequestModal, getPortalHeroGradient } from '../utils/profileSelfService.js';
 import { openCoachPublicProfileModal, openCoachPortfolioEditorModal } from './CoachPublicProfileModal.js';
 import { analyzeAndRankCoaches, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
+import { computeCoachWalletLedger, getCoachDailyRateForBranch } from '../utils/coachPayrollEngine.js';
 import { openChangePasswordModal } from './ChangePasswordModal.js';
 import {
   PORTAL_ANALYTICS_STYLES,
@@ -24,6 +25,9 @@ import {
 
 let selectedCoachMonthFilter = 'ALL';
 let activeCoachPortalTab = 'attendance'; // 'attendance' | 'payroll' | 'students'
+let selectedWalletMonth = 'ALL';
+let selectedWalletBranch = 'ALL';
+let selectedWalletCategory = 'ALL';
 
 function getCoachInitials(name = '') {
   const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
@@ -716,7 +720,7 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
                 <span class="ds-badge neutral" style="font-size:10px;">Read-Only Attendance</span>
               </div>
               <div class="ds-caption ds-num" style="margin-top:2px;">
-                ${escapeHtml(st.studentNo || 'NCU-STU')} · ${escapeHtml(st.branchName || branchLabel)} · ${escapeHtml(st.ageCategory || 'U12')} · ELO ${Number(st.rating) || 1200}
+                ${escapeHtml(st.studentNo || 'NCU-STU')} · ${escapeHtml(st.branchName || branchLabel)} · ${escapeHtml(st.ageCategory || 'U12')} · NCU ${Number(st.rating) || 1200}
               </div>
             </div>
           </div>
@@ -829,12 +833,14 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
 
     const tilesSlot = container.querySelector('#cp-slot-tiles');
     if (tilesSlot) {
+      const walletCurMo = computeCoachWalletLedger(coach, branches, allCoachLogs, allCoachPayments, { month: activePayrollMonth });
+      const walletAll = computeCoachWalletLedger(coach, branches, allCoachLogs, allCoachPayments, {});
       tilesSlot.innerHTML = `<div class="${immediate ? '' : 'ncu-stream-in'}">${renderFiveMetricTilesHtml([
         { themeClass: 'ncu-tile-obsidian', icon: 'calendar', label: 'Branch Classes', value: branchTotalClasses, sub: 'Classes Happened' },
         { themeClass: 'ncu-tile-sky', icon: 'calendar-check', label: 'Upcoming Classes', value: upcomingSchedules.length, sub: `${mySpecialSchedules.length} Special Classes` },
         { themeClass: 'ncu-tile-indigo', icon: 'check-circle', label: 'Coach Attended', value: coachAttendedCount, sub: `${coachAttPct}% Attendance Rate` },
         { themeClass: 'ncu-tile-violet', icon: 'clock', label: 'Hours Taught', value: `${totalTeachingHours}h`, sub: 'Logged From–To Hours' },
-        { themeClass: 'ncu-tile-emerald', icon: 'wallet', label: `Payroll (${formatYmLabel(activePayrollMonth)})`, value: formatCurrency(activeMonthPayrollTotal, currency), sub: `All-Time: ${formatCurrency(totalPayrollAllTime, currency)}` }
+        { themeClass: 'ncu-tile-emerald', icon: 'wallet', label: `Wallet Earned (${formatYmLabel(activePayrollMonth)})`, value: formatCurrency(walletCurMo.earnedFilteredLkr || activeMonthPayrollTotal, currency), sub: `Paid: ${formatCurrency(walletAll.paidAllTimeLkr, currency)} · Due: ${formatCurrency(walletAll.balanceAllTimeLkr, currency)}` }
       ])}</div>`;
     }
   };
@@ -858,7 +864,7 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
                 ${Icon('calendar-check', { size: 14 })}<span>Class &amp; From–To History</span>
               </button>
               <button type="button" class="ncu-pill-tab ${activeCoachPortalTab === 'payroll' ? 'is-active' : ''}" data-cp-tab="payroll">
-                ${Icon('wallet', { size: 14 })}<span>Admin Payroll (${myPayrollRecords.length})</span>
+                ${Icon('wallet', { size: 14 })}<span>My Payroll Wallet</span>
               </button>
               <button type="button" class="ncu-pill-tab ${activeCoachPortalTab === 'students' ? 'is-active' : ''}" data-cp-tab="students">
                 ${Icon('users', { size: 14 })}<span>My Students (${myStudents.length})</span>
@@ -924,40 +930,117 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
             </section>
           ` : ''}
 
-          ${activeCoachPortalTab === 'payroll' ? `
-            <section class="ds-card" style="padding:18px 20px;">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;flex-wrap:wrap;">
+          ${activeCoachPortalTab === 'payroll' ? (() => {
+            const wallet = computeCoachWalletLedger(coach, branches, allCoachLogs, allCoachPayments, {
+              month: selectedWalletMonth,
+              branchId: selectedWalletBranch,
+              category: selectedWalletCategory
+            });
+            const allWalletMonths = Array.from(new Set([...(wallet.months || []), curMonthYm])).sort((a, b) => b.localeCompare(a));
+            const walletCats = Array.from(new Set(['Class Attendance', 'Admin Payout', ...(wallet.allItems || []).map(x => x.category)]));
+            const myRateBranches = (assignedBranches.length > 0 ? assignedBranches : branches.filter(b => getCoachDailyRateForBranch(b, coach) > 0)).filter(Boolean);
+            return `
+            <section class="ds-card" style="padding:18px 20px;display:flex;flex-direction:column;gap:14px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
                 <div>
-                  <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);">Admin-Defined Monthly Payroll</h3>
-                  <p class="ds-caption" style="margin:2px 0 0;">Exact payouts defined and paid by Administration in Branches &rarr; Payroll</p>
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <h3 style="margin:0;font-size:17px;font-weight:800;color:var(--ds-text);">My Coach Salary Wallet &amp; Monthly Payroll</h3>
+                    <span class="ds-badge primary" style="font-size:10.5px;">Private · Visible Only To You</span>
+                  </div>
+                  <p class="ds-caption" style="margin:2px 0 0;">Automatic daily earnings from your attended classes across branches + payouts settled by Super Admin.</p>
                 </div>
-                <span class="ds-badge success ds-num">All-Time Total: ${escapeHtml(formatCurrency(totalPayrollAllTime, currency))}</span>
+                <span class="ds-badge success ds-num">All-Time Earned: ${escapeHtml(formatCurrency(wallet.earnedAllTimeLkr, currency))}</span>
               </div>
-              ${myPayrollRecords.length === 0 ? `
-                <div style="padding:20px;border-radius:10px;background:var(--ds-surface-2);border:1px dashed var(--ds-border);color:var(--ds-text-muted);font-size:13px;">
-                  No payroll has been defined or paid by Admin yet. Once Administration records monthly payroll, each month's exact payout appears here.
+
+              <!-- Private Wallet 4 Summary Tiles -->
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;">
+                <div style="padding:12px 14px;border-radius:14px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
+                  <div class="ds-caption">Classes Attended (${selectedWalletMonth === 'ALL' ? 'All Time' : escapeHtml(formatYmLabel(selectedWalletMonth))})</div>
+                  <div class="ds-num" style="font-size:22px;font-weight:800;color:var(--ds-text);margin-top:3px;">${wallet.presentDaysFiltered} days</div>
+                </div>
+                <div style="padding:12px 14px;border-radius:14px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
+                  <div class="ds-caption">Earned From Attendance</div>
+                  <div class="ds-num" style="font-size:22px;font-weight:800;color:#0284c7;margin-top:3px;">${escapeHtml(formatCurrency(wallet.earnedFilteredLkr, currency))}</div>
+                </div>
+                <div style="padding:12px 14px;border-radius:14px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
+                  <div class="ds-caption">Paid By Admin</div>
+                  <div class="ds-num" style="font-size:22px;font-weight:800;color:#059669;margin-top:3px;">${escapeHtml(formatCurrency(wallet.paidFilteredLkr, currency))}</div>
+                </div>
+                <div style="padding:12px 14px;border-radius:14px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
+                  <div class="ds-caption">Wallet Balance Payable</div>
+                  <div class="ds-num" style="font-size:22px;font-weight:800;color:${wallet.balanceAllTimeLkr > 0 ? '#d97706' : '#059669'};margin-top:3px;">${escapeHtml(formatCurrency(selectedWalletMonth === 'ALL' ? wallet.balanceAllTimeLkr : wallet.balanceFilteredLkr, currency))}</div>
+                </div>
+              </div>
+
+              ${myRateBranches.length > 0 ? `
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                  <span class="ds-caption" style="font-weight:700;">Your Branch Daily Rates:</span>
+                  ${myRateBranches.map(b => {
+                    const r = getCoachDailyRateForBranch(b, coach);
+                    return `<span class="ds-badge neutral ds-num" style="font-size:11.5px;">${escapeHtml(b.name)}: <b>Rs. ${r.toLocaleString()}/day</b></span>`;
+                  }).join('')}
+                </div>
+              ` : ''}
+
+              <!-- Month, Branch & Category Filters -->
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <select id="cp-wallet-month" class="ds-select" style="width:auto;min-width:150px;height:36px;font-size:12.5px;">
+                  <option value="ALL" ${selectedWalletMonth === 'ALL' ? 'selected' : ''}>All Months</option>
+                  ${allWalletMonths.map(ym => `<option value="${escapeHtml(ym)}" ${selectedWalletMonth === ym ? 'selected' : ''}>${escapeHtml(formatYmLabel(ym))}</option>`).join('')}
+                </select>
+                <select id="cp-wallet-branch" class="ds-select" style="width:auto;min-width:170px;height:36px;font-size:12.5px;">
+                  <option value="ALL" ${selectedWalletBranch === 'ALL' ? 'selected' : ''}>All Branches</option>
+                  ${(wallet.branchesUsed || []).map(b => `<option value="${escapeHtml(b.id)}" ${selectedWalletBranch === b.id ? 'selected' : ''}>${escapeHtml(b.name)}</option>`).join('')}
+                </select>
+                <select id="cp-wallet-cat" class="ds-select" style="width:auto;min-width:165px;height:36px;font-size:12.5px;">
+                  <option value="ALL" ${selectedWalletCategory === 'ALL' ? 'selected' : ''}>All Categories</option>
+                  ${walletCats.map(cat => `<option value="${escapeHtml(cat)}" ${selectedWalletCategory === cat ? 'selected' : ''}>${escapeHtml(cat)}</option>`).join('')}
+                </select>
+              </div>
+
+              ${wallet.items.length === 0 ? `
+                <div style="padding:22px;border-radius:12px;background:var(--ds-surface-2);border:1px dashed var(--ds-border);color:var(--ds-text-muted);font-size:13px;text-align:center;">
+                  No salary earnings or payouts match the selected Month / Branch / Category yet.
                 </div>
               ` : `
-                <div style="display:flex;flex-direction:column;gap:8px;">
-                  ${myPayrollRecords.map(p => {
-                    const moKey = p.month || String(p.date || '').slice(0, 7);
-                    return `
-                      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 14px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);flex-wrap:wrap;">
-                        <div>
-                          <div style="font-weight:800;font-size:14px;color:var(--ds-text);">${escapeHtml(formatYmLabel(moKey))}</div>
-                          <div class="ds-caption">${p.date ? escapeHtml(formatPureDate(p.date)) : ''} · ${escapeHtml(p.method || 'Bank Transfer')}${p.note ? ` · ${escapeHtml(p.note)}` : ''}</div>
-                        </div>
-                        <div style="text-align:right;">
-                          <div class="ds-num" style="font-weight:800;font-size:15px;color:var(--ds-success);">${escapeHtml(formatCurrency(Number(p.amount) || 0, currency))}</div>
-                          <span style="font-size:10px;font-weight:800;color:#059669;">PAID BY ADMIN</span>
-                        </div>
-                      </div>
-                    `;
-                  }).join('')}
+                <div class="ncu-table-wrap">
+                  <table class="ncu-hist-table">
+                    <thead>
+                      <tr>
+                        <th>Date / Month</th>
+                        <th>Branch</th>
+                        <th>Category</th>
+                        <th>Class / Details</th>
+                        <th>Rate / Method</th>
+                        <th style="text-align:right;">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${wallet.items.map(it => {
+                        const isEarn = it.type === 'earning';
+                        return `
+                          <tr>
+                            <td class="ds-num" style="font-weight:700;white-space:nowrap;">${escapeHtml(formatPureDate(it.date))}</td>
+                            <td style="font-weight:600;">${escapeHtml(it.branchName)}</td>
+                            <td><span class="ds-badge ${isEarn ? 'primary' : 'success'}" style="font-size:10.5px;">${escapeHtml(it.category)}</span></td>
+                            <td>
+                              <div style="font-weight:600;">${escapeHtml(it.title)}</div>
+                              ${it.timeRange ? `<div class="ds-caption ds-num">${escapeHtml(it.timeRange)}</div>` : ''}
+                            </td>
+                            <td class="ds-caption ds-num">${escapeHtml(it.method)}</td>
+                            <td class="ds-num" style="text-align:right;font-weight:800;color:${isEarn ? '#0284c7' : '#059669'};white-space:nowrap;">
+                              ${isEarn ? '+' : ''}${escapeHtml(formatCurrency(it.amount, currency))}
+                            </td>
+                          </tr>
+                        `;
+                      }).join('')}
+                    </tbody>
+                  </table>
                 </div>
               `}
             </section>
-          ` : ''}
+            `;
+          })() : ''}
 
           ${activeCoachPortalTab === 'students' ? `
             <section class="ds-card" style="padding:18px 20px;">
@@ -990,7 +1073,7 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
                           }
                           <div style="min-width:0;">
                             <div style="font-weight:700;font-size:13px;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(st.name)}</div>
-                            <div class="ds-caption ds-num">${escapeHtml(st.studentNo || '')} · ELO ${Number(st.rating) || 1200} · ${att.present}/${att.total} (${att.monthHours}h)</div>
+                            <div class="ds-caption ds-num">${escapeHtml(st.studentNo || '')} · NCU ${Number(st.rating) || 1200} · ${att.present}/${att.total} (${att.monthHours}h)</div>
                           </div>
                         </div>
                         <span class="ds-badge ${attVar} ds-num" style="font-size:11px;flex-shrink:0;">${att.pct}% Att</span>
@@ -1012,6 +1095,18 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
       });
       tabsSlot.querySelector('#cp-month-filter')?.addEventListener('change', (e) => {
         selectedCoachMonthFilter = e.target.value || 'ALL';
+        renderCoachPortalView(container, store, switchTab, { immediate: true });
+      });
+      tabsSlot.querySelector('#cp-wallet-month')?.addEventListener('change', (e) => {
+        selectedWalletMonth = e.target.value || 'ALL';
+        renderCoachPortalView(container, store, switchTab, { immediate: true });
+      });
+      tabsSlot.querySelector('#cp-wallet-branch')?.addEventListener('change', (e) => {
+        selectedWalletBranch = e.target.value || 'ALL';
+        renderCoachPortalView(container, store, switchTab, { immediate: true });
+      });
+      tabsSlot.querySelector('#cp-wallet-cat')?.addEventListener('change', (e) => {
+        selectedWalletCategory = e.target.value || 'ALL';
         renderCoachPortalView(container, store, switchTab, { immediate: true });
       });
       tabsSlot.querySelector('#cp-stu-search')?.addEventListener('input', (e) => {

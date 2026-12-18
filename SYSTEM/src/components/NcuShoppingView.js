@@ -240,8 +240,9 @@ export function renderNcuShoppingView(container, store) {
         justify-content: space-between;
         border-radius: 24px;
         padding: 18px 18px 16px;
-        background: #ffffff;
-        border: 1px solid rgba(15, 23, 42, 0.08);
+        background: var(--surface, #ffffff);
+        color: var(--text-primary, #0e0e10);
+        border: 1px solid var(--border, rgba(15, 23, 42, 0.08));
         box-shadow: 0 12px 32px -12px rgba(2, 6, 23, 0.14);
         transition: transform 0.2s ease, box-shadow 0.2s ease;
         cursor: pointer;
@@ -250,9 +251,13 @@ export function renderNcuShoppingView(container, store) {
         overflow: hidden;
         box-sizing: border-box;
       }
+      .ncu-shop-card h3 {
+        color: var(--text-primary, #0e0e10) !important;
+      }
       [data-theme="dark"] .ncu-shop-card {
-        background: #111827;
-        border-color: rgba(148, 163, 184, 0.18);
+        background: var(--surface, #111827);
+        color: var(--text-primary, #f4f4f6);
+        border-color: var(--border, rgba(148, 163, 184, 0.18));
         box-shadow: 0 16px 36px -14px rgba(0, 0, 0, 0.55);
       }
       .ncu-shop-card:hover {

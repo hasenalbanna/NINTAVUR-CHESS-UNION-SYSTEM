@@ -12,6 +12,7 @@ import {
   formatYmLabel
 } from '../utils/academyMetrics.js';
 import { openPortalEditProfileModal, openNameChangeRequestModal, getPortalHeroGradient } from '../utils/profileSelfService.js';
+import { computeStudentNcuRating, openNcuRatingModal } from '../utils/ncuRatingEngine.js';
 import {
   PORTAL_ANALYTICS_STYLES,
   formatPureDate,
@@ -101,7 +102,9 @@ export function renderStudentPortalView(container, store, opts = {}) {
   const realAttPct = attMetrics.pct;
 
   const feeSummary = student ? getStudentFeeMonthEntries(student) : { entries: [], paidCount: 0, freeCount: 0, frozenCount: 0, dueCount: 0, coveragePct: 100, enrolledYM: '' };
-  const belt = getBeltBadgeFromRating(student?.rating || 1200);
+  const ncuRatingData = computeStudentNcuRating(student, store.tournaments || []);
+  const liveNcuRating = ncuRatingData.currentRating;
+  const belt = getBeltBadgeFromRating(liveNcuRating);
   const curFeeStatus = String(student?.feeStatus || 'Paid');
   const isPaid = curFeeStatus.toLowerCase() === 'paid' || curFeeStatus.toLowerCase() === 'free';
   const isFrozenStatus = curFeeStatus.toLowerCase() === 'frozen';
@@ -245,7 +248,7 @@ export function renderStudentPortalView(container, store, opts = {}) {
             </span>
             <span class="pp-user-chip-text">
               <span class="pp-user-chip-title">${escapeHtml((belt?.title || student.beltLevel || 'Champion').trim())}</span>
-              <span class="pp-user-chip-sub">${escapeHtml(student.studentNo || 'NCU-STU')} · ELO ${Number(student.rating) || 1200}</span>
+              <span class="pp-user-chip-sub">${escapeHtml(student.studentNo || 'NCU-STU')} · NCU ${liveNcuRating}</span>
             </span>
           </button>
 
@@ -321,10 +324,10 @@ export function renderStudentPortalView(container, store, opts = {}) {
                 <span class="pp-tri-label">${Icon('calendar', { size: 12 })}<span>Next class</span></span>
                 <span class="pp-tri-value">${isClassToday ? 'Today' : (nextUpcomingClass?.date ? escapeHtml(formatPureDate(nextUpcomingClass.date)) : 'Scheduled')}</span>
               </div>
-              <div class="pp-tri-cell">
-                <span class="pp-tri-label">${Icon('award', { size: 12 })}<span>ELO rating</span></span>
-                <span class="pp-tri-value">${Number(student.rating) || 1200}</span>
-              </div>
+              <button type="button" id="sp-ncu-rating-btn" class="pp-tri-cell" title="Click for NCU Rating breakdown, tournaments & FIDE rating guide" style="background:transparent;border:none;cursor:pointer;text-align:left;font:inherit;color:inherit;">
+                <span class="pp-tri-label">${Icon('award', { size: 12 })}<span>NCU rating</span>${Icon('info', { size: 11 })}</span>
+                <span class="pp-tri-value">${liveNcuRating}</span>
+              </button>
               <div class="pp-tri-cell">
                 <span class="pp-tri-label">
                   <span class="ui-status-dot ${isFrozenStatus ? 'ui-status-dot--info' : isPaid ? 'ui-status-dot--success' : 'ui-status-dot--danger'}"></span>
@@ -563,6 +566,9 @@ export function renderStudentPortalView(container, store, opts = {}) {
   };
 
   container.querySelector('#sp-edit-profile-btn')?.addEventListener('click', openStuEdit);
+  container.querySelector('#sp-ncu-rating-btn')?.addEventListener('click', () => {
+    if (student) openNcuRatingModal(student, store);
+  });
   container.querySelector('#sp-hero-photo-btn')?.addEventListener('click', openStuEdit);
   container.querySelector('#sp-top-profile-chip')?.addEventListener('click', openStuEdit);
   container.querySelector('#sp-discover-btn')?.addEventListener('click', openStuEdit);
@@ -691,6 +697,9 @@ export function renderStudentPortalView(container, store, opts = {}) {
               </button>
               <button type="button" class="ncu-pill-tab ${activeStudentPortalTab === 'schedule' ? 'is-active' : ''}" data-sp-tab="schedule">
                 ${Icon('user', { size: 14 })}<span>Timetable &amp; Full Profile</span>
+              </button>
+              <button type="button" class="ncu-pill-tab ${activeStudentPortalTab === 'tournaments' ? 'is-active' : ''}" data-sp-tab="tournaments">
+                ${Icon('trophy', { size: 14 })}<span>NCU Rating &amp; Tournaments (${ncuRatingData.tournamentsCount})</span>
               </button>
             </div>
           </div>
@@ -838,8 +847,8 @@ export function renderStudentPortalView(container, store, opts = {}) {
                 </div>
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12.5px;">
                   <div style="padding:9px 10px;border-radius:8px;background:var(--ds-surface-2);">
-                    <div class="ds-caption">Classical / Rapid / Blitz</div>
-                    <div class="ds-num" style="font-weight:700;margin-top:2px;">${Number(student.rating) || 1200} / ${Number(student.rapidRating) || '-'} / ${Number(student.blitzRating) || '-'}</div>
+                    <div class="ds-caption">NCU Rating / Rapid / Blitz</div>
+                    <div class="ds-num" style="font-weight:700;margin-top:2px;">${liveNcuRating} / ${Number(student.rapidRating) || '-'} / ${Number(student.blitzRating) || '-'}</div>
                   </div>
                   <div style="padding:9px 10px;border-radius:8px;background:var(--ds-surface-2);">
                     <div class="ds-caption">Date of Birth / Category</div>
@@ -868,8 +877,50 @@ export function renderStudentPortalView(container, store, opts = {}) {
               </section>
             </div>
           ` : ''}
+
+          ${activeStudentPortalTab === 'tournaments' ? `
+            <section class="ds-card" style="padding:20px;display:flex;flex-direction:column;gap:14px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                <div>
+                  <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);">NCU Rating (${liveNcuRating}) &amp; Entered Tournaments</h3>
+                  <p class="ds-caption" style="margin:2px 0 0;">Member-only club rating starting at 1200 · Updated from official Nintavur Chess Union physical &amp; online tournaments.</p>
+                </div>
+                <button type="button" id="sp-open-rating-guide-btn" class="ds-btn ds-btn-primary ds-btn-sm">
+                  ${Icon('award', { size: 14 })}<span>NCU &amp; FIDE Rating Guide</span>
+                </button>
+              </div>
+              <div style="padding:10px 14px;border-radius:12px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);font-size:12.5px;">
+                <strong>Note:</strong> NCU Rating (${liveNcuRating}) is an academy-only rating for Nintavur Chess Union members and is <strong>not</strong> an official FIDE rating. Click <strong>NCU &amp; FIDE Rating Guide</strong> above to learn how to earn an official FIDE rating.
+              </div>
+              ${ncuRatingData.events.length === 0 ? `
+                <div style="padding:20px;border-radius:12px;background:var(--ds-surface-2);color:var(--ds-text-muted);font-size:13px;text-align:center;">
+                  You are starting at <strong>1200 NCU Rating</strong>. Once you enter an Nintavur Chess Union physical or online tournament, your results and live rating calculations will appear here automatically!
+                </div>
+              ` : `
+                <div style="display:flex;flex-direction:column;gap:8px;">
+                  ${ncuRatingData.events.map(ev => {
+                    const sign = ev.delta > 0 ? `+${ev.delta}` : String(ev.delta);
+                    const col = ev.delta > 0 ? '#059669' : ev.delta < 0 ? '#dc2626' : 'var(--ds-text-muted)';
+                    return `
+                      <div style="padding:12px 14px;border-radius:12px;background:var(--ds-surface-2);border:1px solid var(--ds-border);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                        <div>
+                          <div style="font-weight:700;font-size:13.5px;color:var(--ds-text);">${escapeHtml(ev.name)}</div>
+                          <div class="ds-caption">${escapeHtml(ev.date || 'TBA')} · ${escapeHtml(ev.platform)} · Score ${ev.points}/${ev.maxPoints}${ev.rank ? ` · Rank #${ev.rank}` : ''}</div>
+                        </div>
+                        <div style="text-align:right;" class="ds-num">
+                          <div style="font-weight:800;font-size:13px;color:${col};">${ev.gamesPlayed > 0 ? `${sign} (${ev.ratingBefore} → ${ev.ratingAfter})` : escapeHtml(ev.status)}</div>
+                          <div class="ds-caption">${escapeHtml(ev.achievement)}</div>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              `}
+            </section>
+          ` : ''}
         </div>
       `;
+      tabsSlot.querySelector('#sp-open-rating-guide-btn')?.addEventListener('click', () => openNcuRatingModal(student, store));
       tabsSlot.querySelectorAll('[data-sp-tab]').forEach(btn => {
         btn.addEventListener('click', () => {
           activeStudentPortalTab = btn.dataset.spTab || 'attendance';

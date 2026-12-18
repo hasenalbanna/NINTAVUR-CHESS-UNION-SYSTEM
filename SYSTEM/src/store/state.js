@@ -5336,7 +5336,8 @@ class Store {
     return this.customers[idx];
   }
 
-  recordCoachPayment(coachId, branchId, { amount = 25000, month = '', method = 'Bank Transfer', date = '', note = '' } = {}) {
+  recordCoachPayment(coachId, branchId, { amount = 25000, month = '', method = 'Bank Transfer', date = '', note = '', category = 'Admin Payout' } = {}) {
+    if (this.isBranchAdmin?.() || this.isCoach?.() || this.isStudent?.() || this.isViewer?.()) return null;
     if (!Array.isArray(this.coachPayments)) this.coachPayments = [];
     const coach = (this.coaches || []).find(c => c.id === coachId) || {};
     const branch = (this.branches || []).find(b => b.id === branchId) || {};
@@ -5350,15 +5351,62 @@ class Store {
       branchName: branch.name || 'Academy Branch',
       amount: Number(amount) || 25000,
       month: monthKey,
+      category: String(category || 'Admin Payout').trim(),
       method,
       date: paidIso,
-      note: note || `Coach Salary — ${branch.name || 'Branch'} (${monthKey})`
+      note: note || `Coach Salary — ${branch.name || 'Branch'} (${monthKey})`,
+      status: 'Paid'
     };
     this.coachPayments.unshift(entry);
     this.logAuditAction('COACH_PAYMENT', `Paid ${entry.coachName} Rs. ${entry.amount.toLocaleString()} for ${monthKey}`, 'Coach Payroll');
     this.persist(true, `Coach Payment: ${entry.coachName}`, true);
     this.notify();
     return entry;
+  }
+
+  setBranchCoachDailyRates(branchId, { defaultRateLkr = 0, coachRates = {}, applyToExisting = true } = {}) {
+    if (this.isBranchAdmin?.() || this.isCoach?.() || this.isStudent?.() || this.isViewer?.()) return null;
+    if (!Array.isArray(this.branches)) return null;
+    const bIdx = this.branches.findIndex(b => b && String(b.id) === String(branchId));
+    if (bIdx < 0) return null;
+
+    const cleanDefault = Math.max(0, Number(defaultRateLkr) || 0);
+    const cleanCoachRates = {};
+    if (coachRates && typeof coachRates === 'object') {
+      Object.entries(coachRates).forEach(([cid, val]) => {
+        if (val !== '' && val !== null && val !== undefined) {
+          const n = Number(val);
+          if (Number.isFinite(n) && n >= 0) cleanCoachRates[String(cid)] = n;
+        }
+      });
+    }
+    const nowIso = new Date().toISOString();
+    const updatedBranch = {
+      ...this.branches[bIdx],
+      coachDailyRateLkr: cleanDefault,
+      coachBranchRates: cleanCoachRates,
+      updatedAt: nowIso
+    };
+    this.branches[bIdx] = updatedBranch;
+
+    if (applyToExisting && Array.isArray(this.coachAttendanceLogs)) {
+      this.coachAttendanceLogs = this.coachAttendanceLogs.map(log => {
+        if (!log || String(log.branchId || '') !== String(branchId)) return log;
+        const cid = String(log.coachId || '');
+        const resolvedRate = cleanCoachRates[cid] !== undefined ? cleanCoachRates[cid] : cleanDefault;
+        return {
+          ...log,
+          dailyRateLkr: resolvedRate,
+          earnedAmountLkr: log.status === 'Present' ? resolvedRate : 0,
+          updatedAt: nowIso
+        };
+      });
+    }
+
+    this.logAuditAction('SET_BRANCH_COACH_RATES', `Updated per-day coach salary rates for ${updatedBranch.name} (Default Rs. ${cleanDefault.toLocaleString()}/day)`, 'Branch Payroll');
+    this.persist(true, `Branch Coach Rates: ${updatedBranch.name}`, true);
+    this.notify();
+    return updatedBranch;
   }
 
   saveBranch(branchData) {
@@ -6169,6 +6217,16 @@ class Store {
       );
     }
     const finalId = existingIdx >= 0 ? this.coachAttendanceLogs[existingIdx].id : id;
+    const cidStr = String(coachId || '');
+    const customBrRate = branchObj?.coachBranchRates && branchObj.coachBranchRates[cidStr] !== undefined
+      ? Number(branchObj.coachBranchRates[cidStr])
+      : NaN;
+    const resolvedDailyRate = Number.isFinite(customBrRate) && customBrRate >= 0
+      ? customBrRate
+      : (Number(branchObj?.coachDailyRateLkr) > 0 ? Number(branchObj.coachDailyRateLkr) : (Number(coachObj?.dailyRateLkr) > 0 ? Number(coachObj.dailyRateLkr) : 0));
+    const finalDailyRate = (!this.isBranchAdmin?.() && Number(entry.dailyRateLkr) >= 0 && entry.dailyRateLkr !== undefined)
+      ? Number(entry.dailyRateLkr)
+      : resolvedDailyRate;
     const record = {
       id: finalId,
       scheduleId,
@@ -6182,6 +6240,8 @@ class Store {
       timeTo,
       teaches,
       status,
+      dailyRateLkr: finalDailyRate,
+      earnedAmountLkr: status === 'Present' ? finalDailyRate : 0,
       notes: String(entry.notes || '').trim(),
       createdAt: existingIdx >= 0 ? (this.coachAttendanceLogs[existingIdx].createdAt || nowIso) : nowIso,
       updatedAt: nowIso

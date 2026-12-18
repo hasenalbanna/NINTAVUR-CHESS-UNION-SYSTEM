@@ -1188,7 +1188,11 @@ export default {
               }
               return { ...sess, records: scopedRecords, studentHours: scopedHours, ...(presentIds ? { presentIds } : {}) };
             }).filter(Boolean),
-            branches: collections.branches || [],
+            branches: (collections.branches || []).map(b => {
+              if (!b || typeof b !== 'object') return b;
+              const { coachDailyRateLkr, coachBranchRates, ...safeBranch } = b;
+              return safeBranch;
+            }),
             coaches: (collections.coaches || []).map(ch => ({
               id: ch.id,
               name: ch.name,
@@ -1375,10 +1379,30 @@ export default {
               createdAt: s.createdAt,
               updatedAt: s.updatedAt || s.createdAt || ''
             })),
-            branches: collections.branches || [],
+            branches: (collections.branches || []).map(b => {
+              if (!b || typeof b !== 'object') return b;
+              const myOnlyRates = {};
+              if (b.coachBranchRates && typeof b.coachBranchRates === 'object') {
+                myCoachIds.forEach(cid => {
+                  if (b.coachBranchRates[cid] !== undefined) myOnlyRates[cid] = b.coachBranchRates[cid];
+                });
+              }
+              const { coachDailyRateLkr, coachBranchRates, ...safeB } = b;
+              const isMyBr = myBranchIds.has(String(b.id || '')) || (String(b.headCoachId || '') && myCoachIds.has(String(b.headCoachId))) || (Array.isArray(b.coachIds) && b.coachIds.some(id => myCoachIds.has(String(id))));
+              return {
+                ...safeB,
+                ...(isMyBr && Number(coachDailyRateLkr) > 0 ? { coachDailyRateLkr: Number(coachDailyRateLkr) } : {}),
+                ...(Object.keys(myOnlyRates).length > 0 ? { coachBranchRates: myOnlyRates } : {})
+              };
+            }),
             classSchedules: collections.classSchedules || [],
             attendanceSessions: collections.attendanceSessions || [],
-            coachAttendanceLogs: collections.coachAttendanceLogs || [],
+            coachAttendanceLogs: (collections.coachAttendanceLogs || []).map(l => {
+              if (!l || typeof l !== 'object') return l;
+              if (myCoachIds.has(String(l.coachId || ''))) return l;
+              const { dailyRateLkr, earnedAmountLkr, ...safeLog } = l;
+              return safeLog;
+            }),
             coachPayments: (collections.coachPayments || []).filter(p =>
               p && (myCoachIds.has(String(p.coachId || '')) || (myCoaches[0]?.name && p.coachName && p.coachName.toLowerCase().trim() === myCoaches[0].name.toLowerCase().trim()))
             ),
@@ -2004,7 +2028,7 @@ export default {
         const branchAdminAllowedCols = new Set([
           'customers', 'attendanceSessions', 'coachAttendanceLogs', 'classSchedules',
           'orders', 'payments', 'quotations', 'tournaments', 'feedbackMessages',
-          'profileChangeRequests', 'coachPayments', 'auditLogs', 'branches', 'coaches'
+          'profileChangeRequests', 'auditLogs', 'branches', 'coaches'
         ]);
         const hasCustomerUpserts = upserts.some(it => it && String(it.collection) === 'customers' && it.id);
         const usedStudentNos = new Map();
@@ -2045,6 +2069,37 @@ export default {
             }
           }
           let payloadData = item.data || {};
+          if (isBranchScopedWriter && col === 'branches') {
+            const { coachDailyRateLkr: _dr, coachBranchRates: _cbr, ...restBr } = payloadData;
+            try {
+              const exBr = await env.DB.prepare("SELECT data FROM records WHERE collection = 'branches' AND id = ?").bind(String(item.id)).first();
+              if (exBr?.data) {
+                const parsedExBr = JSON.parse(exBr.data);
+                if (parsedExBr?.coachDailyRateLkr !== undefined) restBr.coachDailyRateLkr = parsedExBr.coachDailyRateLkr;
+                if (parsedExBr?.coachBranchRates !== undefined) restBr.coachBranchRates = parsedExBr.coachBranchRates;
+              }
+            } catch (_) {}
+            payloadData = restBr;
+          }
+          if (isBranchScopedWriter && col === 'coachAttendanceLogs') {
+            try {
+              const brIdForRate = String(payloadData.branchId || '');
+              const cidForRate = String(payloadData.coachId || '');
+              const brRow = brIdForRate ? await env.DB.prepare("SELECT data FROM records WHERE collection = 'branches' AND id = ?").bind(brIdForRate).first() : null;
+              const brData = brRow?.data ? JSON.parse(brRow.data) : null;
+              const coRow = cidForRate ? await env.DB.prepare("SELECT data FROM records WHERE collection = 'coaches' AND id = ?").bind(cidForRate).first() : null;
+              const coData = coRow?.data ? JSON.parse(coRow.data) : null;
+              const customBrRate = brData?.coachBranchRates && brData.coachBranchRates[cidForRate] !== undefined ? Number(brData.coachBranchRates[cidForRate]) : NaN;
+              const serverRate = Number.isFinite(customBrRate) && customBrRate >= 0
+                ? customBrRate
+                : (Number(brData?.coachDailyRateLkr) > 0 ? Number(brData.coachDailyRateLkr) : (Number(coData?.dailyRateLkr) > 0 ? Number(coData.dailyRateLkr) : 0));
+              payloadData = {
+                ...payloadData,
+                dailyRateLkr: serverRate,
+                earnedAmountLkr: payloadData.status === 'Present' ? serverRate : 0
+              };
+            } catch (_) {}
+          }
           if (col === 'customers') {
             const rawNo = String(payloadData.studentNo || '').trim().toUpperCase();
             const ownerOfNo = rawNo ? usedStudentNos.get(rawNo) : null;

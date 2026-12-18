@@ -1282,7 +1282,7 @@ function renderShell(forceFullRebuild = false) {
         return;
       }
       // Always allow student & coach self-service profile editing, photo upload & crop modal, name requests, FIDE Coach Profile modal, notifications/install popups, NCU Shopping, Feedback & Chat, and 3D Royal Palace navigation
-      if (isPortalSelfUser && (t.closest('#ncu-self-edit-modal') || t.closest('#ncu-photo-crop-modal') || t.closest('#ncu-name-req-modal') || t.closest('#ncu-coach-public-modal') || t.closest('#ncu-coach-portfolio-modal') || t.closest('#ncu-notif-glass-popup') || t.closest('#ncu-install-popup') || t.closest('#ncu-install-guide-modal') || t.closest('#header-alerts-dropdown') || t.closest('#header-user-dropdown') || t.closest('#ncu-shop-detail-modal') || t.closest('.ncu-shop-root') || t.closest('.ncu-fb-root') || t.closest('.c3'))) {
+      if (isPortalSelfUser && (t.closest('#ncu-self-edit-modal') || t.closest('#ncu-photo-crop-modal') || t.closest('#ncu-name-req-modal') || t.closest('#ncu-coach-public-modal') || t.closest('#ncu-coach-portfolio-modal') || t.closest('#ncu-rating-info-modal') || t.closest('#ncu-notif-glass-popup') || t.closest('#ncu-install-popup') || t.closest('#ncu-install-guide-modal') || t.closest('#header-alerts-dropdown') || t.closest('#header-user-dropdown') || t.closest('#ncu-shop-detail-modal') || t.closest('.ncu-shop-root') || t.closest('.ncu-fb-root') || t.closest('.c3'))) {
         return;
       }
       const btn = t.closest('button, label');
@@ -1290,7 +1290,7 @@ function renderShell(forceFullRebuild = false) {
       const id = btn.id || '';
       const cls = btn.className || '';
       const txt = (btn.textContent || '').trim().toLowerCase();
-      const isSelfServiceBtn = ['sp-edit-profile-btn', 'sp-hero-photo-btn', 'sp-direct-photo-btn', 'sp-direct-photo-input', 'sp-card-edit-btn', 'sp-tab-edit-btn', 'sp-req-name-btn', 'sp-card-namereq-btn', 'sp-change-pwd-btn', 'cp-add-exp-btn', 'cp-fide-portfolio-btn', 'cp-edit-profile-btn', 'cp-hero-photo-btn', 'cp-jump-students-btn', 'cp-card-edit-btn', 'cp-req-name-btn', 'cp-card-namereq-btn', 'cp-change-pwd-btn', 'user-menu-install-btn', 'ncu-install-now-btn'].includes(id);
+      const isSelfServiceBtn = ['sp-edit-profile-btn', 'sp-ncu-rating-btn', 'sp-open-rating-guide-btn', 'sp-hero-photo-btn', 'sp-direct-photo-btn', 'sp-direct-photo-input', 'sp-card-edit-btn', 'sp-tab-edit-btn', 'sp-req-name-btn', 'sp-card-namereq-btn', 'sp-change-pwd-btn', 'cp-add-exp-btn', 'cp-fide-portfolio-btn', 'cp-edit-profile-btn', 'cp-hero-photo-btn', 'cp-jump-students-btn', 'cp-card-edit-btn', 'cp-req-name-btn', 'cp-card-namereq-btn', 'cp-change-pwd-btn', 'user-menu-install-btn', 'ncu-install-now-btn'].includes(id);
       if (isSelfServiceBtn && isPortalSelfUser) return;
       const isWriteAction =
         /save|delete|remove|pay|mark|create|add|edit|reset|restore|clear|sync|push|import/i.test(id) ||

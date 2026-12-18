@@ -13,6 +13,7 @@ import {
   renderBranchCoachesAttendanceTabHtml
 } from './CoachProfileSection.js';
 import { getStudentFeeMonthEntries, getStudentMonthlyAttendanceData, formatYmLabel } from '../utils/academyMetrics.js';
+import { computeCoachWalletLedger, getCoachDailyRateForBranch } from '../utils/coachPayrollEngine.js';
 
 let _branchMapTeardown = null;
 
@@ -1071,10 +1072,10 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                                 <span class="att-open-profile att-open-profile-name" data-student-id="${escapeHtml(stu.id)}" style="font-weight:700;color:var(--ds-text);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(stu.name)}">${escapeHtml(stu.name)}</span>
                                 <span class="att-stu-lifecycle-pill" style="font-size:9.5px;font-weight:700;padding:1px 5px;border-radius:99px;background:${lifecycle === 'Left' ? 'rgba(239,68,68,0.12)' : lifecycle === 'Rejoined' ? 'rgba(59,130,246,0.12)' : 'rgba(16,185,129,0.12)'};color:${lifecycle === 'Left' ? '#dc2626' : lifecycle === 'Rejoined' ? '#2563eb' : '#059669'};">${escapeHtml(lifecycle)}</span>
                               </div>
-                              <div class="ds-num att-stu-meta-full" style="font-size:10px;color:var(--ds-text-muted);white-space:nowrap;">${escapeHtml(stu.studentNo || 'NCU')} · ELO ${Number(stu.rating) || 1200} · ${realAttVal}% (${hrsSummaryShort}) · ${escapeHtml(parentPhone)}</div>
+                              <div class="ds-num att-stu-meta-full" style="font-size:10px;color:var(--ds-text-muted);white-space:nowrap;">${escapeHtml(stu.studentNo || 'NCU')} · NCU ${Number(stu.rating) || 1200} · ${realAttVal}% (${hrsSummaryShort}) · ${escapeHtml(parentPhone)}</div>
                               <div class="ds-num att-stu-meta-short">
                                 <div>${escapeHtml(stu.studentNo || 'NCU')}</div>
-                                <div>ELO ${Number(stu.rating) || 1200} · ${realAttVal}% · ${hrsSummaryShort}</div>
+                                <div>NCU ${Number(stu.rating) || 1200} · ${realAttVal}% · ${hrsSummaryShort}</div>
                                 <div>${escapeHtml(parentPhone)}</div>
                                 ${lifecycle === 'Left' && stu.leftDate ? `<div style="color:#dc2626;">Left: ${escapeHtml(stu.leftDate)}</div>` : lifecycle === 'Rejoined' && stu.rejoinedDate ? `<div style="color:#2563eb;">Rejoined: ${escapeHtml(stu.rejoinedDate)}</div>` : (enrolledDt ? `<div>Enr: ${escapeHtml(enrolledDt)}</div>` : '')}
                               </div>
@@ -1183,39 +1184,78 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         })() : ''}
 
         ${activeBranchSection === 'payroll' ? `
-        <!-- SECTION 2 (FULL WIDTH): ADMIN-DEFINED BRANCH COACH PAYROLL & LEDGER -->
-        <div class="ds-card" id="branch-coach-payroll-card" style="padding:14px 16px;margin:0;display:flex;flex-direction:column;gap:14px;">
+        <!-- SECTION 2 (FULL WIDTH): PER-DAY SALARY RATES, AUTO ATTENDANCE PAYROLL & PAYOUT LEDGER -->
+        <div class="ds-card" id="branch-coach-payroll-card" style="padding:16px 18px;margin:0;display:flex;flex-direction:column;gap:16px;">
           ${(() => {
             const branchCoaches = getCoachesForBranch(coaches, activeBranch);
             const curMonth = new Date().toISOString().slice(0, 7);
             const coachPays = Array.isArray(store.coachPayments) ? store.coachPayments : [];
+            const allCoachLogsList = Array.isArray(store.coachAttendanceLogs) ? store.coachAttendanceLogs : [];
             const branchPayHistory = coachPays
               .filter(p => p && (p.branchId === activeBranch?.id || branchCoaches.some(c => c.id === p.coachId)))
               .sort((a, b) => String(b.month || b.date || '').localeCompare(String(a.month || a.date || '')));
             return `
+              <div style="padding:14px 16px;border-radius:14px;background:var(--ds-surface-2);border:1px solid var(--ds-border);display:flex;flex-direction:column;gap:12px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+                  <div>
+                    <h3 style="margin:0;font-size:15px;font-weight:800;">Branch Coach Salary Per Day (LKR / Attended Class)</h3>
+                    <div class="ds-caption">When a coach is marked <strong>Present</strong> at ${escapeHtml(activeBranch?.name || 'this branch')}, this exact Rupee rate is automatically added to their private Coach Wallet.</div>
+                  </div>
+                  <button type="button" id="br-save-daily-rates-btn" class="ds-btn ds-btn-primary ds-btn-sm">
+                    ${Icon('check', { size: 13 })}<span>Save Daily Rates</span>
+                  </button>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;align-items:end;">
+                  <div>
+                    <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Default Branch Rate / Day (Rs.)</label>
+                    <input id="br-default-daily-rate" type="number" min="0" step="100" class="ds-input ds-num" value="${Number(activeBranch?.coachDailyRateLkr) || 0}" placeholder="e.g. 2500" />
+                  </div>
+                  ${branchCoaches.map(c => {
+                    const hasCustom = activeBranch?.coachBranchRates && activeBranch.coachBranchRates[c.id] !== undefined;
+                    const cRateVal = hasCustom ? Number(activeBranch.coachBranchRates[c.id]) : '';
+                    return `
+                      <div>
+                        <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">${escapeHtml(c.name)} Override (Rs./Day)</label>
+                        <input type="number" min="0" step="100" class="ds-input ds-num br-coach-rate-inp" data-coach-id="${escapeHtml(c.id)}" value="${cRateVal}" placeholder="Default (${Number(activeBranch?.coachDailyRateLkr) || 0})" />
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+                <label style="display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--ds-text);cursor:pointer;">
+                  <input id="br-apply-existing-logs" type="checkbox" checked />
+                  <span>Also apply updated per-day rates to existing Present attendance logs for ${escapeHtml(activeBranch?.name || 'this branch')}</span>
+                </label>
+              </div>
+
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
                 <div>
-                  <h3 style="margin:0;font-size:15px;font-weight:800;">Admin-Defined Coach Payroll (${formatYmLabel(curMonth)})</h3>
-                  <div class="ds-caption">Enter exact monthly payout amounts for each coach in ${escapeHtml(activeBranch?.name || 'this branch')} — synced straight to their Coach Portal.</div>
+                  <h3 style="margin:0;font-size:15px;font-weight:800;">Coach Earnings &amp; Payouts (${formatYmLabel(curMonth)})</h3>
+                  <div class="ds-caption">Automatic attendance earnings + Admin payouts synced securely to each coach's private Wallet.</div>
                 </div>
               </div>
               ${branchCoaches.length === 0 ? `<p class="ds-caption" style="margin:0;">No coaches assigned to this branch yet.</p>` : `
-                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;">
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;">
                   ${branchCoaches.map(c => {
+                    const dailyRate = getCoachDailyRateForBranch(activeBranch, c);
+                    const moLedger = computeCoachWalletLedger(c, branches, allCoachLogsList, coachPays, { month: curMonth, branchId: activeBranch?.id });
+                    const allLedger = computeCoachWalletLedger(c, branches, allCoachLogsList, coachPays, {});
                     const paidThisMonth = coachPays.filter(p => p.coachId === c.id && p.month === curMonth);
-                    const curMoTotal = paidThisMonth.reduce((s, p) => s + (Number(p.amount) || 0), 0);
-                    const totalAllMo = coachPays.filter(p => p.coachId === c.id).reduce((s, p) => s + (Number(p.amount) || 0), 0);
                     return `
-                      <div style="padding:12px 14px;border:1px solid var(--ds-border);border-radius:10px;background:var(--ds-surface-2);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-                        <div>
-                          <div style="font-weight:800;font-size:13px;color:var(--ds-text);">${escapeHtml((c.fideTitle ? c.fideTitle.split(' ')[0] + ' ' : '') + c.name)}</div>
-                          <div class="ds-caption ds-num">${formatYmLabel(curMonth)}: <b>Rs. ${curMoTotal.toLocaleString()}</b> · Total All Months: <b>Rs. ${totalAllMo.toLocaleString()}</b></div>
-                          <div style="font-size:11px;font-weight:700;margin-top:3px;color:${paidThisMonth.length > 0 ? '#059669' : '#d97706'};">
-                            ${paidThisMonth.length > 0 ? `Paid on ${String(paidThisMonth[0].date).slice(0, 10)} (${paidThisMonth[0].method})` : 'No payroll defined for ' + formatYmLabel(curMonth)}
+                      <div style="padding:12px 14px;border:1px solid var(--ds-border);border-radius:12px;background:var(--ds-surface-2);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                        <div style="min-width:0;flex:1;">
+                          <div style="font-weight:800;font-size:13.5px;color:var(--ds-text);">${escapeHtml((c.fideTitle ? c.fideTitle.split(' ')[0] + ' ' : '') + c.name)}</div>
+                          <div class="ds-caption ds-num" style="margin-top:2px;">
+                            Rate: <b>Rs. ${dailyRate.toLocaleString()}/day</b> · ${moLedger.presentDaysFiltered} present (${formatYmLabel(curMonth)})
+                          </div>
+                          <div class="ds-caption ds-num">
+                            Earned (${formatYmLabel(curMonth)}): <b style="color:#0284c7;">Rs. ${moLedger.earnedFilteredLkr.toLocaleString()}</b> · Paid: <b style="color:#059669;">Rs. ${moLedger.paidFilteredLkr.toLocaleString()}</b>
+                          </div>
+                          <div style="font-size:11.5px;font-weight:700;margin-top:3px;color:${allLedger.balanceAllTimeLkr > 0 ? '#d97706' : '#059669'};">
+                            ${allLedger.balanceAllTimeLkr > 0 ? `Wallet Balance Due: Rs. ${allLedger.balanceAllTimeLkr.toLocaleString()}` : (paidThisMonth.length > 0 ? `Settled (${String(paidThisMonth[0].date).slice(0, 10)})` : 'Settled')}
                           </div>
                         </div>
-                        <button type="button" class="ds-btn ds-btn-sm ${paidThisMonth.length > 0 ? 'ds-btn-secondary' : 'ds-btn-primary'} branch-pay-coach-btn" data-coach-id="${escapeHtml(c.id)}">
-                          ${Icon('wallet', { size: 13 })}<span>${paidThisMonth.length > 0 ? 'Record Another' : 'Pay / Set Month'}</span>
+                        <button type="button" class="ds-btn ds-btn-sm ${allLedger.balanceAllTimeLkr > 0 ? 'ds-btn-primary' : 'ds-btn-secondary'} branch-pay-coach-btn" data-coach-id="${escapeHtml(c.id)}" data-due-amt="${allLedger.balanceAllTimeLkr}">
+                          ${Icon('wallet', { size: 13 })}<span>${allLedger.balanceAllTimeLkr > 0 ? 'Pay Balance' : 'Record Payout'}</span>
                         </button>
                       </div>
                     `;
@@ -1224,13 +1264,14 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               `}
               ${branchPayHistory.length > 0 ? `
                 <div style="border-top:1px solid var(--ds-border);padding-top:12px;">
-                  <div style="font-size:12.5px;font-weight:800;color:var(--ds-text);margin-bottom:8px;">Recorded Monthly Payroll History</div>
+                  <div style="font-size:12.5px;font-weight:800;color:var(--ds-text);margin-bottom:8px;">Recorded Payroll &amp; Bonus History</div>
                   <div class="ds-table-wrap" style="overflow-x:auto;">
                     <table class="ds-table" style="font-size:12.5px;">
                       <thead>
                         <tr>
                           <th>Month</th>
                           <th>Coach</th>
+                          <th>Category</th>
                           <th>Amount Paid</th>
                           <th>Method</th>
                           <th>Date</th>
@@ -1238,10 +1279,11 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                         </tr>
                       </thead>
                       <tbody>
-                        ${branchPayHistory.slice(0, 20).map(p => `
+                        ${branchPayHistory.slice(0, 25).map(p => `
                           <tr>
                             <td class="ds-num" style="font-weight:700;">${escapeHtml(formatYmLabel(p.month || String(p.date || '').slice(0, 7)))}</td>
                             <td style="font-weight:600;">${escapeHtml(p.coachName || 'Coach')}</td>
+                            <td><span class="ds-badge neutral" style="font-size:10.5px;">${escapeHtml(p.category || 'Admin Payout')}</span></td>
                             <td class="ds-num" style="font-weight:800;color:#059669;">Rs. ${(Number(p.amount) || 0).toLocaleString()}</td>
                             <td>${escapeHtml(p.method || 'Bank Transfer')}</td>
                             <td class="ds-num ds-caption">${escapeHtml(String(p.date || '').slice(0, 10))}</td>
@@ -2533,7 +2575,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                   <label class="cls-spec-stu-item" data-name="${escapeHtml(String(st.name || '').toLowerCase())} ${escapeHtml(String(st.phone || st.parentPhone || ''))}" style="display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;border:1px solid var(--ds-border);background:var(--ds-surface);cursor:pointer;font-size:12px;">
                     <input type="checkbox" class="cls-spec-stu-cb" value="${escapeHtml(st.id)}" />
                     <span style="font-weight:600;flex:1;color:var(--ds-text);">${escapeHtml(st.name)}</span>
-                    <span class="ds-caption ds-num">${escapeHtml(st.studentNo || '')} · ELO ${Number(st.rating) || 1200}</span>
+                    <span class="ds-caption ds-num">${escapeHtml(st.studentNo || '')} · NCU ${Number(st.rating) || 1200}</span>
                   </label>
                 `).join('')}
               </div>
@@ -3506,9 +3548,33 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       });
     });
 
+    container.querySelector('#br-save-daily-rates-btn')?.addEventListener('click', () => {
+      if (isBranchAdminUser || !activeBranch || typeof store.setBranchCoachDailyRates !== 'function') {
+        return showToast('Only Super Admin can configure coach per-day salary rates.', 'error');
+      }
+      const defRate = Number(container.querySelector('#br-default-daily-rate')?.value) || 0;
+      const applyExisting = Boolean(container.querySelector('#br-apply-existing-logs')?.checked);
+      const coachRates = {};
+      container.querySelectorAll('.br-coach-rate-inp').forEach(inp => {
+        const cid = inp.dataset.coachId;
+        const val = String(inp.value || '').trim();
+        if (cid && val !== '') coachRates[cid] = Math.max(0, Number(val) || 0);
+      });
+      const updatedBr = store.setBranchCoachDailyRates(activeBranch.id, {
+        defaultRateLkr: defRate,
+        coachRates,
+        applyToExisting: applyExisting
+      });
+      if (updatedBr) {
+        showToast(`Saved per-day coach salary rates for ${updatedBr.name} (Default Rs. ${defRate.toLocaleString()}/day)!`, 'success');
+        renderBranchesCoachesView(container);
+      }
+    });
+
     container.querySelectorAll('.branch-pay-coach-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const coachId = btn.dataset.coachId;
+        const prefillAmt = Number(btn.dataset.dueAmt) || 0;
         const cObj = coaches.find(x => x.id === coachId);
         if (!cObj || !activeBranch || typeof store.recordCoachPayment !== 'function') return;
         document.getElementById('NCU-coach-pay-modal')?.remove();
@@ -3534,10 +3600,18 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                 </div>
                 <div>
                   <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Amount (Rs.) *</label>
-                  <input id="cpay-amount" type="number" min="0" step="100" class="ds-input ds-num" value="${Number(cObj.baseSalary) || 1000}" />
+                  <input id="cpay-amount" type="number" min="0" step="100" class="ds-input ds-num" value="${prefillAmt > 0 ? prefillAmt : (getCoachDailyRateForBranch(activeBranch, cObj) || Number(cObj.baseSalary) || 2500)}" />
                 </div>
               </div>
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
+                <div>
+                  <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Category</label>
+                  <select id="cpay-category" class="ds-select">
+                    <option value="Admin Payout">Admin Payout</option>
+                    <option value="Bonus / Incentive">Bonus / Incentive</option>
+                    <option value="Advance / Settlement">Advance / Settlement</option>
+                  </select>
+                </div>
                 <div>
                   <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Method</label>
                   <select id="cpay-method" class="ds-select">
@@ -3553,7 +3627,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               </div>
               <div>
                 <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Note</label>
-                <input id="cpay-note" type="text" class="ds-input" placeholder="e.g. December coaching salary" />
+                <input id="cpay-note" type="text" class="ds-input" placeholder="e.g. Monthly coaching salary payout" />
               </div>
             </div>
             <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;padding-top:10px;border-top:1px solid var(--ds-border);">
@@ -3570,6 +3644,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         modal.querySelector('#cpay-save').onclick = () => {
           const month = modal.querySelector('#cpay-month')?.value || curMoStr;
           const amount = Number(modal.querySelector('#cpay-amount')?.value) || 0;
+          const category = modal.querySelector('#cpay-category')?.value || 'Admin Payout';
           const method = modal.querySelector('#cpay-method')?.value || 'Bank Transfer';
           const dateVal = modal.querySelector('#cpay-date')?.value || todayStr;
           const note = modal.querySelector('#cpay-note')?.value?.trim() || '';
@@ -3577,12 +3652,14 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           const res = store.recordCoachPayment(coachId, activeBranch.id, {
             amount,
             month,
+            category,
             method,
             date: `${dateVal}T12:00:00`,
             note
           });
+          if (!res) return showToast('Only Super Admin can record coach payouts.', 'error');
           closePay();
-          showToast(`Saved ${formatYmLabel(month)} payroll Rs. ${res.amount.toLocaleString()} for ${res.coachName}.`, 'success');
+          showToast(`Saved ${formatYmLabel(month)} payout Rs. ${res.amount.toLocaleString()} for ${res.coachName}.`, 'success');
           renderBranchesCoachesView(container);
         };
       });

@@ -7,6 +7,7 @@ import { openInvoiceModal } from './InvoiceModal.js';
 import { openStudentExcelImportModal } from './StudentExcelImportModal.js';
 import { cloudflareFetchFidePlayer, isCloudflareConfigured } from '../store/cloudflareService.js';
 import { renderAdminNameRequestsBannerHtml, bindAdminNameRequestsHandlers, openProfilePhotoCropModal } from '../utils/profileSelfService.js';
+import { computeStudentNcuRating, openNcuRatingModal } from '../utils/ncuRatingEngine.js';
 import {
   getBeltBadgeFromRating,
   buildStudentProgressReportMessage,
@@ -216,7 +217,7 @@ function renderRatingSparklineSvg(student, tournamentsPlayed = []) {
     return `
       <div style="padding:18px 14px;border-radius:10px;background:var(--ds-surface-2);border:1px dashed var(--ds-border);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
         <div>
-          <div style="font-size:13px;font-weight:700;color:var(--ds-text);">Baseline ELO: <span class="ds-num">${currentRating}</span></div>
+          <div style="font-size:13px;font-weight:700;color:var(--ds-text);">Baseline NCU Rating: <span class="ds-num">${currentRating}</span></div>
           <div class="ds-caption" style="margin-top:3px;">No historical rating changes recorded yet (${tournamentsPlayed.length} tournament${tournamentsPlayed.length === 1 ? '' : 's'} logged).</div>
         </div>
         <span class="ds-caption ds-num" style="padding:3px 9px;border-radius:999px;border:1px solid var(--ds-border);font-weight:700;">Live System Data</span>
@@ -398,7 +399,30 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
       activeProfileTab = 'overview';
     }
     ensureStudentProfileStyles();
-    const belt = getBeltBadgeFromRating(activeStudent.rating || 1200);
+    const ncuRatingData = computeStudentNcuRating(activeStudent, store.tournaments || []);
+    const mergedTournamentsMap = new Map();
+    ncuRatingData.events.forEach(ev => {
+      mergedTournamentsMap.set(String(ev.tournamentId || ev.name), {
+        tournamentId: ev.tournamentId,
+        tournamentName: ev.name,
+        date: ev.date,
+        category: ev.category,
+        points: ev.points,
+        maxPoints: ev.maxPoints,
+        rank: ev.rank,
+        achievement: ev.achievement,
+        ratingBefore: ev.ratingBefore,
+        ratingAfter: ev.ratingAfter,
+        newRating: ev.ratingAfter,
+        ratingChange: ev.delta > 0 ? `+${ev.delta}` : String(ev.delta)
+      });
+    });
+    (Array.isArray(activeStudent.tournamentsPlayed) ? activeStudent.tournamentsPlayed : []).forEach(tp => {
+      const k = String(tp?.tournamentId || tp?.tournamentName || '');
+      if (k && !mergedTournamentsMap.has(k)) mergedTournamentsMap.set(k, tp);
+    });
+    const tournamentsPlayed = Array.from(mergedTournamentsMap.values());
+    const belt = getBeltBadgeFromRating(ncuRatingData.currentRating || activeStudent.rating || 1200);
     const realCoachName = resolveRealStudentCoach(activeStudent, branches, coaches);
     const stuOrders = orders.filter(o => o.customerId === activeStudent.id || (o.customer?.phone && o.customer.phone === activeStudent.phone));
     const orderIdSet = new Set(stuOrders.map(o => o.id));
@@ -412,7 +436,6 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     const totalBalance = stuOrders.reduce((sum, o) => sum + (Number(o.balancePayment) || 0), 0);
     const feeLedgerCount = stuOrders.length + feePayments.filter(fp => !(fp?.orderId && orderIdSet.has(fp.orderId))).length;
     const isMonthlyDue = activeStudent.feeStatus === 'Due';
-    const tournamentsPlayed = Array.isArray(activeStudent.tournamentsPlayed) ? activeStudent.tournamentsPlayed : [];
     const achievements = Array.isArray(activeStudent.achievements) ? activeStudent.achievements : [];
     const allAttSessionsLocal = allAttSessions;
     const stuAtt = getStudentRealAttMetrics(activeStudent, allAttSessionsLocal, currentMonthYm, allClassSchedules, branches);
@@ -663,7 +686,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     const trnEarnedPts = tournamentsPlayed.reduce((s, t) => s + (Number(t.points) || 0), 0);
     const winRatePct = trnMaxPts > 0 ? Math.min(100, Math.round((trnEarnedPts / trnMaxPts) * 100)) : 0;
 
-    const classicalVal = Number(activeStudent.rating) || 0;
+    const classicalVal = Number(ncuRatingData.currentRating || activeStudent.rating) || 1200;
     const rapidVal = (Number(activeStudent.rapidRating) > 0 && (activeStudent.hasCustomRatings || activeStudent.rapidRating !== classicalVal || tournamentsPlayed.length > 0)) ? Number(activeStudent.rapidRating) : (Number(activeStudent.rapidRating) || 0);
     const blitzVal = (Number(activeStudent.blitzRating) > 0 && (activeStudent.hasCustomRatings || activeStudent.blitzRating !== classicalVal || tournamentsPlayed.length > 0)) ? Number(activeStudent.blitzRating) : (Number(activeStudent.blitzRating) || 0);
     const puzzleVal = (Number(activeStudent.puzzleRating) > 0 && (activeStudent.hasCustomRatings || activeStudent.puzzleRating !== 1400 || activeStudent.fideId || tournamentsPlayed.length > 0))
@@ -734,7 +757,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                     <span>${escapeHtml(totalBalance > 0 ? 'Fees Due' : 'Active')}</span>
                   </span>
                   <span>·</span>
-                  <span>${escapeHtml(`${(belt.title || belt.label || 'Rated').trim()} · ELO ${activeStudent.rating || 1200}`)}</span>
+                  <button type="button" class="ncu-open-rating-guide" style="background:none;border:none;padding:0;color:inherit;font:inherit;cursor:pointer;text-decoration:underline dotted;">${escapeHtml(`${(belt.title || belt.label || 'Rated').trim()} · NCU ${classicalVal}`)}</button>
                 </div>
                 <div class="sp-meta-strip">
                   <span>Batch: <strong>${escapeHtml(activeStudent.batch || 'Foundation')}</strong></span>
@@ -882,16 +905,15 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                 </section>
               ` : ''}
 
-              <!-- ELO Breakdown: Tall rounded vertical bars like usage chart -->
-              <section class="sp-card sp-elo-card" aria-label="ELO rating breakdown">
+              <!-- NCU Rating Breakdown: Tall rounded vertical bars like usage chart -->
+              <section class="sp-card sp-elo-card" aria-label="NCU rating breakdown">
                 <div class="sp-card-header">
                   <div class="sp-card-title-group">
-                    <h3 class="sp-section-title">ELO ratings</h3>
-                    <p class="sp-caption">${trnMaxPts > 0 ? `Score rate: ${winRatePct}% (${pluralize(tournamentsPlayed.length, 'event', 'events')})` : 'By chess format'}</p>
+                    <h3 class="sp-section-title">NCU ratings</h3>
+                    <p class="sp-caption">${trnMaxPts > 0 ? `Score rate: ${winRatePct}% (${pluralize(tournamentsPlayed.length, 'event', 'events')})` : 'Started at 1200 · NCU Member Rating'}</p>
                   </div>
-                  <button type="button" class="sp-tooltip-trigger" aria-label="Explain score rate">
+                  <button type="button" class="sp-tooltip-trigger ncu-open-rating-guide" title="Click for NCU Rating calculation & FIDE guide" aria-label="Explain NCU and FIDE ratings">
                     ${Icon('info', { size: 14 })}
-                    <span class="sp-tooltip-bubble">Score rate measures tournament points earned divided by maximum possible round points across logged academy and FIDE events.</span>
                   </button>
                 </div>
                 <div class="ui-bar-chart" style="height:172px;">
@@ -925,14 +947,14 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
               totalPaidAmount: annualPaidTotal
             }) : ''}
 
-            <!-- Row 3: FIDE Rating Progression & Monthly Attendance Charts -->
-            <section class="sp-card sp-col-6" aria-label="FIDE rating progression">
+            <!-- Row 3: NCU & FIDE Rating Progression & Monthly Attendance Charts -->
+            <section class="sp-card sp-col-6" aria-label="NCU and FIDE rating progression">
               <div class="sp-card-header">
                 <div class="sp-card-title-group">
-                  <h3 class="sp-section-title">${Icon('trending-up', { size: 17 })}<span>FIDE Rating Progression</span></h3>
-                  <p class="sp-caption">ELO trajectory across recorded periods &amp; events</p>
+                  <h3 class="sp-section-title">${Icon('trending-up', { size: 17 })}<span>NCU &amp; FIDE Rating Progression</span></h3>
+                  <p class="sp-caption">NCU rating trajectory across recorded NCU &amp; online tournaments</p>
                 </div>
-                ${StatusChip({ status: 'Paid', label: `Current ${activeStudent.rating || 1200}` })}
+                ${StatusChip({ status: 'Paid', label: `NCU ${classicalVal}` })}
               </div>
               ${RatingChart({ student: activeStudent, tournamentsPlayed })}
             </section>
@@ -1282,6 +1304,12 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     container.querySelector('#stu-back-dir')?.addEventListener('click', () => {
       activeStudentId = null;
       renderCustomersView(container, store, switchTab);
+    });
+    container.querySelectorAll('.ncu-open-rating-guide').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openNcuRatingModal(activeStudent, store);
+      });
     });
     container.querySelector('#sp-coaches-toggle')?.addEventListener('click', (ev) => {
       const btn = ev.currentTarget;
@@ -1950,7 +1978,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                       <div class="ds-caption">${escapeHtml(s.studentNo || 'PKCA')} · ${escapeHtml(s.ageCategory || 'U12')}</div>
                     </div>
                   </div>
-                  ${renderBadge({ text: `ELO ${s.rating || 1200}`, variant: 'primary' })}
+                  ${renderBadge({ text: `NCU ${s.rating || 1200}`, variant: 'primary' })}
                 </div>
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
                   <div class="ds-caption">Branch: <b style="color:var(--ds-text);">${escapeHtml(s.branchName || '-')}</b></div>
@@ -1981,7 +2009,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
               <tr>
                 ${!isStudentReadOnlyMode ? `<th style="width:40px;"><input type="checkbox" id="stu-select-all" aria-label="Select all students on page" ${pageItems.length && pageItems.every(s => selectedIds.has(s.id)) ? 'checked' : ''} /></th>` : ''}
                 <th>Student</th>
-                <th>FIDE &amp; ELO</th>
+                <th>FIDE &amp; NCU</th>
                 <th>Branch &amp; Coach</th>
                 ${!isStudentReadOnlyMode ? '<th>Parent &amp; WhatsApp</th>' : ''}
                 <th>Attendance</th>
@@ -2172,7 +2200,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                   </div>
                 </div>
                 <div>
-                  <label class="ds-caption" style="display:block;margin-bottom:4px;">Current FIDE / ELO Rating</label>
+                  <label class="ds-caption" style="display:block;margin-bottom:4px;">NCU Rating (Default 1200)</label>
                   <input id="sf-rating" type="number" class="ds-input ds-num" value="${editingStudent?.rating || 1200}" />
                 </div>
               </div>

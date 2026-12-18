@@ -1,0 +1,162 @@
+// ==========================================================================
+// NINTAVUR CHESS UNION — COACH PER-DAY SALARY & PRIVATE WALLET ENGINE
+// Secure calculation: Per-Branch & Per-Coach Daily Rate (LKR) x Present Days
+// + Admin Manual Payouts / Bonuses. Never exposed to other coaches or students.
+// ==========================================================================
+
+export function getCoachDailyRateForBranch(branch = null, coach = null) {
+  const cid = String(coach?.id || '');
+  if (branch && cid && branch.coachBranchRates && typeof branch.coachBranchRates === 'object') {
+    const custom = Number(branch.coachBranchRates[cid]);
+    if (Number.isFinite(custom) && custom >= 0 && branch.coachBranchRates[cid] !== '' && branch.coachBranchRates[cid] !== undefined) {
+      return custom;
+    }
+  }
+  const branchDefault = Number(branch?.coachDailyRateLkr);
+  if (Number.isFinite(branchDefault) && branchDefault > 0) return branchDefault;
+
+  const coachDefault = Number(coach?.dailyRateLkr);
+  if (Number.isFinite(coachDefault) && coachDefault > 0) return coachDefault;
+
+  return 0;
+}
+
+/**
+ * Builds the complete, private Wallet & Monthly Payroll ledger for a single coach.
+ */
+export function computeCoachWalletLedger(
+  coach,
+  branches = [],
+  coachAttendanceLogs = [],
+  coachPayments = [],
+  filters = {}
+) {
+  if (!coach || !coach.id) {
+    return {
+      items: [],
+      earnedAllTimeLkr: 0,
+      paidAllTimeLkr: 0,
+      balanceAllTimeLkr: 0,
+      earnedFilteredLkr: 0,
+      paidFilteredLkr: 0,
+      balanceFilteredLkr: 0,
+      presentDaysFiltered: 0,
+      months: [],
+      branchesUsed: []
+    };
+  }
+
+  const cid = String(coach.id);
+  const cNameLow = String(coach.name || '').toLowerCase().trim();
+  const branchList = Array.isArray(branches) ? branches : [];
+  const branchById = new Map(branchList.filter(Boolean).map(b => [String(b.id), b]));
+
+  const items = [];
+  const seenAttKeys = new Set();
+
+  // 1. Attendance-based automatic daily salary entries (Present logs only)
+  (Array.isArray(coachAttendanceLogs) ? coachAttendanceLogs : []).forEach(log => {
+    if (!log || String(log.coachId || '') !== cid) return;
+    if (log.status !== 'Present') return;
+    const dateStr = String(log.date || '').slice(0, 10);
+    if (!dateStr) return;
+    const branchId = String(log.branchId || '');
+    const dedupKey = `${dateStr}|${branchId}|${String(log.scheduleId || '')}`;
+    if (seenAttKeys.has(dedupKey)) return;
+    seenAttKeys.add(dedupKey);
+
+    const branchObj = branchById.get(branchId) || branchList.find(b => b && b.name === log.branchName) || null;
+    const branchName = branchObj?.name || log.branchName || coach.branchName || 'Academy Branch';
+    const resolvedRate = Number.isFinite(Number(log.earnedAmountLkr)) && Number(log.earnedAmountLkr) > 0
+      ? Number(log.earnedAmountLkr)
+      : (Number(log.dailyRateLkr) > 0 ? Number(log.dailyRateLkr) : getCoachDailyRateForBranch(branchObj, coach));
+
+    items.push({
+      id: log.id || `att-${dedupKey}`,
+      type: 'earning',
+      category: 'Class Attendance',
+      date: dateStr,
+      month: dateStr.slice(0, 7),
+      branchId: branchObj?.id || branchId || 'main',
+      branchName,
+      title: log.teaches || coach.specialization || 'Chess Coaching Class',
+      timeRange: (log.timeFrom && log.timeTo) ? `${log.timeFrom} – ${log.timeTo}` : '',
+      method: `Per-Day Rate (Rs. ${resolvedRate.toLocaleString()})`,
+      status: 'Earned',
+      amount: Math.max(0, Number(resolvedRate) || 0)
+    });
+  });
+
+  // 2. Admin manual payouts / bonuses / settlements strictly belonging to THIS coach
+  (Array.isArray(coachPayments) ? coachPayments : []).forEach(p => {
+    if (!p) return;
+    const matchesId = p.coachId && String(p.coachId) === cid;
+    const matchesName = !p.coachId && p.coachName && cNameLow && String(p.coachName).toLowerCase().trim() === cNameLow;
+    if (!matchesId && !matchesName) return;
+
+    const dateStr = String(p.date || '').slice(0, 10) || `${p.month || new Date().toISOString().slice(0, 7)}-01`;
+    const monthStr = String(p.month || dateStr.slice(0, 7)).slice(0, 7);
+    const branchObj = branchById.get(String(p.branchId || '')) || null;
+    const branchName = branchObj?.name || p.branchName || coach.branchName || 'Academy Payroll';
+    const amt = Math.max(0, Number(p.amount) || 0);
+    const cat = String(p.category || (String(p.note || '').toLowerCase().includes('bonus') ? 'Bonus / Incentive' : 'Admin Payout'));
+
+    items.push({
+      id: p.id || `pay-${dateStr}-${amt}`,
+      type: 'payout',
+      category: cat,
+      date: dateStr,
+      month: monthStr,
+      branchId: branchObj?.id || String(p.branchId || 'admin'),
+      branchName,
+      title: p.note || `Coach Salary Payout (${monthStr})`,
+      timeRange: '',
+      method: p.method || 'Bank Transfer',
+      status: p.status || 'Paid',
+      amount: amt
+    });
+  });
+
+  items.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+
+  const months = Array.from(new Set(items.map(i => i.month).filter(m => /^\d{4}-\d{2}$/.test(m)))).sort((a, b) => b.localeCompare(a));
+  const branchMap = new Map();
+  items.forEach(i => {
+    if (i.branchId && !branchMap.has(i.branchId)) branchMap.set(i.branchId, i.branchName);
+  });
+  const branchesUsed = Array.from(branchMap.entries()).map(([id, name]) => ({ id, name }));
+
+  const earnedAllTimeLkr = items.filter(i => i.type === 'earning').reduce((s, i) => s + i.amount, 0);
+  const paidAllTimeLkr = items.filter(i => i.type === 'payout').reduce((s, i) => s + i.amount, 0);
+  const balanceAllTimeLkr = Math.max(0, earnedAllTimeLkr - paidAllTimeLkr);
+
+  const monthFilter = filters.month && filters.month !== 'ALL' ? String(filters.month) : 'ALL';
+  const branchFilter = filters.branchId && filters.branchId !== 'ALL' ? String(filters.branchId) : 'ALL';
+  const categoryFilter = filters.category && filters.category !== 'ALL' ? String(filters.category) : 'ALL';
+
+  const filteredItems = items.filter(i => {
+    if (monthFilter !== 'ALL' && i.month !== monthFilter) return false;
+    if (branchFilter !== 'ALL' && i.branchId !== branchFilter) return false;
+    if (categoryFilter !== 'ALL' && i.category !== categoryFilter) return false;
+    return true;
+  });
+
+  const earnedFilteredLkr = filteredItems.filter(i => i.type === 'earning').reduce((s, i) => s + i.amount, 0);
+  const paidFilteredLkr = filteredItems.filter(i => i.type === 'payout').reduce((s, i) => s + i.amount, 0);
+  const balanceFilteredLkr = Math.max(0, earnedFilteredLkr - paidFilteredLkr);
+  const presentDaysFiltered = filteredItems.filter(i => i.type === 'earning').length;
+
+  return {
+    allItems: items,
+    items: filteredItems,
+    earnedAllTimeLkr,
+    paidAllTimeLkr,
+    balanceAllTimeLkr,
+    earnedFilteredLkr,
+    paidFilteredLkr,
+    balanceFilteredLkr,
+    presentDaysFiltered,
+    months,
+    branchesUsed
+  };
+}

@@ -5,15 +5,38 @@
    ========================================================================== */
 
 :root,
-html[data-theme="light"],
+html[data-theme="light"] {
+  --lg-wallpaper:
+    radial-gradient(54% 46% at 92% 4%, rgba(56, 189, 248, 0.24) 0%, rgba(168, 85, 247, 0.14) 40%, transparent 72%),
+    radial-gradient(50% 48% at 6% 94%, rgba(14, 165, 233, 0.18) 0%, rgba(16, 185, 129, 0.12) 44%, transparent 74%),
+    #E6E9F0;
+  --lg-glass-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.86) 0%, rgba(244, 246, 251, 0.78) 56%, rgba(238, 242, 248, 0.82) 100%);
+  --lg-glass-raised: linear-gradient(160deg, rgba(255, 255, 255, 0.92) 0%, rgba(241, 245, 249, 0.86) 100%);
+  --lg-glass-chrome: linear-gradient(160deg, rgba(255, 255, 255, 0.88) 0%, rgba(240, 243, 249, 0.82) 100%);
+  --lg-glass-border: rgba(15, 23, 42, 0.12);
+  --lg-glass-shadow:
+    0 16px 40px -12px rgba(15, 23, 42, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --lg-glass-glint: linear-gradient(
+    132deg,
+    rgba(255, 255, 255, 0.9) 0%,
+    rgba(56, 189, 248, 0.35) 22%,
+    rgba(255, 255, 255, 0.4) 54%,
+    rgba(56, 189, 248, 0.3) 84%,
+    rgba(255, 255, 255, 0.8) 100%
+  );
+  --lg-corner-orb-a: radial-gradient(circle at 68% 30%, rgba(56, 189, 248, 0.26) 0%, rgba(236, 72, 153, 0.14) 42%, rgba(99, 102, 241, 0.12) 68%, transparent 78%);
+  --lg-corner-orb-b: radial-gradient(circle at 30% 72%, rgba(16, 185, 129, 0.2) 0%, rgba(56, 189, 248, 0.2) 46%, transparent 76%);
+}
+
 html[data-theme="dark"] {
   --lg-wallpaper:
     radial-gradient(54% 46% at 92% 4%, rgba(56, 189, 248, 0.22) 0%, rgba(168, 85, 247, 0.14) 40%, transparent 72%),
     radial-gradient(50% 48% at 6% 94%, rgba(14, 165, 233, 0.20) 0%, rgba(16, 185, 129, 0.12) 44%, transparent 74%),
     #000000;
-  --lg-glass-bg: linear-gradient(155deg, rgba(28, 32, 46, 0.62) 0%, rgba(14, 16, 24, 0.50) 56%, rgba(20, 26, 40, 0.56) 100%);
-  --lg-glass-raised: linear-gradient(160deg, rgba(38, 44, 64, 0.68) 0%, rgba(20, 24, 36, 0.54) 100%);
-  --lg-glass-chrome: linear-gradient(160deg, rgba(22, 26, 38, 0.78) 0%, rgba(10, 12, 18, 0.68) 100%);
+  --lg-glass-bg: linear-gradient(155deg, rgba(28, 32, 46, 0.68) 0%, rgba(14, 16, 24, 0.58) 56%, rgba(20, 26, 40, 0.64) 100%);
+  --lg-glass-raised: linear-gradient(160deg, rgba(38, 44, 64, 0.72) 0%, rgba(20, 24, 36, 0.62) 100%);
+  --lg-glass-chrome: linear-gradient(160deg, rgba(22, 26, 38, 0.84) 0%, rgba(10, 12, 18, 0.78) 100%);
   --lg-glass-border: rgba(255, 255, 255, 0.18);
   --lg-glass-shadow:
     0 22px 52px -12px rgba(0, 0, 0, 0.78),
@@ -32,19 +55,44 @@ html[data-theme="dark"] {
   --lg-corner-orb-b: radial-gradient(circle at 30% 72%, rgba(16, 185, 129, 0.26) 0%, rgba(56, 189, 248, 0.28) 46%, transparent 76%);
 }
 
-html.ncu-ios-liquid,
-body.ncu-ios-liquid {
+html[data-theme="light"].ncu-ios-liquid,
+html[data-theme="light"] body.ncu-ios-liquid {
+  --canvas: #E6E9F0;
+  --surface: rgba(255, 255, 255, 0.84);
+  --surface-raised: rgba(244, 246, 250, 0.90);
+  --input: #FFFFFF;
+  --border: rgba(15, 23, 42, 0.14);
+  --text-primary: #0E0E10;
+  --text-secondary: #4F515A;
+  --action-bg: #111113;
+  --action-text: #FFFFFF;
+  --ds-surface: rgba(255, 255, 255, 0.88);
+  --ds-surface-2: rgba(241, 245, 249, 0.92);
+  --ds-border: rgba(15, 23, 42, 0.14);
+  --ds-text: #0E0E10;
+  --ds-text-muted: #4F515A;
+  --success: #137A48;
+  --warning: #8A5A00;
+  --danger: #C02B22;
+  --info: #2456C9;
+  background: var(--lg-wallpaper) !important;
+  color: #0E0E10 !important;
+}
+
+html[data-theme="dark"].ncu-ios-liquid,
+html[data-theme="dark"] body.ncu-ios-liquid,
+body.dark-theme.ncu-ios-liquid {
   --canvas: #000000;
-  --surface: rgba(20, 23, 34, 0.62);
-  --surface-raised: rgba(30, 34, 48, 0.68);
-  --input: rgba(24, 28, 40, 0.82);
+  --surface: rgba(20, 23, 34, 0.68);
+  --surface-raised: rgba(30, 34, 48, 0.74);
+  --input: rgba(24, 28, 40, 0.84);
   --border: rgba(255, 255, 255, 0.16);
   --text-primary: #F5F5F7;
   --text-secondary: #B4B8C4;
   --action-bg: #FFFFFF;
   --action-text: #0A0A0D;
-  --ds-surface: rgba(20, 23, 34, 0.66);
-  --ds-surface-2: rgba(30, 34, 48, 0.68);
+  --ds-surface: rgba(20, 23, 34, 0.72);
+  --ds-surface-2: rgba(30, 34, 48, 0.74);
   --ds-border: rgba(255, 255, 255, 0.16);
   --ds-text: #F5F5F7;
   --ds-text-muted: #B4B8C4;
@@ -176,6 +224,11 @@ html.ncu-ios-liquid,
 }
 
 @media (max-width: 768px) {
+  .ncu-ios-liquid #top-header-container {
+    height: auto !important;
+    min-height: 66px !important;
+    padding-bottom: 6px !important;
+  }
   .ncu-ios-liquid .erp-top-header {
     margin: 8px 10px 0;
     border-radius: 22px !important;
@@ -238,7 +291,7 @@ html.ncu-ios-liquid,
   border: 1px solid var(--lg-glass-border) !important;
   box-shadow: var(--lg-glass-shadow) !important;
   border-radius: 26px !important;
-  color: #F5F5F7 !important;
+  color: var(--text-primary) !important;
 }
 
 .ncu-ios-liquid .ncu-coa-lux-card::before {
@@ -258,22 +311,39 @@ html.ncu-ios-liquid,
 
 .ncu-ios-liquid .ncu-coa-lux-name,
 .ncu-ios-liquid .ncu-coa-lux-details-lbl {
-  color: #F5F5F7 !important;
+  color: var(--text-primary) !important;
 }
 
 .ncu-ios-liquid .ncu-coa-lux-brand,
 .ncu-ios-liquid .ncu-coa-lux-meta,
 .ncu-ios-liquid .ncu-coa-lux-lines {
-  color: #B4B8C4 !important;
+  color: var(--text-secondary) !important;
 }
 
 .ncu-ios-liquid .pk-hdr-portal-title,
 .ncu-ios-liquid .erp-top-header .header-toggle-btn,
-.ncu-ios-liquid .erp-top-header button:not(.ds-btn-primary):not(.is-active) {
-  color: #F5F5F7 !important;
+.ncu-ios-liquid .erp-top-header button:not(.ds-btn-primary):not(.is-active),
+.ncu-ios-liquid .erp-top-header #header-alerts-btn,
+.ncu-ios-liquid .erp-top-header #header-alerts-btn svg {
+  color: var(--text-primary) !important;
+  stroke: currentColor;
 }
 
-/* Guarantee crisp dark #0A0A0D text/icons on ALL white (#FFFFFF) active/action pills */
+html[data-theme="light"].ncu-ios-liquid .erp-top-header #header-alerts-btn,
+html[data-theme="light"].ncu-ios-liquid .erp-top-header #sidebar-hamburger-btn {
+  background: rgba(255, 255, 255, 0.92) !important;
+  color: #0E0E10 !important;
+  border: 1px solid rgba(15, 23, 42, 0.12) !important;
+}
+
+html[data-theme="dark"].ncu-ios-liquid .erp-top-header #header-alerts-btn,
+html[data-theme="dark"].ncu-ios-liquid .erp-top-header #sidebar-hamburger-btn {
+  background: rgba(255, 255, 255, 0.10) !important;
+  color: #F5F5F7 !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+}
+
+/* Guarantee crisp contrast on ALL active/action pills and Mobile Bottom Nav labels */
 .ncu-ios-liquid .ui-seg-btn.is-active,
 .ncu-ios-liquid .ui-seg-btn.is-active *,
 .ncu-ios-liquid .pp-user-chip-av,
@@ -283,24 +353,33 @@ html.ncu-ios-liquid,
 .ncu-ios-liquid .pp-solid-pill *,
 .ncu-ios-liquid .ui-list-icon,
 .ncu-ios-liquid .ui-list-icon svg,
+.ncu-ios-liquid .ncu-pill-tab.is-active,
+.ncu-ios-liquid .ncu-pill-tab.is-active *,
+.ncu-ios-liquid .ncu-pill-tab.is-active span,
+.ncu-ios-liquid .ncu-pill-tab.is-active svg,
 .ncu-ios-liquid #mobile-bottom-nav .mobile-nav-item.active,
-.ncu-ios-liquid #mobile-bottom-nav .mobile-nav-item.active *,
+.ncu-ios-liquid #mobile-bottom-nav .mobile-nav-item.active span:not(.mobile-nav-badge),
 .ncu-ios-liquid #mobile-bottom-nav .mobile-nav-item.active svg {
-  color: #0A0A0D !important;
+  color: var(--action-text) !important;
   stroke: currentColor;
 }
 
 .ncu-ios-liquid .ui-seg {
-  background: rgba(255, 255, 255, 0.10) !important;
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent) !important;
+}
+
+.ncu-ios-liquid .ui-seg-btn:not(.is-active) {
+  color: var(--text-primary) !important;
 }
 
 .ncu-ios-liquid .ui-seg-btn.is-active {
-  background: #FFFFFF !important;
+  background: var(--action-bg) !important;
+  color: var(--action-text) !important;
 }
 
 .ncu-ios-liquid .pp-child-pill.is-active .pp-child-av {
-  background: #111113 !important;
-  color: #FFFFFF !important;
+  background: var(--action-text) !important;
+  color: var(--action-bg) !important;
 }
 
 /* Hide legacy frozen top icicles inside clean iPhone Liquid Glass portal mode */
@@ -311,37 +390,44 @@ body.ncu-ios-liquid.ncu-portal-ice-mode::before {
 .ncu-ios-liquid .ds-input,
 .ncu-ios-liquid .ds-select,
 .ncu-ios-liquid .ds-textarea {
-  background: rgba(24, 28, 40, 0.78) !important;
-  color: #F5F5F7 !important;
-  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  background: var(--input) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border) !important;
   backdrop-filter: blur(16px);
 }
 
 .ncu-ios-liquid .ds-btn-secondary {
-  background: rgba(255, 255, 255, 0.12) !important;
-  color: #F5F5F7 !important;
-  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border) !important;
 }
 
 .ncu-ios-liquid .ds-btn-primary {
-  background: #FFFFFF !important;
-  color: #0A0A0D !important;
+  background: var(--action-bg) !important;
+  color: var(--action-text) !important;
   border: none !important;
 }
 
 .ncu-ios-liquid .ds-btn-primary span,
 .ncu-ios-liquid .ds-btn-primary svg {
-  color: #0A0A0D !important;
+  color: var(--action-text) !important;
 }
 
 .ncu-ios-liquid .ncu-pill-tabs {
   border-radius: 9999px !important;
 }
 
-.ncu-ios-liquid .ncu-pill-tab.is-active {
+.ncu-ios-liquid .ncu-pill-tab.is-active,
+.ncu-ios-liquid .ncu-pill-tab.is-active span,
+.ncu-ios-liquid .ncu-pill-tab.is-active svg {
   background: var(--action-bg) !important;
   color: var(--action-text) !important;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
+}
+.ncu-ios-liquid .ncu-pill-tab.is-active span,
+.ncu-ios-liquid .ncu-pill-tab.is-active svg {
+  background: transparent !important;
+  box-shadow: none !important;
 }
 
 /* ==========================================================================

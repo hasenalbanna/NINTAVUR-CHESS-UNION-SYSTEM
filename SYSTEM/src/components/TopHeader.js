@@ -3,8 +3,8 @@
 // ==========================================================================
 import { PREMIUM_ICONS } from '../utils/premiumIcons.js';
 import { openCommandPalette, Icon } from '../utils/uiSystem.js';
-import { bindAdminNameRequestsHandlers } from '../utils/profileSelfService.js';
-import { openNotificationGlassCard } from './NotificationGlassPopup.js';
+import { bindAdminNameRequestsHandlers, openPortalEditProfileModal } from '../utils/profileSelfService.js';
+import { openNotificationGlassCard, getMissingPhotoReminder } from './NotificationGlassPopup.js';
 import { isAppInstalled, triggerAppInstall } from './InstallAppPrompt.js';
 
 let keyboardListenerAttached = false;
@@ -66,13 +66,15 @@ function computeMemberNotifications(store, isStuMode) {
   const adminNotices = typeof store?.getActiveNotificationsForUser === 'function'
     ? store.getActiveNotificationsForUser()
     : [];
+  const photoReminder = getMissingPhotoReminder(store);
   return {
     todayIso,
     actor,
     upcomingClasses,
     adminReplies,
     adminNotices,
-    totalCount: adminNotices.length + upcomingClasses.length + adminReplies.length
+    photoReminder,
+    totalCount: (photoReminder ? 1 : 0) + adminNotices.length + upcomingClasses.length + adminReplies.length
   };
 }
 
@@ -372,7 +374,7 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
         ${!canAlerts ? '' : (() => {
           const isMemberAlerts = isStudent || isCoachPortal;
           if (isMemberAlerts) {
-            const { todayIso, actor, upcomingClasses, adminReplies, adminNotices, totalCount } = computeMemberNotifications(store, isStudent);
+            const { todayIso, actor, upcomingClasses, adminReplies, adminNotices, photoReminder, totalCount } = computeMemberNotifications(store, isStudent);
             return `
               <div id="header-alerts-wrap" style="position: relative;">
                 <button id="header-alerts-btn"
@@ -399,6 +401,21 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
                       No notifications or upcoming class alerts right now for ${escapeHeaderHtml(actor?.branchName || 'your branch')}.
                     </div>
                   ` : `
+                    ${photoReminder ? `
+                      <div style="margin-top: 10px;">
+                        <div style="font-size: 10.5px; font-weight: 800; color: #dc2626; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">
+                          Profile Action Needed
+                        </div>
+                        <button type="button" id="hdr-alert-upload-photo-btn" style="width:100%;text-align:left;padding:9px 10px;border-radius:10px;background:rgba(239,68,68,0.10);border:1px solid rgba(239,68,68,0.35);display:flex;align-items:center;gap:9px;cursor:pointer;">
+                          <span style="width:32px;height:32px;border-radius:9999px;background:#ef4444;color:#ffffff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${Icon('camera', { size: 14 })}</span>
+                          <div style="min-width:0;flex:1;">
+                            <div style="font-size:12px;font-weight:700;color:var(--ds-text);">${escapeHeaderHtml(photoReminder.title)}</div>
+                            <div style="font-size:11px;color:var(--ds-text-muted);">Upload your photo so your profile is complete</div>
+                          </div>
+                          <span style="font-size:10.5px;font-weight:700;color:#dc2626;flex-shrink:0;">Upload →</span>
+                        </button>
+                      </div>
+                    ` : ''}
                     ${adminNotices.length > 0 ? `
                       <div style="margin-top: 10px;">
                         <div style="font-size: 10.5px; font-weight: 800; color: #b45309; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">
@@ -936,6 +953,21 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
       e.stopPropagation();
       alertsDropdown.style.display = 'none';
       alertsBtn.setAttribute('aria-expanded', 'false');
+    });
+    alertsDropdown.querySelector('#hdr-alert-upload-photo-btn')?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      alertsDropdown.style.display = 'none';
+      alertsBtn.setAttribute('aria-expanded', 'false');
+      const isStu = Boolean(store?.isStudent?.() || store?.viewAsPreview?.mode === 'student');
+      const actor = isStu ? store?.getMyStudentProfile?.() : store?.getMyCoachProfile?.();
+      if (actor) {
+        openPortalEditProfileModal({
+          type: isStu ? 'student' : 'coach',
+          record: actor,
+          store,
+          onSaved: () => { if (typeof onRefreshView === 'function') onRefreshView(); }
+        });
+      }
     });
     alertsDropdown.querySelectorAll('.ncu-notif-bell-item[data-nid]').forEach(btn => {
       btn.addEventListener('click', (ev) => {

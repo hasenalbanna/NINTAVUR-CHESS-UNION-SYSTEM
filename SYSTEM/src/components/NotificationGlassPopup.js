@@ -5,6 +5,7 @@
 // ==========================================================================
 import { escapeHtml } from '../utils/helpers.js';
 import { Icon } from '../utils/uiSystem.js';
+import { openPortalEditProfileModal } from '../utils/profileSelfService.js';
 
 const NOTIF_GLASS_CSS = `
   .ncu-notif-backdrop {
@@ -137,7 +138,7 @@ export function isNotificationUnseen(userEmail, notif) {
   }
 }
 
-export function openNotificationGlassCard(notifListOrOne, { userEmail = '', markSeen = false, onClose = null } = {}) {
+export function openNotificationGlassCard(notifListOrOne, { userEmail = '', markSeen = false, onClose = null, store = null } = {}) {
   if (typeof document === 'undefined') return;
   const items = (Array.isArray(notifListOrOne) ? notifListOrOne : [notifListOrOne]).filter(Boolean);
   if (items.length === 0) return;
@@ -162,11 +163,13 @@ export function openNotificationGlassCard(notifListOrOne, { userEmail = '', mark
 
   const renderCard = () => {
     const cur = items[idx] || items[0];
-    if (markSeen) markNotificationSeen(userEmail, cur);
+    if (markSeen && !cur.isPhotoReminder) markNotificationSeen(userEmail, cur);
     const dtLabel = cur.updatedAt || cur.createdAt
       ? new Date(cur.updatedAt || cur.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
       : 'Today';
-    const audienceLabel = cur.audience === 'Students' ? 'Students Notice' : (cur.audience === 'Coaches' ? 'Coaches Notice' : 'Academy Announcement');
+    const audienceLabel = cur.isPhotoReminder
+      ? 'Profile Photo Required'
+      : (cur.audience === 'Students' ? 'Students Notice' : (cur.audience === 'Coaches' ? 'Coaches Notice' : 'Academy Announcement'));
 
     overlay.innerHTML = `
       <div class="ncu-notif-glass-card" role="dialog" aria-modal="true" aria-label="${escapeHtml(cur.title || 'Announcement')}">
@@ -175,7 +178,7 @@ export function openNotificationGlassCard(notifListOrOne, { userEmail = '', mark
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
             <div style="display:inline-flex;align-items:center;gap:7px;">
               <span style="width:28px;height:28px;border-radius:9999px;background:rgba(17,17,19,0.1);display:inline-flex;align-items:center;justify-content:center;">
-                ${Icon('bell', { size: 14 })}
+                ${Icon(cur.isPhotoReminder ? 'camera' : 'bell', { size: 14 })}
               </span>
               <div style="font-size:12px;font-weight:700;opacity:0.78;">${escapeHtml(audienceLabel)} · ${escapeHtml(dtLabel)}</div>
             </div>
@@ -189,8 +192,15 @@ export function openNotificationGlassCard(notifListOrOne, { userEmail = '', mark
             ${cur.message ? `<p style="margin:8px 0 0;font-size:14.5px;line-height:1.55;opacity:0.86;white-space:pre-line;">${escapeHtml(cur.message)}</p>` : ''}
           </div>
 
-          <div style="display:flex;align-items:center;gap:8px;margin-top:4px;">
-            ${items.length > 1 && idx < items.length - 1 ? `
+          <div style="display:flex;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap;">
+            ${cur.isPhotoReminder ? `
+              <button type="button" id="ncu-notif-upload-photo-btn" class="ncu-notif-close-btn" style="flex:1;">
+                ${Icon('camera', { size: 15 })}<span>Upload Photo Now</span>
+              </button>
+              <button type="button" id="ncu-notif-close-btn" class="ncu-notif-close-btn" style="width:auto;padding:0 18px;background:rgba(128,128,140,0.22);color:inherit;">
+                <span>Later</span>
+              </button>
+            ` : items.length > 1 && idx < items.length - 1 ? `
               <button type="button" id="ncu-notif-next-btn" class="ncu-notif-close-btn" style="flex:1;">
                 <span>Next (${idx + 2}/${items.length})</span>
               </button>
@@ -207,6 +217,22 @@ export function openNotificationGlassCard(notifListOrOne, { userEmail = '', mark
       </div>
     `;
 
+    overlay.querySelector('#ncu-notif-upload-photo-btn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closePopup();
+      if (store) {
+        const isStu = Boolean(store.isStudent?.() || store.viewAsPreview?.mode === 'student');
+        const actor = isStu ? store.getMyStudentProfile?.() : store.getMyCoachProfile?.();
+        if (actor) {
+          openPortalEditProfileModal({
+            type: isStu ? 'student' : 'coach',
+            record: actor,
+            store,
+            onSaved: () => window.__refreshSidebarAndCreators?.()
+          });
+        }
+      }
+    });
     overlay.querySelector('#ncu-notif-close-btn')?.addEventListener('click', (e) => {
       e.stopPropagation();
       closePopup();
@@ -230,6 +256,25 @@ export function openNotificationGlassCard(notifListOrOne, { userEmail = '', mark
   renderCard();
 }
 
+export function getMissingPhotoReminder(store) {
+  if (!store || store.viewAsPreview) return null;
+  const isStu = Boolean(store.isStudent?.() || store.currentUser?.role === 'student');
+  const isCoa = Boolean(store.isCoach?.() || store.currentUser?.role === 'coach');
+  if (!isStu && !isCoa) return null;
+  const actor = isStu ? store.getMyStudentProfile?.() : store.getMyCoachProfile?.();
+  if (!actor) return null;
+  const hasPhoto = Boolean(String(actor.photoUrl || actor.photo || '').trim());
+  if (hasPhoto) return null;
+  return {
+    id: '__ncu_photo_reminder__',
+    title: 'Upload Your Profile Photo',
+    message: 'Your profile photo is missing. Please upload your photo so your NCU ID Card, Coaches/Students Directory & Profile are updated. This reminder stays until you upload your photo.',
+    audience: isStu ? 'Students' : 'Coaches',
+    isPhotoReminder: true,
+    active: true
+  };
+}
+
 let _loginPopupShownForSession = '';
 
 export function maybeShowLoginNotificationPopup(store) {
@@ -240,17 +285,17 @@ export function maybeShowLoginNotificationPopup(store) {
 
   const userEmail = String(store.currentUser?.email || store.currentUser?.id || 'member').toLowerCase().trim();
   const active = store.getActiveNotificationsForUser();
-  if (!active.length) return;
-
   const unseen = active.filter(n => isNotificationUnseen(userEmail, n));
-  if (!unseen.length) return;
+  const photoReminder = getMissingPhotoReminder(store);
+  const queue = photoReminder ? [photoReminder, ...unseen] : unseen;
+  if (!queue.length) return;
 
-  const sig = `${userEmail}:${unseen.map(n => `${n.id}_${n.updatedAt || ''}`).join(',')}`;
+  const sig = `${userEmail}:${queue.map(n => `${n.id}_${n.updatedAt || ''}`).join(',')}`;
   if (_loginPopupShownForSession === sig) return;
   _loginPopupShownForSession = sig;
 
   setTimeout(() => {
     if (document.getElementById('ncu-notif-glass-popup')) return;
-    openNotificationGlassCard(unseen, { userEmail, markSeen: true });
+    openNotificationGlassCard(queue, { userEmail, markSeen: true, store });
   }, 450);
 }
