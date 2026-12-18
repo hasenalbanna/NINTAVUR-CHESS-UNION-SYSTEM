@@ -302,7 +302,7 @@ export function renderTemplateEngine(container, store) {
             <td><b>${esc(st.name)}</b></td>
             <td>${esc(st.branchName || '-')}</td>
             <td>${formatCurrency(Number(st.monthlyFee) || 4500)}</td>
-            <td style="font-weight:700;color:${st.feeStatus === 'Due' ? '#dc2626' : '#059669'};">${esc(st.feeStatus || 'Paid')}</td>
+            <td style="font-weight:700;color:${st.feeStatus === 'Due' ? '#dc2626' : '#059669'};">${esc(st.feeStatus === 'Free' ? 'NCU CHILDS' : (st.feeStatus || 'Paid'))}</td>
             <td>${st.lastFeePaidDate ? esc(String(st.lastFeePaidDate).slice(0, 10)) : '-'}</td>
             <td>${formatCurrency((st.totalFeePaid || 0) + (st.totalSpent || 0))}</td>
           </tr>

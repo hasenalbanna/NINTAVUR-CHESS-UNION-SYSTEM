@@ -1062,7 +1062,7 @@ export function StatusChip({ status = 'Neutral', label = '', iconOnly = false })
   } else if (norm === 'free' || norm === 'waiver') {
     cls = 'is-free';
     iconSvg = Icon('sparkles', { size: 12 });
-    defaultLabel = 'Free';
+    defaultLabel = 'NCU CHILDS';
   } else if (norm === 'frozen' || norm === 'freeze' || norm === 'ice') {
     cls = 'is-frozen';
     iconSvg = Icon('snowflake', { size: 12 });
@@ -1110,11 +1110,11 @@ export function FeeMonthCell({ monthCell, curYr, monthlyFee = 4500 }) {
           : 'is-preenroll';
 
   const chipStatus = isPaid ? 'Paid' : isFree ? 'Free' : isFrozen ? 'Frozen' : isDue ? 'Due' : 'Neutral';
-  const chipLabel = isPaid ? 'Paid' : isFree ? 'Free' : isFrozen ? 'Frozen' : isDue ? 'Due' : (isFuture ? 'Upcoming' : 'Not enrolled');
+  const chipLabel = isPaid ? 'Paid' : isFree ? 'NCU CHILDS' : isFrozen ? 'Frozen' : isDue ? 'Due' : (isFuture ? 'Upcoming' : 'Not enrolled');
   const amountText = isPaid
     ? formatCompactRs(fp?.amount || monthlyFee)
     : isFree
-      ? 'Waived (Rs. 0)'
+      ? 'NCU CHILDS (Rs. 0)'
       : isFrozen
         ? 'Ice · Frozen (Rs. 0)'
         : isDue
@@ -1144,7 +1144,7 @@ export function FeeMonthCell({ monthCell, curYr, monthlyFee = 4500 }) {
 }
 
 export function FeeTracker({ monthCells, enrolledLabel = '', curYr, monthlyFee = 4500, paidCount, freeCount, frozenCount = 0, dueCount, totalPaidAmount }) {
-  const parts = [`${paidCount} paid`, `${freeCount} free`];
+  const parts = [`${paidCount} paid`, `${freeCount} NCU CHILDS`];
   if (frozenCount > 0) parts.push(`${frozenCount} frozen`);
   parts.push(`${dueCount} due`, formatCompactRs(totalPaidAmount));
   const summaryText = parts.join(' · ');
@@ -1153,7 +1153,7 @@ export function FeeTracker({ monthCells, enrolledLabel = '', curYr, monthlyFee =
       <div class="sp-card-header">
         <div class="sp-card-title-group">
           <h3 class="sp-section-title">${Icon('calendar', { size: 18 })}<span>Monthly Fee Tracker${enrolledLabel ? ` (Joined ${escapeHtml(enrolledLabel)})` : ` (${curYr})`}</span></h3>
-          <p class="sp-caption">Showing joined month onward (${monthCells.length} ${monthCells.length === 1 ? 'month' : 'months'}). Click any month to mark Paid, Free, Due, or Freeze (Ice) / Unfreeze.</p>
+          <p class="sp-caption">Showing joined month onward (${monthCells.length} ${monthCells.length === 1 ? 'month' : 'months'}). Click any month to mark Paid, NCU CHILDS, Due, or Freeze (Ice) / Unfreeze.</p>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <button type="button" id="sp-add-prev-month-btn" class="sp-btn sp-btn-sm">
@@ -1197,7 +1197,7 @@ export function renderFeeMonthPopoverHtml({ monthLabel, monthShort, curYr, curre
                 ${Icon('sun', { size: 13 })}<span>Unfreeze Now</span>
               </button>
             </div>
-            <p class="sp-caption" style="color:inherit;opacity:0.9;">This month is frozen (student was absent, excluded from dues). Click Unfreeze or select Paid / Free below.</p>
+            <p class="sp-caption" style="color:inherit;opacity:0.9;">This month is frozen (student was absent, excluded from dues). Click Unfreeze or select Paid / NCU CHILDS below.</p>
           </div>
         ` : ''}
 
@@ -1225,7 +1225,7 @@ export function renderFeeMonthPopoverHtml({ monthLabel, monthShort, curYr, curre
           <div class="sp-status-choice-grid" role="radiogroup" aria-label="Monthly fee status">
             ${[
               { val: 'Paid', label: 'Paid', icon: 'check-circle' },
-              { val: 'Free', label: 'Free', icon: 'sparkles' },
+              { val: 'Free', label: 'NCU CHILDS', icon: 'sparkles' },
               { val: 'Frozen', label: 'Freeze (Ice)', icon: 'snowflake' },
               { val: 'Due', label: isCurrentlyFrozen ? 'Unfreeze (Due)' : 'Due', icon: 'alert-circle' }
             ].map(opt => `
@@ -1283,7 +1283,7 @@ export function renderAddPreviousMonthModalHtml({ studentName, defaultMonthVal, 
             <select id="sp-prev-month-status" class="sp-input">
               <option value="Due" selected>Due (Unpaid)</option>
               <option value="Paid">Paid (Generate Invoice)</option>
-              <option value="Free">Free / Waiver</option>
+              <option value="Free">NCU CHILDS</option>
               <option value="Frozen">Frozen (Ice — Absent Month)</option>
             </select>
           </div>

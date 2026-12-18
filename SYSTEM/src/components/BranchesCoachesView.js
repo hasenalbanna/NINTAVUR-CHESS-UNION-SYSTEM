@@ -979,8 +979,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                 <button type="button" id="att-stu-search-clear" title="Clear search" aria-label="Clear player search" style="display:${branchStudentSearch ? 'inline-flex' : 'none'};position:absolute;right:6px;top:50%;transform:translateY(-50%);border:none;background:transparent;color:var(--ds-text-muted);cursor:pointer;padding:4px;">${Icon('x', { size: 13 })}</button>
               </div>
               <select id="att-stu-fee-filter" class="ds-select" aria-label="Filter players by fee status" style="height:34px;width:auto;min-width:145px;font-size:12px;">
-                <option value="ALL" ${branchFeeFilter === 'ALL' ? 'selected' : ''}>All (Paid / Free / Frozen / Due)</option>
-                <option value="Free" ${branchFeeFilter === 'Free' ? 'selected' : ''}>Free Studying Only</option>
+                <option value="ALL" ${branchFeeFilter === 'ALL' ? 'selected' : ''}>All (Paid / NCU CHILDS / Frozen / Due)</option>
+                <option value="Free" ${branchFeeFilter === 'Free' ? 'selected' : ''}>NCU CHILDS Only</option>
                 <option value="Paid" ${branchFeeFilter === 'Paid' ? 'selected' : ''}>Paid Only</option>
                 <option value="Frozen" ${branchFeeFilter === 'Frozen' ? 'selected' : ''}>Frozen (Ice) Only</option>
                 <option value="Due" ${branchFeeFilter === 'Due' ? 'selected' : ''}>Due / Unpaid Only</option>
@@ -989,7 +989,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                 <option value="DEFAULT" ${branchStudentSort === 'DEFAULT' ? 'selected' : ''}>Sort: Default Order</option>
                 <option value="MONEY_DESC" ${branchStudentSort === 'MONEY_DESC' ? 'selected' : ''}>Money: High → Low</option>
                 <option value="MONEY_ASC" ${branchStudentSort === 'MONEY_ASC' ? 'selected' : ''}>Money: Low → High</option>
-                <option value="FREE_FIRST" ${branchStudentSort === 'FREE_FIRST' ? 'selected' : ''}>Free Studying First</option>
+                <option value="FREE_FIRST" ${branchStudentSort === 'FREE_FIRST' ? 'selected' : ''}>NCU CHILDS First</option>
                 <option value="PAID_FIRST" ${branchStudentSort === 'PAID_FIRST' ? 'selected' : ''}>Paid Students First</option>
                 <option value="DUE_FIRST" ${branchStudentSort === 'DUE_FIRST' ? 'selected' : ''}>Due Students First</option>
                 <option value="NAME_ASC" ${branchStudentSort === 'NAME_ASC' ? 'selected' : ''}>Name (A → Z)</option>
@@ -1101,8 +1101,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                         <td>
                           <div class="att-fee-cell-inner" style="display:flex;flex-direction:column;gap:3px;align-items:flex-start;">
                             <div style="display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap;">
-                              <button type="button" class="att-fee-toggle-btn" data-stu="${escapeHtml(stu.id)}" title="${isFeeFree ? 'Marked Free / Fee Waiver — Click to edit' : isFeeFrozen ? 'Frozen (Ice — Absent month) — Click to unfreeze or edit' : isFeeDue ? `Monthly fee Rs. ${feeAmt.toLocaleString()} Due — Click to enter payment details & generate invoice` : `Paid${stu.lastFeePaidDate ? ' on ' + new Date(stu.lastFeePaidDate).toLocaleString() : ''} — Click to view details or edit`}" style="padding:3px 9px;border-radius:99px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid ${isFeeFree ? '#8b5cf6' : isFeeFrozen ? '#38bdf8' : isFeeDue ? '#ef4444' : '#10b981'};background:${isFeeFree ? 'rgba(139,92,246,0.14)' : isFeeFrozen ? 'linear-gradient(135deg, rgba(14,116,144,0.22), rgba(56,189,248,0.16))' : isFeeDue ? 'rgba(239,68,68,0.12)' : '#10b981'};color:${isFeeFree ? '#7c3aed' : isFeeFrozen ? '#0284c7' : isFeeDue ? '#dc2626' : '#ffffff'};white-space:nowrap;display:inline-flex;align-items:center;gap:4px;">
-                                ${isFeeFree ? 'Free' : isFeeFrozen ? `${Icon('snowflake', { size: 11 })}<span>Frozen</span>` : isFeeDue ? '<span class="att-lbl-full">Due · Pay</span><span class="att-lbl-short">Due</span>' : 'Paid'}
+                              <button type="button" class="att-fee-toggle-btn" data-stu="${escapeHtml(stu.id)}" title="${isFeeFree ? 'Marked NCU CHILDS — Click to edit' : isFeeFrozen ? 'Frozen (Ice — Absent month) — Click to unfreeze or edit' : isFeeDue ? `Monthly fee Rs. ${feeAmt.toLocaleString()} Due — Click to enter payment details & generate invoice` : `Paid${stu.lastFeePaidDate ? ' on ' + new Date(stu.lastFeePaidDate).toLocaleString() : ''} — Click to view details or edit`}" style="padding:3px 9px;border-radius:99px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid ${isFeeFree ? '#8b5cf6' : isFeeFrozen ? '#38bdf8' : isFeeDue ? '#ef4444' : '#10b981'};background:${isFeeFree ? 'rgba(139,92,246,0.14)' : isFeeFrozen ? 'linear-gradient(135deg, rgba(14,116,144,0.22), rgba(56,189,248,0.16))' : isFeeDue ? 'rgba(239,68,68,0.12)' : '#10b981'};color:${isFeeFree ? '#7c3aed' : isFeeFrozen ? '#0284c7' : isFeeDue ? '#dc2626' : '#ffffff'};white-space:nowrap;display:inline-flex;align-items:center;gap:4px;">
+                                ${isFeeFree ? 'NCU CHILDS' : isFeeFrozen ? `${Icon('snowflake', { size: 11 })}<span>Frozen</span>` : isFeeDue ? '<span class="att-lbl-full">Due · Pay</span><span class="att-lbl-short">Due</span>' : 'Paid'}
                               </button>
                               <span class="ds-num" style="font-size:10.5px;font-weight:700;color:${isFeeFree ? '#7c3aed' : isFeeFrozen ? '#0284c7' : isFeeDue ? '#dc2626' : '#059669'};white-space:nowrap;">${(isFeeFree || isFeeFrozen) ? 'Rs. 0' : `Rs. ${feeAmt.toLocaleString()}`}</span>
                               <button type="button" class="att-fee-print-btn ds-btn ds-btn-secondary ds-btn-sm" data-stu="${escapeHtml(stu.id)}" title="Print / View Fee Invoice" style="padding:3px 7px;height:24px;font-size:10.5px;">
@@ -1116,7 +1116,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                                 const bg = entry.isPaid ? 'rgba(16,185,129,0.14)' : entry.isFree ? 'rgba(139,92,246,0.14)' : entry.isFrozen ? 'rgba(14,165,233,0.18)' : 'rgba(239,68,68,0.12)';
                                 const fg = entry.isPaid ? '#059669' : entry.isFree ? '#7c3aed' : entry.isFrozen ? '#0284c7' : '#dc2626';
                                 const bdr = entry.isFrozen ? 'border:1px solid rgba(125,211,252,0.65);' : '';
-                                return `<span title="${escapeHtml(`${entry.monthLabel}: ${entry.status}`)}" style="font-size:9px;font-weight:700;padding:1px 5px;border-radius:4px;background:${bg};color:${fg};${bdr}display:inline-flex;align-items:center;gap:2px;">${entry.isFrozen ? Icon('snowflake', { size: 8 }) : ''}${escapeHtml(entry.monthShort)}</span>`;
+                                return `<span title="${escapeHtml(`${entry.monthLabel}: ${entry.status === 'Free' ? 'NCU CHILDS' : entry.status}`)}" style="font-size:9px;font-weight:700;padding:1px 5px;border-radius:4px;background:${bg};color:${fg};${bdr}display:inline-flex;align-items:center;gap:2px;">${entry.isFrozen ? Icon('snowflake', { size: 8 }) : ''}${escapeHtml(entry.monthShort)}</span>`;
                               });
                               return `<div class="att-fee-extra" style="display:flex;gap:2px;flex-wrap:wrap;margin-top:2px;">${chips.join('')}</div>`;
                             })()}
@@ -1290,7 +1290,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               ['Fees', 'Monthly Fee Paid / Due Status', 'Live'],
               ['Fees', 'Unpaid Months Counter per Student', 'Live'],
               ['Fees', 'Total Unpaid Months Branch Audit', 'Live'],
-              ['Fees', 'Admin Free / Scholarship Waiver', 'Action'],
+              ['Fees', 'Admin NCU CHILDS Designation', 'Action'],
               ['Fees', 'Exact Payment Date & Time Stamp', 'Live'],
               ['Fees', 'Auto-Generated Official A4 Invoice', 'Action'],
               ['Fees', 'StudentName_InvoiceNo PDF Export', 'Action'],
@@ -3211,7 +3211,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             <div style="padding:10px 12px;border-radius:10px;background:${isFrozen ? 'linear-gradient(135deg, rgba(14,116,144,0.22), rgba(56,189,248,0.12))' : isPaid ? 'var(--ds-success-bg)' : 'var(--ds-danger-bg)'};border:1px solid ${isFrozen ? '#7dd3fc' : isPaid ? 'var(--ds-success-border)' : 'var(--ds-danger-border)'};display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
               <div>
                 <div style="font-size:12px;font-weight:800;color:${isFrozen ? '#0284c7' : isPaid ? 'var(--ds-success)' : 'var(--ds-danger)'};display:flex;align-items:center;gap:5px;">
-                  ${isFrozen ? Icon('snowflake', { size: 13 }) : ''}<span>Status: ${isFrozen ? 'FROZEN (ICE — ABSENT MONTH)' : isPaid ? (stu.feeStatus === 'Free' ? 'FREE (WAIVER)' : 'PAID') : 'DUE / PENDING'}</span>
+                  ${isFrozen ? Icon('snowflake', { size: 13 }) : ''}<span>Status: ${isFrozen ? 'FROZEN (ICE — ABSENT MONTH)' : isPaid ? (stu.feeStatus === 'Free' ? 'NCU CHILDS' : 'PAID') : 'DUE / PENDING'}</span>
                 </div>
                 <div class="ds-caption">${isFrozen ? 'Student did not attend this month (excluded from unpaid dues).' : isPaid ? `Paid on: <b>${escapeHtml(lastPaidText)}</b>` : 'No payment recorded for current period.'}</div>
               </div>
@@ -3252,7 +3252,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           <div style="padding:14px 20px;border-top:1px solid var(--ds-border);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               ${isPaid ? `<button type="button" id="mfee-mark-due-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="color:var(--ds-danger);border-color:var(--ds-danger-border);">Mark as Due</button>` : ''}
-              <button type="button" id="mfee-mark-free-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="color:#7c3aed;border-color:rgba(139,92,246,0.4);">Mark Free</button>
+              <button type="button" id="mfee-mark-free-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="color:#7c3aed;border-color:rgba(139,92,246,0.4);">Mark NCU CHILDS</button>
               ${isFrozen
                 ? `<button type="button" id="mfee-unfreeze-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="color:#0284c7;border-color:#7dd3fc;">${Icon('sun', { size: 13 })}<span>Unfreeze (Due)</span></button>`
                 : `<button type="button" id="mfee-freeze-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="color:#0284c7;border-color:#7dd3fc;">${Icon('snowflake', { size: 13 })}<span>Freeze Month (Ice)</span></button>`
@@ -3319,10 +3319,10 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
 
       modal.querySelector('#mfee-mark-free-btn')?.addEventListener('click', () => {
         const monthVal = modal.querySelector('#mfee-month')?.value || defaultMonth;
-        const noteVal = modal.querySelector('#mfee-note')?.value?.trim() || `Marked Free by Admin (${monthVal})`;
+        const noteVal = modal.querySelector('#mfee-note')?.value?.trim() || `Marked NCU CHILDS by Admin (${monthVal})`;
         store.setStudentMonthlyFeeStatus(stu.id, 'Free', { month: monthVal, note: noteVal });
         close();
-        showToast(`Marked ${stu.name} as Free (Fee Waiver) for ${monthVal}.`, 'success');
+        showToast(`Marked ${stu.name} as NCU CHILDS for ${monthVal}.`, 'success');
         renderBranchesCoachesView(container);
       });
 

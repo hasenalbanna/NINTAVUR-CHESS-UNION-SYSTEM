@@ -872,7 +872,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                   </div>
                   <div class="ui-feature-foot">
                     <div class="ui-feature-caption">
-                      <span>${paidMoCount} Paid · ${freeMoCount} Free · ${dueMoCount} Due</span>
+                      <span>${paidMoCount} Paid · ${freeMoCount} NCU CHILDS · ${dueMoCount} Due</span>
                       ${frozenMoCount > 0 ? `<span>${frozenMoCount} Frozen</span>` : `<span>${totalElapsedMo} mos tracked</span>`}
                     </div>
                     <div class="ui-feature-bar">
@@ -1759,7 +1759,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
               const isDue = !isFree && !isFrozen && hasFeesDue(s, orders);
               const tagBg = isFree ? '#7c3aed' : isFrozen ? '#0284c7' : isDue ? '#dc2626' : '#16a34a';
               const tagCol = '#ffffff';
-              const tagTxt = isFree ? 'Free' : isFrozen ? 'Frozen' : isDue ? 'Due' : 'Paid';
+              const tagTxt = isFree ? 'NCU CHILDS' : isFrozen ? 'Frozen' : isDue ? 'Due' : 'Paid';
               const canQuickFee = !isCoachView && !isStudentReadOnlyMode && (canManageStudents || canBillStudents);
               return `
                 <article class="stu-m-card stu-row-card" data-id="${escapeHtml(s.id)}" role="button" tabindex="0" aria-label="Open ${escapeHtml(s.name)} profile">
@@ -1882,7 +1882,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
           <option value="ALL" ${filterStatus === 'ALL' ? 'selected' : ''}>All status</option>
           ${!isCoachView ? `
             <option value="paid" ${filterStatus === 'paid' ? 'selected' : ''}>Paid Only</option>
-            <option value="free" ${filterStatus === 'free' ? 'selected' : ''}>Free Studying</option>
+            <option value="free" ${filterStatus === 'free' ? 'selected' : ''}>NCU CHILDS</option>
             <option value="frozen" ${filterStatus === 'frozen' ? 'selected' : ''}>Frozen (Ice)</option>
             <option value="fees_due" ${filterStatus === 'fees_due' ? 'selected' : ''}>Fees due</option>
           ` : ''}
@@ -1895,7 +1895,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
           ${!isCoachView ? `
             <option value="MONEY_DESC" ${sortBy === 'MONEY_DESC' ? 'selected' : ''}>Money: High → Low</option>
             <option value="MONEY_ASC" ${sortBy === 'MONEY_ASC' ? 'selected' : ''}>Money: Low → High</option>
-            <option value="FREE_FIRST" ${sortBy === 'FREE_FIRST' ? 'selected' : ''}>Free Studying First</option>
+            <option value="FREE_FIRST" ${sortBy === 'FREE_FIRST' ? 'selected' : ''}>NCU CHILDS First</option>
             <option value="PAID_FIRST" ${sortBy === 'PAID_FIRST' ? 'selected' : ''}>Paid Students First</option>
             <option value="DUE_FIRST" ${sortBy === 'DUE_FIRST' ? 'selected' : ''}>Fees Due First</option>
           ` : ''}
@@ -1956,7 +1956,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                   <div class="ds-caption">Branch: <b style="color:var(--ds-text);">${escapeHtml(s.branchName || '-')}</b></div>
                   <div class="ds-caption">Attendance: <b style="color:${att.color};">${stuM.total > 0 ? `${att.val}% (${stuM.monthHours}h mo)` : `0% (${stuM.dailyHours}h/d)`}</b></div>
                   ${!isCoachView ? `
-                    <div class="ds-caption">Fee Status: <b style="color:${s.feeStatus === 'Free' ? '#7c3aed' : s.feeStatus === 'Frozen' ? '#0284c7' : hasFeesDue(s, orders) ? '#dc2626' : '#059669'};">${s.feeStatus === 'Free' ? 'Free Studying' : s.feeStatus === 'Frozen' ? 'Frozen (Ice)' : hasFeesDue(s, orders) ? 'Due' : 'Paid'}</b></div>
+                    <div class="ds-caption">Fee Status: <b style="color:${s.feeStatus === 'Free' ? '#7c3aed' : s.feeStatus === 'Frozen' ? '#0284c7' : hasFeesDue(s, orders) ? '#dc2626' : '#059669'};">${s.feeStatus === 'Free' ? 'NCU CHILDS' : s.feeStatus === 'Frozen' ? 'Frozen (Ice)' : hasFeesDue(s, orders) ? 'Due' : 'Paid'}</b></div>
                     <div class="ds-caption">Monthly Fee: <b class="ds-num">${(s.feeStatus === 'Free' || s.feeStatus === 'Frozen') ? 'Rs. 0' : formatCompactRs(Number(s.monthlyFee) || 4500)}</b></div>
                   ` : `
                     <div class="ds-caption">Present / Total: <b class="ds-num">${stuM.present}/${stuM.total}</b></div>
@@ -2053,7 +2053,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                         const isDue = !isFree && !isFrozen && hasFeesDue(s, orders);
                         const pillBg = isFree ? '#7c3aed' : isFrozen ? '#0284c7' : isDue ? '#dc2626' : '#16a34a';
                         const pillIcon = isFree ? '★' : isFrozen ? '❄' : isDue ? '⏱' : '✓';
-                        const pillLbl = isFree ? 'Free' : isFrozen ? 'Frozen' : isDue ? 'Due' : 'Paid';
+                        const pillLbl = isFree ? 'NCU CHILDS' : isFrozen ? 'Frozen' : isDue ? 'Due' : 'Paid';
                         const feeAmtTxt = (isFree || isFrozen) ? 'Rs. 0' : formatCompactRs(Number(s.monthlyFee) || 4500);
                         const canQuickFee = !isStudentReadOnlyMode && (canManageStudents || canBillStudents);
                         return `
@@ -2774,7 +2774,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
               <option value="ALL" ${filterStatus === 'ALL' ? 'selected' : ''}>All status</option>
               ${!isCoachView ? `
                 <option value="paid" ${filterStatus === 'paid' ? 'selected' : ''}>Paid Only</option>
-                <option value="free" ${filterStatus === 'free' ? 'selected' : ''}>Free Studying</option>
+                <option value="free" ${filterStatus === 'free' ? 'selected' : ''}>NCU CHILDS</option>
                 <option value="frozen" ${filterStatus === 'frozen' ? 'selected' : ''}>Frozen (Ice)</option>
                 <option value="fees_due" ${filterStatus === 'fees_due' ? 'selected' : ''}>Fees due</option>
               ` : ''}
@@ -2789,7 +2789,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
               ${!isCoachView ? `
                 <option value="MONEY_DESC" ${sortBy === 'MONEY_DESC' ? 'selected' : ''}>Money: High → Low</option>
                 <option value="MONEY_ASC" ${sortBy === 'MONEY_ASC' ? 'selected' : ''}>Money: Low → High</option>
-                <option value="FREE_FIRST" ${sortBy === 'FREE_FIRST' ? 'selected' : ''}>Free Studying First</option>
+                <option value="FREE_FIRST" ${sortBy === 'FREE_FIRST' ? 'selected' : ''}>NCU CHILDS First</option>
                 <option value="PAID_FIRST" ${sortBy === 'PAID_FIRST' ? 'selected' : ''}>Paid First</option>
                 <option value="DUE_FIRST" ${sortBy === 'DUE_FIRST' ? 'selected' : ''}>Fees Due First</option>
               ` : ''}
@@ -2966,7 +2966,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
             ${[
               { k: 'Paid', lbl: '✓ Paid', bg: '#16a34a' },
               { k: 'Due', lbl: '⏱ Due', bg: '#dc2626' },
-              { k: 'Free', lbl: '★ Free', bg: '#7c3aed' },
+              { k: 'Free', lbl: '★ NCU CHILDS', bg: '#7c3aed' },
               { k: 'Frozen', lbl: '❄ Ice', bg: '#0284c7' }
             ].map(opt => `
               <button type="button" class="sqf-status-btn" data-st="${opt.k}" style="min-height:38px;border-radius:11px;border:2px solid ${chosenStatus === opt.k ? opt.bg : 'var(--ds-border)'};background:${chosenStatus === opt.k ? opt.bg : 'var(--ds-surface-2)'};color:${chosenStatus === opt.k ? '#ffffff' : 'var(--ds-text)'};font-size:12px;font-weight:800;cursor:pointer;">${opt.lbl}</button>
@@ -3027,7 +3027,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
           cBtn.style.background = colorMap[chosenStatus] || '#16a34a';
           cBtn.style.borderColor = colorMap[chosenStatus] || '#16a34a';
         }
-        if (cLbl) cLbl.textContent = `Confirm ${chosenStatus}`;
+        if (cLbl) cLbl.textContent = `Confirm ${chosenStatus === 'Free' ? 'NCU CHILDS' : chosenStatus}`;
       };
       backdrop.querySelectorAll('.sqf-status-btn').forEach(b => {
         b.addEventListener('click', () => {

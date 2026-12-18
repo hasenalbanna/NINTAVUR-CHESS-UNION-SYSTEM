@@ -330,7 +330,7 @@ export function renderStudentPortalView(container, store, opts = {}) {
                   <span class="ui-status-dot ${isFrozenStatus ? 'ui-status-dot--info' : isPaid ? 'ui-status-dot--success' : 'ui-status-dot--danger'}"></span>
                   <span>Fee status</span>
                 </span>
-                <span class="pp-tri-value">${isFrozenStatus ? 'Frozen' : escapeHtml(curFeeStatus)}</span>
+                <span class="pp-tri-value">${isFrozenStatus ? 'Frozen' : curFeeStatus.toLowerCase() === 'free' ? 'NCU CHILDS' : escapeHtml(curFeeStatus)}</span>
               </div>
             </div>
 
@@ -663,7 +663,7 @@ export function renderStudentPortalView(container, store, opts = {}) {
         { themeClass: 'ncu-tile-sky', icon: 'calendar-check', label: 'Upcoming Classes', value: upcomingSchedules.length, sub: student.batch || 'Regular Batch' },
         { themeClass: 'ncu-tile-indigo', icon: 'check-circle', label: 'Attended', value: realPresentAtt, sub: `${realAttPct}% Attendance Rate` },
         { themeClass: 'ncu-tile-violet', icon: 'clock', label: 'Total Hours', value: `${attMetrics.totalHours}h`, sub: `${attMetrics.monthHours}h This Month` },
-        { themeClass: 'ncu-tile-emerald', icon: isFrozenStatus ? 'snowflake' : 'wallet', label: 'Monthly Fee', value: isFrozenStatus ? 'Frozen (Ice)' : curFeeStatus, sub: `${feeSummary.paidCount} paid · ${feeSummary.dueCount} due` }
+        { themeClass: 'ncu-tile-emerald', icon: isFrozenStatus ? 'snowflake' : 'wallet', label: 'Monthly Fee', value: isFrozenStatus ? 'Frozen (Ice)' : (curFeeStatus.toLowerCase() === 'free' ? 'NCU CHILDS' : curFeeStatus), sub: `${feeSummary.paidCount} paid · ${feeSummary.dueCount} due` }
       ])}</div>`;
     }
   };
@@ -776,10 +776,10 @@ export function renderStudentPortalView(container, store, opts = {}) {
                       ${cell.isFrozen ? Icon('snowflake', { size: 12 }) : ''}
                     </div>
                     <div style="font-size:12px;font-weight:800;margin-top:4px;color:${cell.isFrozen ? '#0284c7' : cell.isPaid ? '#059669' : cell.isFree ? '#7c3aed' : '#dc2626'};">
-                      ${cell.isFrozen ? 'Frozen (Ice)' : escapeHtml(cell.status)}
+                      ${cell.isFrozen ? 'Frozen (Ice)' : cell.isFree ? 'NCU CHILDS' : escapeHtml(cell.status)}
                     </div>
                     <div class="ds-caption ds-num" style="margin-top:2px;">
-                      ${cell.isPaid ? formatCurrency(cell.amount, currency) : cell.isFrozen ? 'Rs. 0 (Ice)' : cell.isFree ? 'Waived (Rs. 0)' : formatCurrency(student.monthlyFee || 4500, currency)}
+                      ${cell.isPaid ? formatCurrency(cell.amount, currency) : cell.isFrozen ? 'Rs. 0 (Ice)' : cell.isFree ? 'NCU CHILDS (Rs. 0)' : formatCurrency(student.monthlyFee || 4500, currency)}
                     </div>
                   </div>
                 `).join('')}
