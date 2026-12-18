@@ -863,6 +863,7 @@ export function renderAttendanceHeatmapCardHtml({
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
               <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:3px;background:var(--ds-surface);border:1px solid var(--ds-border);"></span>No Class</span>
               <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:3px;background:#16a34a;"></span>Present</span>
+              <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:3px;background:#f59e0b;"></span>Half Day</span>
               <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:3px;background:#ef4444;"></span>Absent</span>
               <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:3px;background:linear-gradient(135deg,#16a34a 48%,#ef4444 52%);"></span>Mixed</span>
               <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:3px;background:linear-gradient(135deg,#0284c7,#2563eb);box-shadow:0 0 8px rgba(56,189,248,0.85);"></span>Upcoming</span>
@@ -897,13 +898,15 @@ export function bindHeatmapReadout(container) {
     }
     if (Array.isArray(sessions) && sessions.length > 0) {
       const presCnt = sessions.filter(s => s.isPresent).length;
+      const halfCnt = sessions.filter(s => !s.isPresent && (s.isHalf || String(s.status || '').toLowerCase() === 'half day')).length;
       const upCnt = sessions.filter(s => s.isUpcoming).length;
-      const absCnt = Math.max(0, sessions.length - presCnt - upCnt);
+      const absCnt = Math.max(0, sessions.length - presCnt - halfCnt - upCnt);
       readout.innerHTML = `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
           <span style="font-size:12.5px;font-weight:800;color:var(--ds-text);">${escapeHtml(dateLbl)} · ${sessions.length} ${sessions.length === 1 ? 'Class' : 'Classes'}</span>
           <div style="display:flex;gap:5px;flex-wrap:wrap;">
             ${presCnt > 0 ? `<span style="padding:2px 8px;border-radius:999px;background:rgba(22,163,74,0.14);color:#15803d;font-size:10.5px;font-weight:800;">${presCnt} Present</span>` : ''}
+            ${halfCnt > 0 ? `<span style="padding:2px 8px;border-radius:999px;background:rgba(245,158,11,0.16);color:#b45309;font-size:10.5px;font-weight:800;">${halfCnt} Half Day</span>` : ''}
             ${upCnt > 0 ? `<span style="padding:2px 8px;border-radius:999px;background:rgba(2,132,199,0.16);color:#0284c7;font-size:10.5px;font-weight:800;box-shadow:0 0 8px rgba(56,189,248,0.35);">${upCnt} Upcoming</span>` : ''}
             ${absCnt > 0 ? `<span style="padding:2px 8px;border-radius:999px;background:rgba(239,68,68,0.14);color:#dc2626;font-size:10.5px;font-weight:800;">${absCnt} Absent</span>` : ''}
           </div>
@@ -912,11 +915,12 @@ export function bindHeatmapReadout(container) {
           ${sessions.map(s => {
             const isUp = Boolean(s.isUpcoming);
             const isPres = Boolean(s.isPresent);
+            const isHalf = !isPres && Boolean(s.isHalf || String(s.status || '').toLowerCase() === 'half day');
             const isSpec = Boolean(s.isSpecial && isPres);
-            const badgeBg = isUp ? 'rgba(2,132,199,0.16)' : (isSpec ? 'rgba(124,58,237,0.14)' : (isPres ? 'rgba(22,163,74,0.14)' : 'rgba(239,68,68,0.14)'));
-            const badgeFg = isUp ? '#0284c7' : (isSpec ? '#7c3aed' : (isPres ? '#15803d' : '#dc2626'));
-            const badgeTxt = isUp ? 'Upcoming' : (isSpec ? 'Special · Present' : (isPres ? 'Present' : (s.status === 'Not Marked' ? 'Absent / Unmarked' : 'Absent')));
-            const borderCol = isUp ? 'rgba(56,189,248,0.6)' : (isSpec ? 'rgba(124,58,237,0.35)' : (isPres ? 'rgba(22,163,74,0.35)' : 'rgba(239,68,68,0.38)'));
+            const badgeBg = isUp ? 'rgba(2,132,199,0.16)' : (isSpec ? 'rgba(124,58,237,0.14)' : (isPres ? 'rgba(22,163,74,0.14)' : (isHalf ? 'rgba(245,158,11,0.16)' : 'rgba(239,68,68,0.14)')));
+            const badgeFg = isUp ? '#0284c7' : (isSpec ? '#7c3aed' : (isPres ? '#15803d' : (isHalf ? '#b45309' : '#dc2626')));
+            const badgeTxt = isUp ? 'Upcoming' : (isSpec ? 'Special · Present' : (isPres ? 'Present' : (isHalf ? 'Half Day (÷2)' : (s.status === 'Not Marked' ? 'Absent / Unmarked' : 'Absent'))));
+            const borderCol = isUp ? 'rgba(56,189,248,0.6)' : (isSpec ? 'rgba(124,58,237,0.35)' : (isPres ? 'rgba(22,163,74,0.35)' : (isHalf ? 'rgba(245,158,11,0.45)' : 'rgba(239,68,68,0.38)')));
             return `
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 10px;border-radius:8px;background:var(--ds-surface-2);border:1px solid ${borderCol};">
                 <div style="display:flex;flex-direction:column;gap:2px;min-width:0;flex:1;">
