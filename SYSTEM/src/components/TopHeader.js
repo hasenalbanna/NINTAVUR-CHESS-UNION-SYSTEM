@@ -1,11 +1,7 @@
 // ==========================================================================
 // TECH TRIBE SOLUTIONS / EVENTS / TOURS - DYNAMIC MULTI-SYSTEM TOP HEADER
 // ==========================================================================
-import { openRecycleBinModal } from './RecycleBinModal.js';
 import { PREMIUM_ICONS } from '../utils/premiumIcons.js';
-import { openChangePasswordModal } from './ChangePasswordModal.js';
-import { openUserSessionHistoryModal } from './UserSessionHistoryModal.js';
-import { SYSTEMS_META } from './PortalHubView.js';
 import { openCommandPalette, Icon } from '../utils/uiSystem.js';
 import { bindAdminNameRequestsHandlers } from '../utils/profileSelfService.js';
 
@@ -714,10 +710,13 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
 
   // Online Team Members inside Popover -> open session history modal
   container.querySelectorAll('.header-online-user-item').forEach(item => {
-    item.onclick = (e) => {
+    item.onclick = async (e) => {
       e.stopPropagation();
       const email = item.getAttribute('data-user-email');
-      if (email) openUserSessionHistoryModal(store, email);
+      if (email) {
+        const m = await import('./UserSessionHistoryModal.js');
+        m.openUserSessionHistoryModal(store, email);
+      }
     };
   });
 
@@ -747,9 +746,10 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
   // Change Password Modal from Dropdown
   const changePwdBtn = container.querySelector('#user-menu-change-pwd-btn');
   if (changePwdBtn && store) {
-    changePwdBtn.onclick = () => {
+    changePwdBtn.onclick = async () => {
       if (userDropdown) userDropdown.style.display = 'none';
-      openChangePasswordModal(store, onRefreshView);
+      const m = await import('./ChangePasswordModal.js');
+      m.openChangePasswordModal(store, onRefreshView);
     };
   }
 
@@ -798,8 +798,9 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
 
   const binBtn = container.querySelector('#header-recycle-bin-btn');
   if (binBtn && store) {
-    binBtn.onclick = () => {
-      openRecycleBinModal(store, onRefreshView);
+    binBtn.onclick = async () => {
+      const m = await import('./RecycleBinModal.js');
+      m.openRecycleBinModal(store, onRefreshView);
     };
   }
 

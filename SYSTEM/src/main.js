@@ -183,35 +183,29 @@ function unmountDashboard3D() {
 
 let _preloadStarted = false;
 function scheduleBackgroundPreload(curStore) {
-  if (_preloadStarted) return;
+  if (_preloadStarted || !curStore?.currentUser) return;
   _preloadStarted = true;
   const run = () => {
     const isStu = curStore?.isStudent?.();
     const isCoa = curStore?.isCoach?.();
-    const queue = isStu
-      ? ['student_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat']
-      : isCoa
-        ? ['coach_portal', 'ncu_coaches', 'ncu_shopping', 'feedback_chat']
-        : ['dashboard', 'customers', 'branches_coaches', 'feedback_chat', 'activity_monitor', 'shop_pos', 'purchase_history', 'tournaments', 'payments', 'quotations', 'inventory', 'settings', 'analytics', 'reports'];
+    // Prefetch ONLY the 2 lightweight immediate portal tabs after main UI settles (never download Three.js or MapLibre in background)
+    const queue = (isStu || isCoa)
+      ? ['ncu_coaches', 'ncu_shopping']
+      : ['customers'];
     let i = 0;
     const step = () => {
       if (i >= queue.length) return;
       const key = queue[i++];
       getViewMod(key)
-        .then((m) => {
-          if (key === 'dashboard' && typeof m?.preloadCampus3D === 'function') {
-            m.preloadCampus3D();
-          }
-        })
         .catch(() => {})
-        .finally(() => setTimeout(step, 40));
+        .finally(() => setTimeout(step, 350));
     };
     step();
   };
   if (typeof requestIdleCallback === 'function') {
-    requestIdleCallback(run, { timeout: 600 });
+    requestIdleCallback(run, { timeout: 2200 });
   } else {
-    setTimeout(run, 120);
+    setTimeout(run, 1200);
   }
 }
 
@@ -603,7 +597,12 @@ async function initApp() {
       if (ls === 'verifying' || ls === 'unlinked') return;
       store.syncFeedbackFromCloud?.().catch(() => {});
     };
-    setInterval(pollFeedback, 8000);
+    setInterval(() => {
+      if (activeTab === 'feedback_chat') pollFeedback();
+    }, 8000);
+    setInterval(() => {
+      if (activeTab !== 'feedback_chat') pollFeedback();
+    }, 22000);
     window.addEventListener('focus', pollFeedback);
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {

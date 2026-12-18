@@ -441,7 +441,8 @@ export function renderLoginView(container, store, onLoginSuccess, onBackToHub) {
       renderLoginView(container, store, onLoginSuccess, onBackToHub);
       const cfRes = await cloudflareGoogleLogin(credential);
       const loggedUser = store.loginGoogleUser({ ...(cfRes?.user || {}), authProvider: 'google_d1' });
-      if (store.refreshCloudBootstrap) {
+      const hasWarmCache = store.profileLinked === true || (!store.isStudent?.() && !store.isCoach?.() && (store.branches?.length > 0 || store.customers?.length > 0));
+      if (!hasWarmCache && store.refreshCloudBootstrap) {
         await store.refreshCloudBootstrap().catch(() => {});
       }
       isSubmitting = false;
@@ -530,7 +531,8 @@ export function renderLoginView(container, store, onLoginSuccess, onBackToHub) {
             const cfRes = await cloudflareLogin(email, password);
             if (cfRes?.user) {
               loggedUser = store.loginGoogleUser({ ...cfRes.user, authProvider: 'cloudflare' });
-              if (store.refreshCloudBootstrap) {
+              const hasWarmCache = store.profileLinked === true || (!store.isStudent?.() && !store.isCoach?.() && (store.branches?.length > 0 || store.customers?.length > 0));
+              if (!hasWarmCache && store.refreshCloudBootstrap) {
                 await store.refreshCloudBootstrap().catch(() => {});
               }
             }

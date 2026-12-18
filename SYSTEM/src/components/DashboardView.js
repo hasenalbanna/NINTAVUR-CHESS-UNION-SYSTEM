@@ -1,8 +1,4 @@
 import { formatCurrency } from '../utils/helpers.js';
-import { openReportModal, generateStockValuationReportHtml } from '../utils/printHelper.js';
-import { openRecycleBinModal } from './RecycleBinModal.js';
-import { openInvoiceModal } from './InvoiceModal.js';
-import { openUserSessionHistoryModal } from './UserSessionHistoryModal.js';
 import { PRO_CHESS_108_FEATURES, calculateFideEloChange } from '../utils/chessAcademyEngine.js';
 import { Icon } from '../utils/uiSystem.js';
 import { mountClassScheduleCalendar } from './ClassScheduleCalendar.js';
@@ -962,7 +958,12 @@ export function renderDashboard(container, store, onNavigate) {
   if (heroPosBtn) heroPosBtn.onclick = () => onNavigate('shop_pos');
 
   const teamPill = container.querySelector('#NCU-team-pill');
-  if (teamPill) teamPill.onclick = () => openUserSessionHistoryModal(store);
+  if (teamPill) {
+    teamPill.onclick = async () => {
+      const m = await import('./UserSessionHistoryModal.js');
+      m.openUserSessionHistoryModal(store);
+    };
+  }
 
   const updateUsageCard = () => {
     const res = renderTallBarsHtml(barChartMode, selectedYear);
@@ -1004,10 +1005,13 @@ export function renderDashboard(container, store, onNavigate) {
   });
 
   container.querySelectorAll('.NCU-order-row').forEach(row => {
-    row.onclick = () => {
+    row.onclick = async () => {
       const id = row.getAttribute('data-order-id');
       const ord = orders.find(o => o.id === id);
-      if (ord) openInvoiceModal(ord, store);
+      if (ord) {
+        const m = await import('./InvoiceModal.js');
+        m.openInvoiceModal(ord, store);
+      }
     };
   });
 
@@ -1020,15 +1024,19 @@ export function renderDashboard(container, store, onNavigate) {
 
   const qaPrint = container.querySelector('#NCU-qa-print-btn');
   if (qaPrint) {
-    qaPrint.onclick = () => {
-      const html = generateStockValuationReportHtml(store);
-      openReportModal('Academy & Inventory Valuation Audit', html, 'NCU-Valuation-Audit');
+    qaPrint.onclick = async () => {
+      const m = await import('../utils/printHelper.js');
+      const html = m.generateStockValuationReportHtml(store);
+      m.openReportModal('Academy & Inventory Valuation Audit', html, 'NCU-Valuation-Audit');
     };
   }
 
   const qaBin = container.querySelector('#NCU-qa-bin-btn');
   if (qaBin) {
-    qaBin.onclick = () => openRecycleBinModal(store, () => renderDashboard(container, store, onNavigate));
+    qaBin.onclick = async () => {
+      const m = await import('./RecycleBinModal.js');
+      m.openRecycleBinModal(store, () => renderDashboard(container, store, onNavigate));
+    };
   }
 
   const toggleEloBtn = container.querySelector('#NCU-toggle-elo-btn');
@@ -1070,20 +1078,28 @@ export function renderDashboard(container, store, onNavigate) {
   const calHost = container.querySelector('#NCU-class-calendar-root');
   if (calHost) mountClassScheduleCalendar(calHost, store, onNavigate);
 
-  // Mount Interactive 3D Academy Campus
+  // Mount Interactive 3D Academy Campus after initial paint so dashboard KPIs appear instantaneously
   try {
     if (_campus3DTeardown) { _campus3DTeardown(); _campus3DTeardown = null; }
     if (_warehouse3DTeardown) { try { _warehouse3DTeardown(); } catch (_) {} _warehouse3DTeardown = null; }
     const campusRoot = container.querySelector('#campus3d-root');
     if (campusRoot) {
-      if (_campus3dMod && typeof _campus3dMod.mountCampus3D === 'function') {
-        _campus3DTeardown = _campus3dMod.mountCampus3D(campusRoot, store, onNavigate);
+      const startCampus = () => {
+        if (!campusRoot.isConnected) return;
+        if (_campus3dMod && typeof _campus3dMod.mountCampus3D === 'function') {
+          _campus3DTeardown = _campus3dMod.mountCampus3D(campusRoot, store, onNavigate);
+        } else {
+          preloadCampus3D().then((m) => {
+            if (!m || !campusRoot.isConnected) return;
+            if (_campus3DTeardown) { try { _campus3DTeardown(); } catch (_) {} }
+            _campus3DTeardown = m.mountCampus3D(campusRoot, store, onNavigate);
+          });
+        }
+      };
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => setTimeout(startCampus, 60));
       } else {
-        preloadCampus3D().then((m) => {
-          if (!m || !campusRoot.isConnected) return;
-          if (_campus3DTeardown) { try { _campus3DTeardown(); } catch (_) {} }
-          _campus3DTeardown = m.mountCampus3D(campusRoot, store, onNavigate);
-        });
+        setTimeout(startCampus, 60);
       }
     }
   } catch (err) {

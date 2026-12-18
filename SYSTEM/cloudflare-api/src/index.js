@@ -903,16 +903,34 @@ export default {
       }
 
       if (path === '/api/sync/bootstrap' && request.method === 'GET') {
-        const { results: recRows } = await env.DB.prepare('SELECT collection, id, data, updated_at, deleted FROM records WHERE deleted = 0').all();
-        const { results: kvRows } = await env.DB.prepare('SELECT key, value FROM kv_settings').all();
+        const isBranchAdminReq = authUser.role === 'branch_admin' || (authUser.role !== 'admin' && Array.isArray(authUser.allowedBranchIds) && authUser.allowedBranchIds.length > 0);
+        const roleCols = authUser.role === 'student'
+          ? ['customers', 'orders', 'payments', 'classSchedules', 'attendanceSessions', 'branches', 'coaches', 'tournaments', 'profileChangeRequests', 'feedbackMessages', 'products', 'categories']
+          : authUser.role === 'coach'
+            ? ['coaches', 'customers', 'branches', 'classSchedules', 'attendanceSessions', 'coachAttendanceLogs', 'coachPayments', 'profileChangeRequests', 'feedbackMessages', 'products', 'categories', 'tournaments']
+            : isBranchAdminReq
+              ? ['branches', 'coaches', 'customers', 'classSchedules', 'attendanceSessions', 'coachAttendanceLogs', 'coachPayments', 'orders', 'payments', 'quotations', 'tournaments', 'products', 'categories', 'feedbackMessages', 'profileChangeRequests']
+              : null;
+
+        const recQuery = roleCols
+          ? env.DB.prepare(`SELECT collection, id, data, updated_at, deleted FROM records WHERE deleted = 0 AND collection IN (${roleCols.map(() => '?').join(',')})`).bind(...roleCols)
+          : env.DB.prepare('SELECT collection, id, data, updated_at, deleted FROM records WHERE deleted = 0');
+
+        const kvQuery = env.DB.prepare("SELECT key, value FROM kv_settings WHERE key NOT IN ('_bootstrap_done', 'ncu_history_doc') AND key NOT LIKE 'fide_cache_%'");
+
+        const [{ results: recRows }, { results: kvRows }] = await Promise.all([recQuery.all(), kvQuery.all()]);
         const collections = {};
         (recRows || []).forEach(r => {
           if (!collections[r.collection]) collections[r.collection] = [];
           try { collections[r.collection].push(JSON.parse(r.data)); } catch (_) {}
         });
+        if (Array.isArray(collections.auditLogs) && collections.auditLogs.length > 250) {
+          collections.auditLogs = collections.auditLogs
+            .sort((a, b) => String(b?.timestamp || b?.createdAt || '').localeCompare(String(a?.timestamp || a?.createdAt || '')))
+            .slice(0, 250);
+        }
         const settings = {};
         (kvRows || []).forEach(kv => {
-          if (kv.key === '_bootstrap_done') return;
           try { settings[kv.key] = JSON.parse(kv.value); } catch (_) { settings[kv.key] = kv.value; }
         });
 

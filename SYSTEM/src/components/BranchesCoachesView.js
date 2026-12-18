@@ -12,8 +12,6 @@ import {
   renderCoachProfileViewHtml,
   renderBranchCoachesAttendanceTabHtml
 } from './CoachProfileSection.js';
-import { openInvoiceModal } from './InvoiceModal.js';
-import { openStudentExcelImportModal } from './StudentExcelImportModal.js';
 import { getStudentFeeMonthEntries, getStudentMonthlyAttendanceData, formatYmLabel } from '../utils/academyMetrics.js';
 
 let _branchMapTeardown = null;
@@ -2124,8 +2122,9 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
 
   // Attendance tab handlers
   if (activeSubTab === 'attendance') {
-    container.querySelector('#att-import-excel-btn')?.addEventListener('click', () => {
-      openStudentExcelImportModal(store, {
+    container.querySelector('#att-import-excel-btn')?.addEventListener('click', async () => {
+      const m = await import('./StudentExcelImportModal.js');
+      m.openStudentExcelImportModal(store, {
         defaultBranchId: activeBranch?.id || selectedBranchId || '',
         onImported: () => render()
       });
@@ -3207,13 +3206,18 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         close();
         showToast(`Payment saved for ${stu.name} & Invoice generated!`, 'success');
         renderBranchesCoachesView(container);
-        if (res?.order) openInvoiceModal(res.order, store);
+        if (res?.order) {
+          import('./InvoiceModal.js').then(m => m.openInvoiceModal(res.order, store));
+        }
       };
 
-      modal.querySelector('#mfee-view-inv-btn').onclick = () => {
+      modal.querySelector('#mfee-view-inv-btn').onclick = async () => {
         const ord = store.getOrCreateMonthlyFeeOrder?.(stu.id);
         close();
-        if (ord) openInvoiceModal(ord, store);
+        if (ord) {
+          const m = await import('./InvoiceModal.js');
+          m.openInvoiceModal(ord, store);
+        }
       };
 
       modal.querySelector('#mfee-wa-btn').onclick = () => {
@@ -3517,11 +3521,14 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     });
 
     container.querySelectorAll('.att-fee-print-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const stu = students.find(s => s.id === btn.dataset.stu);
         if (!stu) return;
         const ord = store.getOrCreateMonthlyFeeOrder?.(stu.id);
-        if (ord) openInvoiceModal(ord, store);
+        if (ord) {
+          const m = await import('./InvoiceModal.js');
+          m.openInvoiceModal(ord, store);
+        }
       });
     });
 
