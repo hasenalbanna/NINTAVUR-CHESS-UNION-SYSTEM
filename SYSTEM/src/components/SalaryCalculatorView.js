@@ -92,7 +92,9 @@ export function renderSalaryCalculatorView(container, store) {
     const extraEarn = (ledger.items || [])
       .filter(i => i.type === 'earning' && i.category === 'Extra Money (+)')
       .reduce((s, i) => s + (Number(i.amount) || 0), 0);
-    const attDays = (ledger.items || []).filter(i => i.type === 'earning' && i.category !== 'Extra Money (+)').length;
+    const attDays = (ledger.items || [])
+      .filter(i => i.type === 'earning' && i.category !== 'Extra Money (+)')
+      .reduce((s, i) => s + (Number(i.dayWeight) || 1), 0);
     return {
       coach: c,
       ledger,
@@ -159,7 +161,7 @@ export function renderSalaryCalculatorView(container, store) {
               </div>
               <div>
                 <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Money Selector (LKR) *</label>
-                <input id="sc-extra-amount" type="number" min="1" step="50" class="ds-input ds-num" value="${escapeHtml(extraDraftAmount)}" placeholder="e.g. 2000" required />
+                <input id="sc-extra-amount" type="number" min="1" step="any" class="ds-input ds-num" value="${escapeHtml(extraDraftAmount)}" placeholder="e.g. 2000" required />
               </div>
               <div>
                 <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Branch / Head Office</label>
@@ -190,7 +192,7 @@ export function renderSalaryCalculatorView(container, store) {
               </div>
               <div style="display:flex;gap:8px;align-items:center;">
                 <button type="submit" class="ds-btn ds-btn-primary" style="width:100%;height:40px;">
-                  ${Icon('plus', { size: 15 })}<span>Enter &amp; Add Money</span>
+                  ${Icon('check', { size: 15 })}<span>Save Extra Money</span>
                 </button>
               </div>
             </form>
@@ -339,7 +341,9 @@ export function renderSalaryCalculatorView(container, store) {
                                       const customVal = hasCustom ? Number(customMap[cid]) : '';
                                       const effectiveRate = getCoachDailyRateForBranch(br, co);
                                       const moLed = computeCoachWalletLedger(co, branches, coachLogs, coachPayments, { month: selectedMonth, branchId: brId });
-                                      const brPresentDays = (moLed.items || []).filter(x => x.type === 'earning' && x.category !== 'Extra Money (+)').length;
+                                      const brPresentDays = (moLed.items || [])
+                                        .filter(x => x.type === 'earning' && x.category !== 'Extra Money (+)')
+                                        .reduce((s, x) => s + (Number(x.dayWeight) || 1), 0);
                                       return `
                                         <div style="padding:12px 14px;border-radius:14px;background:var(--surface,#e6e7ea);border:1px solid var(--border);display:flex;flex-direction:column;gap:8px;">
                                           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">

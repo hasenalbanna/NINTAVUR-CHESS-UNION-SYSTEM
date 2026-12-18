@@ -284,10 +284,10 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
     : branchClassDays.filter(c => c.ym === selectedCoachMonthFilter);
 
   const branchTotalClasses = filteredClassDays.length;
-  const coachAttendedCount = filteredClassDays.filter(c => c.status === 'Present').length;
-  const coachAbsentCount = Math.max(0, branchTotalClasses - coachAttendedCount);
+  const coachAttendedCount = filteredClassDays.reduce((sum, c) => sum + (c.status === 'Present' ? 1 : (c.status === 'Half Day' ? 0.5 : 0)), 0);
+  const coachAbsentCount = filteredClassDays.filter(c => c.status === 'Absent').length;
   const totalTeachingHours = Math.round(filteredClassDays.reduce((s, c) => s + (Number(c.hours) || 0), 0) * 10) / 10;
-  const coachAttPct = branchTotalClasses > 0 ? Math.round((coachAttendedCount / branchTotalClasses) * 100) : 0;
+  const coachAttPct = branchTotalClasses > 0 ? Math.min(100, Math.round((coachAttendedCount / branchTotalClasses) * 100)) : 0;
 
   // Real Admin-Defined Payroll ONLY (zero assumptions)
   const myPayrollRecords = coach

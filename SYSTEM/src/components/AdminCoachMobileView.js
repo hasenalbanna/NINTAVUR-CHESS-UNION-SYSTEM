@@ -195,12 +195,15 @@ export function renderAdminCoachMobileView(container, store) {
             <input id="acm-att-teaches" type="text" class="ds-input" value="${escapeHtml(selectedTeaches || coach.specialization || 'Chess Coaching & Tactics')}" placeholder="e.g., Endgame Theory & Rapid Practice" />
           </div>
 
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;">
             <button type="button" id="acm-mark-present-btn" class="ds-btn ds-btn-primary" style="min-height:46px;background:var(--success,#137a48);color:#ffffff;">
-              ${Icon('check-circle', { size: 16 })}<span>Mark Me Present</span>
+              ${Icon('check-circle', { size: 15 })}<span>Present</span>
+            </button>
+            <button type="button" id="acm-mark-half-btn" class="ds-btn ds-btn-secondary" style="min-height:46px;background:rgba(245,158,11,0.16);border-color:#f59e0b;color:#d97706;font-weight:700;" title="Half Day divides daily rate by 2">
+              ${Icon('clock', { size: 15 })}<span>Half Day (÷2)</span>
             </button>
             <button type="button" id="acm-mark-absent-btn" class="ds-btn ds-btn-secondary" style="min-height:46px;color:var(--danger,#c02b22);">
-              ${Icon('x', { size: 16 })}<span>Mark Absent</span>
+              ${Icon('x', { size: 15 })}<span>Absent</span>
             </button>
           </div>
 
@@ -210,7 +213,7 @@ export function renderAdminCoachMobileView(container, store) {
                 <div style="min-width:165px;padding:9px 11px;border-radius:12px;background:var(--surface-raised);border:1px solid var(--border);flex-shrink:0;">
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
                     <strong class="ds-num" style="font-size:12px;">${escapeHtml(formatPureDate(l.date))}</strong>
-                    <span class="ds-badge ${l.status === 'Present' ? 'success' : 'danger'}" style="font-size:10px;">${escapeHtml(l.status)}</span>
+                    <span class="ds-badge ${l.status === 'Present' ? 'success' : l.status === 'Half Day' ? 'warning' : 'danger'}" style="font-size:10px;">${escapeHtml(l.status)}</span>
                   </div>
                   <div class="ds-caption" style="margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(l.branchName || 'Branch')}</div>
                   ${l.earnedAmountLkr > 0 ? `<div class="ds-num" style="font-size:11px;font-weight:700;color:var(--success);margin-top:2px;">+Rs. ${Number(l.earnedAmountLkr).toLocaleString()}</div>` : ''}
@@ -333,6 +336,7 @@ export function renderAdminCoachMobileView(container, store) {
     }
   };
   container.querySelector('#acm-mark-present-btn')?.addEventListener('click', () => markSelfCoach('Present'));
+  container.querySelector('#acm-mark-half-btn')?.addEventListener('click', () => markSelfCoach('Half Day'));
   container.querySelector('#acm-mark-absent-btn')?.addEventListener('click', () => markSelfCoach('Absent'));
 
   container.querySelectorAll('.acm-stu-mark-btn').forEach(btn => {

@@ -114,6 +114,52 @@ export function renderDashboard(container, store, onNavigate) {
   const totalOutstandingDues = Math.max(0, totalBilled - totalCollected);
   const settlementPct = totalBilled > 0 ? Math.round((totalCollected / totalBilled) * 100) : (activeStudents.length > 0 ? paidStuPct : 0);
 
+  // Real Academy P&L: Total Earned, Operating Expenses + Coach Salaries/Payouts, & Net Profit
+  const canSeeAcademyPnl = Boolean(!isViewer && !store.isBranchAdmin?.());
+  const expensesList = Array.isArray(store.expenses) ? store.expenses.filter(Boolean) : [];
+  const coachPaymentsList = Array.isArray(store.coachPayments) ? store.coachPayments.filter(Boolean) : [];
+  const coachLogsList = Array.isArray(store.coachAttendanceLogs) ? store.coachAttendanceLogs.filter(Boolean) : [];
+
+  const orderFeeKeys = new Set();
+  let earnedFromOrders = 0;
+  orders.forEach(o => {
+    if (!o || o.paymentStatus === 'Refunded') return;
+    const paid = o.paidAmount !== undefined && o.paidAmount !== null
+      ? Number(o.paidAmount)
+      : (o.paymentStatus === 'Paid' ? Number(o.grandTotal ?? o.total ?? o.amount ?? 0) : Number(o.amountPaid ?? 0));
+    if (Number.isFinite(paid) && paid > 0) earnedFromOrders += paid;
+    const ym = String(o.date || o.createdAt || '').slice(0, 7);
+    if (o.customerId && ym) orderFeeKeys.add(`${String(o.customerId)}__${ym}`);
+    if (o.studentId && ym) orderFeeKeys.add(`${String(o.studentId)}__${ym}`);
+  });
+  let earnedFromDirectFees = 0;
+  students.forEach(s => {
+    if (!s || !Array.isArray(s.feePayments)) return;
+    s.feePayments.forEach(fp => {
+      if (!fp || String(fp.status || '').toLowerCase() !== 'paid') return;
+      if (String(fp.id || '').startsWith('mfee-seed-')) return;
+      const ym = String(fp.month || String(fp.date || '').slice(0, 7));
+      if (fp.orderId && orders.some(o => String(o.id) === String(fp.orderId))) return;
+      if (orderFeeKeys.has(`${String(s.id)}__${ym}`)) return;
+      const amt = Number(fp.amount) || 0;
+      if (amt > 0) earnedFromDirectFees += amt;
+    });
+  });
+  const totalAcademyEarned = Math.round((earnedFromOrders + earnedFromDirectFees) * 100) / 100;
+  const totalOperatingExpenses = expensesList.reduce((s, e) => s + (Math.max(0, Number(e.amount) || 0)), 0);
+  const totalCoachPayouts = coachPaymentsList
+    .filter(p => p.entryType !== 'extra' && p.type !== 'earning' && !String(p.category || '').toLowerCase().includes('extra money'))
+    .reduce((s, p) => s + (Math.max(0, Number(p.amount) || 0)), 0);
+  const totalCoachAccruedSalary = coachLogsList
+    .filter(l => l.status === 'Present' || l.status === 'Half Day')
+    .reduce((s, l) => s + (Math.max(0, Number(l.earnedAmountLkr) || 0)), 0)
+    + coachPaymentsList
+      .filter(p => p.entryType === 'extra' || p.type === 'earning' || String(p.category || '').toLowerCase().includes('extra money'))
+      .reduce((s, p) => s + (Math.max(0, Number(p.amount) || 0)), 0);
+  const totalAcademyExpenses = Math.round((totalOperatingExpenses + totalCoachPayouts) * 100) / 100;
+  const netAcademyProfit = Math.round((totalAcademyEarned - totalAcademyExpenses) * 100) / 100;
+  const profitMarginPct = totalAcademyEarned > 0 ? Math.round((netAcademyProfit / totalAcademyEarned) * 100) : 0;
+
   // Last 30 days
   const thirtyDaysAgo = new Date(now.getTime() - 30 * 86400000);
   const last30Orders = orders.filter(o => {
@@ -591,6 +637,30 @@ export function renderDashboard(container, store, onNavigate) {
             </span>
           </button>
 
+          ${canSeeAcademyPnl ? `
+            <button type="button" class="ui-stat-pill" data-nav="payments" title="Total Earned across POS & Student Fees">
+              <span class="ui-stat-pill-icon" style="color:var(--info);">${Icon('trending-up', { size: 14 })}</span>
+              <span class="ui-stat-pill-meta">
+                <span class="ui-stat-pill-label">Total Earned</span>
+                <span class="ui-stat-pill-value" style="color:var(--info);">${esc(formatCompactMoneyParts(totalAcademyEarned).val)} <small style="font-size:10px;font-weight:600;">LKR</small></span>
+              </span>
+            </button>
+            <button type="button" class="ui-stat-pill" data-nav="expenses" title="Operating Expenses + Coach Salary Payouts">
+              <span class="ui-stat-pill-icon" style="color:var(--warning);">${Icon('wallet', { size: 14 })}</span>
+              <span class="ui-stat-pill-meta">
+                <span class="ui-stat-pill-label">Expenses</span>
+                <span class="ui-stat-pill-value" style="color:var(--warning);">${esc(formatCompactMoneyParts(totalAcademyExpenses).val)} <small style="font-size:10px;font-weight:600;">LKR</small></span>
+              </span>
+            </button>
+            <button type="button" class="ui-stat-pill" data-nav="expenses" title="Net Profit (Total Earned − Total Expenses)">
+              <span class="ui-stat-pill-icon" style="color:${netAcademyProfit >= 0 ? 'var(--success)' : 'var(--danger)'};">${Icon('check-circle', { size: 14 })}</span>
+              <span class="ui-stat-pill-meta">
+                <span class="ui-stat-pill-label">Net Profit</span>
+                <span class="ui-stat-pill-value" style="color:${netAcademyProfit >= 0 ? 'var(--success)' : 'var(--danger)'};">${netAcademyProfit < 0 ? '-' : ''}${esc(formatCompactMoneyParts(Math.abs(netAcademyProfit)).val)} <small style="font-size:10px;font-weight:600;">LKR</small></span>
+              </span>
+            </button>
+          ` : ''}
+
           <div class="ui-period-bar">
             <div style="min-width:0;">
               <div style="font-size:14px;font-weight:600;color:var(--text-primary);line-height:1.2;">${esc(shortDateLabel)}</div>
@@ -607,6 +677,54 @@ export function renderDashboard(container, store, onNavigate) {
           </div>
         </div>
       </section>
+
+      ${canSeeAcademyPnl ? `
+        <!-- FINANCIAL P&L SUMMARY: TOTAL EARNED, TOTAL EXPENSES & NET PROFIT -->
+        <section class="ui-card" style="padding:18px 20px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <span class="ui-stat-pill-icon">${Icon('wallet', { size: 15 })}</span>
+              <div>
+                <h2 class="ui-section-title" style="margin:0;">Academy profit &amp; financial overview</h2>
+                <div class="ui-caption">Live cash summary: Total Earned, Operating Expenses + Coach Salaries Paid, and Net Profit</div>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="ui-btn ui-btn--secondary" data-nav="salary_calculator" style="min-height:34px;padding:0 12px;font-size:12.5px;">Salary Calculator →</button>
+              <button type="button" class="ui-btn ui-btn--secondary" data-nav="expenses" style="min-height:34px;padding:0 12px;font-size:12.5px;">Expenses Ledger →</button>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;">
+            <div style="padding:14px 16px;border-radius:16px;background:var(--surface-raised);border:1px solid var(--border);cursor:pointer;" data-nav="payments">
+              <div class="ui-caption" style="font-weight:600;">Total Earned (Collected)</div>
+              <div style="font-size:28px;font-weight:700;color:var(--info,#2456c9);font-variant-numeric:tabular-nums;margin-top:4px;letter-spacing:-0.02em;">
+                ${esc(formatCurrency(totalAcademyEarned))}
+              </div>
+              <div class="ui-caption" style="margin-top:4px;">POS &amp; Invoices + Direct Student Fees · ${paidOrdersCount}/${orders.length} receipts</div>
+            </div>
+
+            <div style="padding:14px 16px;border-radius:16px;background:var(--surface-raised);border:1px solid var(--border);cursor:pointer;" data-nav="expenses">
+              <div class="ui-caption" style="font-weight:600;">Total Expenses &amp; Payouts</div>
+              <div style="font-size:28px;font-weight:700;color:var(--warning,#8a5a00);font-variant-numeric:tabular-nums;margin-top:4px;letter-spacing:-0.02em;">
+                ${esc(formatCurrency(totalAcademyExpenses))}
+              </div>
+              <div class="ui-caption" style="margin-top:4px;">Operating: ${esc(formatCurrency(totalOperatingExpenses))} · Coach Paid: ${esc(formatCurrency(totalCoachPayouts))}</div>
+            </div>
+
+            <div style="padding:14px 16px;border-radius:16px;background:var(--surface-raised);border:1.5px solid ${netAcademyProfit >= 0 ? 'rgba(19,122,72,0.35)' : 'rgba(192,43,34,0.35)'};cursor:pointer;" data-nav="expenses">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <span class="ui-caption" style="font-weight:600;">Net Profit (Earned − Expenses)</span>
+                <span class="ds-badge ${netAcademyProfit >= 0 ? 'success' : 'danger'}" style="font-size:11px;">${profitMarginPct}% margin</span>
+              </div>
+              <div style="font-size:28px;font-weight:700;color:${netAcademyProfit >= 0 ? 'var(--success,#137a48)' : 'var(--danger,#c02b22)'};font-variant-numeric:tabular-nums;margin-top:4px;letter-spacing:-0.02em;">
+                ${esc(formatCurrency(netAcademyProfit))}
+              </div>
+              <div class="ui-caption" style="margin-top:4px;">Accrued Coach Salary &amp; Extra: ${esc(formatCurrency(totalCoachAccruedSalary))}</div>
+            </div>
+          </div>
+        </section>
+      ` : ''}
 
       <!-- MAIN BENTO GRID (2 FEATURE CARDS + BRANCH LIST LEFT | TALL USAGE BAR CHART RIGHT) -->
       <section class="dash-main-grid">

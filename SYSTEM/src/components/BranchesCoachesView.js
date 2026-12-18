@@ -2506,7 +2506,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           showToast('Only a Super Admin can mark attendance for a Branch Admin.', 'warning');
           return;
         }
-        showToast(`Marked ${cObj.name} ${status} (${dateVal} · ${timeFrom}–${timeTo})`, status === 'Absent' ? 'info' : 'success');
+        const halfMsg = status === 'Half Day' ? ` — 50% Rate (Rs. ${Number(saved.earnedAmountLkr || 0).toLocaleString()})` : '';
+        showToast(`Marked ${cObj.name} ${status}${halfMsg} (${dateVal} · ${timeFrom}–${timeTo})`, status === 'Absent' ? 'info' : 'success');
         renderBranchesCoachesView(container);
       });
     });
@@ -4338,11 +4339,15 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         const hid = container.querySelector('#coa-att-status');
         if (hid) hid.value = nextSt;
         container.querySelectorAll('.coa-status-choice-btn').forEach(b => {
-          const isP = b.dataset.status === 'Present';
-          const isAct = b.dataset.status === nextSt;
-          const col = isP ? '#10b981' : '#ef4444';
-          b.style.background = isAct ? col : (isP ? 'rgba(16,185,129,0.10)' : 'rgba(239,68,68,0.10)');
-          b.style.color = isAct ? '#ffffff' : col;
+          const stVal = b.dataset.status;
+          const isP = stVal === 'Present';
+          const isH = stVal === 'Half Day';
+          const isAct = stVal === nextSt;
+          const col = isP ? '#10b981' : isH ? '#f59e0b' : '#ef4444';
+          const idleCol = isH ? '#d97706' : col;
+          const bgIdle = isP ? 'rgba(16,185,129,0.10)' : isH ? 'rgba(245,158,11,0.12)' : 'rgba(239,68,68,0.10)';
+          b.style.background = isAct ? col : bgIdle;
+          b.style.color = isAct ? '#ffffff' : idleCol;
         });
       });
     });

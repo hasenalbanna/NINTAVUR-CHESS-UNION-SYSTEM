@@ -558,7 +558,9 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
     || schedOptions.find(o => o.sched.date === selectedDate)
     || schedOptions[0]
     || null;
-  const defaultStatus = activeOpt?.matchedLog?.status === 'Absent' ? 'Absent' : 'Present';
+  const defaultStatus = activeOpt?.matchedLog?.status === 'Absent'
+    ? 'Absent'
+    : (activeOpt?.matchedLog?.status === 'Half Day' ? 'Half Day' : 'Present');
 
   const myLogs = coachLogs
     .filter(x => coachMatchesRecord(x, coach))
@@ -719,11 +721,12 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
         <div style="display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--ds-border);">
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;flex:1 1 220px;min-width:0;width:100%;">
             <div style="min-width:0;">
-              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Action (Present / Absent) *</label>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Action (Present / Half Day ÷2 / Absent) *</label>
               <input type="hidden" id="coa-att-status" value="${defaultStatus}" />
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-                <button type="button" class="coa-status-choice-btn" data-status="Present" style="height:36px;border-radius:9px;font-size:12.5px;font-weight:800;cursor:pointer;border:1.5px solid #10b981;background:${defaultStatus === 'Present' ? '#10b981' : 'rgba(16,185,129,0.10)'};color:${defaultStatus === 'Present' ? '#ffffff' : '#10b981'};">✓ Present</button>
-                <button type="button" class="coa-status-choice-btn" data-status="Absent" style="height:36px;border-radius:9px;font-size:12.5px;font-weight:800;cursor:pointer;border:1.5px solid #ef4444;background:${defaultStatus === 'Absent' ? '#ef4444' : 'rgba(239,68,68,0.10)'};color:${defaultStatus === 'Absent' ? '#ffffff' : '#ef4444'};">✕ Absent</button>
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;">
+                <button type="button" class="coa-status-choice-btn" data-status="Present" style="height:36px;border-radius:9px;font-size:12px;font-weight:800;cursor:pointer;border:1.5px solid #10b981;background:${defaultStatus === 'Present' ? '#10b981' : 'rgba(16,185,129,0.10)'};color:${defaultStatus === 'Present' ? '#ffffff' : '#10b981'};">✓ Present</button>
+                <button type="button" class="coa-status-choice-btn" data-status="Half Day" title="Half Day (50% of daily rate)" style="height:36px;border-radius:9px;font-size:12px;font-weight:800;cursor:pointer;border:1.5px solid #f59e0b;background:${defaultStatus === 'Half Day' ? '#f59e0b' : 'rgba(245,158,11,0.12)'};color:${defaultStatus === 'Half Day' ? '#ffffff' : '#d97706'};">◐ Half Day</button>
+                <button type="button" class="coa-status-choice-btn" data-status="Absent" style="height:36px;border-radius:9px;font-size:12px;font-weight:800;cursor:pointer;border:1.5px solid #ef4444;background:${defaultStatus === 'Absent' ? '#ef4444' : 'rgba(239,68,68,0.10)'};color:${defaultStatus === 'Absent' ? '#ffffff' : '#ef4444'};">✕ Absent</button>
               </div>
             </div>
             <div style="min-width:0;">
@@ -820,8 +823,8 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
               <tbody>
                 ${myLogs.map(log => {
                   const dur = calcDurationLabel(log.timeFrom, log.timeTo);
-                  const stBg = log.status === 'Absent' ? 'rgba(239,68,68,0.14)' : log.status === 'Late' ? 'rgba(245,158,11,0.16)' : 'rgba(16,185,129,0.16)';
-                  const stFg = log.status === 'Absent' ? '#dc2626' : log.status === 'Late' ? '#d97706' : '#059669';
+                  const stBg = log.status === 'Absent' ? 'rgba(239,68,68,0.14)' : log.status === 'Half Day' ? 'rgba(245,158,11,0.18)' : log.status === 'Late' ? 'rgba(245,158,11,0.16)' : 'rgba(16,185,129,0.16)';
+                  const stFg = log.status === 'Absent' ? '#dc2626' : log.status === 'Half Day' ? '#d97706' : log.status === 'Late' ? '#d97706' : '#059669';
                   return `
                     <tr>
                       <td><span class="ncu-glow-pill ncu-pill-date ds-num">${escapeHtml(log.date || '—')}</span></td>
@@ -881,8 +884,9 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
   });
 
   const presentCoaCount = coachRows.filter(r => r.isMarked && r.status === 'Present').length;
+  const halfCoaCount = coachRows.filter(r => r.isMarked && r.status === 'Half Day').length;
   const absentCoaCount = coachRows.filter(r => r.isMarked && r.status === 'Absent').length;
-  const unmarkedCoaCount = Math.max(0, coachRows.length - presentCoaCount - absentCoaCount);
+  const unmarkedCoaCount = Math.max(0, coachRows.length - presentCoaCount - halfCoaCount - absentCoaCount);
 
   return `
     <div class="ds-card" style="padding:14px 16px;margin:0;width:100%;max-width:100%;min-width:0;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;overflow:hidden;">
@@ -890,10 +894,11 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
         <div style="min-width:0;">
           <h3 class="ds-section-title" style="margin:0;font-size:15px;">Coach Attendance — ${escapeHtml(activeBranch?.name || 'Academy')}</h3>
-          <div class="ds-caption" style="margin-top:2px;">Tap <b>P</b> (Present) or <b>A</b> (Absent) for each coach — same quick workflow as students.</div>
+          <div class="ds-caption" style="margin-top:2px;">Tap <b>P</b> (Present), <b>H</b> (Half Day · 50% Salary), or <b>A</b> (Absent) for each coach.</div>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
           <span class="ds-badge success" style="font-size:10.5px;">${presentCoaCount} Present</span>
+          ${halfCoaCount > 0 ? `<span class="ds-badge warning" style="font-size:10.5px;">${halfCoaCount} Half Day</span>` : ''}
           <span class="ds-badge danger" style="font-size:10.5px;">${absentCoaCount} Absent</span>
           ${unmarkedCoaCount > 0 ? `<span class="ds-badge neutral" style="font-size:10.5px;">${unmarkedCoaCount} Pending</span>` : ''}
           <button type="button" id="br-add-assign-coach-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="height:28px;font-size:11.5px;font-weight:700;padding:0 10px;">
@@ -940,10 +945,11 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px;width:100%;">
           ${coachRows.map(({ coach: c, matchedLog, isMarked, status }) => {
             const isPres = isMarked && status === 'Present';
+            const isHalf = isMarked && status === 'Half Day';
             const isAbs = isMarked && status === 'Absent';
             const isLockedBranchAdmin = lockedCoachIds.has(String(c.id || '')) || (c.email && lockedCoachEmails.has(String(c.email).toLowerCase().trim()));
             return `
-              <div class="br-coa-att-row" data-coach-id="${escapeHtml(c.id)}" style="padding:10px 12px;border-radius:12px;border:1px solid ${isPres ? 'rgba(16,185,129,0.45)' : isAbs ? 'rgba(239,68,68,0.42)' : 'var(--ds-border)'};background:${isPres ? 'rgba(16,185,129,0.06)' : isAbs ? 'rgba(239,68,68,0.05)' : 'var(--ds-surface-2)'};display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;">
+              <div class="br-coa-att-row" data-coach-id="${escapeHtml(c.id)}" style="padding:10px 12px;border-radius:12px;border:1px solid ${isPres ? 'rgba(16,185,129,0.45)' : isHalf ? 'rgba(245,158,11,0.48)' : isAbs ? 'rgba(239,68,68,0.42)' : 'var(--ds-border)'};background:${isPres ? 'rgba(16,185,129,0.06)' : isHalf ? 'rgba(245,158,11,0.07)' : isAbs ? 'rgba(239,68,68,0.05)' : 'var(--ds-surface-2)'};display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;">
                 <div style="display:flex;align-items:center;gap:9px;min-width:0;flex:1;">
                   <div style="width:36px;height:36px;border-radius:10px;overflow:hidden;border:1.5px solid rgba(181,148,91,0.6);background:#111722;display:flex;align-items:center;justify-content:center;color:#e2c179;font-weight:900;font-size:12px;flex-shrink:0;">
                     ${c.photoUrl ? `<img src="${escapeHtml(c.photoUrl)}" alt="${escapeHtml(c.name)}" style="width:100%;height:100%;object-fit:cover;" />` : escapeHtml(getCoachInitials(c.name))}
@@ -951,8 +957,8 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
                   <div style="min-width:0;flex:1;">
                     <div style="font-size:13px;font-weight:800;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.name)}</div>
                     <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:2px;">
-                      <span style="font-size:10px;font-weight:800;padding:1px 7px;border-radius:999px;background:${isPres ? 'rgba(16,185,129,0.16)' : isAbs ? 'rgba(239,68,68,0.16)' : 'var(--ds-surface)'};color:${isPres ? '#059669' : isAbs ? '#dc2626' : 'var(--ds-text-muted)'};border:1px solid ${isPres ? 'rgba(16,185,129,0.4)' : isAbs ? 'rgba(239,68,68,0.4)' : 'var(--ds-border)'};">
-                        ${isPres ? 'Present' : isAbs ? 'Absent' : 'Not Marked'}
+                      <span style="font-size:10px;font-weight:800;padding:1px 7px;border-radius:999px;background:${isPres ? 'rgba(16,185,129,0.16)' : isHalf ? 'rgba(245,158,11,0.18)' : isAbs ? 'rgba(239,68,68,0.16)' : 'var(--ds-surface)'};color:${isPres ? '#059669' : isHalf ? '#d97706' : isAbs ? '#dc2626' : 'var(--ds-text-muted)'};border:1px solid ${isPres ? 'rgba(16,185,129,0.4)' : isHalf ? 'rgba(245,158,11,0.45)' : isAbs ? 'rgba(239,68,68,0.4)' : 'var(--ds-border)'};">
+                        ${isPres ? 'Present' : isHalf ? 'Half Day (÷2)' : isAbs ? 'Absent' : 'Not Marked'}
                       </span>
                       <span class="ds-caption" style="font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.post || 'Coach')}</span>
                     </div>
@@ -964,10 +970,13 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
                       ${Icon('lock', { size: 11 })}<span>Super Admin Only</span>
                     </span>
                   ` : `
-                    <button type="button" class="br-coa-act-btn" data-coach-id="${escapeHtml(c.id)}" data-status="Present" data-log-id="${escapeHtml(matchedLog?.id || '')}" title="Mark Present" aria-label="Mark ${escapeHtml(c.name)} Present" style="width:32px;height:32px;border-radius:8px;font-size:12px;font-weight:900;cursor:pointer;border:1.5px solid #10b981;background:${isPres ? '#10b981' : 'rgba(16,185,129,0.1)'};color:${isPres ? '#ffffff' : '#10b981'};transition:all 0.14s ease;">
+                    <button type="button" class="br-coa-act-btn" data-coach-id="${escapeHtml(c.id)}" data-status="Present" data-log-id="${escapeHtml(matchedLog?.id || '')}" title="Mark Present (Full Day Salary)" aria-label="Mark ${escapeHtml(c.name)} Present" style="width:30px;height:30px;border-radius:8px;font-size:12px;font-weight:900;cursor:pointer;border:1.5px solid #10b981;background:${isPres ? '#10b981' : 'rgba(16,185,129,0.1)'};color:${isPres ? '#ffffff' : '#10b981'};transition:all 0.14s ease;">
                       P
                     </button>
-                    <button type="button" class="br-coa-act-btn" data-coach-id="${escapeHtml(c.id)}" data-status="Absent" data-log-id="${escapeHtml(matchedLog?.id || '')}" title="Mark Absent" aria-label="Mark ${escapeHtml(c.name)} Absent" style="width:32px;height:32px;border-radius:8px;font-size:12px;font-weight:900;cursor:pointer;border:1.5px solid #ef4444;background:${isAbs ? '#ef4444' : 'rgba(239,68,68,0.1)'};color:${isAbs ? '#ffffff' : '#ef4444'};transition:all 0.14s ease;">
+                    <button type="button" class="br-coa-act-btn" data-coach-id="${escapeHtml(c.id)}" data-status="Half Day" data-log-id="${escapeHtml(matchedLog?.id || '')}" title="Mark Half Day (50% Daily Salary ÷ 2)" aria-label="Mark ${escapeHtml(c.name)} Half Day" style="width:30px;height:30px;border-radius:8px;font-size:12px;font-weight:900;cursor:pointer;border:1.5px solid #f59e0b;background:${isHalf ? '#f59e0b' : 'rgba(245,158,11,0.12)'};color:${isHalf ? '#ffffff' : '#d97706'};transition:all 0.14s ease;">
+                      H
+                    </button>
+                    <button type="button" class="br-coa-act-btn" data-coach-id="${escapeHtml(c.id)}" data-status="Absent" data-log-id="${escapeHtml(matchedLog?.id || '')}" title="Mark Absent" aria-label="Mark ${escapeHtml(c.name)} Absent" style="width:30px;height:30px;border-radius:8px;font-size:12px;font-weight:900;cursor:pointer;border:1.5px solid #ef4444;background:${isAbs ? '#ef4444' : 'rgba(239,68,68,0.1)'};color:${isAbs ? '#ffffff' : '#ef4444'};transition:all 0.14s ease;">
                       A
                     </button>
                   `}
@@ -1014,7 +1023,7 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
                   <div style="font-weight:800;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(log.coachName)}</div>
                   <div class="ds-caption ds-num" style="font-size:10.5px;">${escapeHtml(log.timeFrom || '')}${log.timeTo ? `–${escapeHtml(log.timeTo)}` : ''}${log.teaches ? ` · ${escapeHtml(log.teaches)}` : ''}</div>
                 </div>
-                <span class="ds-badge ${log.status === 'Absent' ? 'danger' : 'success'}" style="font-size:10px;flex-shrink:0;">${escapeHtml(log.status || 'Present')}</span>
+                <span class="ds-badge ${log.status === 'Absent' ? 'danger' : log.status === 'Half Day' ? 'warning' : 'success'}" style="font-size:10px;flex-shrink:0;">${escapeHtml(log.status || 'Present')}</span>
               </div>
             `).join('')}
           </div>

@@ -54,14 +54,15 @@ export function computeCoachWalletLedger(
   const items = [];
   const seenAttKeys = new Set();
 
-  // 1. Attendance-based automatic daily salary entries (Present logs only)
+  // 1. Attendance-based automatic daily salary entries (Present = 100%, Half Day = 50% ÷ 2)
   (Array.isArray(coachAttendanceLogs) ? coachAttendanceLogs : []).forEach(log => {
     if (!log) return;
     const logCid = String(log.coachId || '');
     const logNameLow = String(log.coachName || '').toLowerCase().trim();
     const matchesLog = (cid && logCid === cid) || (cNameLow && logNameLow && cNameLow === logNameLow);
     if (!matchesLog) return;
-    if (log.status !== 'Present') return;
+    if (log.status !== 'Present' && log.status !== 'Half Day') return;
+    const isHalfDay = log.status === 'Half Day';
     const dateStr = String(log.date || '').slice(0, 10);
     if (!dateStr) return;
     const branchId = String(log.branchId || '');
@@ -71,23 +72,25 @@ export function computeCoachWalletLedger(
 
     const branchObj = branchById.get(branchId) || branchList.find(b => b && b.name === log.branchName) || null;
     const branchName = branchObj?.name || log.branchName || coach.branchName || 'Academy Branch';
-    const resolvedRate = Number.isFinite(Number(log.earnedAmountLkr)) && Number(log.earnedAmountLkr) > 0
+    const baseRate = Number(log.dailyRateLkr) > 0 ? Number(log.dailyRateLkr) : getCoachDailyRateForBranch(branchObj, coach);
+    const resolvedAmount = Number.isFinite(Number(log.earnedAmountLkr)) && Number(log.earnedAmountLkr) > 0
       ? Number(log.earnedAmountLkr)
-      : (Number(log.dailyRateLkr) > 0 ? Number(log.dailyRateLkr) : getCoachDailyRateForBranch(branchObj, coach));
+      : (isHalfDay ? Math.round((baseRate / 2) * 100) / 100 : baseRate);
 
     items.push({
       id: log.id || `att-${dedupKey}`,
       type: 'earning',
-      category: 'Class Attendance',
+      category: isHalfDay ? 'Half Day (50%)' : 'Class Attendance',
+      dayWeight: isHalfDay ? 0.5 : 1,
       date: dateStr,
       month: dateStr.slice(0, 7),
       branchId: branchObj?.id || branchId || 'main',
       branchName,
       title: log.teaches || coach.specialization || 'Chess Coaching Class',
       timeRange: (log.timeFrom && log.timeTo) ? `${log.timeFrom} – ${log.timeTo}` : '',
-      method: `Per-Day Rate (Rs. ${resolvedRate.toLocaleString()})`,
-      status: 'Earned',
-      amount: Math.max(0, Number(resolvedRate) || 0)
+      method: isHalfDay ? `Half Day (Rs. ${baseRate.toLocaleString()} ÷ 2)` : `Per-Day Rate (Rs. ${baseRate.toLocaleString()})`,
+      status: isHalfDay ? 'Half Day' : 'Earned',
+      amount: Math.max(0, Number(resolvedAmount) || 0)
     });
   });
 
@@ -167,7 +170,9 @@ export function computeCoachWalletLedger(
   const earnedFilteredLkr = filteredItems.filter(i => i.type === 'earning').reduce((s, i) => s + i.amount, 0);
   const paidFilteredLkr = filteredItems.filter(i => i.type === 'payout').reduce((s, i) => s + i.amount, 0);
   const balanceFilteredLkr = Math.max(0, earnedFilteredLkr - paidFilteredLkr);
-  const presentDaysFiltered = filteredItems.filter(i => i.type === 'earning').length;
+  const presentDaysFiltered = filteredItems
+    .filter(i => i.type === 'earning' && i.category !== 'Extra Money (+)')
+    .reduce((s, i) => s + (Number(i.dayWeight) || 1), 0);
 
   return {
     allItems: items,

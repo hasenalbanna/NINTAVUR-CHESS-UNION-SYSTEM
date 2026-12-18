@@ -31,7 +31,7 @@ export function coachMatchesRecord(rec, coach) {
 export function computeCoachStats(coach, coachAttendanceLogs = [], attendanceSessions = []) {
   const c = coach || {};
   const cid = String(c.id || '');
-  const presentDates = new Set();
+  const presentDates = new Map();
   const absentDates = new Set();
   let presentSessions = 0;
   let totalHours = 0;
@@ -40,10 +40,12 @@ export function computeCoachStats(coach, coachAttendanceLogs = [], attendanceSes
     if (!coachMatchesRecord(l, c)) return;
     const dKey = String(l.date || '').slice(0, 10);
     if (!dKey) return;
-    if (l.status === 'Present') {
-      presentDates.add(dKey);
-      presentSessions += 1;
-      const hrs = Number(l.hours) > 0 ? Number(l.hours) : (calcHoursFromTimes(l.timeFrom, l.timeTo) || 2);
+    if (l.status === 'Present' || l.status === 'Half Day') {
+      const weight = l.status === 'Half Day' ? 0.5 : 1;
+      presentDates.set(dKey, Math.max(presentDates.get(dKey) || 0, weight));
+      presentSessions += weight;
+      const baseHrs = calcHoursFromTimes(l.timeFrom, l.timeTo) || 2;
+      const hrs = Number(l.hours) > 0 ? Number(l.hours) : (l.status === 'Half Day' ? Math.round((baseHrs / 2) * 10) / 10 : baseHrs);
       totalHours += hrs;
     } else if (l.status === 'Absent') {
       absentDates.add(dKey);
@@ -60,13 +62,15 @@ export function computeCoachStats(coach, coachAttendanceLogs = [], attendanceSes
     if (!matches) return;
     const dKey = String(s.date || '').slice(0, 10);
     if (dKey && !presentDates.has(dKey) && !absentDates.has(dKey)) {
-      presentDates.add(dKey);
+      presentDates.set(dKey, 1);
       presentSessions += 1;
       totalHours += 2;
     }
   });
 
-  const presentDays = presentDates.size;
+  let presentDays = 0;
+  presentDates.forEach(w => { presentDays += w; });
+  presentDays = Math.round(presentDays * 10) / 10;
   let onlyAbsentDays = 0;
   absentDates.forEach(d => { if (!presentDates.has(d)) onlyAbsentDays += 1; });
   const loggedDays = presentDays + onlyAbsentDays;

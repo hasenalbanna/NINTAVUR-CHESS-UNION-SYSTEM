@@ -5461,10 +5461,13 @@ class Store {
         if (!log || String(log.branchId || '') !== String(branchId)) return log;
         const cid = String(log.coachId || '');
         const resolvedRate = cleanCoachRates[cid] !== undefined ? cleanCoachRates[cid] : cleanDefault;
+        const nextEarned = log.status === 'Present'
+          ? resolvedRate
+          : (log.status === 'Half Day' ? Math.round((resolvedRate / 2) * 100) / 100 : 0);
         return {
           ...log,
           dailyRateLkr: resolvedRate,
-          earnedAmountLkr: log.status === 'Present' ? resolvedRate : 0,
+          earnedAmountLkr: nextEarned,
           updatedAt: nowIso
         };
       });
@@ -6309,6 +6312,10 @@ class Store {
     const finalDailyRate = (!this.isBranchAdmin?.() && Number(entry.dailyRateLkr) >= 0 && entry.dailyRateLkr !== undefined)
       ? Number(entry.dailyRateLkr)
       : resolvedDailyRate;
+    const isPresent = status === 'Present';
+    const isHalfDay = status === 'Half Day';
+    const halfHours = Math.round((computedHours / 2) * 10) / 10;
+    const earnedLkr = isPresent ? finalDailyRate : (isHalfDay ? Math.round((finalDailyRate / 2) * 100) / 100 : 0);
     const record = {
       id: finalId,
       scheduleId,
@@ -6320,11 +6327,11 @@ class Store {
       date: dateStr,
       timeFrom,
       timeTo,
-      hours: status === 'Present' ? (Number(entry.hours) > 0 ? Number(entry.hours) : computedHours) : 0,
+      hours: isPresent ? (Number(entry.hours) > 0 ? Number(entry.hours) : computedHours) : (isHalfDay ? (Number(entry.hours) > 0 ? Number(entry.hours) : halfHours) : 0),
       teaches,
       status,
       dailyRateLkr: finalDailyRate,
-      earnedAmountLkr: status === 'Present' ? finalDailyRate : 0,
+      earnedAmountLkr: earnedLkr,
       notes: String(entry.notes || '').trim(),
       createdAt: existingIdx >= 0 ? (this.coachAttendanceLogs[existingIdx].createdAt || nowIso) : nowIso,
       updatedAt: nowIso
