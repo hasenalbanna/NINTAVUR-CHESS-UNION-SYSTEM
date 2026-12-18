@@ -351,6 +351,88 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             border-color: var(--ds-border);
             box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
           }
+          .pk-branch-subtabs .pk-branch-subtab-btn[data-section="attendance"] {
+            background: rgba(22, 163, 74, 0.12);
+            color: #15803d;
+            border-color: rgba(22, 163, 74, 0.28);
+          }
+          .pk-branch-subtabs .pk-branch-subtab-btn[data-section="attendance"] svg {
+            color: #15803d;
+            stroke: #15803d;
+          }
+          .pk-branch-subtabs .pk-branch-subtab-btn[data-section="attendance"].is-active {
+            background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+            color: #ffffff;
+            border-color: #15803d;
+            box-shadow: 0 4px 14px rgba(22, 163, 74, 0.32);
+          }
+          .pk-branch-subtabs .pk-branch-subtab-btn[data-section="attendance"].is-active svg {
+            color: #ffffff;
+            stroke: #ffffff;
+          }
+          .pk-branch-subtabs .pk-branch-subtab-btn[data-section="coaches"] {
+            background: rgba(124, 58, 237, 0.12);
+            color: #6d28d9;
+            border-color: rgba(124, 58, 237, 0.28);
+          }
+          .pk-branch-subtabs .pk-branch-subtab-btn[data-section="coaches"] svg {
+            color: #6d28d9;
+            stroke: #6d28d9;
+          }
+          .pk-branch-subtabs .pk-branch-subtab-btn[data-section="coaches"].is-active {
+            background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%);
+            color: #ffffff;
+            border-color: #6d28d9;
+            box-shadow: 0 4px 14px rgba(124, 58, 237, 0.32);
+          }
+          .pk-branch-subtabs .pk-branch-subtab-btn[data-section="coaches"].is-active svg {
+            color: #ffffff;
+            stroke: #ffffff;
+          }
+          [data-theme="dark"] .pk-branch-subtabs .pk-branch-subtab-btn[data-section="attendance"]:not(.is-active),
+          body.dark-theme .pk-branch-subtabs .pk-branch-subtab-btn[data-section="attendance"]:not(.is-active) {
+            background: rgba(74, 222, 148, 0.14);
+            color: #4ade94;
+            border-color: rgba(74, 222, 148, 0.32);
+          }
+          [data-theme="dark"] .pk-branch-subtabs .pk-branch-subtab-btn[data-section="attendance"]:not(.is-active) svg,
+          body.dark-theme .pk-branch-subtabs .pk-branch-subtab-btn[data-section="attendance"]:not(.is-active) svg {
+            color: #4ade94;
+            stroke: #4ade94;
+          }
+          [data-theme="dark"] .pk-branch-subtabs .pk-branch-subtab-btn[data-section="attendance"].is-active,
+          body.dark-theme .pk-branch-subtabs .pk-branch-subtab-btn[data-section="attendance"].is-active {
+            background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+            color: #ffffff;
+            border-color: #22c55e;
+          }
+          [data-theme="dark"] .pk-branch-subtabs .pk-branch-subtab-btn[data-section="attendance"].is-active svg,
+          body.dark-theme .pk-branch-subtabs .pk-branch-subtab-btn[data-section="attendance"].is-active svg {
+            color: #ffffff;
+            stroke: #ffffff;
+          }
+          [data-theme="dark"] .pk-branch-subtabs .pk-branch-subtab-btn[data-section="coaches"]:not(.is-active),
+          body.dark-theme .pk-branch-subtabs .pk-branch-subtab-btn[data-section="coaches"]:not(.is-active) {
+            background: rgba(167, 139, 250, 0.15);
+            color: #c4b5fd;
+            border-color: rgba(167, 139, 250, 0.34);
+          }
+          [data-theme="dark"] .pk-branch-subtabs .pk-branch-subtab-btn[data-section="coaches"]:not(.is-active) svg,
+          body.dark-theme .pk-branch-subtabs .pk-branch-subtab-btn[data-section="coaches"]:not(.is-active) svg {
+            color: #c4b5fd;
+            stroke: #c4b5fd;
+          }
+          [data-theme="dark"] .pk-branch-subtabs .pk-branch-subtab-btn[data-section="coaches"].is-active,
+          body.dark-theme .pk-branch-subtabs .pk-branch-subtab-btn[data-section="coaches"].is-active {
+            background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%);
+            color: #ffffff;
+            border-color: #8b5cf6;
+          }
+          [data-theme="dark"] .pk-branch-subtabs .pk-branch-subtab-btn[data-section="coaches"].is-active svg,
+          body.dark-theme .pk-branch-subtabs .pk-branch-subtab-btn[data-section="coaches"].is-active svg {
+            color: #ffffff;
+            stroke: #ffffff;
+          }
           @media (max-width: 768px) {
             .pk-branch-subtabs {
               padding: 3px !important;
