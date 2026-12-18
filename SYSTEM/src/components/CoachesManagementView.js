@@ -10,7 +10,7 @@ import { openCoachPublicProfileModal } from './CoachPublicProfileModal.js';
 import { Icon, renderPageHeader, renderEmptyState, bindSafeBackdropClose } from '../utils/uiSystem.js';
 import { renderAdminNameRequestsBannerHtml, bindAdminNameRequestsHandlers, openProfilePhotoCropModal } from '../utils/profileSelfService.js';
 import { analyzeAndRankCoaches, normalizeCoachStars, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
-import { renderInternationalEditorSectionHtml, bindInternationalEditor } from '../utils/internationalFlags.js';
+import { renderInternationalEditorSectionHtml, bindInternationalEditor, renderChessCreatorBadgeHtml, renderContentCreatorEditorHtml } from '../utils/internationalFlags.js';
 import { COACH_SECTION_STYLES, renderCoachLuxuryCardHtml } from './CoachProfileSection.js';
 
 let coachesSearchQuery = '';
@@ -168,6 +168,7 @@ function openCoachFullEditModal(coach, store, onSaved) {
             <textarea id="ch-ec-qual" class="ds-textarea" rows="2" placeholder="FIDE Instructor certifications, achievements...">${escapeHtml(c.qualifications || '')}</textarea>
           </div>
           ${renderInternationalEditorSectionHtml({ containerId: 'ch-ec-intl-editor', countries: c.internationalCountries || [], canEdit: true })}
+          ${renderContentCreatorEditorHtml({ prefix: 'ch-ec-cc', isContentCreator: Boolean(c.isContentCreator), contentCreatorChannel: c.contentCreatorChannel || '', contentCreatorUrl: c.contentCreatorUrl || '', canEdit: true })}
         </div>
 
         <div style="flex-shrink:0;display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid var(--ds-border);background:var(--ds-surface);">
@@ -248,6 +249,9 @@ function openCoachFullEditModal(coach, store, onSaved) {
       specialization: backdrop.querySelector('#ch-ec-spec')?.value?.trim() || '',
       qualifications: backdrop.querySelector('#ch-ec-qual')?.value?.trim() || '',
       internationalCountries: intlEditorCtrl.getCountries(),
+      isContentCreator: Boolean(backdrop.querySelector('#ch-ec-cc-enabled')?.checked),
+      contentCreatorChannel: backdrop.querySelector('#ch-ec-cc-channel')?.value?.trim() || '',
+      contentCreatorUrl: backdrop.querySelector('#ch-ec-cc-url')?.value?.trim() || '',
       photoUrl: draftPhotoUrl,
       photo: draftPhotoUrl,
       updatedAt: new Date().toISOString()
@@ -433,7 +437,10 @@ export function renderCoachesManagementView(container, store, switchTab) {
                         <span style="display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:26px;padding:0 8px;border-radius:9999px;background:${item.rank === 1 ? 'var(--warning)' : 'var(--action-bg)'};color:${item.rank === 1 ? '#111113' : 'var(--action-text)'};font-weight:800;font-size:12px;">#${item.rank}</span>
                       </td>
                       <td>
-                        <div style="font-weight:700;color:var(--ds-text);">${escapeHtml(co.name)}</div>
+                        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                          <div style="font-weight:700;color:var(--ds-text);">${escapeHtml(co.name)}</div>
+                          ${renderChessCreatorBadgeHtml(co, { compact: true })}
+                        </div>
                         <div class="ds-caption">${escapeHtml(co.branchName || 'Academy')} · ${escapeHtml(st.tierLabel)}</div>
                       </td>
                       <td class="ds-num">

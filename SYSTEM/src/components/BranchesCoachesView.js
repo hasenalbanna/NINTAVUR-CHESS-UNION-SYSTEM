@@ -14,7 +14,7 @@ import {
 } from './CoachProfileSection.js';
 import { getStudentFeeMonthEntries, getStudentMonthlyAttendanceData, formatYmLabel } from '../utils/academyMetrics.js';
 import { computeCoachWalletLedger, getCoachDailyRateForBranch } from '../utils/coachPayrollEngine.js';
-import { renderInternationalEditorSectionHtml, bindInternationalEditor } from '../utils/internationalFlags.js';
+import { renderInternationalEditorSectionHtml, bindInternationalEditor, renderContentCreatorEditorHtml } from '../utils/internationalFlags.js';
 
 let _branchMapTeardown = null;
 
@@ -1999,6 +1999,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                   <input id="coa-spec" class="input" value="${escapeHtml(editCoach?.specialization || '')}" placeholder="Openings, Endgames, Tactical Calculation, Junior Batches..." style="width:100%;padding:8px 10px;border-radius:8px;" />
                 </div>
                 ${renderInternationalEditorSectionHtml({ containerId: 'bc-coa-intl-editor', countries: editCoach?.internationalCountries || [], canEdit: !isBranchAdminUser && Boolean(store.isSuperAdmin?.()) })}
+                ${renderContentCreatorEditorHtml({ prefix: 'bc-coa-cc', isContentCreator: Boolean(editCoach?.isContentCreator), contentCreatorChannel: editCoach?.contentCreatorChannel || '', contentCreatorUrl: editCoach?.contentCreatorUrl || '', canEdit: !isBranchAdminUser && Boolean(store.isSuperAdmin?.()) })}
                 <div style="padding:10px 12px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);display:flex;flex-direction:column;gap:8px;">
                   <div style="font-size:11.5px;font-weight:800;color:var(--ds-text);">Coach Portal Login (Gmail &amp; Password Access)</div>
                   <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
@@ -4255,7 +4256,12 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         baseSalary: (() => { const v = Number(container.querySelector('#coa-salary')?.value); return Number.isFinite(v) && v >= 0 ? v : 1000; })(),
         commissionPct: 0,
         specialization: container.querySelector('#coa-spec')?.value?.trim() || '',
-        ...(_bcIntlEditorCtrl ? { internationalCountries: _bcIntlEditorCtrl.getCountries() } : {})
+        ...(_bcIntlEditorCtrl ? { internationalCountries: _bcIntlEditorCtrl.getCountries() } : {}),
+        ...(container.querySelector('#bc-coa-cc-enabled') ? {
+          isContentCreator: Boolean(container.querySelector('#bc-coa-cc-enabled')?.checked),
+          contentCreatorChannel: container.querySelector('#bc-coa-cc-channel')?.value?.trim() || '',
+          contentCreatorUrl: container.querySelector('#bc-coa-cc-url')?.value?.trim() || ''
+        } : {})
       });
       if ((email || prevEmail) && typeof store.syncCoachPortalAccount === 'function') {
         try {
@@ -4358,15 +4364,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         const hid = container.querySelector('#coa-att-status');
         if (hid) hid.value = nextSt;
         container.querySelectorAll('.coa-status-choice-btn').forEach(b => {
-          const stVal = b.dataset.status;
-          const isP = stVal === 'Present';
-          const isH = stVal === 'Half Day';
-          const isAct = stVal === nextSt;
-          const col = isP ? '#10b981' : isH ? '#f59e0b' : '#ef4444';
-          const idleCol = isH ? '#d97706' : col;
-          const bgIdle = isP ? 'rgba(16,185,129,0.10)' : isH ? 'rgba(245,158,11,0.12)' : 'rgba(239,68,68,0.10)';
-          b.style.background = isAct ? col : bgIdle;
-          b.style.color = isAct ? '#ffffff' : idleCol;
+          b.classList.toggle('is-active', b.dataset.status === nextSt);
         });
       });
     });

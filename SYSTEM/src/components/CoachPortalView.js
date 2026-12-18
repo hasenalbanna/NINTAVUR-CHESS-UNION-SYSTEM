@@ -9,7 +9,7 @@ import { getStudentMonthlyAttendanceData, formatYmLabel } from '../utils/academy
 import { openPortalEditProfileModal, openNameChangeRequestModal, getPortalHeroGradient } from '../utils/profileSelfService.js';
 import { openCoachPublicProfileModal, openCoachPortfolioEditorModal } from './CoachPublicProfileModal.js';
 import { analyzeAndRankCoaches, coachMatchesRecord, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
-import { renderInternationalFlagsBadgeHtml } from '../utils/internationalFlags.js';
+import { renderInternationalFlagsBadgeHtml, renderChessCreatorBadgeHtml } from '../utils/internationalFlags.js';
 import { computeCoachWalletLedger, getCoachDailyRateForBranch } from '../utils/coachPayrollEngine.js';
 import { openChangePasswordModal } from './ChangePasswordModal.js';
 import {
@@ -454,6 +454,7 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
                       ${renderStarRatingHtml(myStars, { size: 12, showLabel: false })}
                       <span style="font-size:11px;font-weight:700;">${Number(myStars).toFixed(1)} ★ · ${myAnalyzerScore} pts</span>
                     </div>
+                    ${renderChessCreatorBadgeHtml(coach, { compact: true })}
                     ${renderInternationalFlagsBadgeHtml(coach.internationalCountries, { compact: true, maxVisible: 5 })}
                   </div>
                 </div>

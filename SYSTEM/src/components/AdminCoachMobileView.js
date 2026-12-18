@@ -7,7 +7,7 @@
 import { escapeHtml, formatCurrency, formatSimpleDate as formatPureDate, showToast } from '../utils/helpers.js';
 import { Icon, renderEmptyState, renderPageHeader } from '../utils/uiSystem.js';
 import { analyzeAndRankCoaches, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
-import { renderInternationalFlagsBadgeHtml } from '../utils/internationalFlags.js';
+import { renderInternationalFlagsBadgeHtml, renderChessCreatorBadgeHtml } from '../utils/internationalFlags.js';
 import { computeCoachWalletLedger, getCoachDailyRateForBranch } from '../utils/coachPayrollEngine.js';
 import { openCoachPublicProfileModal, openCoachPortfolioEditorModal } from './CoachPublicProfileModal.js';
 
@@ -131,6 +131,7 @@ export function renderAdminCoachMobileView(container, store) {
                 </div>
                 <div style="margin-top:4px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
                   ${renderStarRatingHtml(stats?.adminRatingStars || 1, { size: 13 })}
+                  ${renderChessCreatorBadgeHtml(coach, { compact: true })}
                   ${renderInternationalFlagsBadgeHtml(coach.internationalCountries, { compact: true, maxVisible: 5 })}
                   <span class="ds-caption ds-num">${stats?.presentDays || 0} classes · Wallet Earned: <b>${escapeHtml(formatCurrency(wallet?.earnedAllTimeLkr || 0, currency))}</b></span>
                 </div>

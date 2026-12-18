@@ -4,7 +4,7 @@
 import { escapeHtml } from '../utils/helpers.js';
 import { Icon } from '../utils/uiSystem.js';
 import { computeCoachStats, coachMatchesRecord, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
-import { renderInternationalFlagsBadgeHtml } from '../utils/internationalFlags.js';
+import { renderInternationalFlagsBadgeHtml, renderChessCreatorBadgeHtml } from '../utils/internationalFlags.js';
 
 export const COACH_SECTION_STYLES = `
   .ncu-coa-lux-card {
@@ -115,12 +115,12 @@ export const COACH_SECTION_STYLES = `
     display: block;
     font-size: 13.5px;
     font-weight: 700;
-    color: var(--text-primary, #ffffff);
+    color: var(--text-primary, #0e0e10);
   }
   .ncu-coa-lux-chip small {
     display: block;
     font-size: 11px;
-    color: var(--text-secondary, #a6b0c0);
+    color: var(--text-secondary, #4f515a);
     text-transform: uppercase;
   }
   .ncu-coa-lux-right {
@@ -138,14 +138,14 @@ export const COACH_SECTION_STYLES = `
     flex: 1;
     min-height: 220px;
     border-radius: 16px;
-    border: none;
-    background: var(--surface-raised, #151922);
+    border: 1px solid var(--border, #d0d2d7);
+    background: var(--surface-raised, #f2f3f5);
     overflow: hidden;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    color: var(--text-secondary, #94a3b8);
+    color: var(--text-secondary, #4f515a);
   }
   .ncu-coa-lux-photo img {
     width: 100%;
@@ -158,84 +158,50 @@ export const COACH_SECTION_STYLES = `
     grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
     gap: 14px;
   }
-  /* 3 Glowing Highlighted Coach Attendance Controls */
+  /* Calm, Premium Coach Attendance Controls (Flat Design Tokens, Zero Glow) */
   .ncu-glow-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
   }
   .ncu-glow-box {
-    border-radius: 12px;
-    padding: 10px 12px;
+    border-radius: 16px;
+    padding: 12px 14px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    transition: box-shadow 0.2s ease, transform 0.15s ease;
+    gap: 8px;
+    background: var(--surface-raised, #f2f3f5);
+    border: 1px solid var(--border, #d0d2d7);
+    box-shadow: none;
+    transition: border-color 150ms ease, background 150ms ease;
   }
-  .ncu-glow-date {
-    background: rgba(56, 189, 248, 0.10);
-    border: 1.5px solid #38bdf8;
-    box-shadow: 0 0 18px rgba(56, 189, 248, 0.28), inset 0 0 10px rgba(56, 189, 248, 0.08);
-  }
-  .ncu-glow-date .ncu-glow-lbl { color: #0284c7; }
-  html[data-theme="dark"] .ncu-glow-date .ncu-glow-lbl { color: #7dd3fc; }
-  .ncu-glow-time {
-    background: rgba(16, 185, 129, 0.10);
-    border: 1.5px solid #10b981;
-    box-shadow: 0 0 18px rgba(16, 185, 129, 0.28), inset 0 0 10px rgba(16, 185, 129, 0.08);
-  }
-  .ncu-glow-time .ncu-glow-lbl { color: #059669; }
-  html[data-theme="dark"] .ncu-glow-time .ncu-glow-lbl { color: #6ee7b7; }
-  .ncu-glow-teaches {
-    background: rgba(245, 158, 11, 0.11);
-    border: 1.5px solid #f59e0b;
-    box-shadow: 0 0 18px rgba(245, 158, 11, 0.28), inset 0 0 10px rgba(245, 158, 11, 0.08);
-  }
-  .ncu-glow-teaches .ncu-glow-lbl { color: #b45309; }
-  html[data-theme="dark"] .ncu-glow-teaches .ncu-glow-lbl { color: #fcd34d; }
   .ncu-glow-lbl {
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 11px;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary, #4f515a);
   }
   .ncu-glow-pill {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    padding: 3px 9px;
-    border-radius: 999px;
-    font-size: 11px;
-    font-weight: 800;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 9999px;
+    font-size: 12px;
+    font-weight: 600;
     white-space: nowrap;
+    background: var(--surface-raised, #f2f3f5);
+    color: var(--text-primary, #0e0e10);
+    border: 1px solid var(--border, #d0d2d7);
+    box-shadow: none;
   }
-  .ncu-pill-date {
-    background: rgba(56, 189, 248, 0.16);
-    color: #0284c7;
-    border: 1px solid rgba(56, 189, 248, 0.55);
-    box-shadow: 0 0 10px rgba(56, 189, 248, 0.28);
-  }
-  html[data-theme="dark"] .ncu-pill-date { color: #7dd3fc; }
-  .ncu-pill-time {
-    background: rgba(16, 185, 129, 0.16);
-    color: #059669;
-    border: 1px solid rgba(16, 185, 129, 0.55);
-    box-shadow: 0 0 10px rgba(16, 185, 129, 0.28);
-  }
-  html[data-theme="dark"] .ncu-pill-time { color: #6ee7b7; }
   .ncu-pill-teaches {
-    background: rgba(245, 158, 11, 0.18);
-    color: #b45309;
-    border: 1px solid rgba(245, 158, 11, 0.55);
-    box-shadow: 0 0 10px rgba(245, 158, 11, 0.28);
     max-width: 240px;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  html[data-theme="dark"] .ncu-pill-teaches { color: #fcd34d; }
   .ncu-coa-prof-hero {
     position: relative;
     display: grid;
@@ -382,12 +348,12 @@ function renderCoachAttendanceBarChartHtml({ title = 'Coach Attendance Chart', s
             ${items.map(it => {
               const pct = Math.max(0, Math.min(100, Math.round(Number(it.pct) || 0)));
               const barH = Math.max(4, Math.round((pct / 100) * 108));
-              const col = pct >= 80 ? 'linear-gradient(180deg,#10b981 0%,#059669 100%)' : pct >= 50 ? 'linear-gradient(180deg,#f59e0b 0%,#d97706 100%)' : 'linear-gradient(180deg,#f87171 0%,#ef4444 100%)';
-              const txtCol = pct >= 80 ? '#059669' : pct >= 50 ? '#d97706' : '#dc2626';
+              const col = pct >= 80 ? 'var(--action-bg,#111113)' : pct >= 50 ? 'var(--warning,#8a5a00)' : 'var(--danger,#c02b22)';
+              const txtCol = pct >= 80 ? 'var(--text-primary,#0e0e10)' : pct >= 50 ? 'var(--warning,#8a5a00)' : 'var(--danger,#c02b22)';
               return `
                 <div style="flex:1 1 0;min-width:44px;max-width:96px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;" title="${escapeHtml(it.label)}: ${pct}% (${escapeHtml(it.sub || '')})">
-                  <span class="ds-num" style="font-size:10px;font-weight:800;color:${txtCol};margin-bottom:3px;line-height:1;">${pct}%</span>
-                  <div style="width:24px;height:${barH}px;border-radius:6px 6px 2px 2px;background:${col};box-shadow:0 3px 8px rgba(2,6,23,0.16);transition:height 0.2s ease;"></div>
+                  <span class="ds-num" style="font-size:11px;font-weight:700;color:${txtCol};margin-bottom:4px;line-height:1;">${pct}%</span>
+                  <div style="width:24px;height:${barH}px;border-radius:8px 8px 3px 3px;background:${col};transition:height 0.2s ease;"></div>
                 </div>
               `;
             }).join('')}
@@ -500,8 +466,9 @@ export function renderCoachLuxuryCardHtml(c, branches, students, coachLogs = [],
             <span>${escapeHtml(yearVal)}</span>
             ${ratingVal > 0 ? `<span class="ncu-coa-lux-star">FIDE ${ratingVal}</span>` : ''}
           </div>
-          <div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;" onclick="event.stopPropagation()">
+          <div style="margin-top:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;" onclick="event.stopPropagation()">
             ${renderStarRatingHtml(stats.adminRatingStars, { interactive: canRateCoaches, coachId: c.id, size: 13 })}
+            ${renderChessCreatorBadgeHtml(c, { compact: true })}
             ${renderInternationalFlagsBadgeHtml(c.internationalCountries, { compact: true, maxVisible: 5 })}
           </div>
           <div class="ncu-coa-lux-details-lbl">Details</div>
@@ -532,8 +499,8 @@ export function renderCoachLuxuryCardHtml(c, branches, students, coachLogs = [],
           ${c.photoUrl
             ? `<img src="${escapeHtml(c.photoUrl)}" alt="${escapeHtml(c.name)}" />`
             : `<div style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px;text-align:center;">
-                 <div style="width:48px;height:48px;border-radius:999px;background:rgba(212,175,99,0.18);border:1px solid rgba(212,175,99,0.5);display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:900;color:#e2c179;">${escapeHtml(getCoachInitials(c.name))}</div>
-                 <span style="font-size:9.5px;font-weight:700;color:#94a3b8;letter-spacing:0.04em;">ADD PHOTO</span>
+                 <div style="width:48px;height:48px;border-radius:9999px;background:var(--action-bg,#111113);color:var(--action-text,#ffffff);display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;">${escapeHtml(getCoachInitials(c.name))}</div>
+                 <span style="font-size:10px;font-weight:600;color:var(--text-secondary,#4f515a);letter-spacing:0.04em;">ADD PHOTO</span>
                </div>`
           }
         </div>
@@ -585,7 +552,7 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
             </button>
           ` : ''}
           ${coach.phone || coach.whatsapp ? `
-            <button type="button" id="coa-prof-wa" class="ds-btn ds-btn-secondary ds-btn-sm" style="color:#059669;border-color:rgba(16,185,129,0.4);">
+            <button type="button" id="coa-prof-wa" class="ds-btn ds-btn-secondary ds-btn-sm" style="color:var(--success,#137a48);">
               ${Icon('message-circle', { size: 14 })}<span>WhatsApp</span>
             </button>
           ` : ''}
@@ -608,30 +575,33 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
         </div>
       </div>
 
-      <!-- Luxury Signature Hero Banner (Matches User Reference) -->
+      <!-- Executive Coach Profile Hero (Clean Surface Tokens for Light & Dark Mode) -->
       <div class="ncu-coa-prof-hero">
         <div style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;min-width:0;">
           <div>
-            <div class="ncu-coa-lux-brand" style="font-size:11px;">Nintavur Chess Union · Official Leadership &amp; Coaching Profile</div>
-            <h2 style="margin:6px 0 0;font-size:28px;font-weight:900;letter-spacing:-0.01em;color:#ffffff;text-transform:uppercase;line-height:1.05;">${escapeHtml(coach.name)}</h2>
-            <div class="ncu-coa-lux-meta" style="font-size:13px;margin-top:8px;gap:12px;">
-              <span>${escapeHtml(postLabel.toUpperCase())}</span>
-              <span>${escapeHtml(yearVal)}</span>
-              ${Number(coach.fideRating) > 0 ? `<span class="ncu-coa-lux-star">&#9733; ${Number(coach.fideRating)}</span>` : ''}
-              <span style="padding:2px 8px;border-radius:999px;background:rgba(212,175,99,0.18);border:1px solid rgba(212,175,99,0.45);color:#f5d58b;font-size:11px;">Tower Floor ${floorNum}</span>
+            <div class="ncu-coa-lux-brand" style="font-size:13px;font-weight:500;">Nintavur Chess Union · Official Leadership &amp; Coaching Profile</div>
+            <h2 style="margin:6px 0 0;font-size:30px;font-weight:600;letter-spacing:-0.025em;color:var(--text-primary,#0e0e10);line-height:1.1;">${escapeHtml(coach.name)}</h2>
+            <div class="ncu-coa-lux-meta" style="font-size:13px;margin-top:8px;gap:10px;">
+              <span style="font-weight:600;color:var(--text-primary,#0e0e10);">${escapeHtml(postLabel)}</span>
+              <span class="ds-num">${escapeHtml(yearVal)}</span>
+              ${Number(coach.fideRating) > 0 ? `<span class="ncu-coa-lux-star">&#9733; FIDE ${Number(coach.fideRating)}</span>` : ''}
+              <span style="padding:3px 10px;border-radius:9999px;background:var(--surface-raised,#f2f3f5);border:1px solid var(--border,#d0d2d7);color:var(--text-secondary,#4f515a);font-size:12px;font-weight:600;">Tower Floor ${floorNum}</span>
             </div>
-            ${Array.isArray(coach.internationalCountries) && coach.internationalCountries.length > 0 ? `
-              <div style="margin-top:8px;">${renderInternationalFlagsBadgeHtml(coach.internationalCountries, { compact: false })}</div>
+            ${(coach.isContentCreator || (Array.isArray(coach.internationalCountries) && coach.internationalCountries.length > 0)) ? `
+              <div style="margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                ${renderChessCreatorBadgeHtml(coach, { compact: false })}
+                ${renderInternationalFlagsBadgeHtml(coach.internationalCountries, { compact: false })}
+              </div>
             ` : ''}
           </div>
 
-          <div class="ncu-coa-prof-hero-fields" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;padding-top:10px;border-top:1px solid rgba(212,175,99,0.22);font-size:12px;">
-            <div style="min-width:0;word-break:break-word;"><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">Branch Assignment</div><div style="font-weight:700;color:#ffffff;margin-top:2px;">${escapeHtml(branchLabel)}</div></div>
-            <div style="min-width:0;word-break:break-word;"><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">Teaches / Specialization</div><div style="font-weight:700;color:#fcd34d;margin-top:2px;">${escapeHtml(coach.specialization || 'Chess Coaching')}</div></div>
-            <div style="min-width:0;word-break:break-word;"><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">FIDE Title &amp; ID</div><div style="font-weight:700;color:#ffffff;margin-top:2px;">${escapeHtml(coach.fideTitle || 'FI')}${coach.fideId ? ` · #${escapeHtml(coach.fideId)}` : ''}</div></div>
-            <div style="min-width:0;word-break:break-word;"><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">Contact &amp; Email</div><div style="font-weight:700;color:#ffffff;margin-top:2px;">${escapeHtml(coach.phone || '—')}${coach.email ? `<div style="font-size:11px;color:#93c5fd;">${escapeHtml(coach.email)}</div>` : ''}</div></div>
-            <div style="min-width:0;word-break:break-word;"><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">Base Salary</div><div style="font-weight:700;color:#6ee7b7;margin-top:2px;">Rs. ${estPay.toLocaleString()}</div></div>
-            <div style="min-width:0;word-break:break-word;"><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">Sessions Attended</div><div style="font-weight:700;color:#7dd3fc;margin-top:2px;">${profCoachStats.presentDays} Present · ${profCoachStats.attendanceRatePct}% · ${profCoachStats.presentHours}h (${myLogs.length} Logs)</div></div>
+          <div class="ncu-coa-prof-hero-fields" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px;padding-top:12px;border-top:1px solid var(--border,#d0d2d7);font-size:13px;">
+            <div style="min-width:0;word-break:break-word;"><div style="color:var(--text-secondary,#4f515a);font-size:11.5px;font-weight:600;">Branch Assignment</div><div style="font-weight:600;color:var(--text-primary,#0e0e10);margin-top:2px;">${escapeHtml(branchLabel)}</div></div>
+            <div style="min-width:0;word-break:break-word;"><div style="color:var(--text-secondary,#4f515a);font-size:11.5px;font-weight:600;">Teaches / Specialization</div><div style="font-weight:600;color:var(--text-primary,#0e0e10);margin-top:2px;">${escapeHtml(coach.specialization || 'Chess Coaching')}</div></div>
+            <div style="min-width:0;word-break:break-word;"><div style="color:var(--text-secondary,#4f515a);font-size:11.5px;font-weight:600;">FIDE Title &amp; ID</div><div style="font-weight:600;color:var(--text-primary,#0e0e10);margin-top:2px;">${escapeHtml(coach.fideTitle || 'FI')}${coach.fideId ? ` · #${escapeHtml(coach.fideId)}` : ''}</div></div>
+            <div style="min-width:0;word-break:break-word;"><div style="color:var(--text-secondary,#4f515a);font-size:11.5px;font-weight:600;">Contact &amp; Email</div><div style="font-weight:600;color:var(--text-primary,#0e0e10);margin-top:2px;">${escapeHtml(coach.phone || '—')}${coach.email ? `<div style="font-size:12px;color:var(--info,#2456c9);">${escapeHtml(coach.email)}</div>` : ''}</div></div>
+            <div style="min-width:0;word-break:break-word;"><div style="color:var(--text-secondary,#4f515a);font-size:11.5px;font-weight:600;">Base Salary</div><div class="ds-num" style="font-weight:700;color:var(--success,#137a48);margin-top:2px;">Rs. ${estPay.toLocaleString()}</div></div>
+            <div style="min-width:0;word-break:break-word;"><div style="color:var(--text-secondary,#4f515a);font-size:11.5px;font-weight:600;">Sessions Attended</div><div class="ds-num" style="font-weight:600;color:var(--info,#2456c9);margin-top:2px;">${profCoachStats.presentDays} Present · ${profCoachStats.attendanceRatePct}% · ${profCoachStats.presentHours}h (${myLogs.length} Logs)</div></div>
           </div>
         </div>
 
@@ -639,48 +609,48 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
           ${coach.photoUrl
             ? `<img src="${escapeHtml(coach.photoUrl)}" alt="${escapeHtml(coach.name)}" />`
             : `<div style="display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;">
-                 <div style="width:72px;height:72px;border-radius:999px;background:rgba(212,175,99,0.2);border:1.5px solid rgba(212,175,99,0.55);display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:900;color:#e2c179;">${escapeHtml(getCoachInitials(coach.name))}</div>
-                 <span style="font-size:11px;font-weight:700;color:#cbd5e1;">Click Edit to Upload Photo</span>
+                 <div style="width:72px;height:72px;border-radius:9999px;background:var(--action-bg,#111113);color:var(--action-text,#ffffff);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;">${escapeHtml(getCoachInitials(coach.name))}</div>
+                 <span style="font-size:12px;font-weight:600;color:var(--text-secondary,#4f515a);">Click Edit to Upload Photo</span>
                </div>`
           }
         </div>
       </div>
 
-      <!-- Coach Attendance Marking Card (Scheduled Class Days Only + Green/Red Status + Present/Absent + Time) -->
-      <div class="ds-card" style="padding:16px 18px;">
+      <!-- Coach Attendance Marking Card (Clean Flat Surface Design) -->
+      <div class="ds-card" style="padding:18px 20px;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
           <div>
-            <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);">Mark Coach Attendance &amp; Teaching Session</h3>
-            <div class="ds-caption">Select a scheduled class day (Green = Already Marked, Red = Not Marked), set Time From–To, and mark Present or Absent.</div>
+            <h3 style="margin:0;font-size:17px;font-weight:600;color:var(--text-primary);">Mark Coach Attendance &amp; Teaching Session</h3>
+            <div class="ds-caption">Select a scheduled class day, confirm Time From–To and lesson topic, then mark Present, Half Day, or Absent.</div>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <span class="ncu-glow-pill ncu-pill-date">1. Scheduled Class</span>
-            <span class="ncu-glow-pill ncu-pill-time">2. Time From – To</span>
-            <span class="ncu-glow-pill ncu-pill-teaches">3. What He Teaches</span>
+            <span class="ncu-glow-pill">1. Scheduled Class</span>
+            <span class="ncu-glow-pill">2. Time From – To</span>
+            <span class="ncu-glow-pill">3. What He Teaches</span>
           </div>
         </div>
 
         ${schedOptions.length === 0 ? `
-          <div style="padding:18px;border-radius:12px;border:1px dashed rgba(239,68,68,0.45);background:rgba(239,68,68,0.06);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+          <div style="padding:18px;border-radius:14px;border:1px dashed var(--border);background:var(--surface-raised);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
             <div>
-              <div style="font-size:13.5px;font-weight:800;color:#ef4444;">No Scheduled Class Days Found</div>
+              <div style="font-size:14px;font-weight:600;color:var(--danger,#c02b22);">No Scheduled Class Days Found</div>
               <div class="ds-caption" style="margin-top:2px;">Coach attendance can only be marked on scheduled class days. Create a class schedule first in Branches → Table &amp; Attendance.</div>
             </div>
-            <button type="button" id="coa-prof-go-sched" class="ds-btn ds-btn-primary ds-btn-sm" style="font-weight:800;">
+            <button type="button" id="coa-prof-go-sched" class="ds-btn ds-btn-primary ds-btn-sm">
               ${Icon('calendar', { size: 13 })}<span>Schedule a Class →</span>
             </button>
           </div>
         ` : `
         <div class="ncu-glow-grid">
-          <!-- Field 1: Scheduled Class Day Dropdown (Green = Marked, Red = Not Marked) -->
-          <div class="ncu-glow-box ncu-glow-date" style="border-color:${activeOpt.isMarked ? '#10b981' : '#ef4444'};box-shadow:0 0 18px ${activeOpt.isMarked ? 'rgba(16,185,129,0.28)' : 'rgba(239,68,68,0.28)'};background:${activeOpt.isMarked ? 'rgba(16,185,129,0.09)' : 'rgba(239,68,68,0.08)'};" id="coa-att-sched-box">
+          <!-- Field 1: Scheduled Class Day Dropdown -->
+          <div class="ncu-glow-box" id="coa-att-sched-box">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
-              <label class="ncu-glow-lbl" for="coa-att-schedule" style="color:${activeOpt.isMarked ? '#10b981' : '#ef4444'};">${Icon('calendar', { size: 13 })}<span>Scheduled Class Day *</span></label>
-              <span id="coa-att-sched-badge" style="padding:2px 8px;border-radius:999px;font-size:10px;font-weight:800;background:${activeOpt.isMarked ? 'rgba(16,185,129,0.20)' : 'rgba(239,68,68,0.18)'};color:${activeOpt.isMarked ? '#10b981' : '#ef4444'};border:1px solid ${activeOpt.isMarked ? '#10b981' : '#ef4444'};">
+              <label class="ncu-glow-lbl" for="coa-att-schedule">${Icon('calendar', { size: 13 })}<span>Scheduled Class Day *</span></label>
+              <span id="coa-att-sched-badge" class="ds-badge ${activeOpt.isMarked ? 'success' : 'danger'}" style="font-size:11px;">
                 ${activeOpt.isMarked ? `✓ Marked (${escapeHtml(activeOpt.status)})` : '● Not Marked'}
               </span>
             </div>
-            <select id="coa-att-schedule" class="ds-select ds-num" style="border-color:${activeOpt.isMarked ? '#10b981' : '#ef4444'};font-weight:700;color:${activeOpt.isMarked ? '#10b981' : '#ef4444'};">
+            <select id="coa-att-schedule" class="ds-select ds-num" style="font-weight:600;">
               ${schedOptions.map(opt => `
                 <option value="${escapeHtml(opt.sched.id)}"
                   data-date="${escapeHtml(opt.sched.date)}"
@@ -691,8 +661,7 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
                   data-status="${escapeHtml(opt.status)}"
                   data-log-id="${escapeHtml(opt.matchedLog?.id || '')}"
                   data-marked="${opt.isMarked ? '1' : '0'}"
-                  ${activeOpt && activeOpt.sched.id === opt.sched.id ? 'selected' : ''}
-                  style="color:${opt.isMarked ? '#15803d' : '#dc2626'};background:${opt.isMarked ? '#ecfdf5' : '#fef2f2'};font-weight:700;">
+                  ${activeOpt && activeOpt.sched.id === opt.sched.id ? 'selected' : ''}>
                   ${escapeHtml(opt.text)}
                 </option>
               `).join('')}
@@ -701,43 +670,43 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
             <input type="hidden" id="coa-att-log-id" value="${escapeHtml(activeOpt.matchedLog?.id || '')}" />
           </div>
 
-          <!-- Field 2: Time From - To (Emerald Glow) -->
-          <div class="ncu-glow-box ncu-glow-time">
+          <!-- Field 2: Time From - To -->
+          <div class="ncu-glow-box">
             <label class="ncu-glow-lbl">${Icon('clock', { size: 13 })}<span>Time From – To *</span></label>
-            <div style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:4px;">
-              <input id="coa-att-from" type="time" class="ds-input ds-num" value="${escapeHtml(activeOpt.timeFrom)}" style="border-color:rgba(16,185,129,0.55);font-weight:700;min-width:0;width:100%;" />
-              <span style="font-size:12px;font-weight:800;color:#10b981;">→</span>
-              <input id="coa-att-to" type="time" class="ds-input ds-num" value="${escapeHtml(activeOpt.timeTo)}" style="border-color:rgba(16,185,129,0.55);font-weight:700;min-width:0;width:100%;" />
+            <div style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:6px;">
+              <input id="coa-att-from" type="time" class="ds-input ds-num" value="${escapeHtml(activeOpt.timeFrom)}" style="font-weight:600;min-width:0;width:100%;" />
+              <span style="font-size:12px;font-weight:600;color:var(--text-secondary);">–</span>
+              <input id="coa-att-to" type="time" class="ds-input ds-num" value="${escapeHtml(activeOpt.timeTo)}" style="font-weight:600;min-width:0;width:100%;" />
             </div>
           </div>
 
-          <!-- Field 3: What He Teaches (Amber Gold Glow) -->
-          <div class="ncu-glow-box ncu-glow-teaches">
+          <!-- Field 3: What He Teaches -->
+          <div class="ncu-glow-box">
             <label class="ncu-glow-lbl" for="coa-att-teaches">${Icon('award', { size: 13 })}<span>What He Teaches *</span></label>
-            <input id="coa-att-teaches" type="text" class="ds-input" value="${escapeHtml(activeOpt.teaches)}" placeholder="e.g. Sicilian Defense, Endgame Mastery..." style="border-color:rgba(245,158,11,0.55);font-weight:700;" />
+            <input id="coa-att-teaches" type="text" class="ds-input" value="${escapeHtml(activeOpt.teaches)}" placeholder="e.g. Sicilian Defense, Endgame Mastery..." style="font-weight:600;" />
           </div>
         </div>
 
-        <div style="display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--ds-border);">
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;flex:1 1 220px;min-width:0;width:100%;">
+        <div style="display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-top:14px;padding-top:14px;border-top:1px solid var(--border,#d0d2d7);">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;flex:1 1 260px;min-width:0;width:100%;">
             <div style="min-width:0;">
-              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Action (Present / Half Day ÷2 / Absent) *</label>
+              <label class="ds-caption" style="display:block;font-weight:600;margin-bottom:5px;">Status (Present / Half Day ÷2 / Absent) *</label>
               <input type="hidden" id="coa-att-status" value="${defaultStatus}" />
-              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;">
-                <button type="button" class="coa-status-choice-btn" data-status="Present" style="height:36px;border-radius:9px;font-size:12px;font-weight:800;cursor:pointer;border:1.5px solid #10b981;background:${defaultStatus === 'Present' ? '#10b981' : 'rgba(16,185,129,0.10)'};color:${defaultStatus === 'Present' ? '#ffffff' : '#10b981'};">✓ Present</button>
-                <button type="button" class="coa-status-choice-btn" data-status="Half Day" title="Half Day (50% of daily rate)" style="height:36px;border-radius:9px;font-size:12px;font-weight:800;cursor:pointer;border:1.5px solid #f59e0b;background:${defaultStatus === 'Half Day' ? '#f59e0b' : 'rgba(245,158,11,0.12)'};color:${defaultStatus === 'Half Day' ? '#ffffff' : '#d97706'};">◐ Half Day</button>
-                <button type="button" class="coa-status-choice-btn" data-status="Absent" style="height:36px;border-radius:9px;font-size:12px;font-weight:800;cursor:pointer;border:1.5px solid #ef4444;background:${defaultStatus === 'Absent' ? '#ef4444' : 'rgba(239,68,68,0.10)'};color:${defaultStatus === 'Absent' ? '#ffffff' : '#ef4444'};">✕ Absent</button>
+              <div class="ui-seg" style="display:grid;grid-template-columns:1fr 1fr 1fr;width:100%;padding:3px;">
+                <button type="button" class="ui-seg-btn coa-status-choice-btn ${defaultStatus === 'Present' ? 'is-active' : ''}" data-status="Present" style="min-height:34px;font-size:12.5px;border-radius:9999px;">✓ Present</button>
+                <button type="button" class="ui-seg-btn coa-status-choice-btn ${defaultStatus === 'Half Day' ? 'is-active' : ''}" data-status="Half Day" title="Half Day (50% of daily rate)" style="min-height:34px;font-size:12.5px;border-radius:9999px;">◐ Half Day</button>
+                <button type="button" class="ui-seg-btn coa-status-choice-btn ${defaultStatus === 'Absent' ? 'is-active' : ''}" data-status="Absent" style="min-height:34px;font-size:12.5px;border-radius:9999px;">✕ Absent</button>
               </div>
             </div>
             <div style="min-width:0;">
-              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Branch Location</label>
+              <label class="ds-caption" style="display:block;font-weight:600;margin-bottom:5px;">Branch Location</label>
               <select id="coa-att-branch" class="ds-select" style="width:100%;">
                 ${branches.map(b => `<option value="${escapeHtml(b.id)}" ${(activeOpt.sched.branchId || coach.branchId) === b.id ? 'selected' : ''}>${escapeHtml(b.name)}</option>`).join('')}
                 <option value="">Nintavur Chess Union HQ</option>
               </select>
             </div>
           </div>
-          <button type="button" id="coa-att-save-btn" class="ds-btn ds-btn-primary" style="font-weight:800;padding:0 18px;height:38px;">
+          <button type="button" id="coa-att-save-btn" class="ds-btn ds-btn-primary" style="font-weight:600;padding:0 20px;height:40px;">
             ${Icon('check', { size: 15 })}<span>${activeOpt.isMarked ? 'Update Coach Attendance' : 'Save Coach Attendance'}</span>
           </button>
         </div>
@@ -827,11 +796,11 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
                   const stFg = log.status === 'Absent' ? '#dc2626' : log.status === 'Half Day' ? '#d97706' : log.status === 'Late' ? '#d97706' : '#059669';
                   return `
                     <tr>
-                      <td><span class="ncu-glow-pill ncu-pill-date ds-num">${escapeHtml(log.date || '—')}</span></td>
-                      <td><span class="ncu-glow-pill ncu-pill-time ds-num">${escapeHtml(log.timeFrom || '16:00')} – ${escapeHtml(log.timeTo || '18:00')}${dur ? ` (${dur})` : ''}</span></td>
+                      <td><span class="ncu-glow-pill ds-num">${escapeHtml(log.date || '—')}</span></td>
+                      <td><span class="ncu-glow-pill ds-num">${escapeHtml(log.timeFrom || '16:00')} – ${escapeHtml(log.timeTo || '18:00')}${dur ? ` (${dur})` : ''}</span></td>
                       <td><span class="ncu-glow-pill ncu-pill-teaches" title="${escapeHtml(log.teaches || '')}">${escapeHtml(log.teaches || 'Chess Coaching')}</span></td>
                       <td>${escapeHtml(log.branchName || 'HQ')}</td>
-                      <td><span style="padding:2px 9px;border-radius:999px;font-size:11px;font-weight:800;background:${stBg};color:${stFg};">${escapeHtml(log.status || 'Present')}</span></td>
+                      <td><span class="ds-badge ${log.status === 'Absent' ? 'danger' : (log.status === 'Half Day' || log.status === 'Late') ? 'warning' : 'success'}">${escapeHtml(log.status || 'Present')}</span></td>
                       <td style="text-align:right;">
                         <button type="button" class="ds-btn ds-btn-ghost ds-btn-sm coa-att-del-btn" data-log-id="${escapeHtml(log.id)}" style="color:var(--ds-danger);padding:4px 8px;" title="Delete log">${Icon('trash', { size: 13 })}</button>
                       </td>

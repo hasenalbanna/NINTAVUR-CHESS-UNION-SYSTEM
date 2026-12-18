@@ -5,7 +5,7 @@
 // ==========================================================================
 import { escapeHtml } from './helpers.js';
 
-export const QUICK_INTL_COUNTRY_CODES = ['IN', 'AE', 'QA', 'SA', 'GB', 'US', 'SG', 'MY', 'AU', 'CA', 'DE', 'MV'];
+export const QUICK_INTL_COUNTRY_CODES = ['LK', 'IN', 'AE', 'QA', 'SA', 'GB', 'US', 'SG', 'MY', 'AU', 'CA', 'DE', 'MV'];
 
 export const WORLD_COUNTRIES = [
   { code: 'AF', name: 'Afghanistan' },
@@ -243,6 +243,65 @@ export function renderInternationalEditorSectionHtml({ containerId = 'ncu-intl-e
           const nm = resolveCountryName(code);
           return `<button type="button" data-intl-quick="${escapeHtml(code)}" class="ds-btn ds-btn-secondary" style="min-height:28px;height:28px;padding:2px 8px;font-size:11.5px;display:inline-flex;align-items:center;gap:5px;">${renderFlagImgHtml(code, nm, { width: 15, height: 11, radius: '2px' })}<span>${escapeHtml(nm)}</span></button>`;
         }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+export function renderChessCreatorBadgeHtml(coach, { compact = true } = {}) {
+  if (!coach || !coach.isContentCreator) return '';
+  const channel = String(coach.contentCreatorChannel || '').trim();
+  const rawUrl = String(coach.contentCreatorUrl || '').trim();
+  const safeUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : (rawUrl && !/\s/.test(rawUrl) ? `https://${rawUrl}` : '');
+  const titleText = channel ? `Chess Content Creator · ${channel}` : 'Official Chess Content Creator';
+  const filmSvg = `<svg width="${compact ? 11 : 13}" height="${compact ? 11 : 13}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>`;
+
+  if (compact) {
+    return `
+      <span class="ncu-creator-badge" title="${escapeHtml(titleText)}" style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:9999px;background:var(--action-bg,#111113);color:var(--action-text,#ffffff);font-size:11px;font-weight:600;letter-spacing:0.01em;white-space:nowrap;">
+        ${filmSvg}<span>Chess Content Creator</span>
+      </span>
+    `;
+  }
+
+  const inner = `${filmSvg}<span>Chess Content Creator${channel ? ` · ${escapeHtml(channel)}` : ''}</span>`;
+  if (safeUrl) {
+    return `
+      <a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(titleText)}" style="display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:9999px;background:var(--action-bg,#111113);color:var(--action-text,#ffffff);font-size:12px;font-weight:600;text-decoration:none;white-space:nowrap;">
+        ${inner}<span style="opacity:0.75;">↗</span>
+      </a>
+    `;
+  }
+  return `
+    <span title="${escapeHtml(titleText)}" style="display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:9999px;background:var(--action-bg,#111113);color:var(--action-text,#ffffff);font-size:12px;font-weight:600;white-space:nowrap;">
+      ${inner}
+    </span>
+  `;
+}
+
+export function renderContentCreatorEditorHtml({ prefix = 'ncu-cc', isContentCreator = false, contentCreatorChannel = '', contentCreatorUrl = '', canEdit = true } = {}) {
+  if (!canEdit) return '';
+  return `
+    <div id="${escapeHtml(prefix)}-wrap" style="border:1px solid var(--border,#d0d2d7);border-radius:14px;padding:12px 14px;background:var(--surface-raised,#f2f3f5);display:flex;flex-direction:column;gap:10px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div>
+          <strong style="font-size:13.5px;color:var(--text-primary);">🎬 Chess Content Creator Badge (Super Admin)</strong>
+          <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">Award this badge to coaches who create chess videos, analysis streams, lessons, or educational chess content.</div>
+        </div>
+        <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:var(--text-primary);cursor:pointer;">
+          <input id="${escapeHtml(prefix)}-enabled" type="checkbox" ${isContentCreator ? 'checked' : ''} />
+          <span>Active Creator Badge</span>
+        </label>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;">
+        <div>
+          <label class="ds-caption" style="display:block;font-weight:600;margin-bottom:4px;">Platform / Channel Handle (optional)</label>
+          <input id="${escapeHtml(prefix)}-channel" type="text" class="ds-input" value="${escapeHtml(contentCreatorChannel || '')}" placeholder="e.g., YouTube @NCUChess · Lichess Studies" maxlength="120" />
+        </div>
+        <div>
+          <label class="ds-caption" style="display:block;font-weight:600;margin-bottom:4px;">Channel / Video Link (optional)</label>
+          <input id="${escapeHtml(prefix)}-url" type="url" class="ds-input" value="${escapeHtml(contentCreatorUrl || '')}" placeholder="https://youtube.com/@..." maxlength="300" />
+        </div>
       </div>
     </div>
   `;

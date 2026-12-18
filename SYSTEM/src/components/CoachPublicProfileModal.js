@@ -10,7 +10,9 @@ import {
   normalizeInternationalCountries,
   renderInternationalFlagsBadgeHtml,
   renderInternationalEditorSectionHtml,
-  bindInternationalEditor
+  bindInternationalEditor,
+  renderChessCreatorBadgeHtml,
+  renderContentCreatorEditorHtml
 } from '../utils/internationalFlags.js';
 
 const FOA_TITLES = [
@@ -490,14 +492,15 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
           </div>
         </div>
 
-        ${internationalCountries.length ? `
+        ${(c.isContentCreator || internationalCountries.length) ? `
           <div class="ncu-fp-item-card">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-              <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--info,#2456c9);">🌍 International Teaching Experience (${internationalCountries.length} ${internationalCountries.length === 1 ? 'Country' : 'Countries'})</div>
-              <span style="font-size:11.5px;font-weight:600;color:var(--fp-muted);">Taught foreign &amp; international students</span>
+              <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--info,#2456c9);">Badges &amp; International Teaching Experience</div>
+              ${internationalCountries.length ? `<span style="font-size:11.5px;font-weight:600;color:var(--fp-muted);">${internationalCountries.length} ${internationalCountries.length === 1 ? 'Country' : 'Countries'}</span>` : ''}
             </div>
-            <div style="margin-top:6px;">
-              ${renderInternationalFlagsBadgeHtml(internationalCountries, { compact: false })}
+            <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+              ${renderChessCreatorBadgeHtml(c, { compact: false })}
+              ${internationalCountries.length ? renderInternationalFlagsBadgeHtml(internationalCountries, { compact: false }) : ''}
             </div>
           </div>
         ` : ''}
@@ -653,6 +656,7 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
               <div class="ncu-fp-meta-row"><span class="ncu-fp-meta-lbl">Coach Rating</span><span class="ncu-fp-meta-val">${renderStarRatingHtml(coachStats.adminRatingStars, { size: 13 })}</span></div>
               <div class="ncu-fp-meta-row"><span class="ncu-fp-meta-lbl">Post</span><span class="ncu-fp-meta-val">${escapeHtml(postLabel)}</span></div>
               <div class="ncu-fp-meta-row"><span class="ncu-fp-meta-lbl">Branch</span><span class="ncu-fp-meta-val">${escapeHtml(branchName)}</span></div>
+              ${c.isContentCreator ? `<div class="ncu-fp-meta-row" style="flex-direction:column;align-items:flex-start;gap:6px;"><span class="ncu-fp-meta-lbl">Creator Badge</span><div>${renderChessCreatorBadgeHtml(c, { compact: true })}</div></div>` : ''}
               ${internationalCountries.length ? `<div class="ncu-fp-meta-row" style="flex-direction:column;align-items:flex-start;gap:6px;"><span class="ncu-fp-meta-lbl">Intl Students</span><div>${renderInternationalFlagsBadgeHtml(internationalCountries, { compact: true, maxVisible: 8 })}</div></div>` : ''}
             </div>
 
@@ -744,7 +748,10 @@ export function openCoachPortfolioEditorModal(coachObj, store, onSaved) {
     leadershipRoles: Array.isArray(coachObj.leadershipRoles) ? JSON.parse(JSON.stringify(coachObj.leadershipRoles)) : [],
     schoolsPlayed: Array.isArray(coachObj.schoolsPlayed) ? JSON.parse(JSON.stringify(coachObj.schoolsPlayed)) : [],
     awards: Array.isArray(coachObj.awards) ? JSON.parse(JSON.stringify(coachObj.awards)) : [],
-    internationalCountries: normalizeInternationalCountries(coachObj.internationalCountries)
+    internationalCountries: normalizeInternationalCountries(coachObj.internationalCountries),
+    isContentCreator: Boolean(coachObj.isContentCreator),
+    contentCreatorChannel: coachObj.contentCreatorChannel || '',
+    contentCreatorUrl: coachObj.contentCreatorUrl || ''
   };
 
   const modal = document.createElement('div');
@@ -866,6 +873,13 @@ export function openCoachPortfolioEditorModal(coachObj, store, onSaved) {
           ${renderInternationalEditorSectionHtml({
             containerId: 'pe-intl-editor',
             countries: draft.internationalCountries,
+            canEdit: Boolean(store.isSuperAdmin?.() && !store.isBranchAdmin?.())
+          })}
+          ${renderContentCreatorEditorHtml({
+            prefix: 'pe-cc',
+            isContentCreator: Boolean(draft.isContentCreator),
+            contentCreatorChannel: draft.contentCreatorChannel || '',
+            contentCreatorUrl: draft.contentCreatorUrl || '',
             canEdit: Boolean(store.isSuperAdmin?.() && !store.isBranchAdmin?.())
           })}
 
@@ -1007,7 +1021,10 @@ export function openCoachPortfolioEditorModal(coachObj, store, onSaved) {
         ...(store.isSuperAdmin?.() && !store.isBranchAdmin?.() ? {
           email: String(draft.email || '').trim().toLowerCase(),
           accessEmails: cleanAccessEmails,
-          internationalCountries: normalizeInternationalCountries(draft.internationalCountries)
+          internationalCountries: normalizeInternationalCountries(draft.internationalCountries),
+          isContentCreator: Boolean(modal.querySelector('#pe-cc-enabled')?.checked),
+          contentCreatorChannel: modal.querySelector('#pe-cc-channel')?.value?.trim() || '',
+          contentCreatorUrl: modal.querySelector('#pe-cc-url')?.value?.trim() || ''
         } : {}),
         fideRating: stdNum !== '' ? stdNum : (coachObj.fideRating || ''),
         standardRating: stdNum,

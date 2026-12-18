@@ -8,7 +8,7 @@ import { Icon, renderEmptyState } from '../utils/uiSystem.js';
 import { COACH_SECTION_STYLES } from './CoachProfileSection.js';
 import { openCoachPublicProfileModal } from './CoachPublicProfileModal.js';
 import { analyzeAndRankCoaches, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
-import { renderInternationalFlagsBadgeHtml } from '../utils/internationalFlags.js';
+import { renderInternationalFlagsBadgeHtml, renderChessCreatorBadgeHtml } from '../utils/internationalFlags.js';
 
 let coachSearchQuery = '';
 let selectedCoachBranchId = 'ALL';
@@ -50,6 +50,7 @@ function renderDirectoryCoachCardHtml(c, branches, rankInfo = null) {
           </div>
           <div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             ${renderStarRatingHtml(stars, { size: 13 })}
+            ${renderChessCreatorBadgeHtml(c, { compact: true })}
             ${renderInternationalFlagsBadgeHtml(c.internationalCountries, { compact: true, maxVisible: 6 })}
             ${stats.presentDays > 0 ? `<span style="font-size:11.5px;font-weight:600;color:var(--success,#137a48);">${stats.presentDays}d taught</span>` : ''}
             ${tourCount > 0 ? `<span style="font-size:11.5px;font-weight:600;color:var(--text-secondary);">${tourCount} events</span>` : ''}

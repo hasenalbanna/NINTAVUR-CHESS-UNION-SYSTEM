@@ -5777,6 +5777,9 @@ class Store {
         towerFloor: nextFloor,
         accessEmails: cleanAccessEmails,
         internationalCountries: nextIntlCountries,
+        isContentCreator: coachData.isContentCreator !== undefined ? Boolean(coachData.isContentCreator) : Boolean(this.coaches[idx].isContentCreator),
+        contentCreatorChannel: String((coachData.contentCreatorChannel !== undefined ? coachData.contentCreatorChannel : this.coaches[idx].contentCreatorChannel) || '').trim().slice(0, 120),
+        contentCreatorUrl: String((coachData.contentCreatorUrl !== undefined ? coachData.contentCreatorUrl : this.coaches[idx].contentCreatorUrl) || '').trim().slice(0, 300),
         branchId: branchObj ? branchObj.id : (coachData.branchId !== undefined ? coachData.branchId : this.coaches[idx].branchId),
         branchName: branchObj ? branchObj.name : (coachData.branchName || this.coaches[idx].branchName || 'Nintavur Chess Union HQ'),
         fideRating: coachData.fideRating !== undefined ? (Number(coachData.fideRating) > 0 ? Number(coachData.fideRating) : 0) : (Number(this.coaches[idx].fideRating) || 0),
@@ -5807,6 +5810,9 @@ class Store {
           ? Array.from(new Set(coachData.accessEmails.map(e => String(e || '').toLowerCase().trim()).filter(e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))))
           : [],
         internationalCountries: normalizeInternationalCountries(coachData.internationalCountries),
+        isContentCreator: Boolean(coachData.isContentCreator),
+        contentCreatorChannel: String(coachData.contentCreatorChannel || '').trim().slice(0, 120),
+        contentCreatorUrl: String(coachData.contentCreatorUrl || '').trim().slice(0, 300),
         specialization: coachData.specialization || 'Chess Coaching & Union Administration',
         photoUrl: coachData.photoUrl || '',
         assignedBatches: Array.isArray(coachData.assignedBatches) ? coachData.assignedBatches : ['Beginner / Foundation', 'Intermediate / FIDE Rated'],
@@ -6535,8 +6541,16 @@ class Store {
     } else {
       this.coachAttendanceLogs.unshift(record);
     }
+    this._markOwnTimestamp?.(nowIso);
     this.logAuditAction('MARK_COACH_ATTENDANCE', `${record.coachName}: ${status} on ${dateStr} (${timeFrom}–${timeTo}) — ${teaches}`, 'Branches & Coaches');
+    const latestAudit = Array.isArray(this.auditLogs) && this.auditLogs[0]?.id ? this.auditLogs[0] : null;
     this.persist(true, `Coach Attendance ${record.coachName} ${dateStr}`, true);
+    record._cloudSyncPromise = this._pushCriticalD1Batch({
+      upserts: [
+        { collection: 'coachAttendanceLogs', id: String(record.id), data: record, updatedAt: nowIso },
+        latestAudit ? { collection: 'auditLogs', id: String(latestAudit.id), data: latestAudit, updatedAt: nowIso } : null
+      ]
+    });
     this.notify();
     return record;
   }
@@ -6551,7 +6565,17 @@ class Store {
     const prev = this.coachAttendanceLogs.length;
     this.coachAttendanceLogs = this.coachAttendanceLogs.filter(x => x && x.id !== logId);
     if (this.coachAttendanceLogs.length === prev) return false;
+    const nowIso = new Date().toISOString();
+    if (!this.settings) this.settings = {};
+    if (!this.settings.deletedIds) this.settings.deletedIds = {};
+    this.settings.deletedIds[`catt:${tombKey(logId)}`] = `D|${nowIso}`;
+    this._persistTombstonesSync();
+    this._markOwnTimestamp?.(nowIso);
     this.persist(true, 'Delete Coach Attendance Log', true);
+    this._pushCriticalD1Batch({
+      deletes: [{ collection: 'coachAttendanceLogs', id: String(logId) }],
+      settings: { settings: this.settings }
+    });
     this.notify();
     return true;
   }
