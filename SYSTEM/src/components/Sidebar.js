@@ -46,7 +46,8 @@ export const LUCIDE_ICONS = {
   'truck': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18.5" r="2.5"/><circle cx="7" cy="18.5" r="2.5"/></svg>`,
   'building': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/></svg>`,
   'trophy': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>`,
-  'chess-knight': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5v-2a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v2Z"/><path d="M8 17c.5-3.5 1-5.5 3-7.5l-2.5.5-2-2.5 2-4 3-1 1.5 1.5c2.5 0 5 2.5 5 6.5 0 2.5-1 4.5-2 6.5"/><circle cx="10.5" cy="6.5" r="0.5"/></svg>`
+  'chess-knight': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5v-2a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v2Z"/><path d="M8 17c.5-3.5 1-5.5 3-7.5l-2.5.5-2-2.5 2-4 3-1 1.5 1.5c2.5 0 5 2.5 5 6.5 0 2.5-1 4.5-2 6.5"/><circle cx="10.5" cy="6.5" r="0.5"/></svg>`,
+  'coach-hi': `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="6.5" r="3"/><path d="M3 20v-1.5a4.8 4.8 0 0 1 9.6 0V20"/><g class="ncu-coach-hi-arm"><path d="M12.4 14.6c2.1-.6 3.7-2.4 4.7-6.1"/><path d="M15.9 7.6c.8-1.4 2.2-1.6 2.6-.4.3 1-.4 2.4-1.5 3.1"/></g><path class="ncu-coach-hi-wave" d="M20.2 5.4c.9 1.1 1.1 2.6.5 3.9"/></svg>`
 };
 
 // ==========================================================================
@@ -73,7 +74,7 @@ export const NAV_GROUPS = [
         id: 'coaches_hub',
         label: 'Coaches',
         tooltip: 'Coaches Directory & All Name / Profile Change Requests',
-        icon: 'award',
+        icon: 'coach-hi',
         getBadge: (store) => {
           const pending = (store?.profileChangeRequests || []).filter(r => r && r.status === 'Pending').length;
           const count = (store?.coaches || []).filter(c => c && c.name).length;
@@ -303,7 +304,7 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
   const coachesNavItem = {
     id: 'ncu_coaches',
     label: 'Available Coaches',
-    icon: 'award',
+    icon: 'coach-hi',
     tooltip: 'View Available Academy Coaches & FIDE Faculty',
     getBadge: (st) => {
       const cnt = (st?.coaches || []).filter(c => c && c.name).length;

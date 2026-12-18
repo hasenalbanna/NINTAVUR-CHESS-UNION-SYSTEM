@@ -423,3 +423,54 @@ html h4,
 .erp-top-header {
   border-bottom: none;
 }
+
+@keyframes ncuCoachWave {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  12% {
+    transform: rotate(16deg);
+  }
+  24% {
+    transform: rotate(-10deg);
+  }
+  36% {
+    transform: rotate(16deg);
+  }
+  48% {
+    transform: rotate(-6deg);
+  }
+  60% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes ncuCoachHiPulse {
+  0%, 55%, 100% {
+    opacity: 0.25;
+    transform: scale(0.92);
+  }
+  18%, 38% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+.ncu-coach-hi-arm {
+  transform-box: view-box;
+  transform-origin: 12.4px 14.6px;
+  animation: ncuCoachWave 2.4s ease-in-out infinite;
+}
+
+.ncu-coach-hi-wave {
+  transform-box: view-box;
+  transform-origin: 19px 7.5px;
+  animation: ncuCoachHiPulse 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ncu-coach-hi-arm,
+  .ncu-coach-hi-wave {
+    animation: none;
+  }
+}
