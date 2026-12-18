@@ -506,7 +506,7 @@ export function renderCoachesManagementView(container, store, switchTab) {
                   const badgeCls = isPend ? 'warning' : (isApp ? 'success' : 'danger');
                   const dtStr = req.createdAt ? new Date(req.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
                   return `
-                    <tr class="ncu-ch-rank-row" data-coach-id="${escapeHtml(co.id)}" style="${canManageCoaches ? 'cursor:pointer;' : ''}" title="${canManageCoaches ? 'Click to open editable Coach Profile & Attendance' : ''}">
+                    <tr>
                       <td><span class="ds-badge ${req.targetType === 'coach' ? 'warning' : 'primary'}" style="text-transform:capitalize;">${escapeHtml(req.targetType || 'member')}</span></td>
                       <td style="font-weight:700;">${escapeHtml(req.currentName || '—')}</td>
                       <td style="font-weight:800;color:var(--ds-accent);">${escapeHtml(req.requestedName || '—')}${req.reason ? `<div class="ds-caption" style="font-weight:500;">${escapeHtml(req.reason)}</div>` : ''}</td>

@@ -852,20 +852,25 @@ export function renderSalaryCalculatorView(container, store) {
         else delete nextRates[String(el.dataset.coachId)];
       });
       btn.disabled = true;
-      const updated = store.setBranchCoachDailyRates?.(brId, {
-        defaultRateLkr: Number(defInp?.value ?? monthCfg.defaultRateLkr) || 0,
-        coachRates: nextRates,
-        monthKey: selectedRateMonth,
-        applyToExisting
-      });
-      draftCoachRatesByBranch.delete(draftKey);
-      const syncRes = await (updated?._cloudSyncPromise || store._lastCriticalSyncPromise || Promise.resolve({ ok: true }));
-      if (syncRes && syncRes.ok === false) {
-        showToast(`Reset locally ONLY — Cloud D1 sync failed: ${syncRes.error || 'Unknown error'}`, 'error');
-      } else {
-        showToast(`Coach rate reset to ${rateMonthLabel} branch default & synced to Cloud D1.`, 'info');
+      try {
+        const updated = store.setBranchCoachDailyRates?.(brId, {
+          defaultRateLkr: Number(defInp?.value ?? monthCfg.defaultRateLkr) || 0,
+          coachRates: nextRates,
+          monthKey: selectedRateMonth,
+          applyToExisting: applyRateToExisting
+        });
+        draftCoachRatesByBranch.delete(draftKey);
+        const syncRes = await (updated?._cloudSyncPromise || store._lastCriticalSyncPromise || Promise.resolve({ ok: true }));
+        if (syncRes && syncRes.ok === false) {
+          showToast(`Reset locally ONLY — Cloud D1 sync failed: ${syncRes.error || 'Unknown error'}`, 'error');
+        } else {
+          showToast(`Coach rate reset to ${rateMonthLabel} branch default & synced to Cloud D1.`, 'info');
+        }
+        renderSalaryCalculatorView(container, store);
+      } catch (err) {
+        btn.disabled = false;
+        showToast(err?.message || 'Unable to reset coach rate.', 'error');
       }
-      renderSalaryCalculatorView(container, store);
     });
   });
 
@@ -931,22 +936,35 @@ export function renderSalaryCalculatorView(container, store) {
           if (Number.isFinite(num) && num >= 0) coachRates[cid] = num;
         }
       });
+      const origHtml = btn.innerHTML;
       btn.disabled = true;
       btn.textContent = 'Saving...';
-      const updated = store.setBranchCoachDailyRates?.(brId, { defaultRateLkr, coachRates, monthKey: selectedRateMonth, applyToExisting });
-      if (updated) {
-        const syncRes = await (updated._cloudSyncPromise || store._lastCriticalSyncPromise || Promise.resolve({ ok: true }));
-        draftDefRatesByBranch.delete(draftKey);
-        draftCoachRatesByBranch.delete(draftKey);
-        if (syncRes && syncRes.ok === false) {
-          showToast(`Saved locally ONLY — Cloud D1 sync failed: ${syncRes.error || 'Unknown error'}`, 'error');
+      try {
+        const updated = store.setBranchCoachDailyRates?.(brId, {
+          defaultRateLkr,
+          coachRates,
+          monthKey: selectedRateMonth,
+          applyToExisting: applyRateToExisting
+        });
+        if (updated) {
+          const syncRes = await (updated._cloudSyncPromise || store._lastCriticalSyncPromise || Promise.resolve({ ok: true }));
+          draftDefRatesByBranch.delete(draftKey);
+          draftCoachRatesByBranch.delete(draftKey);
+          if (syncRes && syncRes.ok === false) {
+            showToast(`Saved locally ONLY — Cloud D1 sync failed: ${syncRes.error || 'Unknown error'}`, 'error');
+          } else {
+            showToast(`Saved ${rateMonthLabel} salary rates for ${updated.name} (Default Rs. ${defaultRateLkr.toLocaleString()}/day) & synced to Cloud D1!`, 'success');
+          }
+          renderSalaryCalculatorView(container, store);
         } else {
-          showToast(`Saved ${rateMonthLabel} salary rates for ${updated.name} (Default Rs. ${defaultRateLkr.toLocaleString()}/day) & synced to Cloud D1!`, 'success');
+          btn.disabled = false;
+          btn.innerHTML = origHtml;
+          showToast('Unable to save branch salary rates — Super Admin access required.', 'error');
         }
-        renderSalaryCalculatorView(container, store);
-      } else {
+      } catch (err) {
         btn.disabled = false;
-        showToast('Unable to save branch salary rates — Super Admin access required.', 'error');
+        btn.innerHTML = origHtml;
+        showToast(err?.message || 'Could not save branch salary rates.', 'error');
       }
     });
   });
