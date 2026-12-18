@@ -133,7 +133,9 @@ function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoach
       isSpecialClass: Boolean(cs.isSpecialClass || cs.classType === 'special'),
       timeFrom,
       timeTo,
-      hours: status === 'Present' ? (computeDurationHours(timeFrom, timeTo) || 2) : 0,
+      hours: status === 'Present'
+        ? (computeDurationHours(timeFrom, timeTo) || 2)
+        : (status === 'Half Day' ? Math.round(((computeDurationHours(timeFrom, timeTo) || 2) / 2) * 10) / 10 : 0),
       status
     });
   });
@@ -157,7 +159,9 @@ function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoach
       isSpecialClass: Boolean(sess.isSpecialClass || sess.classType === 'special'),
       timeFrom,
       timeTo,
-      hours: status === 'Present' ? (computeDurationHours(timeFrom, timeTo) || 2) : 0,
+      hours: status === 'Present'
+        ? (computeDurationHours(timeFrom, timeTo) || 2)
+        : (status === 'Half Day' ? Math.round(((computeDurationHours(timeFrom, timeTo) || 2) / 2) * 10) / 10 : 0),
       status
     });
   });
@@ -165,16 +169,18 @@ function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoach
   myLogs.forEach(l => {
     const dClean = String(l.date || '').slice(0, 10);
     if (!dClean) return;
-    const isAlreadyMarkedRow = (b) => b.status === 'Present' || b.status === 'Absent';
-    if (l.scheduleId && rows.some(b => String(b.scheduleId) === String(l.scheduleId) && isAlreadyMarkedRow(b))) return;
+    const isAlreadyMarkedRow = (b) => b.status === 'Present' || b.status === 'Half Day' || b.status === 'Absent';
+    if (l.scheduleId && rows.some(b => String(b.scheduleId) === String(l.scheduleId) && b.date === dClean && isAlreadyMarkedRow(b))) return;
     if (rows.some(b => b.date === dClean && String(b.branchId || '') === String(l.branchId || '') && isAlreadyMarkedRow(b))) return;
-    // Upgrade any matching 'Not Marked' placeholder row instead of hiding the Present/Absent log
+    // Upgrade any matching 'Not Marked' placeholder row instead of hiding the Present/Half Day/Absent log
     const unmarkedIdx = rows.findIndex(b =>
       !isAlreadyMarkedRow(b) &&
-      ((l.scheduleId && String(b.scheduleId) === String(l.scheduleId)) || (b.date === dClean && (!l.branchId || !b.branchId || String(b.branchId) === String(l.branchId))))
+      ((l.scheduleId && String(b.scheduleId) === String(l.scheduleId) && b.date === dClean) || (b.date === dClean && (!l.branchId || !b.branchId || String(b.branchId) === String(l.branchId))))
     );
     const status = l.status || 'Present';
-    const hrs = status === 'Present' ? (Number(l.hours) > 0 ? Number(l.hours) : (computeDurationHours(l.timeFrom, l.timeTo) || 2)) : 0;
+    const hrs = (status === 'Present' || status === 'Half Day')
+      ? (Number(l.hours) > 0 ? Number(l.hours) : (status === 'Half Day' ? Math.round(((computeDurationHours(l.timeFrom, l.timeTo) || 2) / 2) * 10) / 10 : (computeDurationHours(l.timeFrom, l.timeTo) || 2)))
+      : 0;
     if (unmarkedIdx >= 0) {
       rows[unmarkedIdx] = {
         ...rows[unmarkedIdx],
@@ -1153,7 +1159,7 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
       const chLabel = chBranches.map(b => b.name).filter(Boolean).join(' · ') || ch.branchName || '';
       const days = buildCoachBranchClassDays(ch, allSchedules, allAttSessions, allCoachLogs, chBranches, chLabel, todayIso);
       const total = days.length;
-      const pres = days.filter(d => d.status === 'Present').length;
+      const pres = days.reduce((s, d) => s + (d.status === 'Present' ? 1 : (d.status === 'Half Day' ? 0.5 : 0)), 0);
       return {
         pct: total > 0 ? Math.round((pres / total) * 100) : 0,
         hrsPct: total > 0 ? Math.min(100, Math.round((days.reduce((s, d) => s + (Number(d.hours) || 0), 0) / Math.max(1, total * 2)) * 100)) : 0
@@ -1181,9 +1187,10 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
     const heatmapDays = new Map();
     branchClassDays.forEach(cls => {
       const isPresent = cls.status === 'Present';
+      const isHalf = cls.status === 'Half Day';
       const statusKey = isPresent
         ? (cls.isSpecialClass ? 'special' : 'present')
-        : 'absent';
+        : (isHalf ? 'half' : 'absent');
       const timeTxt = (cls.timeFrom && cls.timeTo) ? `${cls.timeFrom}–${cls.timeTo}` : (cls.timeFrom || 'Time N/A');
       const note = `${cls.branchName ? `${cls.branchName} · ` : ''}${cls.title} (${timeTxt}) · ${cls.status}`;
       const sessionObj = {
@@ -1192,6 +1199,7 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
         timeTxt,
         status: cls.status || 'Absent',
         isPresent,
+        isHalf,
         isSpecial: Boolean(cls.isSpecialClass)
       };
       const existing = heatmapDays.get(cls.date);
@@ -1200,10 +1208,11 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
       } else {
         const nextSessions = [...existing.sessions, sessionObj];
         const hasPres = nextSessions.some(x => x.isPresent);
-        const hasAbs = nextSessions.some(x => !x.isPresent);
-        const combinedStatus = (hasPres && hasAbs)
+        const hasHalf = nextSessions.some(x => x.isHalf);
+        const hasAbs = nextSessions.some(x => !x.isPresent && !x.isHalf);
+        const combinedStatus = ((hasPres || hasHalf) && hasAbs)
           ? 'mixed'
-          : (hasPres ? (nextSessions.every(x => x.isSpecial) ? 'special' : 'present') : 'absent');
+          : (hasHalf ? 'half' : (hasPres ? (nextSessions.every(x => x.isSpecial) ? 'special' : 'present') : 'absent'));
         heatmapDays.set(cls.date, {
           status: combinedStatus,
           tooltip: `${existing.tooltip} | ${note}`,

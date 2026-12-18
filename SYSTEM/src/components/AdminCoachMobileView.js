@@ -312,7 +312,7 @@ export function renderAdminCoachMobileView(container, store) {
     if (inp) { inp.focus(); try { inp.setSelectionRange(stuSearchText.length, stuSearchText.length); } catch (_) {} }
   });
 
-  const markSelfCoach = (status) => {
+  const markSelfCoach = async (status) => {
     if (!coach || !activeCoachBr) return;
     selectedAttDate = container.querySelector('#acm-att-date')?.value || selectedAttDate;
     selectedTimeFrom = container.querySelector('#acm-att-from')?.value || selectedTimeFrom;
@@ -331,6 +331,7 @@ export function renderAdminCoachMobileView(container, store) {
       status
     });
     if (rec) {
+      try { if (rec._cloudSyncPromise) await rec._cloudSyncPromise; } catch (_) {}
       const earnMsg = rec.earnedAmountLkr > 0 ? ` (+Rs. ${Number(rec.earnedAmountLkr).toLocaleString()})` : '';
       showToast(`Marked ${coach.name} ${status} at ${activeCoachBr.name}${earnMsg}!`, status === 'Present' ? 'success' : 'info');
       renderAdminCoachMobileView(container, store);

@@ -5770,6 +5770,12 @@ class Store {
       const nextIntlCountries = Array.isArray(coachData.internationalCountries)
         ? normalizeInternationalCountries(coachData.internationalCountries)
         : normalizeInternationalCountries(this.coaches[idx].internationalCountries);
+      const hasExplicitDailyRate = coachData.dailyRateLkr !== undefined;
+      const nextDailyRate = hasExplicitDailyRate
+        ? (coachData.dailyRateLkr === null || coachData.dailyRateLkr === ''
+            ? null
+            : (Number.isFinite(Number(coachData.dailyRateLkr)) && Number(coachData.dailyRateLkr) >= 0 ? Number(coachData.dailyRateLkr) : (this.coaches[idx].dailyRateLkr ?? null)))
+        : (this.coaches[idx].dailyRateLkr ?? null);
       saved = {
         ...this.coaches[idx],
         ...coachData,
@@ -5786,8 +5792,11 @@ class Store {
         adminRatingStars: Math.max(0.5, Math.min(5, Math.round((Number(coachData.adminRatingStars ?? this.coaches[idx].adminRatingStars ?? 1) || 1) * 2) / 2)),
         commissionPct: 0,
         baseSalary: Number(coachData.baseSalary ?? this.coaches[idx].baseSalary ?? 1000),
+        dailyRateLkr: nextDailyRate,
         updatedAt: nowIso
       };
+      delete saved.applyDailyRateToLogs;
+      delete saved.syncDailyRateMonth;
       this.coaches[idx] = saved;
     } else {
       this.recordSnapshot('Add Coach / Official');
@@ -5818,6 +5827,9 @@ class Store {
         assignedBatches: Array.isArray(coachData.assignedBatches) ? coachData.assignedBatches : ['Beginner / Foundation', 'Intermediate / FIDE Rated'],
         commissionPct: 0,
         baseSalary: Number(coachData.baseSalary ?? 1000),
+        dailyRateLkr: (coachData.dailyRateLkr !== undefined && coachData.dailyRateLkr !== null && coachData.dailyRateLkr !== '' && Number.isFinite(Number(coachData.dailyRateLkr)))
+          ? Math.max(0, Number(coachData.dailyRateLkr))
+          : null,
         experienceYears: Number(coachData.experienceYears) || 5,
         adminRatingStars: Math.max(0.5, Math.min(5, Math.round((Number(coachData.adminRatingStars) || 1) * 2) / 2)),
         status: coachData.status || 'Active',
@@ -5840,6 +5852,65 @@ class Store {
       }
     }
 
+    const extraBranchUpserts = [];
+    const extraLogUpserts = [];
+    const syncMonth = /^\d{4}-\d{2}$/.test(String(coachData.syncDailyRateMonth || ''))
+      ? String(coachData.syncDailyRateMonth)
+      : nowIso.slice(0, 7);
+    const shouldSyncRate = coachData.dailyRateLkr !== undefined || Boolean(coachData.applyDailyRateToLogs);
+    if (shouldSyncRate && Array.isArray(this.branches)) {
+      const targetBranchIds = new Set([
+        saved.branchId ? String(saved.branchId) : '',
+        ...(Array.isArray(saved.branchIds) ? saved.branchIds.map(String) : [])
+      ].filter(Boolean));
+      this.branches = this.branches.map(br => {
+        if (!br) return br;
+        const brCoachIds = Array.isArray(br.coachIds) ? br.coachIds.map(String) : [];
+        if (!targetBranchIds.has(String(br.id)) && !brCoachIds.includes(String(saved.id))) return br;
+        const nextBranchRates = { ...(br.coachBranchRates || {}) };
+        const nextMonthly = br.coachMonthlyRates && typeof br.coachMonthlyRates === 'object' ? { ...br.coachMonthlyRates } : {};
+        if (saved.dailyRateLkr !== null && saved.dailyRateLkr !== undefined) {
+          nextBranchRates[String(saved.id)] = Number(saved.dailyRateLkr);
+          if (nextMonthly[syncMonth] && typeof nextMonthly[syncMonth] === 'object') {
+            nextMonthly[syncMonth] = {
+              ...nextMonthly[syncMonth],
+              coachRates: { ...(nextMonthly[syncMonth].coachRates || {}), [String(saved.id)]: Number(saved.dailyRateLkr) },
+              updatedAt: nowIso
+            };
+          }
+        } else {
+          delete nextBranchRates[String(saved.id)];
+          if (nextMonthly[syncMonth]?.coachRates && String(saved.id) in nextMonthly[syncMonth].coachRates) {
+            const cr = { ...nextMonthly[syncMonth].coachRates };
+            delete cr[String(saved.id)];
+            nextMonthly[syncMonth] = { ...nextMonthly[syncMonth], coachRates: cr, updatedAt: nowIso };
+          }
+        }
+        const updBr = { ...br, coachBranchRates: nextBranchRates, coachMonthlyRates: nextMonthly, updatedAt: nowIso };
+        extraBranchUpserts.push(updBr);
+        return updBr;
+      });
+    }
+    if ((coachData.applyDailyRateToLogs === true || (coachData.dailyRateLkr !== undefined && coachData.applyDailyRateToLogs !== false)) && Array.isArray(this.coachAttendanceLogs)) {
+      const targetNameLow = String(saved.name || '').trim().toLowerCase();
+      this.coachAttendanceLogs = this.coachAttendanceLogs.map(log => {
+        if (!log) return log;
+        const sameCoach = String(log.coachId || '') === String(saved.id) || (targetNameLow && String(log.coachName || '').trim().toLowerCase() === targetNameLow);
+        if (!sameCoach) return log;
+        const logYm = String(log.date || '').slice(0, 7);
+        if (coachData.syncDailyRateMonth && logYm && logYm !== syncMonth) return log;
+        const br = (this.branches || []).find(b => b && (String(b.id) === String(log.branchId || '') || String(b.name || '') === String(log.branchName || ''))) || branchObj || null;
+        const resolvedRate = getCoachDailyRateForBranch(br, saved, logYm);
+        const nextEarned = log.status === 'Present'
+          ? resolvedRate
+          : (log.status === 'Half Day' ? Math.round((resolvedRate / 2) * 100) / 100 : 0);
+        if (Number(log.dailyRateLkr) === resolvedRate && Number(log.earnedAmountLkr) === nextEarned) return log;
+        const updLog = { ...log, dailyRateLkr: resolvedRate, earnedAmountLkr: nextEarned, updatedAt: nowIso };
+        extraLogUpserts.push(updLog);
+        return updLog;
+      });
+    }
+
     this.syncAllBranchCoachesToStudents();
     this._markOwnTimestamp?.(nowIso);
     this.logAuditAction('SAVE_COACH', `Saved '${saved.name}' (${saved.post} • Tower Floor ${saved.towerFloor} • ${saved.branchName})`, 'Branches & Coaches');
@@ -5848,11 +5919,18 @@ class Store {
     saved._cloudSyncPromise = this._pushCriticalD1Batch({
       upserts: [
         { collection: 'coaches', id: String(saved.id), data: saved, updatedAt: nowIso },
+        ...extraBranchUpserts.map(b => ({ collection: 'branches', id: String(b.id), data: b, updatedAt: nowIso })),
+        ...extraLogUpserts.map(l => ({ collection: 'coachAttendanceLogs', id: String(l.id), data: l, updatedAt: nowIso })),
         latestAudit ? { collection: 'auditLogs', id: String(latestAudit.id), data: latestAudit, updatedAt: nowIso } : null
       ]
     });
     this.notify();
     return saved;
+  }
+
+  updateCoach(coachId, updates = {}) {
+    const existing = Array.isArray(this.coaches) ? this.coaches.find(c => c && String(c.id) === String(coachId)) : null;
+    return this.saveCoach({ ...(existing || {}), ...updates, id: coachId });
   }
 
   assignCoachToBranch(branchId, coachId) {
@@ -6498,16 +6576,20 @@ class Store {
     const scheduleId = String(entry.scheduleId || '').trim();
     const coachId = entry.coachId || coachObj.id || '';
     const branchId = branchObj.id || entry.branchId || '';
-    let existingIdx = entry.id ? this.coachAttendanceLogs.findIndex(x => x && x.id === id) : -1;
+    let existingIdx = entry.id ? this.coachAttendanceLogs.findIndex(x => x && x.id === id && (!dateStr || !x.date || String(x.date).slice(0, 10) === dateStr)) : -1;
     if (existingIdx < 0 && coachId) {
       existingIdx = this.coachAttendanceLogs.findIndex(x =>
-        x && x.coachId === coachId && (
-          (scheduleId && x.scheduleId === scheduleId) ||
-          (!scheduleId && x.date === dateStr && (!branchId || !x.branchId || x.branchId === branchId))
+        x && String(x.coachId) === String(coachId) &&
+        String(x.date || '').slice(0, 10) === dateStr && (
+          (scheduleId && String(x.scheduleId || '') === scheduleId) ||
+          (!scheduleId && !x.scheduleId && (!branchId || !x.branchId || String(x.branchId) === String(branchId)))
         )
       );
     }
-    const finalId = existingIdx >= 0 ? this.coachAttendanceLogs[existingIdx].id : id;
+    const idConflict = this.coachAttendanceLogs.some(x => x && x.id === id);
+    const finalId = existingIdx >= 0
+      ? this.coachAttendanceLogs[existingIdx].id
+      : (idConflict ? ('catt-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)) : id);
     const resolvedDailyRate = getCoachDailyRateForBranch(branchObj, coachObj, dateStr.slice(0, 7));
     const finalDailyRate = (!this.isBranchAdmin?.() && Number(entry.dailyRateLkr) >= 0 && entry.dailyRateLkr !== undefined)
       ? Number(entry.dailyRateLkr)

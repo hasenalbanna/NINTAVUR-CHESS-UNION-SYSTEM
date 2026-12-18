@@ -89,15 +89,33 @@ export function getCoachDailyRateForBranch(branch = null, coach = null, monthKey
   const cid = String(coach?.id || '');
   const cleanYm = /^\d{4}-\d{2}$/.test(String(monthKey || '').trim()) ? String(monthKey).trim() : '';
 
+  // 1. Month-specific per-coach override on this branch
+  if (branch && cleanYm && branch.coachMonthlyRates && typeof branch.coachMonthlyRates === 'object') {
+    const mCfg = branch.coachMonthlyRates[cleanYm];
+    if (mCfg && typeof mCfg === 'object' && cid && mCfg.coachRates && typeof mCfg.coachRates === 'object') {
+      const mCustom = Number(mCfg.coachRates[cid]);
+      if (Number.isFinite(mCustom) && mCustom >= 0 && mCfg.coachRates[cid] !== '' && mCfg.coachRates[cid] !== undefined) {
+        return mCustom;
+      }
+    }
+  }
+
+  // 2. Branch-level per-coach override
+  if (branch && cid && branch.coachBranchRates && typeof branch.coachBranchRates === 'object') {
+    const custom = Number(branch.coachBranchRates[cid]);
+    if (Number.isFinite(custom) && custom >= 0 && branch.coachBranchRates[cid] !== '' && branch.coachBranchRates[cid] !== undefined) {
+      return custom;
+    }
+  }
+
+  // 3. Coach profile's explicit daily rate (overrides generic branch defaults)
+  const coachDefault = Number(coach?.dailyRateLkr);
+  if (Number.isFinite(coachDefault) && coachDefault > 0) return coachDefault;
+
+  // 4. Month-specific branch default rate
   if (branch && cleanYm && branch.coachMonthlyRates && typeof branch.coachMonthlyRates === 'object') {
     const mCfg = branch.coachMonthlyRates[cleanYm];
     if (mCfg && typeof mCfg === 'object') {
-      if (cid && mCfg.coachRates && typeof mCfg.coachRates === 'object') {
-        const mCustom = Number(mCfg.coachRates[cid]);
-        if (Number.isFinite(mCustom) && mCustom >= 0 && mCfg.coachRates[cid] !== '' && mCfg.coachRates[cid] !== undefined) {
-          return mCustom;
-        }
-      }
       const mDef = Number(mCfg.defaultRateLkr);
       if (Number.isFinite(mDef) && mDef >= 0 && mCfg.defaultRateLkr !== undefined && mCfg.defaultRateLkr !== '') {
         return mDef;
@@ -105,17 +123,9 @@ export function getCoachDailyRateForBranch(branch = null, coach = null, monthKey
     }
   }
 
-  if (branch && cid && branch.coachBranchRates && typeof branch.coachBranchRates === 'object') {
-    const custom = Number(branch.coachBranchRates[cid]);
-    if (Number.isFinite(custom) && custom >= 0 && branch.coachBranchRates[cid] !== '' && branch.coachBranchRates[cid] !== undefined) {
-      return custom;
-    }
-  }
+  // 5. Branch base default rate
   const branchDefault = Number(branch?.coachDailyRateLkr);
   if (Number.isFinite(branchDefault) && branchDefault > 0) return branchDefault;
-
-  const coachDefault = Number(coach?.dailyRateLkr);
-  if (Number.isFinite(coachDefault) && coachDefault > 0) return coachDefault;
 
   return 0;
 }

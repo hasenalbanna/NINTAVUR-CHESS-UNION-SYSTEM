@@ -786,7 +786,7 @@ export function renderAttendanceHeatmapCardHtml({
         if (st === 'mixed') bgStyle = 'background:linear-gradient(135deg,#16a34a 48%,#ef4444 52%);border:1.5px solid #dc2626;color:#ffffff;';
         else if (st === 'present') bgStyle = 'background:#16a34a;border:1.5px solid #15803d;color:#ffffff;';
         else if (st === 'special') bgStyle = 'background:#7c3aed;border:1.5px solid #6d28d9;color:#ffffff;';
-        else if (st === 'partial' || st === 'late') bgStyle = 'background:#f59e0b;border:1.5px solid #d97706;color:#ffffff;';
+        else if (st === 'half' || st === 'partial' || st === 'late') bgStyle = 'background:#f59e0b;border:1.5px solid #d97706;color:#ffffff;';
         else if (st === 'absent' || st === 'unmarked') bgStyle = 'background:#ef4444;border:1.5px solid #dc2626;color:#ffffff;';
         else bgStyle = 'background:#3b82f6;border:1.5px solid #2563eb;color:#ffffff;';
       }

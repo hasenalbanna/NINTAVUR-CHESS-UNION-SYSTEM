@@ -10,6 +10,7 @@ import { openCoachPublicProfileModal } from './CoachPublicProfileModal.js';
 import { Icon, renderPageHeader, renderEmptyState, bindSafeBackdropClose } from '../utils/uiSystem.js';
 import { renderAdminNameRequestsBannerHtml, bindAdminNameRequestsHandlers, openProfilePhotoCropModal } from '../utils/profileSelfService.js';
 import { analyzeAndRankCoaches, normalizeCoachStars, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
+import { getCoachDailyRateForBranch } from '../utils/coachPayrollEngine.js';
 import { renderInternationalEditorSectionHtml, bindInternationalEditor, renderChessCreatorBadgeHtml, renderContentCreatorEditorHtml } from '../utils/internationalFlags.js';
 import { COACH_SECTION_STYLES, renderCoachLuxuryCardHtml } from './CoachProfileSection.js';
 
@@ -137,8 +138,18 @@ function openCoachFullEditModal(coach, store, onSaved) {
               <input id="ch-ec-fideid" type="text" class="ds-input ds-num" value="${escapeHtml(c.fideId || '')}" placeholder="Optional FIDE ID" />
             </div>
             <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Daily Rate / Class (LKR)</label>
+              <input id="ch-ec-daily-rate" type="number" min="0" step="50" class="ds-input ds-num" value="${Number(c.dailyRateLkr) > 0 ? Number(c.dailyRateLkr) : ''}" placeholder="Branch default (Rs. ${getCoachDailyRateForBranch(branches.find(b => String(b.id) === String(c.branchId)), c) || 0})" />
+            </div>
+            <div>
               <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Base Salary (LKR)</label>
               <input id="ch-ec-salary" type="number" class="ds-input ds-num" value="${c.baseSalary ?? 1000}" min="0" step="500" />
+            </div>
+            <div style="grid-column:1/-1;">
+              <label style="display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--ds-text);cursor:pointer;">
+                <input id="ch-ec-sync-rate" type="checkbox" checked />
+                <span>Sync updated Daily Rate to Salary Calculator, Dashboard accrued salary &amp; this month's Present/Half-Day logs</span>
+              </label>
             </div>
             <div>
               <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Experience (Years)</label>
@@ -218,7 +229,7 @@ function openCoachFullEditModal(coach, store, onSaved) {
     if (rm) rm.style.display = 'none';
   });
 
-  backdrop.querySelector('#ch-ec-form')?.addEventListener('submit', (e) => {
+  backdrop.querySelector('#ch-ec-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = backdrop.querySelector('#ch-ec-name')?.value?.trim();
     if (!name) return showToast('Coach name is required.', 'error');
@@ -227,6 +238,13 @@ function openCoachFullEditModal(coach, store, onSaved) {
     const ratingRaw = String(backdrop.querySelector('#ch-ec-rating')?.value || '').trim();
     const parsedRating = ratingRaw === '' ? '' : (Number(ratingRaw) > 0 ? Number(ratingRaw) : '');
     const phone = backdrop.querySelector('#ch-ec-phone')?.value?.trim() || '';
+    const dailyRateRaw = String(backdrop.querySelector('#ch-ec-daily-rate')?.value ?? '').trim();
+    const nextBaseSalary = Number(backdrop.querySelector('#ch-ec-salary')?.value) || 0;
+    const syncRateChecked = Boolean(backdrop.querySelector('#ch-ec-sync-rate')?.checked);
+    const parsedDailyRate = dailyRateRaw !== ''
+      ? Math.max(0, Number(dailyRateRaw) || 0)
+      : null;
+    const curYm = new Date().toISOString().slice(0, 7);
     const payload = {
       ...c,
       name,
@@ -243,7 +261,10 @@ function openCoachFullEditModal(coach, store, onSaved) {
       whatsapp: phone,
       branchId,
       branchName: branchObj?.name || c.branchName || 'Main Academy',
-      baseSalary: Number(backdrop.querySelector('#ch-ec-salary')?.value) || 0,
+      baseSalary: nextBaseSalary,
+      dailyRateLkr: parsedDailyRate,
+      applyDailyRateToLogs: syncRateChecked,
+      syncDailyRateMonth: curYm,
       experienceYears: Number(backdrop.querySelector('#ch-ec-exp')?.value) || 0,
       adminRatingStars: normalizeCoachStars(backdrop.querySelector('#ch-ec-stars')?.value, 1),
       specialization: backdrop.querySelector('#ch-ec-spec')?.value?.trim() || '',
@@ -257,16 +278,13 @@ function openCoachFullEditModal(coach, store, onSaved) {
       updatedAt: new Date().toISOString()
     };
 
-    if (isNew) {
-      store.saveCoach?.(payload);
-      showToast(`Created coach "${name}"!`, 'success');
-    } else if (typeof store.updateCoach === 'function') {
-      store.updateCoach(c.id, payload);
-      showToast(`Updated coach "${name}"!`, 'success');
-    } else {
-      store.saveCoach?.(payload);
-      showToast(`Saved coach "${name}"!`, 'success');
-    }
+    const saveBtn = backdrop.querySelector('#ch-ec-save');
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving...'; }
+    const saved = isNew
+      ? store.saveCoach?.(payload)
+      : (typeof store.updateCoach === 'function' ? store.updateCoach(c.id, payload) : store.saveCoach?.(payload));
+    try { if (saved?._cloudSyncPromise) await saved._cloudSyncPromise; } catch (_) {}
+    showToast(`${isNew ? 'Created' : 'Saved'} coach "${name}"!`, 'success');
     closeModal();
     if (typeof onSaved === 'function') onSaved();
   });

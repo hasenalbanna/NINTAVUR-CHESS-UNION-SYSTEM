@@ -4,6 +4,7 @@
 import { escapeHtml } from '../utils/helpers.js';
 import { Icon } from '../utils/uiSystem.js';
 import { computeCoachStats, coachMatchesRecord, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
+import { getCoachDailyRateForBranch } from '../utils/coachPayrollEngine.js';
 import { renderInternationalFlagsBadgeHtml, renderChessCreatorBadgeHtml } from '../utils/internationalFlags.js';
 
 export const COACH_SECTION_STYLES = `
@@ -409,11 +410,14 @@ function getCoachScheduledOptions(coach, branch, classSchedules = [], coachLogs 
     String(b.startTime || '').localeCompare(String(a.startTime || ''))
   );
   return sorted.map(sched => {
+    const schedDateIso = String(sched.date || '').slice(0, 10);
     const matchedLog = coach
-      ? myMatchedLogs.find(l =>
-          (l.scheduleId && String(l.scheduleId) === String(sched.id)) ||
-          (String(l.date || '').slice(0, 10) === String(sched.date || '').slice(0, 10) && (!sched.branchId || !l.branchId || String(l.branchId) === String(sched.branchId)))
-        )
+      ? myMatchedLogs.find(l => {
+          const logDateIso = String(l.date || '').slice(0, 10);
+          if (schedDateIso && logDateIso && logDateIso !== schedDateIso) return false;
+          return (l.scheduleId && String(l.scheduleId) === String(sched.id)) ||
+            (logDateIso === schedDateIso && (!sched.branchId || !l.branchId || String(l.branchId) === String(sched.branchId)));
+        })
       : null;
     const isMarked = Boolean(matchedLog);
     const timeFrom = matchedLog?.timeFrom || sched.startTime || '16:00';
@@ -518,6 +522,8 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
   const postLabel = coach.post || 'FIDE Coach';
   const cStudents = students.filter(s => s.coachId === coach.id);
   const estPay = Number(coach.baseSalary ?? 1000);
+  const curMonthYm = new Date().toISOString().slice(0, 7);
+  const effDailyRate = getCoachDailyRateForBranch(assignedBranch || null, coach, curMonthYm);
   const yearVal = String(coach.createdAt || new Date().toISOString()).slice(0, 4) || String(new Date().getFullYear());
 
   const schedOptions = getCoachScheduledOptions(coach, assignedBranch || null, classSchedules, coachLogs, branches);
@@ -600,7 +606,7 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
             <div style="min-width:0;word-break:break-word;"><div style="color:var(--text-secondary,#4f515a);font-size:11.5px;font-weight:600;">Teaches / Specialization</div><div style="font-weight:600;color:var(--text-primary,#0e0e10);margin-top:2px;">${escapeHtml(coach.specialization || 'Chess Coaching')}</div></div>
             <div style="min-width:0;word-break:break-word;"><div style="color:var(--text-secondary,#4f515a);font-size:11.5px;font-weight:600;">FIDE Title &amp; ID</div><div style="font-weight:600;color:var(--text-primary,#0e0e10);margin-top:2px;">${escapeHtml(coach.fideTitle || 'FI')}${coach.fideId ? ` · #${escapeHtml(coach.fideId)}` : ''}</div></div>
             <div style="min-width:0;word-break:break-word;"><div style="color:var(--text-secondary,#4f515a);font-size:11.5px;font-weight:600;">Contact &amp; Email</div><div style="font-weight:600;color:var(--text-primary,#0e0e10);margin-top:2px;">${escapeHtml(coach.phone || '—')}${coach.email ? `<div style="font-size:12px;color:var(--info,#2456c9);">${escapeHtml(coach.email)}</div>` : ''}</div></div>
-            <div style="min-width:0;word-break:break-word;"><div style="color:var(--text-secondary,#4f515a);font-size:11.5px;font-weight:600;">Base Salary</div><div class="ds-num" style="font-weight:700;color:var(--success,#137a48);margin-top:2px;">Rs. ${estPay.toLocaleString()}</div></div>
+            <div style="min-width:0;word-break:break-word;"><div style="color:var(--text-secondary,#4f515a);font-size:11.5px;font-weight:600;">Daily Rate &amp; Base Salary</div><div class="ds-num" style="font-weight:700;color:var(--success,#137a48);margin-top:2px;">Rs. ${effDailyRate.toLocaleString()}/day <span style="font-weight:500;color:var(--text-secondary,#4f515a);">· Base Rs. ${estPay.toLocaleString()}</span></div></div>
             <div style="min-width:0;word-break:break-word;"><div style="color:var(--text-secondary,#4f515a);font-size:11.5px;font-weight:600;">Sessions Attended</div><div class="ds-num" style="font-weight:600;color:var(--info,#2456c9);margin-top:2px;">${profCoachStats.presentDays} Present · ${profCoachStats.attendanceRatePct}% · ${profCoachStats.presentHours}h (${myLogs.length} Logs)</div></div>
           </div>
         </div>
@@ -828,24 +834,34 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
     .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
 
   const globalSchedId = String(selectedScheduleByCoach?.__global || '');
-  const activeSched = (globalSchedId && branchScheds.find(s => String(s.id) === globalSchedId))
-    || branchScheds.find(s => s.date === dateStr)
-    || branchScheds[0]
-    || null;
-  const activeDate = activeSched?.date || dateStr;
+  const activeSched = globalSchedId === '__custom_date__'
+    ? null
+    : ((globalSchedId && branchScheds.find(s => String(s.id) === globalSchedId))
+      || branchScheds.find(s => s.date === dateStr)
+      || branchScheds[0]
+      || null);
+  const activeDate = String(activeSched?.date || dateStr).slice(0, 10);
   const defaultFrom = activeSched?.startTime || '16:00';
   const defaultTo = activeSched?.endTime || '18:00';
   const defaultTeach = activeSched?.groupName || activeSched?.topic || 'Chess Coaching & Strategy';
 
   const branchLogs = coachLogs
-    .filter(x => x && x.date === activeDate && (!activeBranch || !x.branchId || String(x.branchId) === branchIdStr))
+    .filter(x => x && String(x.date || '').slice(0, 10) === activeDate && (!activeBranch || !x.branchId || String(x.branchId) === branchIdStr))
     .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
 
   const coachRows = coaches.map(c => {
-    const matchedLog = coachLogs.find(x =>
+    const exactSchedLog = activeSched
+      ? coachLogs.find(x =>
+          x && String(x.coachId) === String(c.id) &&
+          String(x.date || '').slice(0, 10) === activeDate &&
+          String(x.scheduleId || '') === String(activeSched.id)
+        )
+      : null;
+    const matchedLog = exactSchedLog || coachLogs.find(x =>
       x && String(x.coachId) === String(c.id) &&
-      ((activeSched && String(x.scheduleId || '') === String(activeSched.id)) ||
-       (x.date === activeDate && (!activeBranch || !x.branchId || String(x.branchId) === branchIdStr)))
+      String(x.date || '').slice(0, 10) === activeDate &&
+      (!x.scheduleId || !activeSched) &&
+      (!activeBranch || !x.branchId || String(x.branchId) === branchIdStr)
     ) || null;
     const isMarked = Boolean(matchedLog);
     const status = matchedLog?.status || 'Not Marked';
@@ -876,21 +892,28 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
         </div>
       </div>
 
-      <!-- Single Shared Session Bar (Class Day + Time + Topic) -->
+      <!-- Single Shared Session Bar (Class Day + Date + Time + Topic) -->
       <div id="br-coa-shared-bar" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;padding:10px 12px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);width:100%;box-sizing:border-box;">
         <div style="min-width:0;">
           <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:3px;">Class Session / Date</label>
           ${branchScheds.length > 0 ? `
             <select id="br-coa-global-sched-sel" class="ds-select ds-num" style="height:32px;font-size:11.5px;font-weight:700;width:100%;">
               ${branchScheds.map(sc => {
-                const anyMarked = coachLogs.some(l => l && (String(l.scheduleId || '') === String(sc.id) || (l.date === sc.date && String(l.branchId || '') === branchIdStr)));
+                const anyMarked = coachLogs.some(l => l && String(l.date || '').slice(0, 10) === String(sc.date || '').slice(0, 10) && (String(l.scheduleId || '') === String(sc.id) || String(l.branchId || '') === branchIdStr));
                 return `<option value="${escapeHtml(sc.id)}" data-date="${escapeHtml(sc.date)}" data-from="${escapeHtml(sc.startTime || '16:00')}" data-to="${escapeHtml(sc.endTime || '18:00')}" data-teaches="${escapeHtml(sc.groupName || sc.topic || '')}" ${activeSched && String(activeSched.id) === String(sc.id) ? 'selected' : ''}>${anyMarked ? '✓ ' : '● '}${escapeHtml(formatSchedDayLabel(sc.date))} · ${escapeHtml(sc.groupName || 'Class')}</option>`;
               }).join('')}
+              <option value="__custom_date__" ${!activeSched ? 'selected' : ''}>Selected Date Only (${escapeHtml(formatSchedDayLabel(activeDate))})</option>
             </select>
           ` : `
             <input type="date" id="br-coa-global-date-inp" class="ds-input ds-num" value="${escapeHtml(activeDate)}" style="height:32px;font-size:11.5px;font-weight:700;width:100%;" />
           `}
         </div>
+        ${branchScheds.length > 0 ? `
+        <div style="min-width:0;">
+          <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:3px;">Attendance Date</label>
+          <input type="date" id="br-coa-global-date-inp" class="ds-input ds-num" value="${escapeHtml(activeDate)}" style="height:32px;font-size:11.5px;font-weight:700;width:100%;" />
+        </div>
+        ` : ''}
         <div style="min-width:0;">
           <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:3px;">Time From – To</label>
           <div style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:4px;">
@@ -939,13 +962,13 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
                       ${Icon('lock', { size: 11 })}<span>Super Admin Only</span>
                     </span>
                   ` : `
-                    <button type="button" class="br-coa-act-btn" data-coach-id="${escapeHtml(c.id)}" data-status="Present" data-log-id="${escapeHtml(matchedLog?.id || '')}" title="Mark Present (Full Day Salary)" aria-label="Mark ${escapeHtml(c.name)} Present" style="width:30px;height:30px;border-radius:8px;font-size:12px;font-weight:900;cursor:pointer;border:1.5px solid #10b981;background:${isPres ? '#10b981' : 'rgba(16,185,129,0.1)'};color:${isPres ? '#ffffff' : '#10b981'};transition:all 0.14s ease;">
+                    <button type="button" class="br-coa-act-btn" data-coach-id="${escapeHtml(c.id)}" data-status="Present" data-log-id="${escapeHtml(matchedLog?.id || '')}" title="Mark Present (Full Day Salary)" aria-label="Mark ${escapeHtml(c.name)} Present" style="width:32px;height:32px;border-radius:9999px;font-size:12px;font-weight:800;cursor:pointer;border:1px solid ${isPres ? 'var(--success,#137a48)' : 'var(--border,#d0d2d7)'};background:${isPres ? 'var(--success,#137a48)' : 'var(--surface-raised,#f2f3f5)'};color:${isPres ? '#ffffff' : 'var(--text-primary,#0e0e10)'};transition:all 0.14s ease;">
                       P
                     </button>
-                    <button type="button" class="br-coa-act-btn" data-coach-id="${escapeHtml(c.id)}" data-status="Half Day" data-log-id="${escapeHtml(matchedLog?.id || '')}" title="Mark Half Day (50% Daily Salary ÷ 2)" aria-label="Mark ${escapeHtml(c.name)} Half Day" style="width:30px;height:30px;border-radius:8px;font-size:12px;font-weight:900;cursor:pointer;border:1.5px solid #f59e0b;background:${isHalf ? '#f59e0b' : 'rgba(245,158,11,0.12)'};color:${isHalf ? '#ffffff' : '#d97706'};transition:all 0.14s ease;">
+                    <button type="button" class="br-coa-act-btn" data-coach-id="${escapeHtml(c.id)}" data-status="Half Day" data-log-id="${escapeHtml(matchedLog?.id || '')}" title="Mark Half Day (50% Daily Salary ÷ 2)" aria-label="Mark ${escapeHtml(c.name)} Half Day" style="width:32px;height:32px;border-radius:9999px;font-size:12px;font-weight:800;cursor:pointer;border:1px solid ${isHalf ? 'var(--warning,#8a5a00)' : 'var(--border,#d0d2d7)'};background:${isHalf ? 'var(--warning,#8a5a00)' : 'var(--surface-raised,#f2f3f5)'};color:${isHalf ? '#ffffff' : 'var(--text-primary,#0e0e10)'};transition:all 0.14s ease;">
                       H
                     </button>
-                    <button type="button" class="br-coa-act-btn" data-coach-id="${escapeHtml(c.id)}" data-status="Absent" data-log-id="${escapeHtml(matchedLog?.id || '')}" title="Mark Absent" aria-label="Mark ${escapeHtml(c.name)} Absent" style="width:30px;height:30px;border-radius:8px;font-size:12px;font-weight:900;cursor:pointer;border:1.5px solid #ef4444;background:${isAbs ? '#ef4444' : 'rgba(239,68,68,0.1)'};color:${isAbs ? '#ffffff' : '#ef4444'};transition:all 0.14s ease;">
+                    <button type="button" class="br-coa-act-btn" data-coach-id="${escapeHtml(c.id)}" data-status="Absent" data-log-id="${escapeHtml(matchedLog?.id || '')}" title="Mark Absent" aria-label="Mark ${escapeHtml(c.name)} Absent" style="width:32px;height:32px;border-radius:9999px;font-size:12px;font-weight:800;cursor:pointer;border:1px solid ${isAbs ? 'var(--danger,#c02b22)' : 'var(--border,#d0d2d7)'};background:${isAbs ? 'var(--danger,#c02b22)' : 'var(--surface-raised,#f2f3f5)'};color:${isAbs ? '#ffffff' : 'var(--text-primary,#0e0e10)'};transition:all 0.14s ease;">
                       A
                     </button>
                   `}

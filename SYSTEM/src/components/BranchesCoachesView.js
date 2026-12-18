@@ -1990,10 +1990,20 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                     <input id="coa-email" class="input" value="${escapeHtml(editCoach?.email || '')}" placeholder="coach@nintavurchess.lk" style="width:100%;padding:8px 10px;border-radius:8px;" />
                   </div>
                 </div>
-                <div>
-                  <label style="font-size:11px;font-weight:700;color:var(--ds-text-muted);">Base Salary (LKR)</label>
-                  <input id="coa-salary" type="number" min="0" value="${editCoach?.baseSalary ?? 1000}" class="input" style="width:100%;padding:8px 10px;border-radius:8px;" />
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;">
+                  <div>
+                    <label style="font-size:11px;font-weight:700;color:var(--ds-text-muted);">Daily Rate / Class (LKR)</label>
+                    <input id="coa-daily-rate" type="number" min="0" step="50" value="${Number(editCoach?.dailyRateLkr) > 0 ? Number(editCoach.dailyRateLkr) : ''}" placeholder="Branch default (Rs. ${getCoachDailyRateForBranch(activeBranch, editCoach) || 0})" class="input" style="width:100%;padding:8px 10px;border-radius:8px;" />
+                  </div>
+                  <div>
+                    <label style="font-size:11px;font-weight:700;color:var(--ds-text-muted);">Base Salary (LKR)</label>
+                    <input id="coa-salary" type="number" min="0" value="${editCoach?.baseSalary ?? 1000}" class="input" style="width:100%;padding:8px 10px;border-radius:8px;" />
+                  </div>
                 </div>
+                <label style="display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--ds-text);cursor:pointer;">
+                  <input id="coa-sync-rate" type="checkbox" checked />
+                  <span>Sync updated Daily Rate to Salary Calculator, Dashboard accrued salary &amp; this month's Present/Half-Day logs</span>
+                </label>
                 <div>
                   <label style="font-size:11px;font-weight:700;color:var(--ds-text-muted);">What He Teaches / Specialization</label>
                   <input id="coa-spec" class="input" value="${escapeHtml(editCoach?.specialization || '')}" placeholder="Openings, Endgames, Tactical Calculation, Junior Batches..." style="width:100%;padding:8px 10px;border-radius:8px;" />
@@ -2459,11 +2469,20 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       });
     });
     container.querySelector('#br-coa-global-sched-sel')?.addEventListener('change', (e) => {
-      selectedBranchCoachScheduleMap.__global = e.target.value || '';
+      const val = e.target.value || '';
+      selectedBranchCoachScheduleMap.__global = val;
+      if (val && val !== '__custom_date__') {
+        const pickedOpt = e.target.selectedOptions?.[0];
+        if (pickedOpt?.dataset?.date) selectedDate = pickedOpt.dataset.date;
+      }
       renderBranchesCoachesView(container);
     });
     container.querySelector('#br-coa-global-date-inp')?.addEventListener('change', (e) => {
-      if (e.target.value) selectedDate = e.target.value;
+      if (e.target.value) {
+        selectedDate = e.target.value;
+        const brScheds = (classSchedules || []).filter(s => s && activeBranch && String(s.branchId) === String(activeBranch.id) && s.date === selectedDate);
+        selectedBranchCoachScheduleMap.__global = brScheds[0]?.id ? String(brScheds[0].id) : '__custom_date__';
+      }
       renderBranchesCoachesView(container);
     });
     container.querySelectorAll('.br-coa-sched-sel').forEach(sel => {
@@ -2474,7 +2493,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       });
     });
     container.querySelectorAll('.br-coa-act-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const row = btn.closest('.br-coa-att-row');
         const coachId = btn.dataset.coachId;
         const cObj = coaches.find(x => x.id === coachId);
@@ -2482,13 +2501,17 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         const globalSchedSel = container.querySelector('#br-coa-global-sched-sel');
         const globalOpt = globalSchedSel?.selectedOptions?.[0];
         const globalDateInp = container.querySelector('#br-coa-global-date-inp');
-        const schedId = globalSchedSel?.value || '';
-        const dateVal = globalOpt?.dataset?.date || globalDateInp?.value || selectedDate;
+        const rawSchedId = globalSchedSel?.value || '';
+        const schedId = rawSchedId === '__custom_date__' ? '' : rawSchedId;
+        const dateVal = (rawSchedId && rawSchedId !== '__custom_date__' && globalOpt?.dataset?.date)
+          ? globalOpt.dataset.date
+          : (globalDateInp?.value || selectedDate);
         const timeFrom = container.querySelector('#br-coa-global-from')?.value || globalOpt?.dataset?.from || '16:00';
         const timeTo = container.querySelector('#br-coa-global-to')?.value || globalOpt?.dataset?.to || '18:00';
         const teaches = container.querySelector('#br-coa-global-teach')?.value?.trim() || globalOpt?.dataset?.teaches || cObj.specialization || 'Chess Coaching';
         const status = btn.dataset.status || 'Present';
-        if (schedId) selectedBranchCoachScheduleMap.__global = schedId;
+        if (rawSchedId) selectedBranchCoachScheduleMap.__global = rawSchedId;
+        btn.disabled = true;
         const saved = store.saveCoachAttendance({
           id: btn.dataset.logId || undefined,
           scheduleId: schedId,
@@ -2504,9 +2527,11 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           status
         });
         if (!saved) {
+          btn.disabled = false;
           showToast('Only a Super Admin can mark attendance for a Branch Admin.', 'warning');
           return;
         }
+        try { if (saved._cloudSyncPromise) await saved._cloudSyncPromise; } catch (_) {}
         const halfMsg = status === 'Half Day' ? ` — 50% Rate (Rs. ${Number(saved.earnedAmountLkr || 0).toLocaleString()})` : '';
         showToast(`Marked ${cObj.name} ${status}${halfMsg} (${dateVal} · ${timeFrom}–${timeTo})`, status === 'Absent' ? 'info' : 'success');
         renderBranchesCoachesView(container);
@@ -2514,6 +2539,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     });
     container.querySelector('#att-branch-select')?.addEventListener('change', (e) => {
       selectedBranchId = e.target.value;
+      selectedBranchCoachScheduleMap.__global = '';
       selectedClassId = 'ALL';
       branchStudentSearch = '';
       attendanceStep = 'classes';
@@ -4096,6 +4122,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     container.querySelectorAll('.br-open-table, .br-card-clickable').forEach(el => {
       el.addEventListener('click', () => {
         selectedBranchId = el.dataset.id;
+        selectedBranchCoachScheduleMap.__global = '';
         selectedClassId = 'ALL';
         attendanceStep = 'classes';
         activeSubTab = 'attendance';
@@ -4107,6 +4134,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         selectedBranchId = btn.dataset.id;
+        selectedBranchCoachScheduleMap.__global = '';
         activeSubTab = 'attendance';
         activeBranchSection = 'settings';
         renderBranchesCoachesView(container);
@@ -4239,6 +4267,10 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       const portalAllowGoogle = Boolean(container.querySelector('#coa-portal-google')?.checked);
       const portalPassword = container.querySelector('#coa-portal-password')?.value?.trim() || '';
       const prevEmail = editingCoachId ? (coaches.find(c => c.id === editingCoachId)?.email || '') : '';
+      const curYm = new Date().toISOString().slice(0, 7);
+      const dailyRateRaw = String(container.querySelector('#coa-daily-rate')?.value ?? '').trim();
+      const parsedDailyRate = dailyRateRaw !== '' ? Math.max(0, Number(dailyRateRaw) || 0) : null;
+      const syncRateChecked = Boolean(container.querySelector('#coa-sync-rate')?.checked);
       const savedCoa = store.saveCoach({
         id: container.querySelector('#coa-id')?.value || undefined,
         name,
@@ -4254,6 +4286,9 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         portalEnabled: portalEnabled && Boolean(email),
         portalAllowGoogle,
         baseSalary: (() => { const v = Number(container.querySelector('#coa-salary')?.value); return Number.isFinite(v) && v >= 0 ? v : 1000; })(),
+        dailyRateLkr: parsedDailyRate,
+        applyDailyRateToLogs: syncRateChecked,
+        syncDailyRateMonth: curYm,
         commissionPct: 0,
         specialization: container.querySelector('#coa-spec')?.value?.trim() || '',
         ...(_bcIntlEditorCtrl ? { internationalCountries: _bcIntlEditorCtrl.getCountries() } : {}),
@@ -4263,6 +4298,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           contentCreatorUrl: container.querySelector('#bc-coa-cc-url')?.value?.trim() || ''
         } : {})
       });
+      try { if (savedCoa?._cloudSyncPromise) await savedCoa._cloudSyncPromise; } catch (_) {}
       if ((email || prevEmail) && typeof store.syncCoachPortalAccount === 'function') {
         try {
           await store.syncCoachPortalAccount(savedCoa, {
@@ -4368,7 +4404,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         });
       });
     });
-    container.querySelector('#coa-att-save-btn')?.addEventListener('click', () => {
+    container.querySelector('#coa-att-save-btn')?.addEventListener('click', async () => {
       const c = coaches.find(x => x.id === selectedCoachProfileId);
       if (!c) return;
       const schedSel = container.querySelector('#coa-att-schedule');
@@ -4386,7 +4422,9 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       const branchIdVal = container.querySelector('#coa-att-branch')?.value || '';
       const brObj = branches.find(b => b.id === branchIdVal);
       selectedCoachProfileScheduleId = schedId;
-      store.saveCoachAttendance({
+      const saveBtn = container.querySelector('#coa-att-save-btn');
+      if (saveBtn) saveBtn.disabled = true;
+      const saved = store.saveCoachAttendance({
         id: logIdVal || undefined,
         scheduleId: schedId,
         coachId: c.id,
@@ -4400,6 +4438,11 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         teaches,
         status
       });
+      if (!saved) {
+        if (saveBtn) saveBtn.disabled = false;
+        return showToast('Only a Super Admin can mark attendance for a Branch Admin.', 'warning');
+      }
+      try { if (saved._cloudSyncPromise) await saved._cloudSyncPromise; } catch (_) {}
       showToast(`Coach attendance saved for ${c.name} (${status} · ${dateVal} · ${timeFrom}–${timeTo})`, status === 'Absent' ? 'info' : 'success');
       renderBranchesCoachesView(container);
     });
