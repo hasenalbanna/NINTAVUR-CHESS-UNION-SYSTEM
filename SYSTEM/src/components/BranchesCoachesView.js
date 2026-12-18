@@ -14,6 +14,7 @@ import {
 } from './CoachProfileSection.js';
 import { getStudentFeeMonthEntries, getStudentMonthlyAttendanceData, formatYmLabel } from '../utils/academyMetrics.js';
 import { computeCoachWalletLedger, getCoachDailyRateForBranch } from '../utils/coachPayrollEngine.js';
+import { renderInternationalEditorSectionHtml, bindInternationalEditor } from '../utils/internationalFlags.js';
 
 let _branchMapTeardown = null;
 
@@ -1994,6 +1995,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                   <label style="font-size:11px;font-weight:700;color:var(--ds-text-muted);">What He Teaches / Specialization</label>
                   <input id="coa-spec" class="input" value="${escapeHtml(editCoach?.specialization || '')}" placeholder="Openings, Endgames, Tactical Calculation, Junior Batches..." style="width:100%;padding:8px 10px;border-radius:8px;" />
                 </div>
+                ${renderInternationalEditorSectionHtml({ containerId: 'bc-coa-intl-editor', countries: editCoach?.internationalCountries || [], canEdit: !isBranchAdminUser && Boolean(store.isSuperAdmin?.()) })}
                 <div style="padding:10px 12px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);display:flex;flex-direction:column;gap:8px;">
                   <div style="font-size:11.5px;font-weight:800;color:var(--ds-text);">Coach Portal Login (Gmail &amp; Password Access)</div>
                   <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
@@ -4134,7 +4136,15 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     container.querySelector('#coa-cancel-btn')?.addEventListener('click', closeCoaModal);
     bindSafeBackdropClose(container.querySelector('#coa-form-modal'), closeCoaModal);
 
+    let _bcIntlEditorCtrl = null;
     if (showCoachForm && typeof window !== 'undefined') {
+      const _bcIntlEditObj = coaches.find(c => c.id === editingCoachId) || null;
+      _bcIntlEditorCtrl = (!isBranchAdminUser && store.isSuperAdmin?.())
+        ? bindInternationalEditor(container, {
+            containerId: 'bc-coa-intl-editor',
+            initialCountries: Array.isArray(_bcIntlEditObj?.internationalCountries) ? _bcIntlEditObj.internationalCountries : []
+          })
+        : null;
       window._ncuCoaEscHandler = (ev) => {
         if (ev.key === 'Escape') closeCoaModal();
       };
@@ -4208,7 +4218,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         portalAllowGoogle,
         baseSalary: (() => { const v = Number(container.querySelector('#coa-salary')?.value); return Number.isFinite(v) && v >= 0 ? v : 1000; })(),
         commissionPct: 0,
-        specialization: container.querySelector('#coa-spec')?.value?.trim() || ''
+        specialization: container.querySelector('#coa-spec')?.value?.trim() || '',
+        ...(_bcIntlEditorCtrl ? { internationalCountries: _bcIntlEditorCtrl.getCountries() } : {})
       });
       if ((email || prevEmail) && typeof store.syncCoachPortalAccount === 'function') {
         try {

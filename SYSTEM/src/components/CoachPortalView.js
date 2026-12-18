@@ -9,6 +9,7 @@ import { getStudentMonthlyAttendanceData, formatYmLabel } from '../utils/academy
 import { openPortalEditProfileModal, openNameChangeRequestModal, getPortalHeroGradient } from '../utils/profileSelfService.js';
 import { openCoachPublicProfileModal, openCoachPortfolioEditorModal } from './CoachPublicProfileModal.js';
 import { analyzeAndRankCoaches, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
+import { renderInternationalFlagsBadgeHtml } from '../utils/internationalFlags.js';
 import { computeCoachWalletLedger, getCoachDailyRateForBranch } from '../utils/coachPayrollEngine.js';
 import { openChangePasswordModal } from './ChangePasswordModal.js';
 import {
@@ -431,9 +432,12 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
                   <div class="pp-portrait-sub">
                     <span>${escapeHtml(branchLabel)} · FIDE ${escapeHtml(coach.fideId || 'N/A')}${myRankNum ? ` · Rank #${myRankNum}` : ''}</span>
                   </div>
-                  <div style="margin-top:6px;display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:9999px;background:rgba(17,17,19,0.65);color:#ffffff;">
-                    ${renderStarRatingHtml(myStars, { size: 12, showLabel: false })}
-                    <span style="font-size:11px;font-weight:700;">${myStars}.0 ★ · ${myAnalyzerScore} pts</span>
+                  <div style="margin-top:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <div style="display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:9999px;background:rgba(17,17,19,0.65);color:#ffffff;">
+                      ${renderStarRatingHtml(myStars, { size: 12, showLabel: false })}
+                      <span style="font-size:11px;font-weight:700;">${Number(myStars).toFixed(1)} ★ · ${myAnalyzerScore} pts</span>
+                    </div>
+                    ${renderInternationalFlagsBadgeHtml(coach.internationalCountries, { compact: true, maxVisible: 5 })}
                   </div>
                 </div>
                 <div class="pp-portrait-stat">

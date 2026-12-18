@@ -23,6 +23,7 @@ import {
 } from '../utils/securityGuard.js';
 import { canAccessPage, canPerformAction, isAdminRole, isBranchAdminRole, isCoachRole, isStudentRole, isGuestRole, getAllowedBranchIds, getRolePreset } from '../utils/permissions.js';
 import { getStudentMonthlyAttendanceData, getStudentEnrolledYM } from '../utils/academyMetrics.js';
+import { normalizeInternationalCountries } from '../utils/internationalFlags.js';
 // Unique Tab Session ID & User Activity Tracker for Multi-Tab Presence Deduplication
 const getTabSessionId = () => {
   if (typeof sessionStorage !== 'undefined') {
@@ -5523,12 +5524,16 @@ class Store {
       const cleanAccessEmails = Array.isArray(coachData.accessEmails)
         ? Array.from(new Set(coachData.accessEmails.map(e => String(e || '').toLowerCase().trim()).filter(e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))))
         : (Array.isArray(this.coaches[idx].accessEmails) ? this.coaches[idx].accessEmails : []);
+      const nextIntlCountries = Array.isArray(coachData.internationalCountries)
+        ? normalizeInternationalCountries(coachData.internationalCountries)
+        : normalizeInternationalCountries(this.coaches[idx].internationalCountries);
       saved = {
         ...this.coaches[idx],
         ...coachData,
         post: nextPost,
         towerFloor: nextFloor,
         accessEmails: cleanAccessEmails,
+        internationalCountries: nextIntlCountries,
         branchId: branchObj ? branchObj.id : (coachData.branchId !== undefined ? coachData.branchId : this.coaches[idx].branchId),
         branchName: branchObj ? branchObj.name : (coachData.branchName || this.coaches[idx].branchName || 'Nintavur Chess Union HQ'),
         fideRating: coachData.fideRating !== undefined ? (Number(coachData.fideRating) > 0 ? Number(coachData.fideRating) : 0) : (Number(this.coaches[idx].fideRating) || 0),
@@ -5558,6 +5563,7 @@ class Store {
         accessEmails: Array.isArray(coachData.accessEmails)
           ? Array.from(new Set(coachData.accessEmails.map(e => String(e || '').toLowerCase().trim()).filter(e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))))
           : [],
+        internationalCountries: normalizeInternationalCountries(coachData.internationalCountries),
         specialization: coachData.specialization || 'Chess Coaching & Union Administration',
         photoUrl: coachData.photoUrl || '',
         assignedBatches: Array.isArray(coachData.assignedBatches) ? coachData.assignedBatches : ['Beginner / Foundation', 'Intermediate / FIDE Rated'],

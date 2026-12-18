@@ -6,6 +6,12 @@
 import { escapeHtml, showToast } from '../utils/helpers.js';
 import { Icon } from '../utils/uiSystem.js';
 import { analyzeAndRankCoaches, computeCoachStats, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
+import {
+  normalizeInternationalCountries,
+  renderInternationalFlagsBadgeHtml,
+  renderInternationalEditorSectionHtml,
+  bindInternationalEditor
+} from '../utils/internationalFlags.js';
 
 const FOA_TITLES = [
   'None',
@@ -388,6 +394,7 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
     const leadershipRoles = Array.isArray(c.leadershipRoles) ? c.leadershipRoles : [];
     const schoolsPlayed = Array.isArray(c.schoolsPlayed) ? c.schoolsPlayed : [];
     const awards = Array.isArray(c.awards) ? c.awards : [];
+    const internationalCountries = normalizeInternationalCountries(c.internationalCountries);
     const editable = canEditCoachPortfolio(c, store);
 
     const { byId } = analyzeAndRankCoaches(store.coaches || [], store.coachAttendanceLogs || [], store.attendanceSessions || []);
@@ -482,6 +489,18 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
             ${escapeHtml(c.bio || c.qualifications || `${c.name} serves as ${postLabel} at ${branchName} (${expYears} of chess experience).`)}
           </div>
         </div>
+
+        ${internationalCountries.length ? `
+          <div class="ncu-fp-item-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--info,#2456c9);">🌍 International Teaching Experience (${internationalCountries.length} ${internationalCountries.length === 1 ? 'Country' : 'Countries'})</div>
+              <span style="font-size:11.5px;font-weight:600;color:var(--fp-muted);">Taught foreign &amp; international students</span>
+            </div>
+            <div style="margin-top:6px;">
+              ${renderInternationalFlagsBadgeHtml(internationalCountries, { compact: false })}
+            </div>
+          </div>
+        ` : ''}
 
         ${awards.length ? `
           <div class="ncu-fp-item-card">
@@ -587,6 +606,7 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
               <div class="ncu-fp-meta-row"><span class="ncu-fp-meta-lbl">Coach Rating</span><span class="ncu-fp-meta-val">${renderStarRatingHtml(coachStats.adminRatingStars, { size: 13 })}</span></div>
               <div class="ncu-fp-meta-row"><span class="ncu-fp-meta-lbl">Post</span><span class="ncu-fp-meta-val">${escapeHtml(postLabel)}</span></div>
               <div class="ncu-fp-meta-row"><span class="ncu-fp-meta-lbl">Branch</span><span class="ncu-fp-meta-val">${escapeHtml(branchName)}</span></div>
+              ${internationalCountries.length ? `<div class="ncu-fp-meta-row" style="flex-direction:column;align-items:flex-start;gap:6px;"><span class="ncu-fp-meta-lbl">Intl Students</span><div>${renderInternationalFlagsBadgeHtml(internationalCountries, { compact: true, maxVisible: 8 })}</div></div>` : ''}
             </div>
 
             ${(fideProfileUrl || lichessUrl || chessComUrl || normalizedFoaUrl) ? `
@@ -669,7 +689,8 @@ export function openCoachPortfolioEditorModal(coachObj, store, onSaved) {
     tournamentsArbited: Array.isArray(coachObj.tournamentsArbited) ? JSON.parse(JSON.stringify(coachObj.tournamentsArbited)) : [],
     leadershipRoles: Array.isArray(coachObj.leadershipRoles) ? JSON.parse(JSON.stringify(coachObj.leadershipRoles)) : [],
     schoolsPlayed: Array.isArray(coachObj.schoolsPlayed) ? JSON.parse(JSON.stringify(coachObj.schoolsPlayed)) : [],
-    awards: Array.isArray(coachObj.awards) ? JSON.parse(JSON.stringify(coachObj.awards)) : []
+    awards: Array.isArray(coachObj.awards) ? JSON.parse(JSON.stringify(coachObj.awards)) : [],
+    internationalCountries: normalizeInternationalCountries(coachObj.internationalCountries)
   };
 
   const modal = document.createElement('div');
@@ -788,6 +809,12 @@ export function openCoachPortfolioEditorModal(coachObj, store, onSaved) {
             <textarea id="pe-bio" class="ds-input" rows="3" style="height:auto;padding:10px 12px;" placeholder="Describe coaching experience, achievements, and specialties...">${escapeHtml(draft.bio)}</textarea>
           </div>
 
+          ${renderInternationalEditorSectionHtml({
+            containerId: 'pe-intl-editor',
+            countries: draft.internationalCountries,
+            canEdit: Boolean(store.isSuperAdmin?.() && !store.isBranchAdmin?.())
+          })}
+
           ${renderSectionList('tournamentsPlayed', 'Tournaments Played', 'Tournament Name (e.g., National Chess Championship)', 'Score / Place / Venue')}
           ${renderSectionList('tournamentsArbited', 'Tournaments Arbited', 'Event Name (e.g., Ampara District Open)', 'Role (e.g., Chief Arbiter / Deputy Arbiter)')}
           ${renderSectionList('leadershipRoles', 'Leadership Roles', 'Role / Position (e.g., Chief Coach, Club Captain)', 'Organization / Branch / Key Responsibilities')}
@@ -825,6 +852,14 @@ export function openCoachPortfolioEditorModal(coachObj, store, onSaved) {
 
     modal.querySelector('#ncu-pe-close').onclick = () => modal.remove();
     modal.querySelector('#ncu-pe-cancel').onclick = () => modal.remove();
+
+    if (store.isSuperAdmin?.() && !store.isBranchAdmin?.()) {
+      bindInternationalEditor(modal, {
+        containerId: 'pe-intl-editor',
+        initialCountries: draft.internationalCountries,
+        onChange: (nextList) => { draft.internationalCountries = nextList; }
+      });
+    }
 
     modal.querySelectorAll('input[data-list]').forEach((inp) => {
       inp.addEventListener('input', () => {
@@ -910,7 +945,11 @@ export function openCoachPortfolioEditorModal(coachObj, store, onSaved) {
       const stdNum = Number(draft.standardRating) > 0 ? Number(draft.standardRating) : '';
       const updated = {
         ...coachObj,
-        ...(store.isSuperAdmin?.() && !store.isBranchAdmin?.() ? { email: String(draft.email || '').trim().toLowerCase(), accessEmails: cleanAccessEmails } : {}),
+        ...(store.isSuperAdmin?.() && !store.isBranchAdmin?.() ? {
+          email: String(draft.email || '').trim().toLowerCase(),
+          accessEmails: cleanAccessEmails,
+          internationalCountries: normalizeInternationalCountries(draft.internationalCountries)
+        } : {}),
         fideRating: stdNum !== '' ? stdNum : (coachObj.fideRating || ''),
         standardRating: stdNum,
         rapidRating: Number(draft.rapidRating) > 0 ? Number(draft.rapidRating) : '',

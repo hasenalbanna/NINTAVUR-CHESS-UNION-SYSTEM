@@ -4,6 +4,7 @@
 import { escapeHtml } from '../utils/helpers.js';
 import { Icon } from '../utils/uiSystem.js';
 import { computeCoachStats, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
+import { renderInternationalFlagsBadgeHtml } from '../utils/internationalFlags.js';
 
 export const COACH_SECTION_STYLES = `
   .ncu-coa-lux-card {
@@ -480,8 +481,9 @@ export function renderCoachLuxuryCardHtml(c, branches, students, coachLogs = [],
             <span>${escapeHtml(yearVal)}</span>
             ${ratingVal > 0 ? `<span class="ncu-coa-lux-star">FIDE ${ratingVal}</span>` : ''}
           </div>
-          <div style="margin-top:6px;" onclick="event.stopPropagation()">
+          <div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;" onclick="event.stopPropagation()">
             ${renderStarRatingHtml(stats.adminRatingStars, { interactive: canRateCoaches, coachId: c.id, size: 13 })}
+            ${renderInternationalFlagsBadgeHtml(c.internationalCountries, { compact: true, maxVisible: 5 })}
           </div>
           <div class="ncu-coa-lux-details-lbl">Details</div>
           <div class="ncu-coa-lux-lines">
@@ -590,6 +592,9 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
               ${Number(coach.fideRating) > 0 ? `<span class="ncu-coa-lux-star">&#9733; ${Number(coach.fideRating)}</span>` : ''}
               <span style="padding:2px 8px;border-radius:999px;background:rgba(212,175,99,0.18);border:1px solid rgba(212,175,99,0.45);color:#f5d58b;font-size:11px;">Tower Floor ${floorNum}</span>
             </div>
+            ${Array.isArray(coach.internationalCountries) && coach.internationalCountries.length > 0 ? `
+              <div style="margin-top:8px;">${renderInternationalFlagsBadgeHtml(coach.internationalCountries, { compact: false })}</div>
+            ` : ''}
           </div>
 
           <div class="ncu-coa-prof-hero-fields" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;padding-top:10px;border-top:1px solid rgba(212,175,99,0.22);font-size:12px;">

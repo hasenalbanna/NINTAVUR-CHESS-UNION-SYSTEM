@@ -10,6 +10,7 @@ import { openCoachPublicProfileModal } from './CoachPublicProfileModal.js';
 import { Icon, renderPageHeader, renderEmptyState, bindSafeBackdropClose } from '../utils/uiSystem.js';
 import { renderAdminNameRequestsBannerHtml, bindAdminNameRequestsHandlers, openProfilePhotoCropModal } from '../utils/profileSelfService.js';
 import { analyzeAndRankCoaches, normalizeCoachStars, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
+import { renderInternationalEditorSectionHtml, bindInternationalEditor } from '../utils/internationalFlags.js';
 import { COACH_SECTION_STYLES, renderCoachLuxuryCardHtml } from './CoachProfileSection.js';
 
 let coachesSearchQuery = '';
@@ -166,6 +167,7 @@ function openCoachFullEditModal(coach, store, onSaved) {
             <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Qualifications / Bio</label>
             <textarea id="ch-ec-qual" class="ds-textarea" rows="2" placeholder="FIDE Instructor certifications, achievements...">${escapeHtml(c.qualifications || '')}</textarea>
           </div>
+          ${renderInternationalEditorSectionHtml({ containerId: 'ch-ec-intl-editor', countries: c.internationalCountries || [], canEdit: true })}
         </div>
 
         <div style="flex-shrink:0;display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid var(--ds-border);background:var(--ds-surface);">
@@ -177,6 +179,11 @@ function openCoachFullEditModal(coach, store, onSaved) {
   `;
 
   document.body.appendChild(backdrop);
+
+  const intlEditorCtrl = bindInternationalEditor(backdrop, {
+    containerId: 'ch-ec-intl-editor',
+    initialCountries: Array.isArray(c.internationalCountries) ? c.internationalCountries : []
+  });
 
   const closeModal = () => {
     document.removeEventListener('keydown', onEsc);
@@ -240,6 +247,7 @@ function openCoachFullEditModal(coach, store, onSaved) {
       adminRatingStars: normalizeCoachStars(backdrop.querySelector('#ch-ec-stars')?.value, 1),
       specialization: backdrop.querySelector('#ch-ec-spec')?.value?.trim() || '',
       qualifications: backdrop.querySelector('#ch-ec-qual')?.value?.trim() || '',
+      internationalCountries: intlEditorCtrl.getCountries(),
       photoUrl: draftPhotoUrl,
       photo: draftPhotoUrl,
       updatedAt: new Date().toISOString()
