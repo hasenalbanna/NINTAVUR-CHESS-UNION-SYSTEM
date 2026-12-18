@@ -360,6 +360,11 @@ export function renderCoachesManagementView(container, store, switchTab) {
               ${Icon('user-plus', { size: 15 })}<span>+ Add New Coach</span>
             </button>
           ` : ''}
+          ${isSuperAdmin ? `
+            <button type="button" id="ch-open-salary-calc-btn" class="ds-btn ds-btn-secondary ds-btn-sm">
+              ${Icon('wallet', { size: 15 })}<span>Salary Calculator</span>
+            </button>
+          ` : ''}
           <button type="button" id="ch-open-branches-btn" class="ds-btn ds-btn-secondary ds-btn-sm">
             ${Icon('building', { size: 15 })}<span>Branches &amp; Attendance</span>
           </button>
@@ -423,7 +428,7 @@ export function renderCoachesManagementView(container, store, switchTab) {
                   const co = item.coach;
                   const st = item.stats;
                   return `
-                    <tr>
+                    <tr class="ncu-ch-rank-row" data-coach-id="${escapeHtml(co.id)}" style="${canManageCoaches ? 'cursor:pointer;' : ''}" title="${canManageCoaches ? 'Click to open editable Coach Profile & Attendance' : ''}">
                       <td>
                         <span style="display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:26px;padding:0 8px;border-radius:9999px;background:${item.rank === 1 ? 'var(--warning)' : 'var(--action-bg)'};color:${item.rank === 1 ? '#111113' : 'var(--action-text)'};font-weight:800;font-size:12px;">#${item.rank}</span>
                       </td>
@@ -501,7 +506,7 @@ export function renderCoachesManagementView(container, store, switchTab) {
                   const badgeCls = isPend ? 'warning' : (isApp ? 'success' : 'danger');
                   const dtStr = req.createdAt ? new Date(req.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
                   return `
-                    <tr>
+                    <tr class="ncu-ch-rank-row" data-coach-id="${escapeHtml(co.id)}" style="${canManageCoaches ? 'cursor:pointer;' : ''}" title="${canManageCoaches ? 'Click to open editable Coach Profile & Attendance' : ''}">
                       <td><span class="ds-badge ${req.targetType === 'coach' ? 'warning' : 'primary'}" style="text-transform:capitalize;">${escapeHtml(req.targetType || 'member')}</span></td>
                       <td style="font-weight:700;">${escapeHtml(req.currentName || '—')}</td>
                       <td style="font-weight:800;color:var(--ds-accent);">${escapeHtml(req.requestedName || '—')}${req.reason ? `<div class="ds-caption" style="font-weight:500;">${escapeHtml(req.reason)}</div>` : ''}</td>
@@ -630,6 +635,9 @@ export function renderCoachesManagementView(container, store, switchTab) {
   container.querySelector('#ch-open-branches-btn')?.addEventListener('click', () => {
     if (typeof switchTab === 'function') switchTab('branches_coaches');
   });
+  container.querySelector('#ch-open-salary-calc-btn')?.addEventListener('click', () => {
+    if (typeof switchTab === 'function') switchTab('salary_calculator');
+  });
 
   // Super Admin interactive 1–5 Star Rating handler
   container.querySelectorAll('.ncu-star-rate-btn[data-coach-star]').forEach(btn => {
@@ -646,14 +654,28 @@ export function renderCoachesManagementView(container, store, switchTab) {
     });
   });
 
-  // Clicking a Coach luxury card opens their FIDE-Style Public Profile & Portfolio (with Edit Portfolio for Super Admin)
+  // Clicking a Coach ranking row or luxury card directs Admin straight into the editable 360° Coach Profile
+  const openEditableOrPublicCoach = (cid) => {
+    if (!cid) return;
+    if (canManageCoaches && typeof switchTab === 'function') {
+      switchTab('branches_coaches', { subTab: 'coaches', coachId: cid });
+    } else {
+      openCoachPublicProfileModal(cid, store);
+    }
+  };
+
+  container.querySelectorAll('.ncu-ch-rank-row[data-coach-id]').forEach(row => {
+    row.addEventListener('click', (e) => {
+      if (e.target.closest('button, a')) return;
+      openEditableOrPublicCoach(row.dataset.coachId);
+    });
+  });
+
   container.querySelectorAll('.ncu-coa-lux-card').forEach(card => {
     card.addEventListener('click', (e) => {
       if (e.target.closest('button, a')) return;
       const cid = card.dataset.id || card.dataset.coachId;
-      if (cid) {
-        openCoachPublicProfileModal(cid, store);
-      }
+      openEditableOrPublicCoach(cid);
     });
   });
   // Clicking WhatsApp icon on a Coach card opens WhatsApp

@@ -56,7 +56,11 @@ export function computeCoachWalletLedger(
 
   // 1. Attendance-based automatic daily salary entries (Present logs only)
   (Array.isArray(coachAttendanceLogs) ? coachAttendanceLogs : []).forEach(log => {
-    if (!log || String(log.coachId || '') !== cid) return;
+    if (!log) return;
+    const logCid = String(log.coachId || '');
+    const logNameLow = String(log.coachName || '').toLowerCase().trim();
+    const matchesLog = (cid && logCid === cid) || (cNameLow && logNameLow && cNameLow === logNameLow);
+    if (!matchesLog) return;
     if (log.status !== 'Present') return;
     const dateStr = String(log.date || '').slice(0, 10);
     if (!dateStr) return;
@@ -87,20 +91,39 @@ export function computeCoachWalletLedger(
     });
   });
 
-  // 2. Admin manual payouts / bonuses / settlements strictly belonging to THIS coach
+  // 2. Admin manual payouts AND Extra Money (+) bonus additions belonging to THIS coach
   (Array.isArray(coachPayments) ? coachPayments : []).forEach(p => {
     if (!p) return;
     const matchesId = p.coachId && String(p.coachId) === cid;
-    const matchesName = !p.coachId && p.coachName && cNameLow && String(p.coachName).toLowerCase().trim() === cNameLow;
+    const matchesName = p.coachName && cNameLow && String(p.coachName).toLowerCase().trim() === cNameLow;
     if (!matchesId && !matchesName) return;
 
     const dateStr = String(p.date || '').slice(0, 10) || `${p.month || new Date().toISOString().slice(0, 7)}-01`;
     const monthStr = String(p.month || dateStr.slice(0, 7)).slice(0, 7);
     const branchObj = branchById.get(String(p.branchId || '')) || null;
-    const branchName = branchObj?.name || p.branchName || coach.branchName || 'Academy Payroll';
+    const branchName = branchObj?.name || p.branchName || coach.branchName || 'All Branches (Common)';
     const amt = Math.max(0, Number(p.amount) || 0);
-    const cat = String(p.category || (String(p.note || '').toLowerCase().includes('bonus') ? 'Bonus / Incentive' : 'Admin Payout'));
+    const isExtraEarning = p.entryType === 'extra' || p.type === 'earning' || String(p.category || '').toLowerCase().includes('extra money');
 
+    if (isExtraEarning) {
+      items.push({
+        id: p.id || `extra-${dateStr}-${amt}`,
+        type: 'earning',
+        category: 'Extra Money (+)',
+        date: dateStr,
+        month: monthStr,
+        branchId: branchObj?.id || String(p.branchId || 'common'),
+        branchName,
+        title: p.reason || p.note || 'Extra Money Allowance / Bonus',
+        timeRange: '',
+        method: 'Extra Money · Added by Admin',
+        status: 'Earned',
+        amount: amt
+      });
+      return;
+    }
+
+    const cat = String(p.category || (String(p.note || '').toLowerCase().includes('bonus') ? 'Bonus / Incentive' : 'Admin Payout'));
     items.push({
       id: p.id || `pay-${dateStr}-${amt}`,
       type: 'payout',

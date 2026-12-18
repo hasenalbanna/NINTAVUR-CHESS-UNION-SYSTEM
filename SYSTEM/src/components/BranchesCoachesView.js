@@ -1199,7 +1199,10 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               <div style="padding:14px 16px;border-radius:14px;background:var(--ds-surface-2);border:1px solid var(--ds-border);display:flex;flex-direction:column;gap:12px;">
                 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
                   <div>
-                    <h3 style="margin:0;font-size:15px;font-weight:800;">Branch Coach Salary Per Day (LKR / Attended Class)</h3>
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                      <h3 style="margin:0;font-size:15px;font-weight:800;">Branch Coach Salary Per Day (LKR / Attended Class)</h3>
+                      <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm" onclick="window.switchTab && window.switchTab('salary_calculator')" style="min-height:28px;padding:2px 10px;font-size:11.5px;">Open Full Salary Calculator →</button>
+                    </div>
                     <div class="ds-caption">When a coach is marked <strong>Present</strong> at ${escapeHtml(activeBranch?.name || 'this branch')}, this exact Rupee rate is automatically added to their private Coach Wallet.</div>
                   </div>
                   <button type="button" id="br-save-daily-rates-btn" class="ds-btn ds-btn-primary ds-btn-sm">
@@ -2023,7 +2026,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           ` : ''}
 
           ${profileCoach
-            ? renderCoachProfileViewHtml(profileCoach, branches, students, coachLogs, selectedDate, classSchedules, selectedCoachProfileScheduleId, { canEditCoaches: !isBranchAdminUser, canViewAs: !isBranchAdminUser })
+            ? renderCoachProfileViewHtml(profileCoach, branches, students, coachLogs, selectedDate, classSchedules, selectedCoachProfileScheduleId, { canEditCoaches: !isBranchAdminUser, canViewAs: !isBranchAdminUser, attendanceSessions: sessions })
             : `
               <!-- Luxury Portrait Coaches Directory Grid -->
               <div class="ncu-coa-grid">
@@ -4275,6 +4278,15 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       selectedCoachProfileId = null;
       selectedCoachProfileScheduleId = '';
       renderBranchesCoachesView(container);
+    });
+    container.querySelector('#coa-prof-salary-calc')?.addEventListener('click', () => {
+      if (typeof window.switchTab === 'function') window.switchTab('salary_calculator');
+    });
+    container.querySelector('#coa-prof-fide-btn')?.addEventListener('click', async () => {
+      const c = coaches.find(x => x.id === selectedCoachProfileId);
+      if (!c) return;
+      const mod = await import('./CoachPublicProfileModal.js');
+      mod.openCoachPublicProfileModal(c.id, store);
     });
     container.querySelector('#coa-prof-edit')?.addEventListener('click', () => {
       if (isBranchAdminUser) return;

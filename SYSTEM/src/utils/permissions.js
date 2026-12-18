@@ -18,6 +18,7 @@ export const ALL_SYSTEM_PAGES = [
   { id: 'feedback_chat', label: 'Feedback, Suggestions & Chat' },
   { id: 'branches_coaches', label: 'Branches, Coaches & Tables' },
   { id: 'coaches_hub', label: 'Coaches & Profile Requests' },
+  { id: 'salary_calculator', label: 'Salary Calculator & Payroll' },
   { id: 'tournaments', label: 'Tournaments & Pairings' },
   { id: 'customers', label: 'Students & FIDE CRM' },
   { id: 'quotations', label: 'Quotations & Estimates' },

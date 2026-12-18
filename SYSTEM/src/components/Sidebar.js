@@ -99,6 +99,12 @@ export const NAV_GROUPS = [
         }
       },
       {
+        id: 'salary_calculator',
+        label: 'Salary Calculator',
+        icon: 'wallet',
+        tooltip: 'Branch Default Coach Salaries, Position Overrides, Extra Money & Payroll'
+      },
+      {
         id: 'feedback_chat',
         label: 'Feedback & Chat',
         tooltip: 'Student & Coach Feedback, Suggestions & Live Admin Chat',
@@ -315,6 +321,9 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
         }
         if (item.id === 'my_coach_view') {
           return Boolean(store?.isSuperAdmin?.() && !store?.isBranchAdmin?.() && !store?.viewAsPreview);
+        }
+        if (item.id === 'salary_calculator') {
+          return Boolean((store?.isSuperAdmin?.() || store?.isAdmin?.()) && !store?.isBranchAdmin?.() && !store?.viewAsPreview);
         }
         return !store?.hasPermission || store.hasPermission(item.id);
       })

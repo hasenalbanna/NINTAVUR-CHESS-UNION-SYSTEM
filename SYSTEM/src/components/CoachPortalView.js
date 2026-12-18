@@ -8,7 +8,7 @@ import { Icon, renderBadge, renderEmptyState } from '../utils/uiSystem.js';
 import { getStudentMonthlyAttendanceData, formatYmLabel } from '../utils/academyMetrics.js';
 import { openPortalEditProfileModal, openNameChangeRequestModal, getPortalHeroGradient } from '../utils/profileSelfService.js';
 import { openCoachPublicProfileModal, openCoachPortfolioEditorModal } from './CoachPublicProfileModal.js';
-import { analyzeAndRankCoaches, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
+import { analyzeAndRankCoaches, coachMatchesRecord, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
 import { renderInternationalFlagsBadgeHtml } from '../utils/internationalFlags.js';
 import { computeCoachWalletLedger, getCoachDailyRateForBranch } from '../utils/coachPayrollEngine.js';
 import { openChangePasswordModal } from './ChangePasswordModal.js';
@@ -48,7 +48,7 @@ function computeDurationHours(fromStr, toStr) {
 function getCoachAssignedBranches(coach, branches = [], allCoachLogs = []) {
   if (!coach) return [];
   const list = Array.isArray(branches) ? branches.filter(Boolean) : [];
-  const logs = Array.isArray(allCoachLogs) ? allCoachLogs.filter(l => l && String(l.coachId) === String(coach.id)) : [];
+  const logs = Array.isArray(allCoachLogs) ? allCoachLogs.filter(l => coachMatchesRecord(l, coach)) : [];
   const idSet = new Set();
   const nameSet = new Set();
   if (coach.branchId) idSet.add(String(coach.branchId));
@@ -79,7 +79,7 @@ function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoach
   if (Array.isArray(coach.branchIds)) coach.branchIds.forEach(id => { if (id) branchIdSet.add(String(id)); });
   if (coach.branchName) branchNameSet.add(String(coach.branchName).toLowerCase().trim());
 
-  const myLogs = allCoachLogs.filter(l => l && String(l.coachId) === String(coach.id));
+  const myLogs = allCoachLogs.filter(l => coachMatchesRecord(l, coach));
   myLogs.forEach(l => {
     if (l.branchId) branchIdSet.add(String(l.branchId));
     if (l.branchName) branchNameSet.add(String(l.branchName).toLowerCase().trim());
@@ -165,20 +165,37 @@ function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoach
   myLogs.forEach(l => {
     const dClean = String(l.date || '').slice(0, 10);
     if (!dClean) return;
-    if (l.scheduleId && rows.some(b => String(b.scheduleId) === String(l.scheduleId))) return;
-    if (rows.some(b => b.date === dClean && String(b.branchId || '') === String(l.branchId || ''))) return;
+    const isAlreadyMarkedRow = (b) => b.status === 'Present' || b.status === 'Absent';
+    if (l.scheduleId && rows.some(b => String(b.scheduleId) === String(l.scheduleId) && isAlreadyMarkedRow(b))) return;
+    if (rows.some(b => b.date === dClean && String(b.branchId || '') === String(l.branchId || '') && isAlreadyMarkedRow(b))) return;
+    // Upgrade any matching 'Not Marked' placeholder row instead of hiding the Present/Absent log
+    const unmarkedIdx = rows.findIndex(b =>
+      !isAlreadyMarkedRow(b) &&
+      ((l.scheduleId && String(b.scheduleId) === String(l.scheduleId)) || (b.date === dClean && (!l.branchId || !b.branchId || String(b.branchId) === String(l.branchId))))
+    );
     const status = l.status || 'Present';
+    const hrs = status === 'Present' ? (Number(l.hours) > 0 ? Number(l.hours) : (computeDurationHours(l.timeFrom, l.timeTo) || 2)) : 0;
+    if (unmarkedIdx >= 0) {
+      rows[unmarkedIdx] = {
+        ...rows[unmarkedIdx],
+        timeFrom: l.timeFrom || rows[unmarkedIdx].timeFrom || '',
+        timeTo: l.timeTo || rows[unmarkedIdx].timeTo || '',
+        hours: hrs,
+        status
+      };
+      return;
+    }
     rows.push({
       date: dClean,
       ym: dClean.slice(0, 7),
       scheduleId: l.scheduleId || '',
       branchId: l.branchId || assignedList[0]?.id || '',
       branchName: resolveBranchName(l.branchId, l.branchName),
-      title: l.topic || l.curriculum || coach.specialization || 'Coaching Session',
+      title: l.teaches || l.topic || l.curriculum || coach.specialization || 'Coaching Session',
       isSpecialClass: false,
       timeFrom: l.timeFrom || '',
       timeTo: l.timeTo || '',
-      hours: status === 'Present' ? (computeDurationHours(l.timeFrom, l.timeTo) || 2) : 0,
+      hours: hrs,
       status
     });
   });

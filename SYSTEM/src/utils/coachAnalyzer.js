@@ -5,6 +5,29 @@
 // ==========================================================================
 import { escapeHtml } from './helpers.js';
 
+function calcHoursFromTimes(timeFrom = '', timeTo = '') {
+  const parseMin = (t) => {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '').trim());
+    return m ? (Number(m[1]) * 60 + Number(m[2])) : NaN;
+  };
+  const a = parseMin(timeFrom);
+  const b = parseMin(timeTo);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) return 0;
+  return Math.round(((b - a) / 60) * 10) / 10;
+}
+
+export function coachMatchesRecord(rec, coach) {
+  if (!rec || !coach) return false;
+  const cid = String(coach.id || '').trim();
+  const rId = String(rec.coachId || rec.markedByCoachId || '').trim();
+  if (cid && rId && cid === rId) return true;
+  const cName = String(coach.name || '').toLowerCase().trim();
+  const rName = String(rec.coachName || '').toLowerCase().trim();
+  if (cName && rName && !rId && cName === rName) return true;
+  if (cName && rName && cName === rName) return true;
+  return false;
+}
+
 export function computeCoachStats(coach, coachAttendanceLogs = [], attendanceSessions = []) {
   const c = coach || {};
   const cid = String(c.id || '');
@@ -14,13 +37,14 @@ export function computeCoachStats(coach, coachAttendanceLogs = [], attendanceSes
   let totalHours = 0;
 
   (Array.isArray(coachAttendanceLogs) ? coachAttendanceLogs : []).forEach(l => {
-    if (!l || String(l.coachId || '') !== cid) return;
+    if (!coachMatchesRecord(l, c)) return;
     const dKey = String(l.date || '').slice(0, 10);
     if (!dKey) return;
     if (l.status === 'Present') {
       presentDates.add(dKey);
       presentSessions += 1;
-      totalHours += Number(l.hours) || 0;
+      const hrs = Number(l.hours) > 0 ? Number(l.hours) : (calcHoursFromTimes(l.timeFrom, l.timeTo) || 2);
+      totalHours += hrs;
     } else if (l.status === 'Absent') {
       absentDates.add(dKey);
     }
@@ -30,11 +54,15 @@ export function computeCoachStats(coach, coachAttendanceLogs = [], attendanceSes
   (Array.isArray(attendanceSessions) ? attendanceSessions : []).forEach(s => {
     if (!s) return;
     const sCoachId = String(s.coachId || s.markedByCoachId || '');
-    if (!sCoachId || sCoachId !== cid) return;
+    const cName = String(c.name || '').toLowerCase().trim();
+    const sName = String(s.coachName || '').toLowerCase().trim();
+    const matches = (cid && sCoachId === cid) || (cName && sName && cName === sName);
+    if (!matches) return;
     const dKey = String(s.date || '').slice(0, 10);
     if (dKey && !presentDates.has(dKey) && !absentDates.has(dKey)) {
       presentDates.add(dKey);
       presentSessions += 1;
+      totalHours += 2;
     }
   });
 

@@ -3,7 +3,7 @@
 // ==========================================================================
 import { escapeHtml } from '../utils/helpers.js';
 import { Icon } from '../utils/uiSystem.js';
-import { computeCoachStats, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
+import { computeCoachStats, coachMatchesRecord, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
 import { renderInternationalFlagsBadgeHtml } from '../utils/internationalFlags.js';
 
 export const COACH_SECTION_STYLES = `
@@ -406,18 +406,37 @@ function renderCoachAttendanceBarChartHtml({ title = 'Coach Attendance Chart', s
   `;
 }
 
-function getCoachScheduledOptions(coach, branch, classSchedules = [], coachLogs = []) {
+function getCoachScheduledOptions(coach, branch, classSchedules = [], coachLogs = [], branches = []) {
   const all = (Array.isArray(classSchedules) ? classSchedules : []).filter(s => s && s.date);
+  const cid = String(coach?.id || '');
+  const branchIdSet = new Set();
+  if (branch?.id) branchIdSet.add(String(branch.id));
+  if (coach?.branchId) branchIdSet.add(String(coach.branchId));
+  if (Array.isArray(coach?.branchIds)) coach.branchIds.forEach(id => { if (id) branchIdSet.add(String(id)); });
+  (Array.isArray(branches) ? branches : []).forEach(b => {
+    if (!b) return;
+    if (String(b.headCoachId || '') === cid || (Array.isArray(b.coachIds) && b.coachIds.map(String).includes(cid))) {
+      branchIdSet.add(String(b.id));
+    }
+  });
+  const myLogSchedIds = new Set();
+  const myMatchedLogs = (Array.isArray(coachLogs) ? coachLogs : []).filter(l => coachMatchesRecord(l, coach));
+  myMatchedLogs.forEach(l => {
+    if (l.branchId) branchIdSet.add(String(l.branchId));
+    if (l.scheduleId) myLogSchedIds.add(String(l.scheduleId));
+  });
+
   let filtered = all;
-  if (branch?.id) {
+  if (coach) {
+    const matched = all.filter(s =>
+      (s.coachId && String(s.coachId) === cid) ||
+      (s.id && myLogSchedIds.has(String(s.id))) ||
+      (s.branchId && branchIdSet.has(String(s.branchId)))
+    );
+    if (matched.length > 0) filtered = matched;
+  } else if (branch?.id) {
     const branchMatched = all.filter(s => s.branchId === branch.id);
     if (branchMatched.length > 0) filtered = branchMatched;
-  } else if (coach) {
-    const coachOrBranchMatched = all.filter(s =>
-      (s.coachId && s.coachId === coach.id) ||
-      (coach.branchId && s.branchId === coach.branchId)
-    );
-    if (coachOrBranchMatched.length > 0) filtered = coachOrBranchMatched;
   }
   const sorted = [...filtered].sort((a, b) =>
     String(b.date || '').localeCompare(String(a.date || '')) ||
@@ -425,10 +444,10 @@ function getCoachScheduledOptions(coach, branch, classSchedules = [], coachLogs 
   );
   return sorted.map(sched => {
     const matchedLog = coach
-      ? (coachLogs || []).find(l => l && l.coachId === coach.id && (
-          (l.scheduleId && l.scheduleId === sched.id) ||
-          (l.date === sched.date && (!sched.branchId || !l.branchId || l.branchId === sched.branchId))
-        ))
+      ? myMatchedLogs.find(l =>
+          (l.scheduleId && String(l.scheduleId) === String(sched.id)) ||
+          (String(l.date || '').slice(0, 10) === String(sched.date || '').slice(0, 10) && (!sched.branchId || !l.branchId || String(l.branchId) === String(sched.branchId)))
+        )
       : null;
     const isMarked = Boolean(matchedLog);
     const timeFrom = matchedLog?.timeFrom || sched.startTime || '16:00';
@@ -534,7 +553,7 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
   const estPay = Number(coach.baseSalary ?? 1000);
   const yearVal = String(coach.createdAt || new Date().toISOString()).slice(0, 4) || String(new Date().getFullYear());
 
-  const schedOptions = getCoachScheduledOptions(coach, assignedBranch || null, classSchedules, coachLogs);
+  const schedOptions = getCoachScheduledOptions(coach, assignedBranch || null, classSchedules, coachLogs, branches);
   const activeOpt = (selectedScheduleId && schedOptions.find(o => o.sched.id === selectedScheduleId))
     || schedOptions.find(o => o.sched.date === selectedDate)
     || schedOptions[0]
@@ -542,9 +561,10 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
   const defaultStatus = activeOpt?.matchedLog?.status === 'Absent' ? 'Absent' : 'Present';
 
   const myLogs = coachLogs
-    .filter(x => x && x.coachId === coach.id)
+    .filter(x => coachMatchesRecord(x, coach))
     .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
   const presentLogs = myLogs.filter(x => x.status !== 'Absent');
+  const profCoachStats = computeCoachStats(coach, coachLogs, options.attendanceSessions || []);
 
   return `
     <div style="display:flex;flex-direction:column;gap:14px;width:100%;max-width:100%;min-width:0;box-sizing:border-box;">
@@ -573,6 +593,12 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
             </button>
           ` : ''}
           ${canEditCoaches ? `
+            <button type="button" id="coa-prof-salary-calc" class="ds-btn ds-btn-secondary ds-btn-sm">
+              ${Icon('wallet', { size: 14 })}<span>Salary Calculator</span>
+            </button>
+            <button type="button" id="coa-prof-fide-btn" class="ds-btn ds-btn-secondary ds-btn-sm">
+              ${Icon('award', { size: 14 })}<span>FIDE Portfolio</span>
+            </button>
             <button type="button" id="coa-prof-edit" class="ds-btn ds-btn-primary ds-btn-sm" style="font-weight:700;">
               ${Icon('edit', { size: 14 })}<span>Edit Profile &amp; Photo</span>
             </button>
@@ -603,7 +629,7 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
             <div style="min-width:0;word-break:break-word;"><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">FIDE Title &amp; ID</div><div style="font-weight:700;color:#ffffff;margin-top:2px;">${escapeHtml(coach.fideTitle || 'FI')}${coach.fideId ? ` · #${escapeHtml(coach.fideId)}` : ''}</div></div>
             <div style="min-width:0;word-break:break-word;"><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">Contact &amp; Email</div><div style="font-weight:700;color:#ffffff;margin-top:2px;">${escapeHtml(coach.phone || '—')}${coach.email ? `<div style="font-size:11px;color:#93c5fd;">${escapeHtml(coach.email)}</div>` : ''}</div></div>
             <div style="min-width:0;word-break:break-word;"><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">Base Salary</div><div style="font-weight:700;color:#6ee7b7;margin-top:2px;">Rs. ${estPay.toLocaleString()}</div></div>
-            <div style="min-width:0;word-break:break-word;"><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">Sessions Attended</div><div style="font-weight:700;color:#7dd3fc;margin-top:2px;">${presentLogs.length} Present · ${myLogs.length} Total Logs</div></div>
+            <div style="min-width:0;word-break:break-word;"><div style="color:#94a3b8;font-size:10px;text-transform:uppercase;font-weight:700;">Sessions Attended</div><div style="font-weight:700;color:#7dd3fc;margin-top:2px;">${profCoachStats.presentDays} Present · ${profCoachStats.attendanceRatePct}% · ${profCoachStats.presentHours}h (${myLogs.length} Logs)</div></div>
           </div>
         </div>
 
@@ -718,6 +744,8 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
       <!-- Coach Attendance Analytics Chart (Monthly Attendance Rate) -->
       ${(() => {
         const byMonth = new Map();
+        const countedSchedIds = new Set();
+        const countedDateBranchKeys = new Set();
         schedOptions.forEach(opt => {
           const ym = String(opt.sched?.date || '').slice(0, 7);
           if (!ym) return;
@@ -725,11 +753,20 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
           const entry = byMonth.get(ym);
           entry.total += 1;
           if (opt.isMarked && opt.status !== 'Absent') entry.present += 1;
+          if (opt.sched?.id) countedSchedIds.add(String(opt.sched.id));
+          countedDateBranchKeys.add(`${String(opt.sched.date).slice(0, 10)}__${String(opt.sched.branchId || '')}`);
         });
         myLogs.forEach(l => {
-          const ym = String(l.date || '').slice(0, 7);
+          const dClean = String(l.date || '').slice(0, 10);
+          const ym = dClean.slice(0, 7);
           if (!ym) return;
-          if (!byMonth.has(ym)) byMonth.set(ym, { total: 1, present: l.status !== 'Absent' ? 1 : 0 });
+          const alreadyFromSched = (l.scheduleId && countedSchedIds.has(String(l.scheduleId)))
+            || countedDateBranchKeys.has(`${dClean}__${String(l.branchId || '')}`);
+          if (alreadyFromSched) return;
+          if (!byMonth.has(ym)) byMonth.set(ym, { total: 0, present: 0 });
+          const entry = byMonth.get(ym);
+          entry.total += 1;
+          if (l.status !== 'Absent') entry.present += 1;
         });
         const mNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
         const chartItems = Array.from(byMonth.entries())

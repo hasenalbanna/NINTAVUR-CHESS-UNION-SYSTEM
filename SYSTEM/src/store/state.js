@@ -5368,6 +5368,61 @@ class Store {
     return entry;
   }
 
+  addCoachExtraMoney({ coachId, amount = 0, reason = '', date = '', branchId = '', month = '' } = {}) {
+    if (this.isBranchAdmin?.() || this.isCoach?.() || this.isStudent?.() || this.isViewer?.()) return null;
+    if (!Array.isArray(this.coachPayments)) this.coachPayments = [];
+    const coach = (this.coaches || []).find(c => c && String(c.id) === String(coachId)) || {};
+    const branch = branchId ? ((this.branches || []).find(b => b && String(b.id) === String(branchId)) || {}) : {};
+    const amt = Math.max(0, Number(amount) || 0);
+    if (!coachId || amt <= 0) return null;
+    const cleanDate = date ? String(date).slice(0, 10) : new Date().toISOString().slice(0, 10);
+    const isoDate = `${cleanDate}T12:00:00.000Z`;
+    const monthKey = month || cleanDate.slice(0, 7);
+    const cleanReason = String(reason || '').trim() || 'Extra Money Allowance';
+    const entry = {
+      id: 'cpay-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+      coachId: coach.id || String(coachId),
+      coachName: coach.name || 'Academy Coach',
+      branchId: branch.id || '',
+      branchName: branch.name || 'All Branches (Common)',
+      entryType: 'extra',
+      category: 'Extra Money (+)',
+      amount: amt,
+      month: monthKey,
+      reason: cleanReason,
+      note: cleanReason,
+      method: 'Extra Money (+)',
+      date: isoDate,
+      status: 'Earned',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+    this.coachPayments.unshift(entry);
+    this.logAuditAction('COACH_EXTRA_MONEY', `Added Extra Money +Rs. ${amt.toLocaleString()} for ${entry.coachName} (${cleanReason})`, 'Salary Calculator');
+    this.persist(true, `Extra Money: ${entry.coachName} (+Rs. ${amt.toLocaleString()})`, true);
+    this.notify();
+    return entry;
+  }
+
+  deleteCoachPayment(paymentId) {
+    if (this.isBranchAdmin?.() || this.isCoach?.() || this.isStudent?.() || this.isViewer?.()) return false;
+    if (!Array.isArray(this.coachPayments)) return false;
+    const target = this.coachPayments.find(p => p && String(p.id) === String(paymentId));
+    if (!target) return false;
+    this.coachPayments = this.coachPayments.filter(p => p && String(p.id) !== String(paymentId));
+    if (!this.settings) this.settings = {};
+    if (!this.settings.deletedIds) this.settings.deletedIds = {};
+    if (!this.settings.deletedIds.cpay || typeof this.settings.deletedIds.cpay !== 'object') {
+      this.settings.deletedIds.cpay = {};
+    }
+    this.settings.deletedIds.cpay[String(paymentId)] = Date.now();
+    this._persistTombstonesSync();
+    this.logAuditAction('DELETE_COACH_PAYMENT', `Deleted ${target.entryType === 'extra' ? 'extra money' : 'payout'} entry for ${target.coachName} (Rs. ${Number(target.amount || 0).toLocaleString()})`, 'Salary Calculator');
+    this.persist(true, `Delete Coach Entry: ${target.coachName}`, true);
+    this.notify();
+    return true;
+  }
+
   setBranchCoachDailyRates(branchId, { defaultRateLkr = 0, coachRates = {}, applyToExisting = true } = {}) {
     if (this.isBranchAdmin?.() || this.isCoach?.() || this.isStudent?.() || this.isViewer?.()) return null;
     if (!Array.isArray(this.branches)) return null;
@@ -6218,6 +6273,9 @@ class Store {
     const dateStr = String(entry.date || nowIso.slice(0, 10)).slice(0, 10);
     const timeFrom = String(entry.timeFrom || '16:00').trim();
     const timeTo = String(entry.timeTo || '18:00').trim();
+    const parseMin = (t) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '')); return m ? (Number(m[1]) * 60 + Number(m[2])) : NaN; };
+    const mA = parseMin(timeFrom), mB = parseMin(timeTo);
+    const computedHours = (Number.isFinite(mA) && Number.isFinite(mB) && mB > mA) ? Math.round(((mB - mA) / 60) * 10) / 10 : 2;
     const teaches = String(entry.teaches || coachObj.specialization || 'Chess Coaching').trim();
     const status = String(entry.status || 'Present');
     const scheduleId = String(entry.scheduleId || '').trim();
@@ -6254,6 +6312,7 @@ class Store {
       date: dateStr,
       timeFrom,
       timeTo,
+      hours: status === 'Present' ? (Number(entry.hours) > 0 ? Number(entry.hours) : computedHours) : 0,
       teaches,
       status,
       dailyRateLkr: finalDailyRate,

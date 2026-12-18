@@ -5,7 +5,7 @@
 // ==========================================================================
 import { escapeHtml, showToast } from '../utils/helpers.js';
 import { Icon } from '../utils/uiSystem.js';
-import { analyzeAndRankCoaches, computeCoachStats, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
+import { analyzeAndRankCoaches, coachMatchesRecord, computeCoachStats, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
 import {
   normalizeInternationalCountries,
   renderInternationalFlagsBadgeHtml,
@@ -537,6 +537,47 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
         'Schools represented as a player or coach and school chess photos will appear here.',
         'Achievements / Role'
       );
+    } else if (activeTab === 'attendance') {
+      const coachAttendanceLogs = (Array.isArray(store.coachAttendanceLogs) ? store.coachAttendanceLogs : [])
+        .filter(l => coachMatchesRecord(l, c))
+        .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+      tabContentHtml = `
+        <div class="ncu-fp-stat-cards">
+          <div class="ncu-fp-stat-card">
+            <div style="font-size:12px;font-weight:700;color:var(--fp-muted);margin-bottom:6px;">Days Present</div>
+            <div style="font-size:22px;font-weight:800;color:var(--success,#137a48);">${coachStats.presentDays} <span style="font-size:13px;font-weight:600;">days</span></div>
+          </div>
+          <div class="ncu-fp-stat-card">
+            <div style="font-size:12px;font-weight:700;color:var(--fp-muted);margin-bottom:6px;">Attendance Rate</div>
+            <div style="font-size:22px;font-weight:800;color:var(--fp-text);">${coachStats.attendanceRatePct}%</div>
+          </div>
+          <div class="ncu-fp-stat-card">
+            <div style="font-size:12px;font-weight:700;color:var(--fp-muted);margin-bottom:6px;">Hours Taught</div>
+            <div style="font-size:22px;font-weight:800;color:var(--info,#2456c9);">${coachStats.presentHours}h</div>
+          </div>
+        </div>
+        ${coachAttendanceLogs.length === 0 ? `
+          <div style="text-align:center;padding:34px 16px;border:1px dashed var(--fp-border);border-radius:18px;color:var(--fp-muted);">
+            <div style="font-size:15px;font-weight:600;color:var(--fp-text);margin-bottom:4px;">No Attendance Sessions Logged Yet</div>
+            <div style="font-size:13px;">Attendance records marked for ${escapeHtml(c.name)} across branches will appear here.</div>
+          </div>
+        ` : `
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${coachAttendanceLogs.slice(0, 40).map(l => {
+              const isPres = l.status !== 'Absent';
+              return `
+                <div class="ncu-fp-item-card" style="padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                  <div style="min-width:0;">
+                    <div style="font-weight:700;font-size:13.5px;color:var(--fp-text);">${escapeHtml(l.teaches || l.topic || c.specialization || 'Chess Coaching Session')}</div>
+                    <div style="font-size:12px;color:var(--fp-muted);margin-top:2px;">${escapeHtml(String(l.date || '').slice(0, 10))} · ${escapeHtml(l.branchName || branchName)}${(l.timeFrom || l.timeTo) ? ` · ${escapeHtml(l.timeFrom || '')}–${escapeHtml(l.timeTo || '')}` : ''}</div>
+                  </div>
+                  <span style="padding:3px 10px;border-radius:9999px;font-size:11.5px;font-weight:700;background:${isPres ? 'rgba(19,122,72,0.14)' : 'rgba(192,43,34,0.14)'};color:${isPres ? 'var(--success,#137a48)' : 'var(--danger,#c02b22)'};">${escapeHtml(l.status || 'Present')}</span>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
+      `;
     } else if (activeTab === 'awards') {
       tabContentHtml = renderGalleryList(
         awards,
@@ -556,7 +597,12 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
               <h2 style="margin:2px 0 0;font-size:22px;font-weight:600;color:var(--fp-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.name)}</h2>
             </div>
           </div>
-          <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+          <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;flex-wrap:wrap;">
+            ${(store.isSuperAdmin?.() && !store.isBranchAdmin?.()) ? `
+              <button type="button" id="ncu-fp-admin-edit-btn" class="ui-btn ui-btn--secondary">
+                ${Icon('settings', { size: 14 })}<span>Admin Edit &amp; Attendance</span>
+              </button>
+            ` : ''}
             ${editable ? `
               <button type="button" class="ui-btn ui-btn--primary ncu-fp-open-editor">
                 ${Icon('edit', { size: 14 })}<span>Edit portfolio</span>
@@ -626,6 +672,7 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
           <div class="ncu-fp-right">
             <div class="ncu-fp-tabs" role="tablist">
               <button type="button" class="ncu-fp-tab ${activeTab === 'info' ? 'active' : ''}" data-fp-tab="info">Info &amp; Experience</button>
+              <button type="button" class="ncu-fp-tab ${activeTab === 'attendance' ? 'active' : ''}" data-fp-tab="attendance">Attendance (${coachStats.presentDays})</button>
               <button type="button" class="ncu-fp-tab ${activeTab === 'played' ? 'active' : ''}" data-fp-tab="played">Tournaments (${tournamentsPlayed.length})</button>
               <button type="button" class="ncu-fp-tab ${activeTab === 'arbited' ? 'active' : ''}" data-fp-tab="arbited">Arbited (${tournamentsArbited.length})</button>
               <button type="button" class="ncu-fp-tab ${activeTab === 'leadership' ? 'active' : ''}" data-fp-tab="leadership">Leadership (${leadershipRoles.length})</button>
@@ -639,6 +686,12 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
     `;
 
     overlay.querySelector('#ncu-fp-close-btn')?.addEventListener('click', () => overlay.remove());
+    overlay.querySelector('#ncu-fp-admin-edit-btn')?.addEventListener('click', () => {
+      overlay.remove();
+      if (typeof window.switchTab === 'function') {
+        window.switchTab('branches_coaches', { subTab: 'coaches', coachId: c.id });
+      }
+    });
     overlay.querySelectorAll('.ncu-fp-tab[data-fp-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         activeTab = btn.dataset.fpTab;
