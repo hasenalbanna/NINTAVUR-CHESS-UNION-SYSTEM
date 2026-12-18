@@ -1230,7 +1230,8 @@ export default {
               rapidRating: ch.rapidRating,
               blitzRating: ch.blitzRating,
               bio: ch.bio || '',
-              adminRatingStars: Math.max(1, Math.min(5, Number(ch.adminRatingStars) || 1)),
+              adminRatingStars: Math.max(0.5, Math.min(5, Math.round((Number(ch.adminRatingStars) || 1) * 2) / 2)),
+              internationalCountries: Array.isArray(ch.internationalCountries) ? ch.internationalCountries : [],
               tournamentsPlayed: Array.isArray(ch.tournamentsPlayed) ? ch.tournamentsPlayed : [],
               tournamentsArbited: Array.isArray(ch.tournamentsArbited) ? ch.tournamentsArbited : [],
               leadershipRoles: Array.isArray(ch.leadershipRoles) ? ch.leadershipRoles : [],
@@ -1358,7 +1359,8 @@ export default {
                 rapidRating: ch.rapidRating,
                 blitzRating: ch.blitzRating,
                 bio: ch.bio || '',
-                adminRatingStars: Math.max(1, Math.min(5, Number(ch.adminRatingStars) || 1)),
+                adminRatingStars: Math.max(0.5, Math.min(5, Math.round((Number(ch.adminRatingStars) || 1) * 2) / 2)),
+              internationalCountries: Array.isArray(ch.internationalCountries) ? ch.internationalCountries : [],
                 tournamentsPlayed: Array.isArray(ch.tournamentsPlayed) ? ch.tournamentsPlayed : [],
                 tournamentsArbited: Array.isArray(ch.tournamentsArbited) ? ch.tournamentsArbited : [],
                 leadershipRoles: Array.isArray(ch.leadershipRoles) ? ch.leadershipRoles : [],
@@ -1516,7 +1518,8 @@ export default {
               leadershipRoles: Array.isArray(c.leadershipRoles) ? c.leadershipRoles : [],
               schoolsPlayed: Array.isArray(c.schoolsPlayed) ? c.schoolsPlayed : [],
               awards: Array.isArray(c.awards) ? c.awards : [],
-              adminRatingStars: Math.max(1, Math.min(5, Number(c.adminRatingStars) || 1)),
+              adminRatingStars: Math.max(0.5, Math.min(5, Math.round((Number(c.adminRatingStars) || 1) * 2) / 2)),
+              internationalCountries: Array.isArray(c.internationalCountries) ? c.internationalCountries : [],
               bio: c.bio || '',
               lichessId: c.lichessId || '',
               chessComId: c.chessComId || '',
@@ -2113,7 +2116,9 @@ export default {
               payloadData = {
                 ...payloadData,
                 dailyRateLkr: serverRate,
-                earnedAmountLkr: payloadData.status === 'Present' ? serverRate : 0
+                earnedAmountLkr: payloadData.status === 'Present'
+                  ? serverRate
+                  : (payloadData.status === 'Half Day' ? Math.round((serverRate / 2) * 100) / 100 : 0)
               };
             } catch (_) {}
           }

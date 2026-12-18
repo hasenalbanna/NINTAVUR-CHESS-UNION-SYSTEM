@@ -48,6 +48,13 @@ html[data-theme="light"] {
     radial-gradient(circle at 76% 85%, #1C6B68 0%, transparent 62%),
     radial-gradient(circle at 20% 88%, #122B14 0%, transparent 58%),
     #143E2B;
+  --grad-blue:
+    linear-gradient(180deg, rgba(14, 14, 16, 0.26) 0%, rgba(14, 14, 16, 0.46) 100%),
+    radial-gradient(circle at 18% 20%, #60A5FA 0%, transparent 56%),
+    radial-gradient(circle at 82% 22%, #1D4ED8 0%, transparent 58%),
+    radial-gradient(circle at 76% 85%, #1E3A8A 0%, transparent 62%),
+    radial-gradient(circle at 20% 88%, #0F172A 0%, transparent 58%),
+    #172554;
   --feature-text: #FFFFFF;
   --feature-text-muted: rgba(255, 255, 255, 0.84);
   --feature-pill-bg: rgba(14, 14, 16, 0.34);
@@ -451,6 +458,13 @@ button.ui-stat-pill:focus-visible {
 }
 .ui-feature-card--green {
   background: var(--grad-green);
+}
+.ui-feature-card--blue {
+  background: var(--grad-blue);
+}
+.ui-feature-card--compact {
+  min-height: 184px;
+  padding: 20px 22px;
 }
 .ui-feature-head {
   display: flex;

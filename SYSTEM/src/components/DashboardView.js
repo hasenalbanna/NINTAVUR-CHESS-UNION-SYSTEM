@@ -695,33 +695,72 @@ export function renderDashboard(container, store, onNavigate) {
             </div>
           </div>
 
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;">
-            <div style="padding:14px 16px;border-radius:16px;background:var(--surface-raised);border:1px solid var(--border);cursor:pointer;" data-nav="payments">
-              <div class="ui-caption" style="font-weight:600;">Total Earned (Collected)</div>
-              <div style="font-size:28px;font-weight:700;color:var(--info,#2456c9);font-variant-numeric:tabular-nums;margin-top:4px;letter-spacing:-0.02em;">
-                ${esc(formatCurrency(totalAcademyEarned))}
-              </div>
-              <div class="ui-caption" style="margin-top:4px;">POS &amp; Invoices + Direct Student Fees · ${paidOrdersCount}/${orders.length} receipts</div>
-            </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;">
+            ${(() => {
+              const expRatioPct = totalAcademyEarned > 0 ? Math.min(100, Math.round((totalAcademyExpenses / totalAcademyEarned) * 100)) : 0;
+              const profitRatioPct = totalAcademyEarned > 0 ? Math.max(0, Math.min(100, profitMarginPct)) : 0;
+              const profitDashes = Math.min(10, Math.max(0, Math.round((profitRatioPct / 100) * 10)));
+              const earnedValParts = formatCompactMoneyParts(totalAcademyEarned);
+              const expValParts = formatCompactMoneyParts(totalAcademyExpenses);
+              const profitValParts = formatCompactMoneyParts(Math.abs(netAcademyProfit));
+              return `
+                <div class="ui-feature-card ui-feature-card--blue ui-feature-card--compact" data-nav="payments" role="button" tabindex="0" style="cursor:pointer;">
+                  <div class="ui-feature-head">
+                    <span class="ui-feature-title">Total earned</span>
+                    <span class="ui-feature-badge">${paidOrdersCount}/${orders.length} receipts</span>
+                  </div>
+                  <div class="ui-feature-metric">
+                    <span class="ui-metric-xl" style="color:#ffffff;font-size:clamp(30px,3vw,42px);">${esc(earnedValParts.val)}</span>
+                    <span class="ui-feature-sub">${esc(earnedValParts.unit)}</span>
+                  </div>
+                  <div>
+                    <div class="ui-feature-bar"><div style="width:100%;"></div></div>
+                    <div class="ui-feature-foot">
+                      <span>${esc(formatCurrency(totalAcademyEarned))}</span>
+                      <span>POS &amp; student fees</span>
+                    </div>
+                  </div>
+                </div>
 
-            <div style="padding:14px 16px;border-radius:16px;background:var(--surface-raised);border:1px solid var(--border);cursor:pointer;" data-nav="expenses">
-              <div class="ui-caption" style="font-weight:600;">Total Expenses &amp; Payouts</div>
-              <div style="font-size:28px;font-weight:700;color:var(--warning,#8a5a00);font-variant-numeric:tabular-nums;margin-top:4px;letter-spacing:-0.02em;">
-                ${esc(formatCurrency(totalAcademyExpenses))}
-              </div>
-              <div class="ui-caption" style="margin-top:4px;">Operating: ${esc(formatCurrency(totalOperatingExpenses))} · Coach Paid: ${esc(formatCurrency(totalCoachPayouts))}</div>
-            </div>
+                <div class="ui-feature-card ui-feature-card--warm ui-feature-card--compact" data-nav="expenses" role="button" tabindex="0" style="cursor:pointer;">
+                  <div class="ui-feature-head">
+                    <span class="ui-feature-title">Total expenses &amp; payouts</span>
+                    <span class="ui-feature-badge">${expRatioPct}% of earned</span>
+                  </div>
+                  <div class="ui-feature-metric">
+                    <span class="ui-metric-xl" style="color:#ffffff;font-size:clamp(30px,3vw,42px);">${esc(expValParts.val)}</span>
+                    <span class="ui-feature-sub">${esc(expValParts.unit)}</span>
+                  </div>
+                  <div>
+                    <div class="ui-feature-bar"><div style="width:${Math.max(4, expRatioPct)}%;"></div></div>
+                    <div class="ui-feature-foot">
+                      <span>Ops ${esc(formatCompactMoney(totalOperatingExpenses))}</span>
+                      <span>Coach paid ${esc(formatCompactMoney(totalCoachPayouts))}</span>
+                    </div>
+                  </div>
+                </div>
 
-            <div style="padding:14px 16px;border-radius:16px;background:var(--surface-raised);border:1.5px solid ${netAcademyProfit >= 0 ? 'rgba(19,122,72,0.35)' : 'rgba(192,43,34,0.35)'};cursor:pointer;" data-nav="expenses">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <span class="ui-caption" style="font-weight:600;">Net Profit (Earned − Expenses)</span>
-                <span class="ds-badge ${netAcademyProfit >= 0 ? 'success' : 'danger'}" style="font-size:11px;">${profitMarginPct}% margin</span>
-              </div>
-              <div style="font-size:28px;font-weight:700;color:${netAcademyProfit >= 0 ? 'var(--success,#137a48)' : 'var(--danger,#c02b22)'};font-variant-numeric:tabular-nums;margin-top:4px;letter-spacing:-0.02em;">
-                ${esc(formatCurrency(netAcademyProfit))}
-              </div>
-              <div class="ui-caption" style="margin-top:4px;">Accrued Coach Salary &amp; Extra: ${esc(formatCurrency(totalCoachAccruedSalary))}</div>
-            </div>
+                <div class="ui-feature-card ${netAcademyProfit >= 0 ? 'ui-feature-card--green' : 'ui-feature-card--warm'} ui-feature-card--compact" data-nav="expenses" role="button" tabindex="0" style="cursor:pointer;">
+                  <div class="ui-feature-head">
+                    <span class="ui-feature-title">Net profit</span>
+                    <span class="ui-feature-badge">${profitMarginPct}% margin</span>
+                  </div>
+                  <div class="ui-feature-metric">
+                    <span class="ui-metric-xl" style="color:#ffffff;font-size:clamp(30px,3vw,42px);">${netAcademyProfit < 0 ? '-' : ''}${esc(profitValParts.val)}</span>
+                    <span class="ui-feature-sub">${esc(profitValParts.unit)}</span>
+                  </div>
+                  <div>
+                    <div class="ui-feature-dashes" aria-hidden="true">
+                      ${Array.from({ length: 10 }).map((_, idx) => `<span class="${idx < profitDashes ? 'is-filled' : ''}"></span>`).join('')}
+                    </div>
+                    <div class="ui-feature-foot">
+                      <span>${esc(formatCurrency(netAcademyProfit))}</span>
+                      <span>Accrued salary ${esc(formatCompactMoney(totalCoachAccruedSalary))}</span>
+                    </div>
+                  </div>
+                </div>
+              `;
+            })()}
           </div>
         </section>
       ` : ''}

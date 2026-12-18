@@ -72,9 +72,12 @@ export function computeCoachWalletLedger(
 
     const branchObj = branchById.get(branchId) || branchList.find(b => b && b.name === log.branchName) || null;
     const branchName = branchObj?.name || log.branchName || coach.branchName || 'Academy Branch';
-    const baseRate = Number(log.dailyRateLkr) > 0 ? Number(log.dailyRateLkr) : getCoachDailyRateForBranch(branchObj, coach);
-    const resolvedAmount = Number.isFinite(Number(log.earnedAmountLkr)) && Number(log.earnedAmountLkr) > 0
-      ? Number(log.earnedAmountLkr)
+    const explicitRateSet = log.dailyRateLkr !== undefined && log.dailyRateLkr !== null && log.dailyRateLkr !== '';
+    const baseRate = explicitRateSet && Number.isFinite(Number(log.dailyRateLkr)) && Number(log.dailyRateLkr) >= 0
+      ? Number(log.dailyRateLkr)
+      : getCoachDailyRateForBranch(branchObj, coach);
+    const resolvedAmount = log.earnedAmountLkr !== undefined && log.earnedAmountLkr !== null && Number.isFinite(Number(log.earnedAmountLkr)) && (Number(log.earnedAmountLkr) > 0 || explicitRateSet)
+      ? Math.max(0, Number(log.earnedAmountLkr))
       : (isHalfDay ? Math.round((baseRate / 2) * 100) / 100 : baseRate);
 
     items.push({

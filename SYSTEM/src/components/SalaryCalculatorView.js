@@ -31,6 +31,8 @@ let extraDraftCustomDept = '';
 let extraDraftAmount = '1000';
 let extraDraftReason = '';
 let extraDraftDate = new Date().toISOString().slice(0, 10);
+const draftDefRatesByBranch = new Map();
+const draftCoachRatesByBranch = new Map();
 
 function getCoachesForSalaryBranch(branch, coaches = [], coachLogs = []) {
   if (!branch) return [];
@@ -281,6 +283,7 @@ export function renderSalaryCalculatorView(container, store) {
                       const customMap = br.coachBranchRates && typeof br.coachBranchRates === 'object' ? br.coachBranchRates : {};
                       const overrideCount = Object.keys(customMap).filter(k => customMap[k] !== '' && customMap[k] !== undefined && customMap[k] !== null).length;
                       const defRate = Number(br.coachDailyRateLkr) || 0;
+                      const shownDefVal = draftDefRatesByBranch.has(brId) ? draftDefRatesByBranch.get(brId) : defRate;
                       return `
                         <tr>
                           <td>
@@ -292,7 +295,7 @@ export function renderSalaryCalculatorView(container, store) {
                           </td>
                           <td>
                             <div style="display:flex;align-items:center;gap:6px;max-width:210px;">
-                              <input type="number" min="0" step="100" class="ds-input ds-num sc-br-def-inp" data-branch-id="${escapeHtml(brId)}" value="${defRate}" placeholder="e.g. 2500" style="height:38px;" />
+                              <input type="number" min="0" step="100" class="ds-input ds-num sc-br-def-inp" data-branch-id="${escapeHtml(brId)}" value="${escapeHtml(String(shownDefVal))}" placeholder="e.g. 2500" style="height:38px;" />
                             </div>
                           </td>
                           <td class="ds-num">
@@ -339,6 +342,8 @@ export function renderSalaryCalculatorView(container, store) {
                                       const cid = String(co.id);
                                       const hasCustom = customMap[cid] !== undefined && customMap[cid] !== '' && customMap[cid] !== null;
                                       const customVal = hasCustom ? Number(customMap[cid]) : '';
+                                      const brDraftMap = draftCoachRatesByBranch.get(brId);
+                                      const shownOverrideVal = (brDraftMap && brDraftMap.has(cid)) ? brDraftMap.get(cid) : customVal;
                                       const effectiveRate = getCoachDailyRateForBranch(br, co);
                                       const moLed = computeCoachWalletLedger(co, branches, coachLogs, coachPayments, { month: selectedMonth, branchId: brId });
                                       const brPresentDays = (moLed.items || [])
@@ -357,7 +362,8 @@ export function renderSalaryCalculatorView(container, store) {
                                             </button>
                                           </div>
                                           <div style="display:flex;align-items:center;gap:6px;">
-                                            <input type="number" min="0" step="100" class="ds-input ds-num sc-coach-override-inp" data-branch-id="${escapeHtml(brId)}" data-coach-id="${escapeHtml(cid)}" value="${customVal}" placeholder="Default (Rs. ${defRate.toLocaleString()})" style="height:36px;font-size:12.5px;" />
+                                            <input type="number" min="0" step="100" class="ds-input ds-num sc-coach-override-inp" data-branch-id="${escapeHtml(brId)}" data-coach-id="${escapeHtml(cid)}" value="${escapeHtml(String(shownOverrideVal))}" placeholder="Default (Rs. ${defRate.toLocaleString()})" style="height:36px;font-size:12.5px;" />
+                                            <button type="button" class="ds-btn ds-btn-primary ds-btn-sm sc-save-branch-btn" data-branch-id="${escapeHtml(brId)}" title="Save coach salary rate" style="height:36px;padding:0 11px;font-size:12px;">Save</button>
                                             ${hasCustom ? `<button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-clear-override-btn" data-branch-id="${escapeHtml(brId)}" data-coach-id="${escapeHtml(cid)}" title="Reset to branch default" style="height:36px;padding:0 10px;font-size:11.5px;">Reset</button>` : ''}
                                           </div>
                                         </div>
@@ -602,14 +608,55 @@ export function renderSalaryCalculatorView(container, store) {
     });
   });
 
+  // Preserve live input drafts across re-renders + support pressing Enter to save immediately
+  container.querySelectorAll('.sc-br-def-inp').forEach(inp => {
+    inp.addEventListener('input', () => {
+      const brId = String(inp.dataset.branchId || '');
+      if (brId) draftDefRatesByBranch.set(brId, inp.value);
+    });
+    inp.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        const brId = String(inp.dataset.branchId || '');
+        container.querySelector(`.sc-save-branch-btn[data-branch-id="${brId}"]`)?.click();
+      }
+    });
+  });
+  container.querySelectorAll('.sc-coach-override-inp').forEach(inp => {
+    inp.addEventListener('input', () => {
+      const brId = String(inp.dataset.branchId || '');
+      const cid = String(inp.dataset.coachId || '');
+      if (!brId || !cid) return;
+      if (!draftCoachRatesByBranch.has(brId)) draftCoachRatesByBranch.set(brId, new Map());
+      draftCoachRatesByBranch.get(brId).set(cid, inp.value);
+    });
+    inp.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        const brId = String(inp.dataset.branchId || '');
+        container.querySelector(`.sc-save-branch-btn[data-branch-id="${brId}"]`)?.click();
+      }
+    });
+  });
+
   // Save branch default rate + any custom coach overrides
   container.querySelectorAll('.sc-save-branch-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       const brId = String(btn.dataset.branchId || '');
       const brObj = branches.find(b => String(b.id) === brId);
+      if (!brObj) return;
       const defInp = container.querySelector(`.sc-br-def-inp[data-branch-id="${brId}"]`);
-      const defaultRateLkr = Math.max(0, Number(defInp?.value) || 0);
+      const rawDef = defInp ? String(defInp.value || '').trim() : (draftDefRatesByBranch.has(brId) ? String(draftDefRatesByBranch.get(brId) || '').trim() : '');
+      const defaultRateLkr = rawDef !== '' ? Math.max(0, Number(rawDef) || 0) : (Number(brObj?.coachDailyRateLkr) || 0);
       const coachRates = { ...(brObj?.coachBranchRates || {}) };
+      const brDraftMap = draftCoachRatesByBranch.get(brId);
+      if (brDraftMap) {
+        brDraftMap.forEach((val, cid) => {
+          const clean = String(val ?? '').trim();
+          if (clean === '') delete coachRates[cid];
+          else if (Number.isFinite(Number(clean)) && Number(clean) >= 0) coachRates[cid] = Number(clean);
+        });
+      }
       container.querySelectorAll(`.sc-coach-override-inp[data-branch-id="${brId}"]`).forEach(el => {
         const cid = String(el.dataset.coachId || '');
         const raw = String(el.value || '').trim();
@@ -622,8 +669,12 @@ export function renderSalaryCalculatorView(container, store) {
       });
       const updated = store.setBranchCoachDailyRates?.(brId, { defaultRateLkr, coachRates, applyToExisting });
       if (updated) {
+        draftDefRatesByBranch.delete(brId);
+        draftCoachRatesByBranch.delete(brId);
         showToast(`Saved salary rates for ${updated.name} (Default Rs. ${defaultRateLkr.toLocaleString()}/day).`, 'success');
         renderSalaryCalculatorView(container, store);
+      } else {
+        showToast('Unable to save branch salary rates — Super Admin access required.', 'error');
       }
     });
   });

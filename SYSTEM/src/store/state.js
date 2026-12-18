@@ -9,7 +9,7 @@ import { dbEngine } from './databaseEngine.js';
 import { safeLocalStorageSet, evictQuotaBuffer } from '../utils/storageGuard.js';
 import { formatReceiptNumber } from '../utils/helpers.js';
 import { initFirebase, syncToFirestore, fetchFromFirestore, subscribeToFirestore, subscribeFastCollections, publishLive, subscribeLive, syncPresenceToFirestore, subscribePresence, getFirebaseStatus, logoutFirebaseAuth } from './firebaseService.js';
-import { clearCloudflareToken, cloudflareChangePassword, cloudflareDeleteUser, cloudflareListUsers, cloudflareUpsertUser, cloudflareSaveOwnProfile, cloudflareSubmitNameRequest, cloudflareFetchFeedback, cloudflareSubmitFeedback, cloudflareReplyFeedback, cloudflareTrackActivity, getCloudflareConfig, isCloudflareConfigured } from './cloudflareService.js';
+import { clearCloudflareToken, cloudflareChangePassword, cloudflareDeleteUser, cloudflareListUsers, cloudflareUpsertUser, cloudflareSaveOwnProfile, cloudflareSubmitNameRequest, cloudflareFetchFeedback, cloudflareSubmitFeedback, cloudflareReplyFeedback, cloudflareTrackActivity, cloudflarePushBatch, getCloudflareConfig, isCloudflareConfigured } from './cloudflareService.js';
 import {
   signSessionUser,
   verifySessionUser,
@@ -5456,25 +5456,49 @@ class Store {
     };
     this.branches[bIdx] = updatedBranch;
 
+    const updatedLogsForPush = [];
+    const targetBrNameLow = String(updatedBranch.name || '').toLowerCase().trim();
     if (applyToExisting && Array.isArray(this.coachAttendanceLogs)) {
       this.coachAttendanceLogs = this.coachAttendanceLogs.map(log => {
-        if (!log || String(log.branchId || '') !== String(branchId)) return log;
+        if (!log) return log;
+        const matchesId = String(log.branchId || '') === String(branchId);
+        const matchesName = !log.branchId && targetBrNameLow && String(log.branchName || '').toLowerCase().trim() === targetBrNameLow;
+        if (!matchesId && !matchesName) return log;
         const cid = String(log.coachId || '');
         const resolvedRate = cleanCoachRates[cid] !== undefined ? cleanCoachRates[cid] : cleanDefault;
         const nextEarned = log.status === 'Present'
           ? resolvedRate
           : (log.status === 'Half Day' ? Math.round((resolvedRate / 2) * 100) / 100 : 0);
-        return {
+        const nextLog = {
           ...log,
+          branchId: log.branchId || updatedBranch.id,
           dailyRateLkr: resolvedRate,
           earnedAmountLkr: nextEarned,
           updatedAt: nowIso
         };
+        updatedLogsForPush.push(nextLog);
+        return nextLog;
       });
     }
 
+    this._markOwnTimestamp?.(nowIso);
     this.logAuditAction('SET_BRANCH_COACH_RATES', `Updated per-day coach salary rates for ${updatedBranch.name} (Default Rs. ${cleanDefault.toLocaleString()}/day)`, 'Branch Payroll');
     this.persist(true, `Branch Coach Rates: ${updatedBranch.name}`, true);
+    // Guarantee immediate D1 persistence for branch & recalculated attendance logs even before full chunked sync finishes
+    if (isCloudflareConfigured() && getCloudflareConfig().token) {
+      const upserts = [
+        { collection: 'branches', id: String(updatedBranch.id), data: updatedBranch, updatedAt: nowIso },
+        ...updatedLogsForPush.slice(0, 200).map(l => ({
+          collection: 'coachAttendanceLogs',
+          id: String(l.id),
+          data: l,
+          updatedAt: nowIso
+        }))
+      ];
+      cloudflarePushBatch({ upserts, deletes: [], settings: {} }).catch(err => {
+        console.warn('[Branch Rates] Direct D1 push notice:', err?.message || err);
+      });
+    }
     this.notify();
     return updatedBranch;
   }
