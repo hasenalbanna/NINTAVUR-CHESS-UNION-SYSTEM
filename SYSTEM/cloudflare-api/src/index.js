@@ -1678,10 +1678,37 @@ export default {
               matchedData = d;
               break;
             }
+          } else if (authUser.role === 'branch_admin') {
+            const rowId = String(d.id || row.id);
+            if (targetType === 'coach') {
+              const byOwnCoach = (authUser.coachId && rowId === String(authUser.coachId)) ||
+                (cleanEmail && (
+                  String(d.email || '').toLowerCase().trim() === cleanEmail ||
+                  (Array.isArray(d.accessEmails) && d.accessEmails.some(e => String(e || '').toLowerCase().trim() === cleanEmail))
+                ));
+              if (byOwnCoach) {
+                matchedRow = row;
+                matchedData = d;
+                break;
+              }
+            } else {
+              const allowedSet = new Set((authUser.allowedBranchIds || []).map(String).filter(Boolean));
+              if (reqTargetId && rowId === reqTargetId && (!d.branchId || allowedSet.has(String(d.branchId)))) {
+                matchedRow = row;
+                matchedData = d;
+                break;
+              }
+            }
           } else {
             const rowId = String(d.id || row.id);
             const byReq = reqTargetId && rowId === reqTargetId;
-            const byOwnCoach = targetType === 'coach' && ((authUser.coachId && rowId === String(authUser.coachId)) || (cleanEmail && String(d.email || '').toLowerCase().trim() === cleanEmail));
+            const byOwnCoach = targetType === 'coach' && (
+              (authUser.coachId && rowId === String(authUser.coachId)) ||
+              (cleanEmail && (
+                String(d.email || '').toLowerCase().trim() === cleanEmail ||
+                (Array.isArray(d.accessEmails) && d.accessEmails.some(e => String(e || '').toLowerCase().trim() === cleanEmail))
+              ))
+            );
             if (byReq || byOwnCoach) {
               matchedRow = row;
               matchedData = d;
@@ -1753,8 +1780,12 @@ export default {
           } else if (PORTFOLIO_ARRAY_KEYS.has(k)) {
             cleanUpdates[k] = sanitizePortfolioArray(updates[k]);
           } else if (['fideRating', 'standardRating', 'rapidRating', 'blitzRating', 'experienceYears', 'age', 'birthYear'].includes(k)) {
-            const n = Number(updates[k]);
-            if (Number.isFinite(n) && n >= 0) cleanUpdates[k] = n;
+            if (updates[k] === '' || updates[k] === null) {
+              cleanUpdates[k] = k === 'experienceYears' ? 0 : '';
+            } else {
+              const n = Number(updates[k]);
+              if (Number.isFinite(n) && n >= 0) cleanUpdates[k] = n;
+            }
           } else {
             cleanUpdates[k] = String(updates[k] ?? '').slice(0, 1200).trim();
           }

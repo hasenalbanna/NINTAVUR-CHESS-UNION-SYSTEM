@@ -902,6 +902,11 @@ export function openCoachPortfolioEditorModal(coachObj, store, onSaved) {
       if (emInp) draft.email = emInp.value.trim().toLowerCase();
       const accInp = modal.querySelector('#pe-access-emails');
       if (accInp) draft.accessEmailsText = accInp.value;
+      modal.querySelectorAll('input[data-list]').forEach((inp) => {
+        const list = draft[inp.dataset.list];
+        const idx = Number(inp.dataset.idx);
+        if (list && list[idx]) list[idx][inp.dataset.field] = inp.value;
+      });
     };
 
     modal.querySelector('#ncu-pe-close').onclick = () => modal.remove();
@@ -1028,19 +1033,30 @@ export function openCoachPortfolioEditorModal(coachObj, store, onSaved) {
       };
 
       try {
-        if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving...'; }
-        const isCoachSelf = Boolean(store.isCoach?.() && !store.isAdmin?.());
-        if (isCoachSelf && typeof store.updateOwnPortalProfile === 'function') {
+        if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving to Cloud...'; }
+        const myOwnCoach = store.getMyCoachProfile?.();
+        const isCoachSelfOrBranchOwn = Boolean(
+          (store.isCoach?.() && !store.isAdmin?.()) ||
+          (store.isBranchAdmin?.() && myOwnCoach && String(myOwnCoach.id) === String(coachObj.id))
+        );
+        if (isCoachSelfOrBranchOwn && typeof store.updateOwnPortalProfile === 'function') {
           await store.updateOwnPortalProfile('coach', coachObj.id, updated);
         } else if (typeof store.saveCoach === 'function') {
-          store.saveCoach(updated);
+          const savedCoach = store.saveCoach(updated);
+          if (!savedCoach) {
+            throw new Error('You can only edit your own coach portfolio profile.');
+          }
+          const syncRes = await (savedCoach._cloudSyncPromise || store._lastCriticalSyncPromise || Promise.resolve({ ok: true }));
+          if (syncRes && syncRes.ok === false) {
+            throw new Error(syncRes.error || 'Saved locally only — Cloud D1 sync failed.');
+          }
         }
-        showToast('Coach Chess Portfolio saved!', 'success');
+        showToast('Coach Chess Portfolio saved & synced to Cloud D1!', 'success');
         modal.remove();
         if (typeof onSaved === 'function') onSaved(updated);
       } catch (err) {
         showToast(err?.message || 'Could not save portfolio. Try fewer/smaller photos.', 'error');
-        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save Portfolio'; }
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save Chess Portfolio'; }
       }
     };
   };

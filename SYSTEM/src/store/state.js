@@ -5727,8 +5727,16 @@ class Store {
     }
 
     this.syncAllBranchCoachesToStudents();
+    this._markOwnTimestamp?.(nowIso);
     this.logAuditAction('SAVE_COACH', `Saved '${saved.name}' (${saved.post} • Tower Floor ${saved.towerFloor} • ${saved.branchName})`, 'Branches & Coaches');
+    const latestAudit = Array.isArray(this.auditLogs) && this.auditLogs[0]?.id ? this.auditLogs[0] : null;
     this.persist(true, `Save ${saved.post} ${saved.name}`, true);
+    saved._cloudSyncPromise = this._pushCriticalD1Batch({
+      upserts: [
+        { collection: 'coaches', id: String(saved.id), data: saved, updatedAt: nowIso },
+        latestAudit ? { collection: 'auditLogs', id: String(latestAudit.id), data: latestAudit, updatedAt: nowIso } : null
+      ]
+    });
     this.notify();
     return saved;
   }
@@ -5825,10 +5833,23 @@ class Store {
       this.customers[targetIdx] = updated;
     }
 
-    // Update cached local snapshot + cloud (portal accounts use /api/portal/profile, never /api/sync/batch)
-    const isPortalMember = (this.isStudent?.() || this.isCoach?.()) && !this.viewAsPreview;
+    // Update cached local snapshot + cloud (Coaches, Students & Branch Admins updating their own coach profile use /api/portal/profile)
+    const ownCoach = type === 'coach' ? this.getMyCoachProfile?.() : null;
+    const isPortalMember = !this.viewAsPreview && (
+      this.isStudent?.() ||
+      this.isCoach?.() ||
+      (this.isBranchAdmin?.() && type === 'coach' && ownCoach && String(ownCoach.id) === String(updated.id))
+    );
     if (this.viewAsPreview || (!isPortalMember && !this.isViewer?.())) {
+      this._markOwnTimestamp?.(nowIso);
       this.persist(true, `Self-Update ${type === 'coach' ? 'Coach' : 'Student'} Profile: ${updated.name}`, true);
+      const colName = type === 'coach' ? 'coaches' : 'customers';
+      const adminSync = await this._pushCriticalD1Batch({
+        upserts: [{ collection: colName, id: String(updated.id), data: updated, updatedAt: nowIso }]
+      });
+      if (adminSync && adminSync.ok === false) {
+        throw new Error(adminSync.error || 'Could not sync profile update to Cloud D1.');
+      }
     } else if (isCloudflareConfigured()) {
       const res = await cloudflareSaveOwnProfile({ targetType: type, targetId: updated.id, updates: cleanUpdates });
       if (res?.record) {
@@ -5841,14 +5862,16 @@ class Store {
         this.saveCurrentUserSession(this.currentUser);
       }
       try {
-        dbEngine.save({
+        dbEngine.saveAll({
           updatedAt: nowIso,
           customers: toArray(this.customers),
           coaches: toArray(this.coaches),
+          branches: toArray(this.branches),
+          products: toArray(this.products),
           profileChangeRequests: toArray(this.profileChangeRequests),
           feedbackMessages: toArray(this.feedbackMessages),
           notifications: toArray(this.notifications)
-        });
+        }).catch(() => {});
         this._savePortalFastCache({
           profileLinked: true,
           customers: toArray(this.customers),
