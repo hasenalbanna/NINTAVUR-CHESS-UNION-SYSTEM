@@ -57,8 +57,19 @@ export const NAV_GROUPS = [
   {
     id: 'main',
     label: 'ACADEMY',
+    icon: 'building',
     items: [
       { id: 'dashboard', label: 'Dashboard & 3D', icon: 'layout-dashboard', tooltip: 'Academy Dashboard & 3D Arena' },
+      {
+        id: 'branches_coaches',
+        label: 'Branches & Coaches',
+        tooltip: 'Branches, Coaches & Chess Tables',
+        icon: 'building',
+        getBadge: (store) => {
+          const count = (store?.branches || []).length;
+          return count > 0 ? { count, type: 'success', title: `${count} Active Branches` } : null;
+        }
+      },
       {
         id: 'customers',
         label: 'Students',
@@ -85,15 +96,22 @@ export const NAV_GROUPS = [
         }
       },
       {
-        id: 'branches_coaches',
-        label: 'Branches & Coaches',
-        tooltip: 'Branches, Coaches & Chess Tables',
-        icon: 'building',
+        id: 'feedback_chat',
+        label: 'Feedback & Chat',
+        tooltip: 'Student & Coach Feedback, Suggestions & Live Admin Chat',
+        icon: 'message-square',
         getBadge: (store) => {
-          const count = (store?.branches || []).length;
-          return count > 0 ? { count, type: 'success', title: `${count} Active Branches` } : null;
+          const unread = (store?.feedbackMessages || []).filter(fb => fb && (fb.unreadByAdmin || fb.status === 'New')).length;
+          return unread > 0 ? { count: unread, type: 'danger', title: `${unread} Pending Feedback / Chat Threads` } : null;
         }
-      },
+      }
+    ]
+  },
+  {
+    id: 'events_media',
+    label: 'EVENTS & PUBLIC',
+    icon: 'trophy',
+    items: [
       {
         id: 'tournaments',
         label: 'Tournaments',
@@ -121,20 +139,19 @@ export const NAV_GROUPS = [
         badgeType: 'success'
       },
       {
-        id: 'feedback_chat',
-        label: 'Feedback & Chat',
-        tooltip: 'Student & Coach Feedback, Suggestions & Live Admin Chat',
-        icon: 'message-square',
-        getBadge: (store) => {
-          const unread = (store?.feedbackMessages || []).filter(fb => fb && (fb.unreadByAdmin || fb.status === 'New')).length;
-          return unread > 0 ? { count: unread, type: 'danger', title: `${unread} Pending Feedback / Chat Threads` } : null;
-        }
+        id: 'public_explore',
+        label: 'Public Explorer',
+        tooltip: 'Preview Public Global Explorer (Tournaments, Branches & Shop)',
+        icon: 'sparkles',
+        badgeText: 'OPEN',
+        badgeType: 'neutral'
       }
     ]
   },
   {
     id: 'sales',
     label: 'BILLING & SALES',
+    icon: 'wallet',
     items: [
       { id: 'shop_pos', label: 'Fee Billing & POS', icon: 'shopping-cart', badgeText: 'POS', badgeType: 'pos', tooltip: 'Fee Billing & Chess POS' },
       {
@@ -175,7 +192,8 @@ export const NAV_GROUPS = [
   },
   {
     id: 'stock',
-    label: 'STOCK',
+    label: 'STOCK & GEAR',
+    icon: 'boxes',
     items: [
       {
         id: 'inventory',
@@ -205,6 +223,7 @@ export const NAV_GROUPS = [
   {
     id: 'insights',
     label: 'INSIGHTS & REPORTS',
+    icon: 'bar-chart-3',
     items: [
       { id: 'analytics', label: 'Business Analytics', icon: 'bar-chart-3' },
       { id: 'market_planner', label: 'Print Registers', icon: 'file-text' }
@@ -212,11 +231,12 @@ export const NAV_GROUPS = [
   },
   {
     id: 'system',
-    label: 'SYSTEM',
+    label: 'SYSTEM & ADMIN',
+    icon: 'settings',
     items: [
       { id: 'activity_monitor', label: 'Activity & Adoption', icon: 'activity', tooltip: 'Monitor Google Sign-Ins, Joined Times, Seen Pages & Adoption' },
-      { id: 'settings', label: 'Settings', icon: 'settings' },
       { id: 'invoice_customizer_beta', label: 'Canva Studio', icon: 'sparkles', badgeText: 'Pro', badgeType: 'pos' },
+      { id: 'settings', label: 'Settings', icon: 'settings' },
       {
         id: 'recycle_bin',
         label: 'Recycle Bin',
@@ -478,13 +498,22 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
       <div class="sidebar-scroll-area" id="sidebar-scroll-area">
         <nav class="sidebar-nav" id="sidebar-nav-container">
           ${filteredGroups.map(group => {
-            const totalVisibleItems = filteredGroups.reduce((sum, g) => sum + (g.items?.length || 0), 0);
-            const isSectionCollapsed = totalVisibleItems > 6 && !isCollapsed && typeof localStorage !== 'undefined' && localStorage.getItem(`tts_nav_section_${group.id}`) === 'collapsed';
+            const isMultiCategory = filteredGroups.length > 1;
+            const savedOpenGroup = (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('ncu_open_nav_group')) || '';
+            const hasActiveChild = (group.items || []).some(it => it.id === activeTab);
+            const isSectionCollapsed = isMultiCategory && !isCollapsed && savedOpenGroup !== group.id;
+            const catIconHtml = LUCIDE_ICONS[group.icon] || LUCIDE_ICONS['boxes'];
             return `
-              <div class="sidebar-nav-group ${isSectionCollapsed ? 'group-collapsed' : ''}" data-group-id="${group.id}">
-                <div class="sidebar-group-header" data-toggle-group="${group.id}" role="button" tabindex="0" aria-expanded="${!isSectionCollapsed}">
-                  <span class="sidebar-group-label">${group.label}</span>
-                  <span class="sidebar-group-chevron">${isSectionCollapsed ? LUCIDE_ICONS['chevron-right'] : LUCIDE_ICONS['chevron-down']}</span>
+              <div class="sidebar-nav-group ${isSectionCollapsed ? 'group-collapsed' : 'group-expanded'} ${hasActiveChild ? 'has-active-child' : ''}" data-group-id="${group.id}">
+                <div class="sidebar-group-header ${isMultiCategory ? 'ncu-category-row' : ''}" data-toggle-group="${group.id}" role="button" tabindex="0" aria-expanded="${!isSectionCollapsed}">
+                  <span style="display:flex;align-items:center;gap:9px;min-width:0;">
+                    ${isMultiCategory ? `<span class="sidebar-cat-icon">${catIconHtml}</span>` : ''}
+                    <span class="sidebar-group-label">${group.label}</span>
+                  </span>
+                  <span style="display:flex;align-items:center;gap:6px;">
+                    ${isMultiCategory ? `<span class="sidebar-cat-count">${(group.items || []).length}</span>` : ''}
+                    <span class="sidebar-group-chevron">${isSectionCollapsed ? LUCIDE_ICONS['chevron-right'] : LUCIDE_ICONS['chevron-down']}</span>
+                  </span>
                 </div>
                 <div class="sidebar-group-items" style="${!isCollapsed && isSectionCollapsed ? 'display:none;' : ''}">
                   ${group.items.map(item => {
@@ -731,27 +760,45 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
     };
   }
 
-  // Collapsible Section Accordions
+  // Category-First Accordion (click a category to open it and close other categories)
   container.querySelectorAll('.sidebar-group-header[data-toggle-group]').forEach(hdr => {
     hdr.addEventListener('click', () => {
       const groupId = hdr.getAttribute('data-toggle-group');
       const groupEl = container.querySelector(`.sidebar-nav-group[data-group-id="${groupId}"]`);
       if (!groupEl) return;
-      
+
       const isCurrentlyCollapsed = groupEl.classList.contains('group-collapsed');
+      const allGroups = container.querySelectorAll('.sidebar-nav-group[data-group-id]');
+      if (allGroups.length > 1) {
+        allGroups.forEach(other => {
+          const otherItems = other.querySelector('.sidebar-group-items');
+          const otherHdr = other.querySelector('.sidebar-group-header');
+          const otherChv = other.querySelector('.sidebar-group-chevron');
+          other.classList.add('group-collapsed');
+          other.classList.remove('group-expanded');
+          if (otherItems) otherItems.style.display = 'none';
+          if (otherHdr) otherHdr.setAttribute('aria-expanded', 'false');
+          if (otherChv) otherChv.innerHTML = LUCIDE_ICONS['chevron-right'];
+        });
+      }
+
       const itemsContainer = groupEl.querySelector('.sidebar-group-items');
       const chevron = hdr.querySelector('.sidebar-group-chevron');
 
       if (isCurrentlyCollapsed) {
         groupEl.classList.remove('group-collapsed');
+        groupEl.classList.add('group-expanded');
         if (itemsContainer) itemsContainer.style.display = 'flex';
+        hdr.setAttribute('aria-expanded', 'true');
         if (chevron) chevron.innerHTML = LUCIDE_ICONS['chevron-down'];
-        try { localStorage.setItem(`tts_nav_section_${groupId}`, 'expanded'); } catch (_) {}
+        try { sessionStorage.setItem('ncu_open_nav_group', groupId); } catch (_) {}
       } else {
         groupEl.classList.add('group-collapsed');
+        groupEl.classList.remove('group-expanded');
         if (itemsContainer) itemsContainer.style.display = 'none';
+        hdr.setAttribute('aria-expanded', 'false');
         if (chevron) chevron.innerHTML = LUCIDE_ICONS['chevron-right'];
-        try { localStorage.setItem(`tts_nav_section_${groupId}`, 'collapsed'); } catch (_) {}
+        try { sessionStorage.removeItem('ncu_open_nav_group'); } catch (_) {}
       }
     });
   });
@@ -891,10 +938,12 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
 export function updateSidebarActiveTab(activeTab) {
   const sidebar = document.getElementById('app-erp-sidebar');
   if (!sidebar) return;
+  sidebar.querySelectorAll('.sidebar-nav-group').forEach(g => g.classList.remove('has-active-child'));
   sidebar.querySelectorAll('.sidebar-nav-item[data-tab]').forEach(btn => {
     const tab = btn.getAttribute('data-tab');
     if (tab === activeTab) {
       btn.classList.add('active');
+      btn.closest('.sidebar-nav-group')?.classList.add('has-active-child');
     } else {
       btn.classList.remove('active');
     }

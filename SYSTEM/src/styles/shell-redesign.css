@@ -474,3 +474,62 @@ html h4,
     animation: none;
   }
 }
+
+/* Category-First Sidebar Folders */
+.erp-sidebar .sidebar-group-header.ncu-category-row {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  margin-bottom: 4px;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+.erp-sidebar .sidebar-group-header.ncu-category-row:hover {
+  background: rgba(255, 255, 255, 0.08);
+  opacity: 1;
+}
+.erp-sidebar .sidebar-nav-group.group-expanded > .sidebar-group-header.ncu-category-row {
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.erp-sidebar .sidebar-nav-group.has-active-child > .sidebar-group-header.ncu-category-row {
+  border-color: rgba(255, 255, 255, 0.28);
+}
+.erp-sidebar .sidebar-cat-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--sidebar-text);
+  opacity: 0.85;
+}
+.erp-sidebar .sidebar-cat-icon svg {
+  width: 16px;
+  height: 16px;
+}
+.erp-sidebar .sidebar-group-header.ncu-category-row .sidebar-group-label {
+  color: var(--sidebar-text);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.erp-sidebar .sidebar-cat-count {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.10);
+  color: var(--sidebar-muted);
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.erp-sidebar .sidebar-nav-group.has-active-child > .sidebar-group-header.ncu-category-row .sidebar-cat-count {
+  background: #ffffff;
+  color: #111113;
+}
+.erp-sidebar .sidebar-nav-group.group-expanded .sidebar-group-items {
+  padding-left: 6px;
+  margin-bottom: 6px;
+}
