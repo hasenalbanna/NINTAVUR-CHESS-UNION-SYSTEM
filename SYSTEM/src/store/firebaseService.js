@@ -71,11 +71,11 @@ let _pendingSyncData = null;
 export async function syncToFirestore(data) {
   const { workerUrl, token } = getCloudflareConfig();
   if (!workerUrl || !token || !data) {
-    return { ok: false, skipped: true, reason: 'cloudflare-not-authenticated' };
+    return false;
   }
   if (_syncInFlight) {
     _pendingSyncData = data;
-    return { ok: true, queued: true };
+    return true;
   }
   _syncInFlight = true;
   try {

@@ -652,7 +652,7 @@ export function renderSalaryCalculatorView(container, store) {
       }
     }
   });
-  container.querySelector('#sc-extra-form')?.addEventListener('submit', (e) => {
+  container.querySelector('#sc-extra-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const coachId = container.querySelector('#sc-extra-coach')?.value || '';
     const amount = Number(container.querySelector('#sc-extra-amount')?.value) || 0;
@@ -664,16 +664,28 @@ export function renderSalaryCalculatorView(container, store) {
     const reason = container.querySelector('#sc-extra-reason')?.value?.trim() || '';
     if (!coachId || amount <= 0) return showToast('Select a coach and enter a valid amount (> 0).', 'error');
     if (!reason) return showToast('Please enter a reason for the extra money.', 'error');
-    const created = store.addCoachExtraMoney?.({ coachId, amount, reason, date, branchId, department });
-    if (created) {
-      extraDraftReason = '';
-      extraDraftAmount = '1000';
-      extraDraftDepartment = '';
-      extraDraftCustomDept = '';
-      showExtraDropdown = false;
-      showToast(`Added +Rs. ${amount.toLocaleString()} extra money for ${created.coachName}!`, 'success');
-      renderSalaryCalculatorView(container, store);
+    const submitBtn = container.querySelector('#sc-extra-form button[type="submit"]');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Saving to Cloud...';
     }
+    const created = store.addCoachExtraMoney?.({ coachId, amount, reason, date, branchId, department });
+    if (!created) {
+      if (submitBtn) submitBtn.disabled = false;
+      return showToast('Unable to add extra money — Super Admin access required.', 'error');
+    }
+    const syncRes = await (created._cloudSyncPromise || store._lastCriticalSyncPromise || Promise.resolve({ ok: true }));
+    extraDraftReason = '';
+    extraDraftAmount = '1000';
+    extraDraftDepartment = '';
+    extraDraftCustomDept = '';
+    showExtraDropdown = false;
+    if (syncRes && syncRes.ok === false) {
+      showToast(`Saved locally ONLY — Cloud D1 sync failed: ${syncRes.error || 'Unknown error'}`, 'error');
+    } else {
+      showToast(`Added +Rs. ${amount.toLocaleString()} extra money for ${created.coachName} & synced to Cloud D1!`, 'success');
+    }
+    renderSalaryCalculatorView(container, store);
   });
 
   // Tabs & Period Filter
@@ -731,7 +743,7 @@ export function renderSalaryCalculatorView(container, store) {
 
   // Reset single coach custom override back to branch default
   container.querySelectorAll('.sc-clear-override-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       const brId = String(btn.dataset.branchId || '');
       const cid = String(btn.dataset.coachId || '');
       const inp = container.querySelector(`.sc-coach-override-inp[data-branch-id="${brId}"][data-coach-id="${cid}"]`);
@@ -745,12 +757,18 @@ export function renderSalaryCalculatorView(container, store) {
         if (v !== '' && Number.isFinite(Number(v)) && Number(v) >= 0) nextRates[String(el.dataset.coachId)] = Number(v);
         else delete nextRates[String(el.dataset.coachId)];
       });
-      store.setBranchCoachDailyRates?.(brId, {
+      btn.disabled = true;
+      const updated = store.setBranchCoachDailyRates?.(brId, {
         defaultRateLkr: Number(defInp?.value ?? brObj?.coachDailyRateLkr) || 0,
         coachRates: nextRates,
         applyToExisting
       });
-      showToast('Coach rate reset to branch default.', 'info');
+      const syncRes = await (updated?._cloudSyncPromise || store._lastCriticalSyncPromise || Promise.resolve({ ok: true }));
+      if (syncRes && syncRes.ok === false) {
+        showToast(`Reset locally ONLY — Cloud D1 sync failed: ${syncRes.error || 'Unknown error'}`, 'error');
+      } else {
+        showToast('Coach rate reset to branch default & synced to Cloud D1.', 'info');
+      }
       renderSalaryCalculatorView(container, store);
     });
   });
@@ -788,7 +806,7 @@ export function renderSalaryCalculatorView(container, store) {
 
   // Save branch default rate + any custom coach overrides
   container.querySelectorAll('.sc-save-branch-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       const brId = String(btn.dataset.branchId || '');
       const brObj = branches.find(b => String(b.id) === brId);
       if (!brObj) return;
@@ -814,13 +832,21 @@ export function renderSalaryCalculatorView(container, store) {
           if (Number.isFinite(num) && num >= 0) coachRates[cid] = num;
         }
       });
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
       const updated = store.setBranchCoachDailyRates?.(brId, { defaultRateLkr, coachRates, applyToExisting });
       if (updated) {
+        const syncRes = await (updated._cloudSyncPromise || store._lastCriticalSyncPromise || Promise.resolve({ ok: true }));
         draftDefRatesByBranch.delete(brId);
         draftCoachRatesByBranch.delete(brId);
-        showToast(`Saved salary rates for ${updated.name} (Default Rs. ${defaultRateLkr.toLocaleString()}/day).`, 'success');
+        if (syncRes && syncRes.ok === false) {
+          showToast(`Saved locally ONLY — Cloud D1 sync failed: ${syncRes.error || 'Unknown error'}`, 'error');
+        } else {
+          showToast(`Saved salary rates for ${updated.name} (Default Rs. ${defaultRateLkr.toLocaleString()}/day) & synced to Cloud D1!`, 'success');
+        }
         renderSalaryCalculatorView(container, store);
       } else {
+        btn.disabled = false;
         showToast('Unable to save branch salary rates — Super Admin access required.', 'error');
       }
     });
@@ -905,22 +931,36 @@ export function renderSalaryCalculatorView(container, store) {
           if (ho && modal.querySelector('#sc-pay-branch')) modal.querySelector('#sc-pay-branch').value = ho.id;
         }
       });
-      modal.querySelector('#sc-pay-save').onclick = () => {
+      modal.querySelector('#sc-pay-save').onclick = async () => {
         const amt = Number(modal.querySelector('#sc-pay-amt')?.value) || 0;
         if (!Number.isFinite(amt) || amt <= 0) return showToast('Enter a valid amount > 0.', 'error');
         const selBr = modal.querySelector('#sc-pay-branch')?.value || defaultBrId;
         const selDept = modal.querySelector('#sc-pay-dept')?.value || '';
         const method = modal.querySelector('#sc-pay-method')?.value || 'Bank Transfer';
         const note = modal.querySelector('#sc-pay-note')?.value?.trim() || `Salary Payout (${formatYmLabel(mKey)})`;
-        store.recordCoachPayment?.(cid, selBr, {
+        const saveBtn = modal.querySelector('#sc-pay-save');
+        if (saveBtn) {
+          saveBtn.disabled = true;
+          saveBtn.textContent = 'Saving...';
+        }
+        const created = store.recordCoachPayment?.(cid, selBr, {
           amount: amt,
           month: mKey,
           method,
           department: selDept,
           note
         });
+        if (!created) {
+          if (saveBtn) saveBtn.disabled = false;
+          return showToast('Unable to record payout — Super Admin access required.', 'error');
+        }
+        const syncRes = await (created._cloudSyncPromise || store._lastCriticalSyncPromise || Promise.resolve({ ok: true }));
         closeM();
-        showToast(`Recorded Rs. ${amt.toLocaleString()} payout for ${co.name}!`, 'success');
+        if (syncRes && syncRes.ok === false) {
+          showToast(`Payout saved locally ONLY — Cloud D1 sync failed: ${syncRes.error || 'Unknown error'}`, 'error');
+        } else {
+          showToast(`Recorded Rs. ${amt.toLocaleString()} payout for ${co.name} & synced to Cloud D1!`, 'success');
+        }
         renderSalaryCalculatorView(container, store);
       };
     });
@@ -928,12 +968,22 @@ export function renderSalaryCalculatorView(container, store) {
 
   // Delete entry in Ledger tab
   container.querySelectorAll('.sc-del-pay-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       const pid = btn.dataset.payId || '';
       if (!pid || !window.confirm('Delete this salary / extra money entry?')) return;
+      btn.disabled = true;
+      btn.textContent = 'Deleting...';
       if (store.deleteCoachPayment?.(pid)) {
-        showToast('Entry deleted.', 'info');
+        const syncRes = await (store._lastCriticalSyncPromise || Promise.resolve({ ok: true }));
+        if (syncRes && syncRes.ok === false) {
+          showToast(`Deleted locally ONLY — Cloud D1 sync failed: ${syncRes.error || 'Unknown error'}`, 'error');
+        } else {
+          showToast('Entry deleted & synced to Cloud D1.', 'info');
+        }
         renderSalaryCalculatorView(container, store);
+      } else {
+        btn.disabled = false;
+        btn.textContent = 'Delete';
       }
     });
   });

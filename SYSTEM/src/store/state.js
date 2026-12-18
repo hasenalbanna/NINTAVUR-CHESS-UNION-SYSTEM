@@ -3065,9 +3065,7 @@ class Store {
           safeLocalStorageSet('tts_primary_admins', this.getPrimaryAdmins());
         } catch (_) {}
 
-        // 1. Defer LocalStorage backup writes off the critical UI path so clicks never block the main thread
-        if (this._localStorageFlushTimer) clearTimeout(this._localStorageFlushTimer);
-        this._localStorageFlushTimer = setTimeout(() => {
+        const flushLocalCacheSync = () => {
           try {
             const cacheKey = `tt_local_state_${this.activeSystem}`;
             // Strip massive redundant sub-trees if orders / quotations collection is large to prevent 5MB ceiling crash
@@ -3095,7 +3093,7 @@ class Store {
               attendanceSessions: this.attendanceSessions,
               coachAttendanceLogs: toArray(this.coachAttendanceLogs),
               coachPayments: toArray(this.coachPayments),
-        expenses: toArray(this.expenses),
+              expenses: toArray(this.expenses),
               profileChangeRequests: toArray(this.profileChangeRequests),
               feedbackMessages: toArray(this.feedbackMessages),
               notifications: toArray(this.notifications),
@@ -3125,7 +3123,16 @@ class Store {
           } catch (localErr) {
             console.warn('[Store] LocalStorage write note (handled safely):', localErr);
           }
-        }, 500);
+        };
+
+        // 1. Flush LocalStorage synchronously on immediate saves (zero loss on instant F5 refresh);
+        // otherwise defer off the critical UI path.
+        if (this._localStorageFlushTimer) clearTimeout(this._localStorageFlushTimer);
+        if (immediate) {
+          flushLocalCacheSync();
+        } else {
+          this._localStorageFlushTimer = setTimeout(flushLocalCacheSync, 500);
+        }
 
         // 2. Also save to Local IndexedDB fallback cache (large storage capacity)
         dbEngine.saveAll(data).catch(err => console.warn('[DB Engine] Local cache save failed:', err));
@@ -3142,7 +3149,7 @@ class Store {
         }
         this._markOwnTimestamp(data.updatedAt);
         syncToFirestore(data, this.getDbNamespace()).then(success => {
-          this.isCloudSynced = success;
+          this.isCloudSynced = Boolean(success === true || (success && success.ok === true));
           if (this._saveSafetyTimeout) clearTimeout(this._saveSafetyTimeout);
 
           setTimeout(() => {
@@ -5233,33 +5240,6 @@ class Store {
     return this.customers[idx];
   }
 
-  recordCoachPayment(coachId, branchId, { amount = 25000, month = '', method = 'Bank Transfer', date = '', note = '' } = {}) {
-    if (!Array.isArray(this.coachPayments)) this.coachPayments = [];
-    const coach = (this.coaches || []).find(c => c.id === coachId) || {};
-    const branch = (this.branches || []).find(b => b.id === branchId) || {};
-    const nowIso = date ? new Date(date).toISOString() : new Date().toISOString();
-    const monthKey = month || nowIso.slice(0, 7);
-    const payAmt = Number(amount) || 25000;
-    const entry = {
-      id: 'cpay-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
-      coachId: coach.id || coachId,
-      coachName: coach.name || 'Academy Coach',
-      branchId: branch.id || branchId,
-      branchName: branch.name || 'Academy Branch',
-      month: monthKey,
-      amount: payAmt,
-      method,
-      date: nowIso,
-      note: note || `Coach Remuneration (${monthKey})`,
-      status: 'Paid'
-    };
-    this.coachPayments.unshift(entry);
-    this.logAuditAction('COACH_PAYMENT', `Paid ${entry.coachName} Rs. ${payAmt.toLocaleString()} for ${monthKey} (${entry.branchName})`, 'Branch Payroll');
-    this.persist(true, `Coach Paid: ${entry.coachName}`, true);
-    this.notify();
-    return entry;
-  }
-
   getOrCreateMonthlyFeeOrder(studentId, feeEntry = null) {
     const stu = (this.customers || []).find(c => c.id === studentId);
     if (!stu) return null;
@@ -5340,12 +5320,52 @@ class Store {
     return this.customers[idx];
   }
 
+  _pushCriticalD1Batch({ upserts = [], deletes = [], settings = {} } = {}) {
+    const cleanUpserts = (upserts || []).filter(Boolean);
+    const cleanDeletes = (deletes || []).filter(Boolean);
+    const p = (async () => {
+      if (!isCloudflareConfigured()) {
+        return { ok: true, localOnly: true };
+      }
+      const { token } = getCloudflareConfig();
+      if (!token) {
+        this.isCloudSynced = false;
+        this.notify();
+        return {
+          ok: false,
+          authError: true,
+          error: 'Cloud D1 session expired or missing. Please sign out and sign back in with Google to sync changes.'
+        };
+      }
+      try {
+        const res = await cloudflarePushBatch({
+          upserts: cleanUpserts,
+          deletes: cleanDeletes,
+          settings
+        });
+        this.isCloudSynced = true;
+        this.notify();
+        return { ok: true, applied: res?.applied || 0 };
+      } catch (err) {
+        this.isCloudSynced = false;
+        this.notify();
+        return {
+          ok: false,
+          error: err?.message || 'Unable to reach Cloudflare D1 API.'
+        };
+      }
+    })();
+    this._lastCriticalSyncPromise = p;
+    return p;
+  }
+
   recordCoachPayment(coachId, branchId, { amount = 25000, month = '', method = 'Bank Transfer', date = '', note = '', category = 'Admin Payout', department = '' } = {}) {
     if (this.isBranchAdmin?.() || this.isCoach?.() || this.isStudent?.() || this.isViewer?.()) return null;
     if (!Array.isArray(this.coachPayments)) this.coachPayments = [];
     const coach = (this.coaches || []).find(c => c.id === coachId) || {};
     const branch = (this.branches || []).find(b => b.id === branchId) || {};
     const paidIso = date ? new Date(date).toISOString() : new Date().toISOString();
+    const nowIso = new Date().toISOString();
     const monthKey = month || paidIso.slice(0, 7);
     const cleanDept = String(department || '').trim();
     const baseBranchName = branch.name || 'Academy Branch';
@@ -5363,11 +5383,21 @@ class Store {
       method,
       date: paidIso,
       note: note || `Coach Salary — ${fullBranchLabel} (${monthKey})`,
-      status: 'Paid'
+      status: 'Paid',
+      createdAt: nowIso,
+      updatedAt: nowIso
     };
     this.coachPayments.unshift(entry);
+    this._markOwnTimestamp?.(nowIso);
     this.logAuditAction('COACH_PAYMENT', `Paid ${entry.coachName} Rs. ${entry.amount.toLocaleString()} for ${monthKey}`, 'Coach Payroll');
+    const latestAudit = Array.isArray(this.auditLogs) && this.auditLogs[0]?.id ? this.auditLogs[0] : null;
     this.persist(true, `Coach Payment: ${entry.coachName}`, true);
+    entry._cloudSyncPromise = this._pushCriticalD1Batch({
+      upserts: [
+        { collection: 'coachPayments', id: String(entry.id), data: entry, updatedAt: nowIso },
+        latestAudit ? { collection: 'auditLogs', id: String(latestAudit.id), data: latestAudit, updatedAt: nowIso } : null
+      ]
+    });
     this.notify();
     return entry;
   }
@@ -5386,6 +5416,7 @@ class Store {
     const cleanDept = String(department || '').trim();
     const baseBranchName = branch.name || 'All Branches (Common)';
     const fullBranchLabel = cleanDept ? `${branch.name || 'NCU HEAD OFFICE'} · ${cleanDept}` : baseBranchName;
+    const nowIso = new Date().toISOString();
     const entry = {
       id: 'cpay-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
       coachId: coach.id || String(coachId),
@@ -5402,12 +5433,20 @@ class Store {
       method: cleanDept ? `Extra Money · ${cleanDept}` : 'Extra Money (+)',
       date: isoDate,
       status: 'Earned',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
+      createdAt: nowIso,
+      updatedAt: nowIso
     };
     this.coachPayments.unshift(entry);
+    this._markOwnTimestamp?.(nowIso);
     this.logAuditAction('COACH_EXTRA_MONEY', `Added Extra Money +Rs. ${amt.toLocaleString()} for ${entry.coachName} (${cleanReason})`, 'Salary Calculator');
+    const latestAudit = Array.isArray(this.auditLogs) && this.auditLogs[0]?.id ? this.auditLogs[0] : null;
     this.persist(true, `Extra Money: ${entry.coachName} (+Rs. ${amt.toLocaleString()})`, true);
+    entry._cloudSyncPromise = this._pushCriticalD1Batch({
+      upserts: [
+        { collection: 'coachPayments', id: String(entry.id), data: entry, updatedAt: nowIso },
+        latestAudit ? { collection: 'auditLogs', id: String(latestAudit.id), data: latestAudit, updatedAt: nowIso } : null
+      ]
+    });
     this.notify();
     return entry;
   }
@@ -5417,16 +5456,24 @@ class Store {
     if (!Array.isArray(this.coachPayments)) return false;
     const target = this.coachPayments.find(p => p && String(p.id) === String(paymentId));
     if (!target) return false;
+    const nowIso = new Date().toISOString();
     this.coachPayments = this.coachPayments.filter(p => p && String(p.id) !== String(paymentId));
     if (!this.settings) this.settings = {};
     if (!this.settings.deletedIds) this.settings.deletedIds = {};
-    if (!this.settings.deletedIds.cpay || typeof this.settings.deletedIds.cpay !== 'object') {
-      this.settings.deletedIds.cpay = {};
+    if (this.settings.deletedIds.cpay && typeof this.settings.deletedIds.cpay === 'object') {
+      delete this.settings.deletedIds.cpay;
     }
-    this.settings.deletedIds.cpay[String(paymentId)] = Date.now();
+    this.settings.deletedIds[`cpay:${tombKey(paymentId)}`] = `D|${nowIso}`;
     this._persistTombstonesSync();
+    this._markOwnTimestamp?.(nowIso);
     this.logAuditAction('DELETE_COACH_PAYMENT', `Deleted ${target.entryType === 'extra' ? 'extra money' : 'payout'} entry for ${target.coachName} (Rs. ${Number(target.amount || 0).toLocaleString()})`, 'Salary Calculator');
+    const latestAudit = Array.isArray(this.auditLogs) && this.auditLogs[0]?.id ? this.auditLogs[0] : null;
     this.persist(true, `Delete Coach Entry: ${target.coachName}`, true);
+    this._pushCriticalD1Batch({
+      upserts: latestAudit ? [{ collection: 'auditLogs', id: String(latestAudit.id), data: latestAudit, updatedAt: nowIso }] : [],
+      deletes: [{ collection: 'coachPayments', id: String(paymentId) }],
+      settings: { settings: this.settings }
+    });
     this.notify();
     return true;
   }
@@ -5483,22 +5530,20 @@ class Store {
 
     this._markOwnTimestamp?.(nowIso);
     this.logAuditAction('SET_BRANCH_COACH_RATES', `Updated per-day coach salary rates for ${updatedBranch.name} (Default Rs. ${cleanDefault.toLocaleString()}/day)`, 'Branch Payroll');
+    const latestAudit = Array.isArray(this.auditLogs) && this.auditLogs[0]?.id ? this.auditLogs[0] : null;
     this.persist(true, `Branch Coach Rates: ${updatedBranch.name}`, true);
-    // Guarantee immediate D1 persistence for branch & recalculated attendance logs even before full chunked sync finishes
-    if (isCloudflareConfigured() && getCloudflareConfig().token) {
-      const upserts = [
+    updatedBranch._cloudSyncPromise = this._pushCriticalD1Batch({
+      upserts: [
         { collection: 'branches', id: String(updatedBranch.id), data: updatedBranch, updatedAt: nowIso },
         ...updatedLogsForPush.slice(0, 200).map(l => ({
           collection: 'coachAttendanceLogs',
           id: String(l.id),
           data: l,
           updatedAt: nowIso
-        }))
-      ];
-      cloudflarePushBatch({ upserts, deletes: [], settings: {} }).catch(err => {
-        console.warn('[Branch Rates] Direct D1 push notice:', err?.message || err);
-      });
-    }
+        })),
+        latestAudit ? { collection: 'auditLogs', id: String(latestAudit.id), data: latestAudit, updatedAt: nowIso } : null
+      ]
+    });
     this.notify();
     return updatedBranch;
   }

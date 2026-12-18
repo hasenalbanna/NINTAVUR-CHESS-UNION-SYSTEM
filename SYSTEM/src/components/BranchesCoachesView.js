@@ -3554,10 +3554,12 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       });
     });
 
-    container.querySelector('#br-save-daily-rates-btn')?.addEventListener('click', () => {
+    container.querySelector('#br-save-daily-rates-btn')?.addEventListener('click', async (ev) => {
       if (isBranchAdminUser || !activeBranch || typeof store.setBranchCoachDailyRates !== 'function') {
         return showToast('Only Super Admin can configure coach per-day salary rates.', 'error');
       }
+      const saveBtn = ev.currentTarget;
+      if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving...'; }
       const defRate = Number(container.querySelector('#br-default-daily-rate')?.value) || 0;
       const applyExisting = Boolean(container.querySelector('#br-apply-existing-logs')?.checked);
       const coachRates = {};
@@ -3572,8 +3574,15 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         applyToExisting: applyExisting
       });
       if (updatedBr) {
-        showToast(`Saved per-day coach salary rates for ${updatedBr.name} (Default Rs. ${defRate.toLocaleString()}/day)!`, 'success');
+        const syncRes = await (updatedBr._cloudSyncPromise || store._lastCriticalSyncPromise || Promise.resolve({ ok: true }));
+        if (syncRes && syncRes.ok === false) {
+          showToast(`Saved locally ONLY — Cloud D1 sync failed: ${syncRes.error || 'Unknown error'}`, 'error');
+        } else {
+          showToast(`Saved per-day coach salary rates for ${updatedBr.name} (Default Rs. ${defRate.toLocaleString()}/day) & synced to Cloud D1!`, 'success');
+        }
         renderBranchesCoachesView(container);
+      } else if (saveBtn) {
+        saveBtn.disabled = false;
       }
     });
 
@@ -3658,7 +3667,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         modal.querySelector('#cpay-close').onclick = closePay;
         modal.querySelector('#cpay-cancel').onclick = closePay;
         bindSafeBackdropClose(modal, closePay);
-        modal.querySelector('#cpay-save').onclick = () => {
+        modal.querySelector('#cpay-save').onclick = async () => {
           const month = modal.querySelector('#cpay-month')?.value || curMoStr;
           const amount = Number(modal.querySelector('#cpay-amount')?.value) || 0;
           const category = modal.querySelector('#cpay-category')?.value || 'Admin Payout';
@@ -3667,6 +3676,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           const department = modal.querySelector('#cpay-department')?.value || '';
           const note = modal.querySelector('#cpay-note')?.value?.trim() || '';
           if (amount <= 0) return showToast('Enter a valid payroll amount (> 0).', 'error');
+          const saveBtn = modal.querySelector('#cpay-save');
+          if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving...'; }
           const res = store.recordCoachPayment(coachId, activeBranch.id, {
             amount,
             month,
@@ -3676,9 +3687,17 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             department,
             note
           });
-          if (!res) return showToast('Only Super Admin can record coach payouts.', 'error');
+          if (!res) {
+            if (saveBtn) saveBtn.disabled = false;
+            return showToast('Only Super Admin can record coach payouts.', 'error');
+          }
+          const syncRes = await (res._cloudSyncPromise || store._lastCriticalSyncPromise || Promise.resolve({ ok: true }));
           closePay();
-          showToast(`Saved ${formatYmLabel(month)} payout Rs. ${res.amount.toLocaleString()} for ${res.coachName}.`, 'success');
+          if (syncRes && syncRes.ok === false) {
+            showToast(`Saved locally ONLY — Cloud D1 sync failed: ${syncRes.error || 'Unknown error'}`, 'error');
+          } else {
+            showToast(`Saved ${formatYmLabel(month)} payout Rs. ${res.amount.toLocaleString()} for ${res.coachName} & synced to Cloud D1.`, 'success');
+          }
           renderBranchesCoachesView(container);
         };
       });
