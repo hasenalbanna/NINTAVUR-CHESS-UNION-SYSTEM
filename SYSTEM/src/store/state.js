@@ -566,6 +566,7 @@ class Store {
     this.expenses = [];
     this.profileChangeRequests = [];
     this.feedbackMessages = [];
+    this.notifications = [];
     this.classSchedules = [];
     this._stateHydrated = false;
   }
@@ -609,6 +610,7 @@ class Store {
         coachAttendanceLogs: cloudData.coachAttendanceLogs,
         coachPayments: cloudData.coachPayments,
         feedbackMessages: cloudData.feedbackMessages,
+        notifications: cloudData.notifications,
         profileChangeRequests: cloudData.profileChangeRequests,
         products: cloudData.products,
         categories: cloudData.categories,
@@ -1220,6 +1222,7 @@ class Store {
       catt: ids(this.coachAttendanceLogs),
       cpay: ids(this.coachPayments),
       exp: ids(this.expenses),
+      notif: ids(this.notifications),
       bin: ids(this.recycleBin),
       upl: ids(this.settings?.invoiceCustomizer?.uploadsLibrary)
     };
@@ -1255,6 +1258,7 @@ class Store {
       catt: new Map(toArray(this.coachAttendanceLogs).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
       cpay: new Map(toArray(this.coachPayments).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
       exp: new Map(toArray(this.expenses).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
+      notif: new Map(toArray(this.notifications).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
       upl: new Map(toArray(this.settings?.invoiceCustomizer?.uploadsLibrary).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0]))
     };
     let changed = false;
@@ -1311,6 +1315,7 @@ class Store {
       this.tournaments = [];
       this.profileChangeRequests = [];
       this.feedbackMessages = [];
+      this.notifications = [];
       return;
     }
 
@@ -1507,6 +1512,9 @@ class Store {
     }
     if (cloudData.feedbackMessages !== undefined) {
       this.feedbackMessages = mergeById(this.feedbackMessages || [], cloudData.feedbackMessages, tombs, 'fb');
+    }
+    if (cloudData.notifications !== undefined) {
+      this.notifications = mergeById(this.notifications || [], cloudData.notifications, tombs, 'notif');
     }
     if (cloudData.classSchedules !== undefined) {
       const mergedCls = mergeById(this.classSchedules, cloudData.classSchedules, tombs, 'cls');
@@ -2018,6 +2026,7 @@ class Store {
         expenses: toArray(this.expenses),
         profileChangeRequests: toArray(this.profileChangeRequests),
         feedbackMessages: toArray(this.feedbackMessages),
+        notifications: toArray(this.notifications),
         classSchedules: toArray(this.classSchedules),
         suppliers: toArray(this.suppliers),
         purchases: toArray(this.purchases),
@@ -2160,6 +2169,9 @@ class Store {
         }
         if (Array.isArray(parsed.feedbackMessages)) {
           this.feedbackMessages = parsed.feedbackMessages;
+        }
+        if (Array.isArray(parsed.notifications)) {
+          this.notifications = parsed.notifications;
         }
         if (Array.isArray(parsed.classSchedules) && parsed.classSchedules.length > 0) {
           this.classSchedules = parsed.classSchedules;
@@ -3024,6 +3036,7 @@ class Store {
         expenses: toArray(this.expenses),
           profileChangeRequests: toArray(this.profileChangeRequests),
           feedbackMessages: toArray(this.feedbackMessages),
+          notifications: toArray(this.notifications),
           classSchedules: toArray(this.classSchedules),
           suppliers: toArray(this.suppliers),
           purchases: toArray(this.purchases),
@@ -3081,6 +3094,7 @@ class Store {
         expenses: toArray(this.expenses),
               profileChangeRequests: toArray(this.profileChangeRequests),
               feedbackMessages: toArray(this.feedbackMessages),
+              notifications: toArray(this.notifications),
               classSchedules: this.classSchedules,
               suppliers: this.suppliers,
               purchases: this.purchases,
@@ -5463,6 +5477,7 @@ class Store {
         branchId: branchObj ? branchObj.id : (coachData.branchId !== undefined ? coachData.branchId : this.coaches[idx].branchId),
         branchName: branchObj ? branchObj.name : (coachData.branchName || this.coaches[idx].branchName || 'Nintavur Chess Union HQ'),
         fideRating: coachData.fideRating !== undefined ? (Number(coachData.fideRating) > 0 ? Number(coachData.fideRating) : 0) : (Number(this.coaches[idx].fideRating) || 0),
+        adminRatingStars: Math.max(1, Math.min(5, Number(coachData.adminRatingStars ?? this.coaches[idx].adminRatingStars ?? 1) || 1)),
         commissionPct: 0,
         baseSalary: Number(coachData.baseSalary ?? this.coaches[idx].baseSalary ?? 1000),
         updatedAt: nowIso
@@ -5491,6 +5506,7 @@ class Store {
         commissionPct: 0,
         baseSalary: Number(coachData.baseSalary ?? 1000),
         experienceYears: Number(coachData.experienceYears) || 5,
+        adminRatingStars: Math.max(1, Math.min(5, Number(coachData.adminRatingStars) || 1)),
         status: coachData.status || 'Active',
         createdAt: nowIso,
         updatedAt: nowIso
@@ -5545,16 +5561,25 @@ class Store {
     const nowIso = new Date().toISOString();
 
     const allowedKeys = type === 'coach'
-      ? ['photoUrl', 'photo', 'phone', 'whatsapp', 'specialization', 'fideId', 'fideTitle', 'fideRating', 'experienceYears', 'qualifications', 'availability', 'address', 'bio']
-      : ['photoUrl', 'photo', 'phone', 'parentName', 'parentPhone', 'whatsappPhone', 'school', 'address', 'dob', 'age', 'gender', 'fideId', 'bio', 'notes'];
+      ? [
+          'photoUrl', 'photo', 'phone', 'whatsapp', 'specialization', 'fideId', 'fideTitle', 'foaTitle',
+          'fideRating', 'standardRating', 'rapidRating', 'blitzRating', 'experienceYears', 'qualifications',
+          'availability', 'address', 'bio', 'heroGradient', 'fideProfileUrl', 'lichessId', 'chessComId',
+          'foaUrl', 'federation', 'birthYear', 'gender',
+          'tournamentsPlayed', 'tournamentsArbited', 'leadershipRoles', 'schoolsPlayed', 'awards'
+        ]
+      : ['photoUrl', 'photo', 'phone', 'parentName', 'parentPhone', 'whatsappPhone', 'school', 'address', 'dob', 'age', 'gender', 'fideId', 'bio', 'notes', 'heroGradient'];
 
+    const PORTFOLIO_ARR_KEYS = new Set(['tournamentsPlayed', 'tournamentsArbited', 'leadershipRoles', 'schoolsPlayed', 'awards']);
     const cleanUpdates = {};
     for (const k of allowedKeys) {
       if (safeInput[k] === undefined) continue;
       if (k === 'photoUrl' || k === 'photo') {
         cleanUpdates.photoUrl = String(safeInput[k] || '');
         cleanUpdates.photo = String(safeInput[k] || '');
-      } else if (k === 'fideRating' || k === 'experienceYears' || k === 'age') {
+      } else if (PORTFOLIO_ARR_KEYS.has(k)) {
+        cleanUpdates[k] = Array.isArray(safeInput[k]) ? safeInput[k] : [];
+      } else if (['fideRating', 'standardRating', 'rapidRating', 'blitzRating', 'experienceYears', 'age', 'birthYear'].includes(k)) {
         const n = Number(safeInput[k]);
         if (Number.isFinite(n) && n >= 0) cleanUpdates[k] = n;
       } else {
@@ -5622,7 +5647,25 @@ class Store {
           customers: toArray(this.customers),
           coaches: toArray(this.coaches),
           profileChangeRequests: toArray(this.profileChangeRequests),
-          feedbackMessages: toArray(this.feedbackMessages)
+          feedbackMessages: toArray(this.feedbackMessages),
+          notifications: toArray(this.notifications)
+        });
+        this._savePortalFastCache({
+          profileLinked: true,
+          customers: toArray(this.customers),
+          coaches: toArray(this.coaches),
+          branches: toArray(this.branches),
+          classSchedules: toArray(this.classSchedules),
+          attendanceSessions: toArray(this.attendanceSessions),
+          coachAttendanceLogs: toArray(this.coachAttendanceLogs),
+          coachPayments: toArray(this.coachPayments),
+          feedbackMessages: toArray(this.feedbackMessages),
+          notifications: toArray(this.notifications),
+          profileChangeRequests: toArray(this.profileChangeRequests),
+          products: toArray(this.products),
+          categories: toArray(this.categories),
+          tournaments: toArray(this.tournaments),
+          settings: this.settings
         });
       } catch (_) {}
     }
@@ -5929,6 +5972,76 @@ class Store {
     this.persist(true, `Delete Coach ${co.name}`, true);
     this.notify();
     return true;
+  }
+
+  setCoachAdminRating(coachId, stars) {
+    if (!this.isSuperAdmin?.() && this.currentUser?.role !== 'admin') return null;
+    if (!Array.isArray(this.coaches)) return null;
+    const idx = this.coaches.findIndex(c => c && String(c.id) === String(coachId));
+    if (idx < 0) return null;
+    const clamped = Math.max(1, Math.min(5, Math.round(Number(stars) || 1)));
+    const nowIso = new Date().toISOString();
+    const updated = { ...this.coaches[idx], adminRatingStars: clamped, updatedAt: nowIso };
+    this.coaches[idx] = updated;
+    this.logAuditAction('RATE_COACH_STARS', `Rated '${updated.name}' ${clamped}/5 stars`, 'Coaches');
+    this.persist(true, `Coach Star Rating: ${updated.name} (${clamped}★)`, true);
+    this.notify();
+    return updated;
+  }
+
+  saveNotification(notifData = {}) {
+    if (!Array.isArray(this.notifications)) this.notifications = [];
+    const nowIso = new Date().toISOString();
+    const id = String(notifData.id || `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
+    const idx = this.notifications.findIndex(n => n && String(n.id) === id);
+    const audience = ['All', 'Students', 'Coaches'].includes(notifData.audience) ? notifData.audience : 'All';
+    const next = {
+      id,
+      title: String(notifData.title || 'NCU Announcement').trim().slice(0, 120),
+      message: String(notifData.message || '').trim().slice(0, 1500),
+      imageUrl: String(notifData.imageUrl || '').trim(),
+      audience,
+      active: notifData.active !== false,
+      createdBy: this.currentUser?.name || this.currentUser?.email || 'Super Admin',
+      createdAt: idx >= 0 ? (this.notifications[idx].createdAt || nowIso) : nowIso,
+      updatedAt: nowIso
+    };
+    if (idx >= 0) this.notifications[idx] = next;
+    else this.notifications.unshift(next);
+    this.logAuditAction('SAVE_NOTIFICATION', `Saved notice '${next.title}' (${next.audience})`, 'Set Notification');
+    this.persist(true, `Save Notification: ${next.title}`, true);
+    this.notify();
+    return next;
+  }
+
+  deleteNotification(notifId) {
+    if (!Array.isArray(this.notifications)) return false;
+    const target = this.notifications.find(n => n && String(n.id) === String(notifId));
+    if (!target) return false;
+    const nowIso = new Date().toISOString();
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    if (!this.settings.deletedIds) this.settings.deletedIds = {};
+    this.settings.deletedIds[`notif:${tombKey(target.id)}`] = `D|${nowIso}`;
+    this._persistTombstonesSync();
+    this.notifications = this.notifications.filter(n => n && String(n.id) !== String(notifId));
+    this.persist(true, `Delete Notification: ${target.title}`, true);
+    this.notify();
+    return true;
+  }
+
+  getActiveNotificationsForUser() {
+    const all = Array.isArray(this.notifications) ? this.notifications : [];
+    const activeOnly = all.filter(n => n && n.active !== false && (n.title || n.message || n.imageUrl));
+    const isStu = this.isStudent?.() || this.viewAsPreview?.mode === 'student';
+    const isCoa = this.isCoach?.() || this.viewAsPreview?.mode === 'coach';
+    return activeOnly
+      .filter(n => {
+        const aud = n.audience || 'All';
+        if (isStu) return aud === 'All' || aud === 'Students';
+        if (isCoa) return aud === 'All' || aud === 'Coaches';
+        return true;
+      })
+      .sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
   }
 
   // --- ATTENDANCE ENGINE (Branch Table & Date-Wise Participation + Student Attendance %) ---
@@ -7559,6 +7672,7 @@ class Store {
     this.coachPayments = [];
     this.expenses = [];
     this.feedbackMessages = [];
+    this.notifications = [];
     this.profileChangeRequests = [];
     this.tournaments = [];
     this.quotations = [];

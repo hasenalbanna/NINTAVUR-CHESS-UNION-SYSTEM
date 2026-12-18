@@ -1,0 +1,26 @@
+{
+  "name": "Nintavur Chess Union",
+  "short_name": "NCU Chess",
+  "description": "Nintavur Chess Union Academy Portal, 3D Chess Palace, Attendance, Coaches & Tournaments",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0c0c0e",
+  "theme_color": "#111113",
+  "categories": ["education", "sports"],
+  "icons": [
+    {
+      "src": "/favicon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/favicon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

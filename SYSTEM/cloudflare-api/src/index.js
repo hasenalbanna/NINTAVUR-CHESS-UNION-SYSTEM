@@ -23,6 +23,7 @@ const ALLOWED_COLLECTIONS = new Set([
   'expenses',
   'profileChangeRequests',
   'feedbackMessages',
+  'notifications',
   'categories',
   'auditLogs',
   'recycleBin'
@@ -1073,11 +1074,11 @@ export default {
         }
         const isBranchAdminReq = authUser.role === 'branch_admin' || (authUser.role !== 'admin' && Array.isArray(authUser.allowedBranchIds) && authUser.allowedBranchIds.length > 0);
         const roleCols = authUser.role === 'student'
-          ? ['customers', 'orders', 'payments', 'classSchedules', 'attendanceSessions', 'branches', 'coaches', 'tournaments', 'profileChangeRequests', 'feedbackMessages', 'products', 'categories']
+          ? ['customers', 'orders', 'payments', 'classSchedules', 'attendanceSessions', 'coachAttendanceLogs', 'branches', 'coaches', 'tournaments', 'profileChangeRequests', 'feedbackMessages', 'notifications', 'products', 'categories']
           : authUser.role === 'coach'
-            ? ['coaches', 'customers', 'branches', 'classSchedules', 'attendanceSessions', 'coachAttendanceLogs', 'coachPayments', 'profileChangeRequests', 'feedbackMessages', 'products', 'categories', 'tournaments']
+            ? ['coaches', 'customers', 'branches', 'classSchedules', 'attendanceSessions', 'coachAttendanceLogs', 'coachPayments', 'profileChangeRequests', 'feedbackMessages', 'notifications', 'products', 'categories', 'tournaments']
             : isBranchAdminReq
-              ? ['branches', 'coaches', 'customers', 'classSchedules', 'attendanceSessions', 'coachAttendanceLogs', 'coachPayments', 'orders', 'payments', 'quotations', 'tournaments', 'products', 'categories', 'feedbackMessages', 'profileChangeRequests']
+              ? ['branches', 'coaches', 'customers', 'classSchedules', 'attendanceSessions', 'coachAttendanceLogs', 'coachPayments', 'orders', 'payments', 'quotations', 'tournaments', 'products', 'categories', 'feedbackMessages', 'notifications', 'profileChangeRequests']
               : null;
 
         const recQuery = roleCols
@@ -1198,16 +1199,44 @@ export default {
               experienceYears: ch.experienceYears,
               title: ch.title || ch.fideTitle,
               fideTitle: ch.fideTitle,
+              foaTitle: ch.foaTitle,
               fideId: ch.fideId,
+              fideProfileUrl: ch.fideProfileUrl,
+              lichessId: ch.lichessId,
+              chessComId: ch.chessComId,
+              foaUrl: ch.foaUrl,
+              federation: ch.federation,
               roleTitle: ch.roleTitle || ch.post,
               branchId: ch.branchId,
               branchName: ch.branchName,
+              branchIds: Array.isArray(ch.branchIds) ? ch.branchIds : undefined,
               fideRating: ch.fideRating,
+              standardRating: ch.standardRating,
+              rapidRating: ch.rapidRating,
+              blitzRating: ch.blitzRating,
+              bio: ch.bio || '',
+              adminRatingStars: Math.max(1, Math.min(5, Number(ch.adminRatingStars) || 1)),
+              tournamentsPlayed: Array.isArray(ch.tournamentsPlayed) ? ch.tournamentsPlayed : [],
+              tournamentsArbited: Array.isArray(ch.tournamentsArbited) ? ch.tournamentsArbited : [],
+              leadershipRoles: Array.isArray(ch.leadershipRoles) ? ch.leadershipRoles : [],
+              schoolsPlayed: Array.isArray(ch.schoolsPlayed) ? ch.schoolsPlayed : [],
+              awards: Array.isArray(ch.awards) ? ch.awards : [],
               createdAt: ch.createdAt,
               updatedAt: ch.updatedAt || ch.createdAt || '',
               photo: ch.photoUrl || ch.photo || '',
               photoUrl: ch.photoUrl || ch.photo || ''
             })),
+            coachAttendanceLogs: (collections.coachAttendanceLogs || []).map(l => ({
+              id: l.id,
+              coachId: l.coachId,
+              branchId: l.branchId || '',
+              date: l.date || '',
+              status: l.status || '',
+              hours: Number(l.hours) || 0
+            })),
+            notifications: (collections.notifications || []).filter(n =>
+              n && n.active !== false && ['All', 'Students', undefined, ''].includes(n.audience)
+            ),
             tournaments: collections.tournaments || [],
             profileChangeRequests: (collections.profileChangeRequests || []).filter(r =>
               r && (myIds.has(String(r.targetId || '')) || (cleanEmail && String(r.requesterEmail || '').toLowerCase().trim() === cleanEmail))
@@ -1297,15 +1326,35 @@ export default {
                 experienceYears: ch.experienceYears,
                 branchId: ch.branchId,
                 branchName: ch.branchName,
+                branchIds: Array.isArray(ch.branchIds) ? ch.branchIds : undefined,
                 fideTitle: ch.fideTitle,
+                foaTitle: ch.foaTitle,
                 fideId: ch.fideId,
+                fideProfileUrl: ch.fideProfileUrl,
+                lichessId: ch.lichessId,
+                chessComId: ch.chessComId,
+                foaUrl: ch.foaUrl,
+                federation: ch.federation,
                 fideRating: ch.fideRating,
+                standardRating: ch.standardRating,
+                rapidRating: ch.rapidRating,
+                blitzRating: ch.blitzRating,
+                bio: ch.bio || '',
+                adminRatingStars: Math.max(1, Math.min(5, Number(ch.adminRatingStars) || 1)),
+                tournamentsPlayed: Array.isArray(ch.tournamentsPlayed) ? ch.tournamentsPlayed : [],
+                tournamentsArbited: Array.isArray(ch.tournamentsArbited) ? ch.tournamentsArbited : [],
+                leadershipRoles: Array.isArray(ch.leadershipRoles) ? ch.leadershipRoles : [],
+                schoolsPlayed: Array.isArray(ch.schoolsPlayed) ? ch.schoolsPlayed : [],
+                awards: Array.isArray(ch.awards) ? ch.awards : [],
                 photo: ch.photoUrl || ch.photo || '',
                 photoUrl: ch.photoUrl || ch.photo || '',
                 createdAt: ch.createdAt,
                 updatedAt: ch.updatedAt || ch.createdAt || ''
               };
             }),
+            notifications: (collections.notifications || []).filter(n =>
+              n && n.active !== false && ['All', 'Coaches', undefined, ''].includes(n.audience)
+            ),
             customers: (collections.customers || []).map(s => ({
               id: s.id,
               studentNo: s.studentNo,
@@ -1424,6 +1473,17 @@ export default {
               specialization: c.specialization || '',
               experienceYears: c.experienceYears,
               qualifications: c.qualifications || '',
+              tournamentsPlayed: Array.isArray(c.tournamentsPlayed) ? c.tournamentsPlayed : [],
+              tournamentsArbited: Array.isArray(c.tournamentsArbited) ? c.tournamentsArbited : [],
+              leadershipRoles: Array.isArray(c.leadershipRoles) ? c.leadershipRoles : [],
+              schoolsPlayed: Array.isArray(c.schoolsPlayed) ? c.schoolsPlayed : [],
+              awards: Array.isArray(c.awards) ? c.awards : [],
+              adminRatingStars: Math.max(1, Math.min(5, Number(c.adminRatingStars) || 1)),
+              bio: c.bio || '',
+              lichessId: c.lichessId || '',
+              chessComId: c.chessComId || '',
+              foaUrl: c.foaUrl || '',
+              fideProfileUrl: c.fideProfileUrl || '',
               towerFloor: c.towerFloor || 2,
               createdAt: c.createdAt || '',
               updatedAt: c.updatedAt || c.createdAt || ''
@@ -1487,6 +1547,7 @@ export default {
             profileChangeRequests: (collections.profileChangeRequests || []).filter(r =>
               r && (myStudentIds.has(String(r.targetId || '')) || myCoachIds.has(String(r.targetId || '')))
             ),
+            notifications: collections.notifications || [],
             palaceRoster: (collections.customers || [])
               .filter(s => s && !s.archived && s.status !== 'Inactive' && s.status !== 'Left')
               .map(s => ({
@@ -1534,8 +1595,8 @@ export default {
           return json({ error: 'Too many profile updates. Please wait a few minutes.' }, 429, secHeaders, { 'Retry-After': String(rl.retryAfter) });
         }
         const rawText = await request.text();
-        if (rawText.length > 900 * 1024) {
-          return json({ error: 'Profile image/data exceeds 900 KB limit. Please choose a smaller photo.' }, 413, secHeaders);
+        if (rawText.length > 2200 * 1024) {
+          return json({ error: 'Profile image/data exceeds 2.2 MB limit. Please compress or use fewer photos.' }, 413, secHeaders);
         }
         const body = JSON.parse(rawText || '{}');
         const targetType = body.targetType === 'coach' ? 'coach' : 'student';
@@ -1591,13 +1652,41 @@ export default {
 
         const updates = (body.updates && typeof body.updates === 'object') ? body.updates : {};
         const isRestrictedMember = authUser.role === 'student' || authUser.role === 'coach';
+        const COACH_SELF_FIELDS = [
+          'photoUrl', 'photo', 'phone', 'whatsapp', 'bio', 'heroGradient',
+          'specialization', 'qualifications', 'experienceYears',
+          'fideId', 'fideTitle', 'foaTitle', 'fideRating', 'standardRating', 'rapidRating', 'blitzRating',
+          'fideProfileUrl', 'lichessId', 'chessComId', 'foaUrl', 'federation', 'birthYear', 'gender',
+          'tournamentsPlayed', 'tournamentsArbited', 'leadershipRoles', 'schoolsPlayed', 'awards'
+        ];
         const allowedKeys = isRestrictedMember
           ? (targetType === 'coach'
-              ? ['photoUrl', 'photo', 'phone', 'whatsapp', 'bio', 'heroGradient']
+              ? COACH_SELF_FIELDS
               : ['photoUrl', 'photo', 'phone', 'whatsappPhone', 'bio', 'heroGradient'])
           : (targetType === 'coach'
-              ? ['photoUrl', 'photo', 'phone', 'whatsapp', 'specialization', 'fideId', 'fideTitle', 'fideRating', 'experienceYears', 'qualifications', 'availability', 'address', 'bio', 'heroGradient']
+              ? [...COACH_SELF_FIELDS, 'availability', 'address']
               : ['photoUrl', 'photo', 'phone', 'parentName', 'parentPhone', 'whatsappPhone', 'school', 'address', 'dob', 'age', 'gender', 'fideId', 'bio', 'notes', 'heroGradient']);
+
+        const PORTFOLIO_ARRAY_KEYS = new Set(['tournamentsPlayed', 'tournamentsArbited', 'leadershipRoles', 'schoolsPlayed', 'awards']);
+        const sanitizePortfolioArray = (arr) => {
+          if (!Array.isArray(arr)) return [];
+          return arr.slice(0, 45).filter(Boolean).map(item => {
+            if (typeof item === 'string') return { name: item.slice(0, 200).trim() };
+            if (typeof item !== 'object') return null;
+            const out = {};
+            for (const [ik, iv] of Object.entries(item)) {
+              if (ik === 'photos' && Array.isArray(iv)) {
+                out.photos = iv
+                  .map(p => String(p || '').trim())
+                  .filter(p => p && (p.startsWith('data:image/') || p.startsWith('https://')) && p.length <= 420 * 1024)
+                  .slice(0, 3);
+              } else if (typeof iv === 'string' || typeof iv === 'number' || typeof iv === 'boolean') {
+                out[String(ik).slice(0, 40)] = typeof iv === 'string' ? iv.slice(0, 400).trim() : iv;
+              }
+            }
+            return out;
+          }).filter(Boolean);
+        };
 
         const cleanUpdates = {};
         for (const k of allowedKeys) {
@@ -1617,11 +1706,13 @@ export default {
             if (!gVal || /^linear-gradient\(\s*\d{1,3}deg\s*,\s*#[0-9a-fA-F]{3,8}(\s+\d{1,3}%?)?\s*,\s*#[0-9a-fA-F]{3,8}(\s+\d{1,3}%?)?(\s*,\s*#[0-9a-fA-F]{3,8}(\s+\d{1,3}%?)?)?\s*\)$/.test(gVal)) {
               cleanUpdates.heroGradient = gVal;
             }
-          } else if (k === 'fideRating' || k === 'experienceYears' || k === 'age') {
+          } else if (PORTFOLIO_ARRAY_KEYS.has(k)) {
+            cleanUpdates[k] = sanitizePortfolioArray(updates[k]);
+          } else if (['fideRating', 'standardRating', 'rapidRating', 'blitzRating', 'experienceYears', 'age', 'birthYear'].includes(k)) {
             const n = Number(updates[k]);
             if (Number.isFinite(n) && n >= 0) cleanUpdates[k] = n;
           } else {
-            cleanUpdates[k] = String(updates[k] ?? '').slice(0, 800).trim();
+            cleanUpdates[k] = String(updates[k] ?? '').slice(0, 1200).trim();
           }
         }
 

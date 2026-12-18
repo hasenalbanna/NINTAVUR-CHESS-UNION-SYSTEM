@@ -4,6 +4,8 @@
 import { PREMIUM_ICONS } from '../utils/premiumIcons.js';
 import { openCommandPalette, Icon } from '../utils/uiSystem.js';
 import { bindAdminNameRequestsHandlers } from '../utils/profileSelfService.js';
+import { openNotificationGlassCard } from './NotificationGlassPopup.js';
+import { isAppInstalled, triggerAppInstall } from './InstallAppPrompt.js';
 
 let keyboardListenerAttached = false;
 
@@ -16,12 +18,16 @@ function computeStudentAlertNotifications(store) {
     .filter(r => r && r.status === 'Pending');
   const feedbackItems = (Array.isArray(store?.feedbackMessages) ? store.feedbackMessages : [])
     .filter(fb => fb && (fb.unreadByAdmin || fb.status === 'New'));
+  const adminNotices = typeof store?.getActiveNotificationsForUser === 'function'
+    ? store.getActiveNotificationsForUser()
+    : [];
   return {
     unpaidStudents,
     lowAttStudents,
     nameRequests,
     feedbackItems,
-    totalCount: unpaidStudents.length + lowAttStudents.length + nameRequests.length + feedbackItems.length
+    adminNotices,
+    totalCount: adminNotices.length + unpaidStudents.length + lowAttStudents.length + nameRequests.length + feedbackItems.length
   };
 }
 
@@ -57,12 +63,16 @@ function computeMemberNotifications(store, isStuMode) {
       (actor?.id && String(fb.authorId || '') === String(actor.id)) ||
       (cleanEmail && String(fb.authorEmail || '').toLowerCase().trim() === cleanEmail)
     ));
+  const adminNotices = typeof store?.getActiveNotificationsForUser === 'function'
+    ? store.getActiveNotificationsForUser()
+    : [];
   return {
     todayIso,
     actor,
     upcomingClasses,
     adminReplies,
-    totalCount: upcomingClasses.length + adminReplies.length
+    adminNotices,
+    totalCount: adminNotices.length + upcomingClasses.length + adminReplies.length
   };
 }
 
@@ -362,13 +372,13 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
         ${!canAlerts ? '' : (() => {
           const isMemberAlerts = isStudent || isCoachPortal;
           if (isMemberAlerts) {
-            const { todayIso, actor, upcomingClasses, adminReplies, totalCount } = computeMemberNotifications(store, isStudent);
+            const { todayIso, actor, upcomingClasses, adminReplies, adminNotices, totalCount } = computeMemberNotifications(store, isStudent);
             return `
               <div id="header-alerts-wrap" style="position: relative;">
                 <button id="header-alerts-btn"
                   type="button"
                   style="position: relative; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--ds-border); background: var(--ds-surface); color: var(--ds-text); cursor: pointer;"
-                  title="Class &amp; Chat Notifications: ${upcomingClasses.length} Upcoming Classes · ${adminReplies.length} Admin Replies"
+                  title="Notifications: ${adminNotices.length} Announcements · ${upcomingClasses.length} Upcoming Classes · ${adminReplies.length} Admin Replies"
                   aria-label="Class and chat notifications"
                   aria-expanded="false">
                   ${Icon('bell', { size: 16 })}
@@ -378,17 +388,39 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
                 <div id="header-alerts-dropdown" style="display: none; position: fixed; top: 58px; right: 12px; width: 360px; max-width: calc(100vw - 24px); max-height: 76vh; overflow-y: auto; background: var(--ds-surface, #ffffff); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border: 1px solid var(--ds-border-strong, #cbd5e1); border-radius: 14px; box-shadow: 0 18px 44px rgba(0,0,0,0.35); z-index: 1050; padding: 12px;">
                   <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--ds-border);">
                     <div>
-                      <div style="font-size: 13px; font-weight: 800; color: var(--ds-text);">Upcoming Classes &amp; Alerts</div>
-                      <div style="font-size: 11px; color: var(--ds-text-muted);">${upcomingClasses.length} Upcoming Sessions · ${adminReplies.length} Chat Replies</div>
+                      <div style="font-size: 13px; font-weight: 800; color: var(--ds-text);">Notifications &amp; Classes</div>
+                      <div style="font-size: 11px; color: var(--ds-text-muted);">${adminNotices.length} Notices · ${upcomingClasses.length} Classes · ${adminReplies.length} Replies</div>
                     </div>
                     <button type="button" id="header-alerts-close-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="padding: 3px 7px; min-height: 24px;" aria-label="Close notifications">${Icon('x', { size: 13 })}</button>
                   </div>
 
                   ${totalCount === 0 ? `
                     <div style="padding: 18px 8px; text-align: center; font-size: 12px; color: var(--ds-text-muted);">
-                      No upcoming class alerts right now for ${escapeHeaderHtml(actor?.branchName || 'your branch')}.
+                      No notifications or upcoming class alerts right now for ${escapeHeaderHtml(actor?.branchName || 'your branch')}.
                     </div>
                   ` : `
+                    ${adminNotices.length > 0 ? `
+                      <div style="margin-top: 10px;">
+                        <div style="font-size: 10.5px; font-weight: 800; color: #b45309; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">
+                          Academy Announcements (${adminNotices.length})
+                        </div>
+                        <div style="display: flex; flex-direction: column; gap: 6px;">
+                          ${adminNotices.slice(0, 8).map(n => `
+                            <button type="button" class="ncu-notif-bell-item" data-nid="${escapeHeaderHtml(n.id)}" style="width:100%;text-align:left;padding:8px 10px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);display:flex;align-items:center;gap:9px;cursor:pointer;">
+                              ${n.imageUrl
+                                ? `<img src="${escapeHeaderHtml(n.imageUrl)}" alt="" style="width:36px;height:36px;border-radius:8px;object-fit:cover;flex-shrink:0;" />`
+                                : `<span style="width:32px;height:32px;border-radius:9999px;background:var(--action-bg,#111113);color:var(--action-text,#fff);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${Icon('bell', { size: 14 })}</span>`
+                              }
+                              <div style="min-width:0;flex:1;">
+                                <div style="font-size:12px;font-weight:700;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHeaderHtml(n.title || 'Announcement')}</div>
+                                <div style="font-size:11px;color:var(--ds-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHeaderHtml(n.message || 'Tap to view card')}</div>
+                              </div>
+                              <span style="font-size:10px;font-weight:700;color:var(--info,#2456c9);flex-shrink:0;">View →</span>
+                            </button>
+                          `).join('')}
+                        </div>
+                      </div>
+                    ` : ''}
                     ${upcomingClasses.length > 0 ? `
                       <div style="margin-top: 10px;">
                         <div style="font-size: 10.5px; font-weight: 800; color: #2563eb; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">
@@ -434,13 +466,13 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
             `;
           }
 
-          const { unpaidStudents, lowAttStudents, nameRequests, feedbackItems, totalCount } = computeStudentAlertNotifications(store);
+          const { unpaidStudents, lowAttStudents, nameRequests, feedbackItems, adminNotices, totalCount } = computeStudentAlertNotifications(store);
           return `
             <div id="header-alerts-wrap" style="position: relative;">
               <button id="header-alerts-btn"
                 type="button"
                 style="position: relative; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--ds-border); background: var(--ds-surface); color: var(--ds-text); cursor: pointer;"
-                title="Notifications: ${feedbackItems.length} Feedback/Chat · ${nameRequests.length} Name Requests · ${unpaidStudents.length} Fee Due · ${lowAttStudents.length} Low Attendance (<75%)"
+                title="Notifications: ${adminNotices.length} Announcements · ${feedbackItems.length} Feedback · ${nameRequests.length} Name Requests · ${unpaidStudents.length} Fee Due"
                 aria-label="System notifications"
                 aria-expanded="false">
                 ${Icon('bell', { size: 16 })}
@@ -451,7 +483,7 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
                 <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--ds-border);">
                   <div>
                     <div style="font-size: 13px; font-weight: 800; color: var(--ds-text);">Academy Notifications</div>
-                    <div style="font-size: 11px; color: var(--ds-text-muted);">${feedbackItems.length} Feedback · ${nameRequests.length} Name Reqs · ${unpaidStudents.length} Due</div>
+                    <div style="font-size: 11px; color: var(--ds-text-muted);">${adminNotices.length} Notices · ${feedbackItems.length} Feedback · ${unpaidStudents.length} Due</div>
                   </div>
                   <button type="button" id="header-alerts-close-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="padding: 3px 7px; min-height: 24px;" aria-label="Close notifications">${Icon('x', { size: 13 })}</button>
                 </div>
@@ -461,6 +493,24 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
                     No pending feedback, name requests, fee dues, or attendance alerts.
                   </div>
                 ` : `
+                  ${adminNotices.length > 0 ? `
+                    <div style="margin-top: 10px;">
+                      <div style="font-size: 10.5px; font-weight: 800; color: #b45309; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">
+                        Published Announcements (${adminNotices.length})
+                      </div>
+                      <div style="display: flex; flex-direction: column; gap: 6px;">
+                        ${adminNotices.slice(0, 6).map(n => `
+                          <button type="button" class="ncu-notif-bell-item" data-nid="${escapeHeaderHtml(n.id)}" style="width:100%;text-align:left;padding:8px 9px;border-radius:9px;background:var(--ds-surface-2);border:1px solid var(--ds-border);display:flex;align-items:center;gap:8px;cursor:pointer;">
+                            ${n.imageUrl ? `<img src="${escapeHeaderHtml(n.imageUrl)}" alt="" style="width:32px;height:32px;border-radius:7px;object-fit:cover;flex-shrink:0;" />` : ''}
+                            <div style="min-width:0;flex:1;">
+                              <div style="font-size:11.5px;font-weight:700;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHeaderHtml(n.title || 'Announcement')}</div>
+                              <div style="font-size:10.5px;color:var(--ds-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHeaderHtml(n.message || '')}</div>
+                            </div>
+                          </button>
+                        `).join('')}
+                      </div>
+                    </div>
+                  ` : ''}
                   ${feedbackItems.length > 0 ? `
                     <div style="margin-top: 10px;">
                       <div style="font-size: 10.5px; font-weight: 800; color: #059669; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">
@@ -610,6 +660,12 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
                     ${isDark ? Icon('sun', { size: 15 }) : Icon('moon', { size: 15 })}
                     <span>Switch to ${isDark ? 'Light' : 'Dark'} Mode</span>
                   </button>
+                  ${!isAppInstalled() ? `
+                    <button type="button" id="user-menu-install-btn" style="width: 100%; text-align: left; background: none; border: none; padding: 8px 10px; border-radius: 8px; font-size: 0.8rem; font-weight: 700; color: var(--info, #2456c9); cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 40px;">
+                      ${Icon('download', { size: 15 })}
+                      <span>Install App Shortcut</span>
+                    </button>
+                  ` : ''}
                   ${!isPortalRestricted ? `
                     <button type="button" id="user-menu-home-btn" onclick="window.switchTab && window.switchTab('dashboard')" style="width: 100%; text-align: left; background: none; border: none; padding: 8px 10px; border-radius: 8px; font-size: 0.8rem; font-weight: 600; color: var(--ds-text, #334155); cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 40px;">
                       ${Icon('home', { size: 15 })}
@@ -750,6 +806,12 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
     document.addEventListener('click', handleUserOutsideClick);
   }
 
+  // Install PWA App button from User Dropdown
+  container.querySelector('#user-menu-install-btn')?.addEventListener('click', () => {
+    if (userDropdown) userDropdown.style.display = 'none';
+    triggerAppInstall();
+  });
+
   // Change Password Modal from Dropdown
   const changePwdBtn = container.querySelector('#user-menu-change-pwd-btn');
   if (changePwdBtn && store) {
@@ -874,6 +936,17 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
       e.stopPropagation();
       alertsDropdown.style.display = 'none';
       alertsBtn.setAttribute('aria-expanded', 'false');
+    });
+    alertsDropdown.querySelectorAll('.ncu-notif-bell-item[data-nid]').forEach(btn => {
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        alertsDropdown.style.display = 'none';
+        alertsBtn.setAttribute('aria-expanded', 'false');
+        const n = (Array.isArray(store?.notifications) ? store.notifications : []).find(x => String(x?.id) === String(btn.dataset.nid));
+        if (n) {
+          openNotificationGlassCard(n, { userEmail: store?.currentUser?.email || '', markSeen: true });
+        }
+      });
     });
     alertsDropdown.querySelectorAll('.hdr-alert-open-stu').forEach(btn => {
       btn.addEventListener('click', () => {

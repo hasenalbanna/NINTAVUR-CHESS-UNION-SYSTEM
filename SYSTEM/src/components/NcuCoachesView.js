@@ -7,6 +7,7 @@ import { escapeHtml } from '../utils/helpers.js';
 import { Icon, renderEmptyState } from '../utils/uiSystem.js';
 import { COACH_SECTION_STYLES } from './CoachProfileSection.js';
 import { openCoachPublicProfileModal } from './CoachPublicProfileModal.js';
+import { analyzeAndRankCoaches, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
 
 let coachSearchQuery = '';
 let selectedCoachBranchId = 'ALL';
@@ -16,7 +17,7 @@ function getCoachInitials(name = '') {
   return ((parts[0]?.[0] || 'C') + (parts[1]?.[0] || '')).toUpperCase();
 }
 
-function renderDirectoryCoachCardHtml(c, branches) {
+function renderDirectoryCoachCardHtml(c, branches, rankInfo = null) {
   const assignedBranch = (branches || []).find(b => b && b.id === c.branchId);
   const branchLabel = assignedBranch?.name || c.branchName || 'Nintavur Chess Union HQ';
   const postLabel = c.post || c.roleTitle || 'FIDE Coach';
@@ -27,18 +28,29 @@ function renderDirectoryCoachCardHtml(c, branches) {
   const specialization = c.specialization || 'Chess Coaching & Strategy';
   const fideTitle = c.fideTitle && c.fideTitle !== 'None / Executive Official' ? c.fideTitle : '';
   const expYears = Number(c.experienceYears);
-  const qualifications = String(c.qualifications || '').trim();
+  const stats = rankInfo?.stats || {};
+  const rankNum = rankInfo?.rank || null;
+  const stars = Math.max(1, Math.min(5, Number(c.adminRatingStars) || 1));
+  const tourCount = (c.tournamentsPlayed?.length || 0) + (c.tournamentsArbited?.length || 0);
 
   return `
     <article class="ncu-coa-lux-card ncu-coa-dir-card" data-coach-id="${escapeHtml(c.id)}" role="button" tabindex="0" aria-label="View ${escapeHtml(c.name)} FIDE profile">
       <div class="ncu-coa-lux-left">
         <div>
-          <div class="ncu-coa-lux-brand">Nintavur Chess Union · Floor ${floorNum}</div>
+          <div class="ncu-coa-lux-brand" style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+            <span>Nintavur Chess Union · Floor ${floorNum}</span>
+            ${rankNum ? `<span style="padding:2px 8px;border-radius:9999px;background:var(--action-bg);color:var(--action-text);font-size:11px;font-weight:700;">Rank #${rankNum}</span>` : ''}
+          </div>
           <h4 class="ncu-coa-lux-name">${escapeHtml(c.name)}</h4>
           <div class="ncu-coa-lux-meta">
             <span>${escapeHtml(postLabel.toUpperCase())}</span>
             <span>${escapeHtml(yearVal)}</span>
-            ${ratingVal > 0 ? `<span class="ncu-coa-lux-star">&#9733; ${ratingVal}</span>` : ''}
+            ${ratingVal > 0 ? `<span class="ncu-coa-lux-star">FIDE ${ratingVal}</span>` : ''}
+          </div>
+          <div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            ${renderStarRatingHtml(stars, { size: 13 })}
+            ${stats.presentDays > 0 ? `<span style="font-size:11.5px;font-weight:600;color:var(--success,#137a48);">${stats.presentDays}d taught</span>` : ''}
+            ${tourCount > 0 ? `<span style="font-size:11.5px;font-weight:600;color:var(--text-secondary);">${tourCount} events</span>` : ''}
           </div>
           <div class="ncu-coa-lux-details-lbl">Details</div>
           <div class="ncu-coa-lux-lines">
@@ -46,11 +58,10 @@ function renderDirectoryCoachCardHtml(c, branches) {
             <div class="ncu-coa-lux-line">${Icon('award', { size: 11 })}<span>${escapeHtml(specialization)}</span></div>
             ${fideTitle ? `<div class="ncu-coa-lux-line">${Icon('trophy', { size: 11 })}<span>${escapeHtml(fideTitle)}${c.fideId ? ' · #' + escapeHtml(c.fideId) : ''}</span></div>` : ''}
             ${expYears > 0 ? `<div class="ncu-coa-lux-line">${Icon('clock', { size: 11 })}<span>${expYears} ${expYears === 1 ? 'Year' : 'Years'} Experience</span></div>` : ''}
-            ${qualifications ? `<div class="ncu-coa-lux-line">${Icon('award', { size: 11 })}<span>${escapeHtml(qualifications)}</span></div>` : ''}
           </div>
         </div>
-        <div style="margin-top:10px;font-size:12.5px;font-weight:600;color:#7DD3FC;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;">
-          <span>View Full FIDE Profile →</span>
+        <div style="margin-top:10px;font-size:13px;font-weight:600;color:var(--info,#2456c9);display:inline-flex;align-items:center;gap:4px;white-space:nowrap;">
+          <span>View Full Profile, Experience &amp; Stats →</span>
         </div>
       </div>
 
@@ -74,6 +85,7 @@ export function renderNcuCoachesView(container, store) {
   const preview = store.viewAsPreview || null;
   const coaches = (Array.isArray(store.coaches) ? store.coaches : []).filter(c => c && c.name);
   const branches = Array.isArray(store.branches) ? store.branches : [];
+  const { byId: rankMap } = analyzeAndRankCoaches(coaches, store.coachAttendanceLogs || [], store.attendanceSessions || []);
 
   const q = coachSearchQuery.trim().toLowerCase();
   const filtered = coaches.filter(c => {
@@ -86,7 +98,7 @@ export function renderNcuCoachesView(container, store) {
     if (!q) return true;
     const hay = `${c.name || ''} ${c.post || ''} ${c.branchName || ''} ${c.specialization || ''} ${c.fideTitle || ''} ${c.qualifications || ''}`.toLowerCase();
     return hay.includes(q);
-  });
+  }).sort((a, b) => (rankMap.get(String(a.id))?.rank || 999) - (rankMap.get(String(b.id))?.rank || 999));
 
   container.innerHTML = `
     <style>
@@ -165,7 +177,7 @@ export function renderNcuCoachesView(container, store) {
         </div>
       ` : `
         <div class="ncu-coa-grid">
-          ${filtered.map(c => renderDirectoryCoachCardHtml(c, branches)).join('')}
+          ${filtered.map(c => renderDirectoryCoachCardHtml(c, branches, rankMap.get(String(c.id)) || null)).join('')}
         </div>
       `}
 

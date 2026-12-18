@@ -7,7 +7,8 @@ import { escapeHtml, formatCurrency } from '../utils/helpers.js';
 import { Icon, renderBadge, renderEmptyState } from '../utils/uiSystem.js';
 import { getStudentMonthlyAttendanceData, formatYmLabel } from '../utils/academyMetrics.js';
 import { openPortalEditProfileModal, openNameChangeRequestModal, getPortalHeroGradient } from '../utils/profileSelfService.js';
-import { openCoachPublicProfileModal } from './CoachPublicProfileModal.js';
+import { openCoachPublicProfileModal, openCoachPortfolioEditorModal } from './CoachPublicProfileModal.js';
+import { analyzeAndRankCoaches, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
 import { openChangePasswordModal } from './ChangePasswordModal.js';
 import {
   PORTAL_ANALYTICS_STYLES,
@@ -309,6 +310,11 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
 
   const coachPhoto = coach?.photoUrl || coach?.photo || '';
   const firstStudentPhoto = myStudents.find(s => s.photoUrl || s.photo)?.photoUrl || myStudents.find(s => s.photo)?.photo || '';
+  const { byId: coachRankMap } = analyzeAndRankCoaches(Array.isArray(store.coaches) ? store.coaches : [], allCoachLogs, allAttSessions);
+  const myRankEntry = coach ? coachRankMap.get(String(coach.id)) : null;
+  const myRankNum = myRankEntry?.rank || null;
+  const myStars = myRankEntry?.stats?.adminRatingStars || Math.max(1, Math.min(5, Number(coach?.adminRatingStars) || 1));
+  const myAnalyzerScore = myRankEntry?.stats?.totalScore || 0;
 
   container.innerHTML = `
     <style>
@@ -375,9 +381,12 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
         <div class="pp-section-bar">
           <h1 class="pp-section-heading">Coach <span>profile</span></h1>
           <div class="pp-mode-group">
-            <button type="button" id="cp-fide-portfolio-btn" class="pp-solid-pill">
-              ${Icon('trophy', { size: 14 })}
-              <span>FIDE portfolio</span>
+            <button type="button" id="cp-add-exp-btn" class="pp-solid-pill" title="Enter your tournaments played, arbiting, leadership, schools & awards">
+              ${Icon('plus', { size: 14 })}
+              <span>Add tournaments &amp; awards</span>
+            </button>
+            <button type="button" id="cp-fide-portfolio-btn" class="pp-mode-icon-btn" title="View Public FIDE Portfolio" aria-label="View Public Portfolio">
+              ${Icon('trophy', { size: 16 })}
             </button>
             ${supportPhone ? `
               <a href="https://wa.me/${escapeHtml(supportPhone)}" target="_blank" rel="noopener noreferrer" class="pp-mode-icon-btn" title="Contact Admin on WhatsApp" aria-label="Contact Admin">
@@ -416,7 +425,11 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
                 <div class="pp-portrait-identity">
                   <h2 class="pp-portrait-name">${escapeHtml(coach.name)}</h2>
                   <div class="pp-portrait-sub">
-                    <span>${escapeHtml(branchLabel)} · FIDE ${escapeHtml(coach.fideId || 'N/A')}</span>
+                    <span>${escapeHtml(branchLabel)} · FIDE ${escapeHtml(coach.fideId || 'N/A')}${myRankNum ? ` · Rank #${myRankNum}` : ''}</span>
+                  </div>
+                  <div style="margin-top:6px;display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:9999px;background:rgba(17,17,19,0.65);color:#ffffff;">
+                    ${renderStarRatingHtml(myStars, { size: 12, showLabel: false })}
+                    <span style="font-size:11px;font-weight:700;">${myStars}.0 ★ · ${myAnalyzerScore} pts</span>
                   </div>
                 </div>
                 <div class="pp-portrait-stat">
@@ -639,6 +652,14 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
   const openCoachPortfolio = () => {
     if (coach) openCoachPublicProfileModal(coach.id, store);
   };
+  const openCoachAddExperience = () => {
+    if (coach) {
+      openCoachPortfolioEditorModal(coach, store, () => {
+        renderCoachPortalView(container, store, switchTab, { immediate: true });
+      });
+    }
+  };
+  container.querySelector('#cp-add-exp-btn')?.addEventListener('click', openCoachAddExperience);
   container.querySelector('#cp-fide-portfolio-btn')?.addEventListener('click', openCoachPortfolio);
   container.querySelector('#cp-thumb-portfolio-btn')?.addEventListener('click', openCoachPortfolio);
   container.querySelector('#cp-quick-portfolio-circle')?.addEventListener('click', openCoachPortfolio);

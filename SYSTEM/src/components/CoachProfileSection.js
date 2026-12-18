@@ -3,6 +3,7 @@
 // ==========================================================================
 import { escapeHtml } from '../utils/helpers.js';
 import { Icon } from '../utils/uiSystem.js';
+import { computeCoachStats, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
 
 export const COACH_SECTION_STYLES = `
   .ncu-coa-lux-card {
@@ -451,6 +452,9 @@ function getCoachScheduledOptions(coach, branch, classSchedules = [], coachLogs 
 
 export function renderCoachLuxuryCardHtml(c, branches, students, coachLogs = [], options = {}) {
   const canEditCoaches = options.canEditCoaches !== false;
+  const canRateCoaches = Boolean(options.canRateCoaches);
+  const rankNum = options.rank || null;
+  const stats = computeCoachStats(c, coachLogs, options.attendanceSessions || []);
   const cStudents = students.filter(s => s.coachId === c.id);
   const estPay = Number(c.baseSalary ?? 1000);
   const payLabel = estPay >= 1000 ? `${Math.round((estPay / 1000) * 10) / 10}k` : `${estPay}`;
@@ -460,18 +464,24 @@ export function renderCoachLuxuryCardHtml(c, branches, students, coachLogs = [],
   const floorNum = Number(c.towerFloor) >= 1 && Number(c.towerFloor) <= 5 ? Number(c.towerFloor) : 2;
   const ratingVal = Number(c.fideRating) > 0 ? Number(c.fideRating) : 0;
   const yearVal = String(c.createdAt || new Date().toISOString()).slice(0, 4) || String(new Date().getFullYear());
-  const myAttCount = coachLogs.filter(x => x && x.coachId === c.id).length;
+  const presentDays = stats.presentDays;
 
   return `
     <div class="ncu-coa-lux-card coa-card-clickable" data-id="${escapeHtml(c.id)}" data-branch-id="${escapeHtml(c.branchId || '')}" title="Click to open ${escapeHtml(c.name)}'s Profile & Coach Attendance">
       <div class="ncu-coa-lux-left">
         <div>
-          <div class="ncu-coa-lux-brand">Nintavur Chess Union · Floor ${floorNum}</div>
+          <div class="ncu-coa-lux-brand" style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+            <span>Nintavur Chess Union · Floor ${floorNum}</span>
+            ${rankNum ? `<span style="padding:2px 8px;border-radius:9999px;background:var(--action-bg);color:var(--action-text);font-size:11px;font-weight:700;">#${rankNum}</span>` : ''}
+          </div>
           <h4 class="ncu-coa-lux-name">${escapeHtml(c.name)}</h4>
           <div class="ncu-coa-lux-meta">
             <span>${escapeHtml(postLabel.toUpperCase())}</span>
             <span>${escapeHtml(yearVal)}</span>
-            ${ratingVal > 0 ? `<span class="ncu-coa-lux-star">&#9733; ${ratingVal}</span>` : ''}
+            ${ratingVal > 0 ? `<span class="ncu-coa-lux-star">FIDE ${ratingVal}</span>` : ''}
+          </div>
+          <div style="margin-top:6px;" onclick="event.stopPropagation()">
+            ${renderStarRatingHtml(stats.adminRatingStars, { interactive: canRateCoaches, coachId: c.id, size: 13 })}
           </div>
           <div class="ncu-coa-lux-details-lbl">Details</div>
           <div class="ncu-coa-lux-lines">
@@ -484,8 +494,8 @@ export function renderCoachLuxuryCardHtml(c, branches, students, coachLogs = [],
 
         <div class="ncu-coa-lux-chips ds-num">
           <div class="ncu-coa-lux-chip"><b>${cStudents.length}</b><small>Students</small></div>
-          <div class="ncu-coa-lux-chip"><b>${payLabel}</b><small>LKR</small></div>
-          <div class="ncu-coa-lux-chip"><b>${myAttCount}</b><small>Sessions</small></div>
+          <div class="ncu-coa-lux-chip"><b>${presentDays}d</b><small>Classes</small></div>
+          <div class="ncu-coa-lux-chip"><b>${stats.totalScore}</b><small>${payLabel} · Pts</small></div>
         </div>
       </div>
 

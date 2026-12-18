@@ -9,6 +9,7 @@ import { escapeHtml, showToast } from '../utils/helpers.js';
 import { openCoachPublicProfileModal } from './CoachPublicProfileModal.js';
 import { Icon, renderPageHeader, renderEmptyState, bindSafeBackdropClose } from '../utils/uiSystem.js';
 import { renderAdminNameRequestsBannerHtml, bindAdminNameRequestsHandlers, openProfilePhotoCropModal } from '../utils/profileSelfService.js';
+import { analyzeAndRankCoaches, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
 import { COACH_SECTION_STYLES, renderCoachLuxuryCardHtml } from './CoachProfileSection.js';
 
 let coachesSearchQuery = '';
@@ -138,6 +139,12 @@ function openCoachFullEditModal(coach, store, onSaved) {
               <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Experience (Years)</label>
               <input id="ch-ec-exp" type="number" class="ds-input ds-num" value="${c.experienceYears ?? 1}" min="0" />
             </div>
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Super Admin Star Rating (1–5★)</label>
+              <select id="ch-ec-stars" class="ds-select">
+                ${[1, 2, 3, 4, 5].map(st => `<option value="${st}" ${(Math.max(1, Math.min(5, Number(c.adminRatingStars) || 1))) === st ? 'selected' : ''}>${'★'.repeat(st)}${'☆'.repeat(5 - st)} (${st} Star${st > 1 ? 's' : ''})</option>`).join('')}
+              </select>
+            </div>
           </div>
 
           <div>
@@ -215,6 +222,7 @@ function openCoachFullEditModal(coach, store, onSaved) {
       branchName: branchObj?.name || c.branchName || 'Main Academy',
       baseSalary: Number(backdrop.querySelector('#ch-ec-salary')?.value) || 0,
       experienceYears: Number(backdrop.querySelector('#ch-ec-exp')?.value) || 0,
+      adminRatingStars: Math.max(1, Math.min(5, Number(backdrop.querySelector('#ch-ec-stars')?.value) || 1)),
       specialization: backdrop.querySelector('#ch-ec-spec')?.value?.trim() || '',
       qualifications: backdrop.querySelector('#ch-ec-qual')?.value?.trim() || '',
       photoUrl: draftPhotoUrl,
@@ -248,6 +256,7 @@ export function renderCoachesManagementView(container, store, switchTab) {
 
   const pendingReqs = allRequests.filter(r => r.status === 'Pending');
   const approvedReqs = allRequests.filter(r => r.status === 'Approved');
+  const { ranked: rankedCoaches, byId: coachRankMap } = analyzeAndRankCoaches(coaches, coachLogs, store.attendanceSessions || []);
   const realRole = String(store.currentUser?.role || '').toLowerCase().trim();
   const isSuperAdmin = Boolean(
     !store.isBranchAdmin?.() &&
@@ -361,6 +370,68 @@ export function renderCoachesManagementView(container, store, switchTab) {
       <!-- 1. Pending Name & Profile Change Requests Banner (1-click Approve / Reject) -->
       ${renderAdminNameRequestsBannerHtml(allRequests, 'ALL')}
 
+      <!-- 1B. Coach Performance & Ranking Analyzer Leaderboard -->
+      <section class="ds-card" style="padding:18px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+          <div>
+            <h2 style="margin:0;font-size:16px;font-weight:700;color:var(--ds-text);">Coach Performance &amp; Ranking Analyzer</h2>
+            <p class="ds-caption" style="margin:2px 0 0;">Live ranking scored from Coaching Class Attendance Days + Tournaments/Arbiting/Awards Experience + Super Admin 1–5 Star Rating.</p>
+          </div>
+          <span class="ds-badge primary" style="font-size:12px;">${rankedCoaches.length} Ranked Coaches</span>
+        </div>
+
+        ${rankedCoaches.length === 0 ? `
+          <div style="padding:18px;text-align:center;border-radius:12px;background:var(--ds-surface-2);color:var(--ds-text-muted);font-size:13px;">No active coaches to rank yet.</div>
+        ` : `
+          <div style="overflow-x:auto;">
+            <table class="ncu-ch-req-table">
+              <thead>
+                <tr>
+                  <th>Rank</th>
+                  <th>Coach</th>
+                  <th>Classes Presented</th>
+                  <th>Tournaments / Arbited / Awards</th>
+                  <th>${isSuperAdmin ? 'Admin Rating (Click ★)' : 'Admin Stars'}</th>
+                  <th>Score</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rankedCoaches.map(item => {
+                  const co = item.coach;
+                  const st = item.stats;
+                  return `
+                    <tr>
+                      <td>
+                        <span style="display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:26px;padding:0 8px;border-radius:9999px;background:${item.rank === 1 ? 'var(--warning)' : 'var(--action-bg)'};color:${item.rank === 1 ? '#111113' : 'var(--action-text)'};font-weight:800;font-size:12px;">#${item.rank}</span>
+                      </td>
+                      <td>
+                        <div style="font-weight:700;color:var(--ds-text);">${escapeHtml(co.name)}</div>
+                        <div class="ds-caption">${escapeHtml(co.branchName || 'Academy')} · ${escapeHtml(st.tierLabel)}</div>
+                      </td>
+                      <td class="ds-num">
+                        <strong>${st.presentDays} days</strong>
+                        <div class="ds-caption">${st.attendanceRatePct}% rate (${st.presentHours}h)</div>
+                      </td>
+                      <td class="ds-num">
+                        <span>${st.tournamentsPlayedCount} played · ${st.tournamentsArbitedCount} arbited · ${st.awardsCount} awards</span>
+                        <div class="ds-caption">${st.experienceYears} yrs exp</div>
+                      </td>
+                      <td>
+                        ${renderStarRatingHtml(st.adminRatingStars, { interactive: isSuperAdmin, coachId: co.id, size: 15 })}
+                      </td>
+                      <td class="ds-num">
+                        <strong style="font-size:14px;">${st.totalScore}</strong>
+                        <div class="ds-caption">pts</div>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        `}
+      </section>
+
       <!-- 2. Complete Name & Profile Change Requests History -->
       <section class="ds-card" style="padding:16px 18px;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
@@ -461,7 +532,7 @@ export function renderCoachesManagementView(container, store, switchTab) {
             : 'Try clearing your search or selecting All Branches.'
         }) : `
           <div class="ncu-ch-cards-grid">
-            ${filteredCoaches.map(c => renderCoachLuxuryCardHtml(c, branches, students, coachLogs)).join('')}
+            ${filteredCoaches.map(c => renderCoachLuxuryCardHtml(c, branches, students, coachLogs, { canEditCoaches: canManageCoaches, canRateCoaches: isSuperAdmin, rank: coachRankMap.get(String(c.id))?.rank || null, attendanceSessions: store.attendanceSessions || [] })).join('')}
           </div>
         `}
       </section>
@@ -535,6 +606,21 @@ export function renderCoachesManagementView(container, store, switchTab) {
   });
   container.querySelector('#ch-open-branches-btn')?.addEventListener('click', () => {
     if (typeof switchTab === 'function') switchTab('branches_coaches');
+  });
+
+  // Super Admin interactive 1–5 Star Rating handler
+  container.querySelectorAll('.ncu-star-rate-btn[data-coach-star]').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!isSuperAdmin) return showToast('Only Super Admin can change Coach star ratings.', 'error');
+      const cid = btn.dataset.coachId;
+      const stars = Number(btn.dataset.coachStar) || 1;
+      const updated = store.setCoachAdminRating?.(cid, stars);
+      if (updated) {
+        showToast(`Rated ${updated.name} ${stars}/5 stars!`, 'success');
+        renderCoachesManagementView(container, store, switchTab);
+      }
+    });
   });
 
   // Clicking a Coach luxury card opens their FIDE-Style Public Profile & Portfolio (with Edit Portfolio for Super Admin)

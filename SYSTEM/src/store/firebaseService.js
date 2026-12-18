@@ -20,6 +20,7 @@ const SYNC_COLLECTIONS = [
   'coachPayments',
   'expenses',
   'profileChangeRequests',
+  'notifications',
   'categories',
   'auditLogs',
   'recycleBin'
@@ -110,6 +111,7 @@ export async function syncToFirestore(data) {
       exp: 'expenses',
       fb: 'feedbackMessages',
       ncreq: 'profileChangeRequests',
+      notif: 'notifications',
       bin: 'recycleBin'
     };
     const deleteEntries = [];
