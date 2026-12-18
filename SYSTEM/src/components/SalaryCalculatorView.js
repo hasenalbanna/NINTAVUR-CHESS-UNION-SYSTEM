@@ -18,8 +18,10 @@ export const NCU_HEAD_OFFICE_DEPARTMENTS = [
   'Coaching & Training Department'
 ];
 
-let activeCalcTab = 'branches'; // 'branches' | 'calculation' | 'ledger'
+let activeCalcTab = 'branches'; // 'branches' | 'earnings' | 'calculation' | 'ledger'
 let selectedMonth = new Date().toISOString().slice(0, 7);
+let earningsCategoryFilter = 'ALL'; // 'ALL' | 'Class Attendance' | 'Half Day (50%)' | 'Extra Money (+)'
+let earningsSortOrder = 'high_to_low'; // 'high_to_low' | 'low_to_high' | 'days_desc' | 'name_asc'
 let expandedBranchIds = new Set();
 let showAllCoachesInExpanded = new Set();
 let applyRateToExisting = true;
@@ -87,27 +89,149 @@ export function renderSalaryCalculatorView(container, store) {
   const monthOptions = Array.from(allMonthKeys).sort((a, b) => b.localeCompare(a));
 
   const coachSummaries = coaches.map(c => {
-    const ledger = computeCoachWalletLedger(c, branches, coachLogs, coachPayments, { month: selectedMonth });
-    const attEarn = (ledger.items || [])
+    const ledger = computeCoachWalletLedger(c, branches, coachLogs, coachPayments, {
+      month: selectedMonth,
+      category: earningsCategoryFilter
+    });
+    const fullLedger = computeCoachWalletLedger(c, branches, coachLogs, coachPayments, { month: selectedMonth });
+    const attEarn = (fullLedger.items || [])
       .filter(i => i.type === 'earning' && i.category !== 'Extra Money (+)')
       .reduce((s, i) => s + (Number(i.amount) || 0), 0);
-    const extraEarn = (ledger.items || [])
+    const extraEarn = (fullLedger.items || [])
       .filter(i => i.type === 'earning' && i.category === 'Extra Money (+)')
       .reduce((s, i) => s + (Number(i.amount) || 0), 0);
-    const attDays = (ledger.items || [])
+    const filteredCategoryEarn = (ledger.items || [])
+      .filter(i => i.type === 'earning')
+      .reduce((s, i) => s + (Number(i.amount) || 0), 0);
+    const attDays = (fullLedger.items || [])
+      .filter(i => i.type === 'earning' && i.category !== 'Extra Money (+)')
+      .reduce((s, i) => s + (Number(i.dayWeight) || 1), 0);
+    const filteredDays = (ledger.items || [])
       .filter(i => i.type === 'earning' && i.category !== 'Extra Money (+)')
       .reduce((s, i) => s + (Number(i.dayWeight) || 1), 0);
     return {
       coach: c,
-      ledger,
+      ledger: fullLedger,
       attDays,
+      filteredDays,
       attEarn,
       extraEarn,
       grossEarn: attEarn + extraEarn,
-      paid: ledger.paidFilteredLkr,
-      balance: Math.max(0, (attEarn + extraEarn) - ledger.paidFilteredLkr)
+      filteredCategoryEarn,
+      paid: fullLedger.paidFilteredLkr,
+      balance: Math.max(0, (attEarn + extraEarn) - fullLedger.paidFilteredLkr)
     };
   });
+
+  const sortedEarnedCoaches = [...coachSummaries].sort((a, b) => {
+    const aEarn = earningsCategoryFilter === 'ALL' ? a.grossEarn : a.filteredCategoryEarn;
+    const bEarn = earningsCategoryFilter === 'ALL' ? b.grossEarn : b.filteredCategoryEarn;
+    if (earningsSortOrder === 'low_to_high') {
+      if (aEarn !== bEarn) return aEarn - bEarn;
+      return String(a.coach.name || '').localeCompare(String(b.coach.name || ''));
+    }
+    if (earningsSortOrder === 'days_desc') {
+      if (b.attDays !== a.attDays) return b.attDays - a.attDays;
+      return bEarn - aEarn;
+    }
+    if (earningsSortOrder === 'name_asc') {
+      return String(a.coach.name || '').localeCompare(String(b.coach.name || ''));
+    }
+    // default: high_to_low
+    if (bEarn !== aEarn) return bEarn - aEarn;
+    if (b.attDays !== a.attDays) return b.attDays - a.attDays;
+    return String(a.coach.name || '').localeCompare(String(b.coach.name || ''));
+  });
+
+  const renderCoachEarningsTableHtml = () => `
+    <section id="sc-coaches-earned-section" class="ds-card" style="padding:18px;display:flex;flex-direction:column;gap:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0;font-size:17px;font-weight:700;color:var(--text-primary);">Coaches Earnings Leaderboard &amp; Profile Table</h2>
+          <p class="ds-caption" style="margin:2px 0 0;">All coaches with profile photos &amp; earned money — filter by Month, Category, and sort High to Low.</p>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <select id="sc-earn-month-filter" class="ds-select" style="width:auto;min-width:140px;height:36px;font-size:12.5px;" title="Filter by Month">
+            <option value="ALL" ${selectedMonth === 'ALL' ? 'selected' : ''}>All Months</option>
+            ${monthOptions.map(ym => `<option value="${escapeHtml(ym)}" ${selectedMonth === ym ? 'selected' : ''}>${escapeHtml(formatYmLabel(ym))}</option>`).join('')}
+          </select>
+          <select id="sc-earn-cat-filter" class="ds-select" style="width:auto;min-width:165px;height:36px;font-size:12.5px;" title="Filter by Earning Category">
+            <option value="ALL" ${earningsCategoryFilter === 'ALL' ? 'selected' : ''}>All Earnings</option>
+            <option value="Class Attendance" ${earningsCategoryFilter === 'Class Attendance' ? 'selected' : ''}>Class Attendance (Full Day)</option>
+            <option value="Half Day (50%)" ${earningsCategoryFilter === 'Half Day (50%)' ? 'selected' : ''}>Half Day (50%)</option>
+            <option value="Extra Money (+)" ${earningsCategoryFilter === 'Extra Money (+)' ? 'selected' : ''}>Extra Money (+)</option>
+          </select>
+          <select id="sc-earn-sort-filter" class="ds-select" style="width:auto;min-width:165px;height:36px;font-size:12.5px;" title="Sort Order">
+            <option value="high_to_low" ${earningsSortOrder === 'high_to_low' ? 'selected' : ''}>Earned: High to Low ↓</option>
+            <option value="low_to_high" ${earningsSortOrder === 'low_to_high' ? 'selected' : ''}>Earned: Low to High ↑</option>
+            <option value="days_desc" ${earningsSortOrder === 'days_desc' ? 'selected' : ''}>Days Present: High to Low ↓</option>
+            <option value="name_asc" ${earningsSortOrder === 'name_asc' ? 'selected' : ''}>Coach Name (A–Z)</option>
+          </select>
+        </div>
+      </div>
+
+      ${sortedEarnedCoaches.length === 0 ? `
+        <div class="ds-caption" style="padding:18px;text-align:center;">No coaches found.</div>
+      ` : `
+        <div class="ds-table-wrap" style="overflow-x:auto;">
+          <table class="ds-table" style="width:100%;font-size:13px;">
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th>Coach &amp; Profile</th>
+                <th>Days</th>
+                <th>Attendance Earned</th>
+                <th>Extra Money (+)</th>
+                <th>Total Earned (${selectedMonth === 'ALL' ? 'All Time' : escapeHtml(formatYmLabel(selectedMonth))})</th>
+                <th>Balance Due</th>
+                <th style="text-align:right;">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${sortedEarnedCoaches.map((row, idx) => {
+                const c = row.coach;
+                const photo = c.photoUrl || c.photo || c.avatarDataUrl || '';
+                const initials = String(c.name || 'C').trim().split(/\s+/).map(p => p[0]).slice(0, 2).join('').toUpperCase();
+                const displayAmt = earningsCategoryFilter === 'ALL' ? row.grossEarn : row.filteredCategoryEarn;
+                const rankBadgeBg = idx === 0 && displayAmt > 0 ? 'var(--warning,#f59e0b)' : 'var(--action-bg,#111113)';
+                const rankBadgeFg = idx === 0 && displayAmt > 0 ? '#111113' : 'var(--action-text,#ffffff)';
+                return `
+                  <tr>
+                    <td>
+                      <span style="display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:26px;padding:0 8px;border-radius:9999px;background:${rankBadgeBg};color:${rankBadgeFg};font-weight:800;font-size:12px;">#${idx + 1}</span>
+                    </td>
+                    <td>
+                      <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                        ${photo
+                          ? `<img src="${escapeHtml(photo)}" alt="${escapeHtml(c.name)}" style="width:40px;height:40px;border-radius:9999px;object-fit:cover;border:1.5px solid var(--border);flex-shrink:0;" />`
+                          : `<div style="width:40px;height:40px;border-radius:9999px;background:var(--action-bg);color:var(--action-text);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;flex-shrink:0;">${escapeHtml(initials)}</div>`
+                        }
+                        <div style="min-width:0;">
+                          <div style="font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.name)}</div>
+                          <div class="ds-caption">${escapeHtml(c.post || 'Coach')} · ${escapeHtml(c.branchName || 'Academy')}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td class="ds-num"><strong>${earningsCategoryFilter === 'Extra Money (+)' ? '—' : `${row.attDays}d`}</strong></td>
+                    <td class="ds-num">${escapeHtml(formatCurrency(row.attEarn, currency))}</td>
+                    <td class="ds-num" style="color:var(--warning,#8a5a00);font-weight:700;">${row.extraEarn > 0 ? `+ ${escapeHtml(formatCurrency(row.extraEarn, currency))}` : '—'}</td>
+                    <td class="ds-num" style="font-weight:800;font-size:14px;color:var(--info,#2456c9);">${escapeHtml(formatCurrency(displayAmt, currency))}</td>
+                    <td class="ds-num" style="font-weight:700;color:${row.balance > 0 ? 'var(--danger,#c02b22)' : 'var(--success,#137a48)'};">${escapeHtml(formatCurrency(row.balance, currency))}</td>
+                    <td style="text-align:right;white-space:nowrap;">
+                      <div style="display:inline-flex;gap:6px;">
+                        <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-coach-plus-extra-btn" data-coach-id="${escapeHtml(c.id)}" data-branch-id="${escapeHtml(c.branchId || '')}" title="Add Extra Money (+)">${Icon('plus', { size: 13 })}<span>Extra</span></button>
+                        <button type="button" class="ds-btn ds-btn-primary ds-btn-sm sc-open-coach-prof-btn" data-coach-id="${escapeHtml(c.id)}" title="Open Coach Profile">${Icon('user', { size: 13 })}<span>Profile</span></button>
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      `}
+    </section>
+  `;
 
   const totalAttEarn = coachSummaries.reduce((s, x) => s + x.attEarn, 0);
   const totalExtraEarn = coachSummaries.reduce((s, x) => s + x.extraEarn, 0);
@@ -232,6 +356,7 @@ export function renderSalaryCalculatorView(container, store) {
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
           <div class="ui-seg" role="tablist">
             <button type="button" class="ui-seg-btn ${activeCalcTab === 'branches' ? 'is-active' : ''}" data-sc-tab="branches">All Branches Salary Table (${branches.length})</button>
+            <button type="button" class="ui-seg-btn ${activeCalcTab === 'earnings' ? 'is-active' : ''}" data-sc-tab="earnings">Coach Earnings Ranking (${coaches.length})</button>
             <button type="button" class="ui-seg-btn ${activeCalcTab === 'calculation' ? 'is-active' : ''}" data-sc-tab="calculation">Monthly Coach Calculation (${coaches.length})</button>
             <button type="button" class="ui-seg-btn ${activeCalcTab === 'ledger' ? 'is-active' : ''}" data-sc-tab="ledger">Extra Money &amp; Payouts (${extraEntries.length + payoutEntries.length})</button>
           </div>
@@ -383,6 +508,8 @@ export function renderSalaryCalculatorView(container, store) {
             `}
           </section>
         ` : ''}
+
+        ${(activeCalcTab === 'branches' || activeCalcTab === 'earnings') ? renderCoachEarningsTableHtml() : ''}
 
         ${activeCalcTab === 'calculation' ? `
           <section class="ds-card" style="padding:18px;display:flex;flex-direction:column;gap:14px;">
@@ -559,6 +686,26 @@ export function renderSalaryCalculatorView(container, store) {
   container.querySelector('#sc-month-select')?.addEventListener('change', (e) => {
     selectedMonth = e.target.value || curMonth;
     renderSalaryCalculatorView(container, store);
+  });
+  container.querySelector('#sc-earn-month-filter')?.addEventListener('change', (e) => {
+    selectedMonth = e.target.value || curMonth;
+    renderSalaryCalculatorView(container, store);
+  });
+  container.querySelector('#sc-earn-cat-filter')?.addEventListener('change', (e) => {
+    earningsCategoryFilter = e.target.value || 'ALL';
+    renderSalaryCalculatorView(container, store);
+  });
+  container.querySelector('#sc-earn-sort-filter')?.addEventListener('change', (e) => {
+    earningsSortOrder = e.target.value || 'high_to_low';
+    renderSalaryCalculatorView(container, store);
+  });
+  container.querySelectorAll('.sc-open-coach-prof-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const cid = btn.dataset.coachId || '';
+      if (cid && typeof window.switchTab === 'function') {
+        window.switchTab('branches_coaches', { subTab: 'coaches', coachId: cid });
+      }
+    });
   });
   container.querySelector('#sc-apply-existing')?.addEventListener('change', (e) => {
     applyRateToExisting = Boolean(e.target.checked);
