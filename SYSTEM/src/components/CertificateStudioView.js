@@ -292,7 +292,7 @@ export function renderCertificateStudioView(container, store) {
                     font-family:${holder.font};
                     font-weight:${holder.bold ? '800' : '600'};
                     font-style:${holder.italic ? 'italic' : 'normal'};
-                    color:${holder.color};
+                    color:${holder.color} !important;
                     white-space:nowrap;
                     line-height:1.15;
                   " data-size-pct="${holder.sizePct}">
@@ -480,7 +480,16 @@ export function renderCertificateStudioView(container, store) {
     container.querySelector('#cs-h-font')?.addEventListener('change', (e) => { activeH.font = e.target.value; render(); });
     container.querySelector('#cs-h-size')?.addEventListener('input', (e) => { activeH.sizePct = Number(e.target.value); updateOverlayFontSizes(); });
     container.querySelector('#cs-h-size')?.addEventListener('change', (e) => { activeH.sizePct = Number(e.target.value); render(); });
-    container.querySelector('#cs-h-color')?.addEventListener('input', (e) => { activeH.color = e.target.value; render(); });
+    container.querySelector('#cs-h-color')?.addEventListener('input', (e) => {
+      activeH.color = e.target.value;
+      const box = container.querySelector(`.cs-drag-box[data-drag-key="${activeHolderKey}"]`);
+      if (box) box.style.setProperty('color', activeH.color, 'important');
+    });
+    container.querySelector('#cs-h-color')?.addEventListener('change', (e) => {
+      activeH.color = e.target.value;
+      const box = container.querySelector(`.cs-drag-box[data-drag-key="${activeHolderKey}"]`);
+      if (box) box.style.setProperty('color', activeH.color, 'important');
+    });
     container.querySelector('#cs-h-bold')?.addEventListener('click', () => { activeH.bold = !activeH.bold; render(); });
     container.querySelector('#cs-h-upper')?.addEventListener('click', () => { activeH.uppercase = !activeH.uppercase; render(); });
     container.querySelector('#cs-h-toggle')?.addEventListener('click', () => { activeH.enabled = !activeH.enabled; render(); });

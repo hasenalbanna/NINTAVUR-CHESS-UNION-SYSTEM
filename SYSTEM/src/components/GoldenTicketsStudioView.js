@@ -285,7 +285,7 @@ export function renderGoldenTicketsStudioView(container, store, switchTab = null
                           font-family:${holder.font};
                           font-weight:${holder.bold ? '800' : '600'};
                           font-style:${holder.italic ? 'italic' : 'normal'};
-                          color:${holder.color};
+                          color:${holder.color} !important;
                           white-space:nowrap;
                           line-height:1.15;
                         ">
@@ -594,7 +594,16 @@ export function renderGoldenTicketsStudioView(container, store, switchTab = null
     container.querySelector('#gt-h-font')?.addEventListener('change', (e) => { activeH.font = e.target.value; render(); });
     container.querySelector('#gt-h-size')?.addEventListener('input', (e) => { activeH.sizePct = Number(e.target.value); updateOverlayFontSizes(); });
     container.querySelector('#gt-h-size')?.addEventListener('change', (e) => { activeH.sizePct = Number(e.target.value); render(); });
-    container.querySelector('#gt-h-color')?.addEventListener('input', (e) => { activeH.color = e.target.value; render(); });
+    container.querySelector('#gt-h-color')?.addEventListener('input', (e) => {
+      activeH.color = e.target.value;
+      const box = container.querySelector(`.gt-drag-box[data-drag-key="${activeHolderKey}"]`);
+      if (box) box.style.setProperty('color', activeH.color, 'important');
+    });
+    container.querySelector('#gt-h-color')?.addEventListener('change', (e) => {
+      activeH.color = e.target.value;
+      const box = container.querySelector(`.gt-drag-box[data-drag-key="${activeHolderKey}"]`);
+      if (box) box.style.setProperty('color', activeH.color, 'important');
+    });
     container.querySelector('#gt-h-bold')?.addEventListener('click', () => { activeH.bold = !activeH.bold; render(); });
     container.querySelector('#gt-h-upper')?.addEventListener('click', () => { activeH.uppercase = !activeH.uppercase; render(); });
     container.querySelector('#gt-h-toggle')?.addEventListener('click', () => { activeH.enabled = !activeH.enabled; render(); });
