@@ -9,10 +9,10 @@ import { escapeHtml, showToast } from '../utils/helpers.js';
 import { Icon } from '../utils/uiSystem.js';
 
 const FONT_FAMILIES = [
-  { label: 'Classic Serif (Georgia)', value: 'Georgia, "Times New Roman", serif' },
-  { label: 'Royal Display (Palatino)', value: '"Palatino Linotype", "Book Antiqua", serif' },
+  { label: 'Classic Serif (Georgia)', value: "Georgia, 'Times New Roman', serif" },
+  { label: 'Royal Display (Palatino)', value: "'Palatino Linotype', 'Book Antiqua', serif" },
   { label: 'Modern Clean (Inter)', value: 'Inter, system-ui, sans-serif' },
-  { label: 'Elegant Script (Cursive)', value: '"Brush Script MT", "Segoe Script", cursive' }
+  { label: 'Elegant Script (Cursive)', value: "'Brush Script MT', 'Segoe Script', cursive" }
 ];
 
 function createDefaultTemplateDataUrl() {

@@ -11,10 +11,10 @@ export const DEFAULT_GOLDEN_TICKET_TEMPLATE = '/assets/golden_ticket_2026.png';
 const NCU_SHOP_WHATSAPP_NUMBER = '94761123832';
 
 export const TICKET_FONT_FAMILIES = [
-  { label: 'Classic Serif (Georgia)', value: 'Georgia, "Times New Roman", serif' },
-  { label: 'Royal Display (Palatino)', value: '"Palatino Linotype", "Book Antiqua", serif' },
-  { label: 'Modern Clean (Inter Tight)', value: '"Inter Tight Variable", Inter, system-ui, sans-serif' },
-  { label: 'Elegant Script (Cursive)', value: '"Brush Script MT", "Segoe Script", cursive' }
+  { label: 'Classic Serif (Georgia)', value: "Georgia, 'Times New Roman', serif" },
+  { label: 'Royal Display (Palatino)', value: "'Palatino Linotype', 'Book Antiqua', serif" },
+  { label: 'Modern Clean (Inter Tight)', value: "'Inter Tight Variable', Inter, system-ui, sans-serif" },
+  { label: 'Elegant Script (Cursive)', value: "'Brush Script MT', 'Segoe Script', cursive" }
 ];
 
 export function createDefaultTicketHolders() {
