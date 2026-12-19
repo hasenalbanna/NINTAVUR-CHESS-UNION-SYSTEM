@@ -5,6 +5,7 @@
 // ==========================================================================
 import { escapeHtml, formatCurrency, formatSimpleDate, showToast } from '../utils/helpers.js';
 import { Icon, renderEmptyState, renderPageHeader } from '../utils/uiSystem.js';
+import { compressProfilePhotoFile, openPayoutProofLightbox } from '../utils/profileSelfService.js';
 import { formatYmLabel } from '../utils/academyMetrics.js';
 import { coachMatchesRecord } from '../utils/coachAnalyzer.js';
 import {
@@ -86,6 +87,7 @@ export function renderSalaryCalculatorView(container, store) {
   const coaches = (Array.isArray(store.coaches) ? store.coaches : []).filter(c => c && c.name);
   const coachLogs = Array.isArray(store.coachAttendanceLogs) ? store.coachAttendanceLogs : [];
   const coachPayments = Array.isArray(store.coachPayments) ? store.coachPayments : [];
+  const ncuFundDonations = Array.isArray(store.ncuFundDonations) ? store.ncuFundDonations : [];
   const curMonth = new Date().toISOString().slice(0, 7);
 
   if (!extraDraftCoachId && coaches.length > 0) extraDraftCoachId = String(coaches[0].id);
@@ -108,8 +110,8 @@ export function renderSalaryCalculatorView(container, store) {
     const ledger = computeCoachWalletLedger(c, branches, coachLogs, coachPayments, {
       month: selectedMonth,
       category: earningsCategoryFilter
-    });
-    const fullLedger = computeCoachWalletLedger(c, branches, coachLogs, coachPayments, { month: selectedMonth });
+    }, ncuFundDonations);
+    const fullLedger = computeCoachWalletLedger(c, branches, coachLogs, coachPayments, { month: selectedMonth }, ncuFundDonations);
     const attEarn = (fullLedger.items || [])
       .filter(i => i.type === 'earning' && i.category !== 'Extra Money (+)')
       .reduce((s, i) => s + (Number(i.amount) || 0), 0);
@@ -117,6 +119,7 @@ export function renderSalaryCalculatorView(container, store) {
       .filter(i => i.type === 'earning' && i.category === 'Extra Money (+)')
       .reduce((s, i) => s + (Number(i.amount) || 0), 0);
     const deductAmt = Number(fullLedger.deductedFilteredLkr) || 0;
+    const donatedAmt = Number(fullLedger.donatedFilteredLkr) || 0;
     const netEarn = Math.max(0, (attEarn + extraEarn) - deductAmt);
     const filteredCategoryEarn = (ledger.items || [])
       .filter(i => i.type === 'earning' || i.type === 'deduction')
@@ -135,10 +138,11 @@ export function renderSalaryCalculatorView(container, store) {
       attEarn,
       extraEarn,
       deductAmt,
+      donatedAmt,
       grossEarn: netEarn,
       filteredCategoryEarn,
       paid: fullLedger.paidFilteredLkr,
-      balance: Math.max(0, netEarn - fullLedger.paidFilteredLkr)
+      balance: Math.max(0, netEarn - fullLedger.paidFilteredLkr - donatedAmt)
     };
   });
 
@@ -243,8 +247,9 @@ export function renderSalaryCalculatorView(container, store) {
                     <td class="ds-num" style="font-weight:800;font-size:13.5px;color:${earningsCategoryFilter.includes('Deduct') || earningsCategoryFilter.includes('Take Back') ? 'var(--danger,#c02b22)' : 'var(--info,#2456c9)'};">${escapeHtml(formatCurrency(displayAmt, currency))}</td>
                     <td class="ds-num" style="font-weight:700;color:${row.balance > 0 ? 'var(--danger,#c02b22)' : 'var(--success,#137a48)'};">
                       <div>${escapeHtml(formatCurrency(row.balance, currency))}</div>
+                      ${row.donatedAmt > 0 ? `<div class="ds-caption ds-num" style="font-weight:600;color:var(--info,#2456c9);font-size:11px;">NCU Fund: −${escapeHtml(formatCurrency(row.donatedAmt, currency))}</div>` : ''}
                       ${row.paid > 0 && row.balance > 0 ? `<div class="ds-caption ds-num" style="font-weight:600;color:var(--success,#137a48);font-size:11px;">Paid: ${escapeHtml(formatCurrency(row.paid, currency))}</div>` : ''}
-                      ${row.balance <= 0 && row.paid > 0 ? `<div class="ds-caption" style="font-weight:700;color:var(--success,#137a48);font-size:11px;">✓ Paid</div>` : ''}
+                      ${row.balance <= 0 && (row.paid > 0 || row.donatedAmt > 0) ? `<div class="ds-caption" style="font-weight:700;color:var(--success,#137a48);font-size:11px;">✓ ${row.paid > 0 ? 'Paid' : 'Donated'}</div>` : ''}
                     </td>
                     <td style="text-align:right;white-space:nowrap;">
                       <div style="display:inline-flex;gap:5px;align-items:center;justify-content:flex-end;">
@@ -550,7 +555,7 @@ export function renderSalaryCalculatorView(container, store) {
                                       const brDraftMap = draftCoachRatesByBranch.get(draftKey);
                                       const shownOverrideVal = (brDraftMap && brDraftMap.has(cid)) ? brDraftMap.get(cid) : customVal;
                                       const effectiveRate = getCoachDailyRateForBranch(br, co, selectedRateMonth);
-                                      const moLed = computeCoachWalletLedger(co, branches, coachLogs, coachPayments, { month: selectedRateMonth, branchId: brId });
+                                      const moLed = computeCoachWalletLedger(co, branches, coachLogs, coachPayments, { month: selectedRateMonth, branchId: brId }, ncuFundDonations);
                                       const brPresentDays = (moLed.items || [])
                                         .filter(x => x.type === 'earning' && x.category !== 'Extra Money (+)')
                                         .reduce((s, x) => s + (Number(x.dayWeight) || 1), 0);
@@ -691,8 +696,11 @@ export function renderSalaryCalculatorView(container, store) {
                           <td>${escapeHtml(p.branchName || 'Common')}</td>
                           <td>${escapeHtml(p.reason || p.note || '—')}</td>
                           <td class="ds-num" style="text-align:right;font-weight:700;color:${isExtra ? 'var(--warning,#8a5a00)' : (isDeduct ? 'var(--danger,#c02b22)' : 'var(--success,#137a48)')};">${isExtra ? '+ ' : (isDeduct ? '− ' : '')}${escapeHtml(formatCurrency(p.amount, currency))}</td>
-                          <td style="text-align:right;">
-                            <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-del-pay-btn" data-pay-id="${escapeHtml(p.id)}" style="color:var(--danger,#c02b22);">Delete</button>
+                          <td style="text-align:right;white-space:nowrap;">
+                            <div style="display:inline-flex;gap:6px;align-items:center;">
+                              ${p.proofImage ? `<button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-view-proof-btn" data-proof="${escapeHtml(p.proofImage)}" data-title="${escapeHtml(p.coachName || 'Salary Payout')} · ${escapeHtml(formatCurrency(p.amount, currency))}">${Icon('image', { size: 12 })}<span>Proof</span></button>` : ''}
+                              <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-del-pay-btn" data-pay-id="${escapeHtml(p.id)}" style="color:var(--danger,#c02b22);">Delete</button>
+                            </div>
                           </td>
                         </tr>
                       `;
@@ -1130,6 +1138,13 @@ export function renderSalaryCalculatorView(container, store) {
             <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Note</label>
             <input id="sc-pay-note" type="text" class="ds-input" placeholder="e.g. Monthly Salary Payout (${escapeHtml(formatYmLabel(mKey))})" />
           </div>
+          <div>
+            <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Payment Proof / Transfer Slip Image (Optional)</label>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <input id="sc-pay-proof-inp" type="file" accept="image/*" class="ds-input" style="flex:1;min-width:180px;padding:6px 10px;height:auto;" />
+              <div id="sc-pay-proof-prev" style="display:none;align-items:center;gap:6px;"></div>
+            </div>
+          </div>
           <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:8px;border-top:1px solid var(--border);">
             <button type="button" id="sc-pay-cancel" class="ds-btn ds-btn-secondary ds-btn-sm">Cancel</button>
             <button type="button" id="sc-pay-save" class="ds-btn ds-btn-primary ds-btn-sm">${Icon('check', { size: 13 })}<span>${due > 0 ? 'Confirm & Mark Paid' : 'Save Payout'}</span></button>
@@ -1137,6 +1152,28 @@ export function renderSalaryCalculatorView(container, store) {
         </div>
       `;
       document.body.appendChild(modal);
+      let draftProofImage = '';
+      modal.querySelector('#sc-pay-proof-inp')?.addEventListener('change', async (ev) => {
+        const f = ev.target.files?.[0];
+        if (!f) return;
+        try {
+          draftProofImage = await compressProfilePhotoFile(f, 720, 0.82);
+          const prev = modal.querySelector('#sc-pay-proof-prev');
+          if (prev) {
+            prev.style.display = 'flex';
+            prev.innerHTML = `<img src="${escapeHtml(draftProofImage)}" alt="Proof" style="width:40px;height:40px;border-radius:8px;object-fit:cover;border:1px solid var(--border);" /><button type="button" id="sc-pay-proof-rm" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:28px;padding:0 8px;">Remove</button>`;
+            prev.querySelector('#sc-pay-proof-rm')?.addEventListener('click', () => {
+              draftProofImage = '';
+              prev.style.display = 'none';
+              prev.innerHTML = '';
+              const inp = modal.querySelector('#sc-pay-proof-inp');
+              if (inp) inp.value = '';
+            });
+          }
+        } catch (err) {
+          showToast(err?.message || 'Could not attach proof image.', 'error');
+        }
+      });
       const closeM = () => modal.remove();
       modal.querySelector('#sc-pay-close').onclick = closeM;
       modal.querySelector('#sc-pay-cancel').onclick = closeM;
@@ -1164,7 +1201,8 @@ export function renderSalaryCalculatorView(container, store) {
           month: mKey,
           method,
           department: selDept,
-          note
+          note,
+          proofImage: draftProofImage
         });
         if (!created) {
           if (saveBtn) saveBtn.disabled = false;
@@ -1182,7 +1220,12 @@ export function renderSalaryCalculatorView(container, store) {
     });
   });
 
-  // Delete entry in Ledger tab
+  // Proof Image viewer + Delete entry in Ledger tab
+  container.querySelectorAll('.sc-view-proof-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      openPayoutProofLightbox(btn.dataset.proof || '', btn.dataset.title || 'Salary Payout Proof');
+    });
+  });
   container.querySelectorAll('.sc-del-pay-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
       const pid = btn.dataset.payId || '';

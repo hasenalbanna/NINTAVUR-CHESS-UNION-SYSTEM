@@ -105,6 +105,16 @@ export const NAV_GROUPS = [
         tooltip: 'Branch Default Coach Salaries, Position Overrides, Extra Money & Payroll'
       },
       {
+        id: 'ncu_funds',
+        label: 'NCU Funds',
+        icon: 'heart',
+        tooltip: 'NCU Donation Vault & Coach Salary Contributions',
+        getBadge: (store) => {
+          const cnt = (store?.ncuFundDonations || []).length;
+          return cnt > 0 ? { count: cnt, type: 'success', title: `${cnt} NCU Fund Contributions` } : null;
+        }
+      },
+      {
         id: 'feedback_chat',
         label: 'Feedback & Chat',
         tooltip: 'Student & Coach Feedback, Suggestions & Live Admin Chat',
@@ -432,6 +442,12 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
                 icon: 'crown',
                 tooltip: 'View your Coach Profile, scheduled classes & student roster'
               },
+              {
+                id: 'ncu_funds',
+                label: 'NCU Funds',
+                icon: 'heart',
+                tooltip: 'NCU Donation Vault — contribute before 10th of next month'
+              },
               palaceNavItem,
               historyNavItem,
               coachesNavItem,
@@ -451,6 +467,12 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
                   label: 'My Profile',
                   icon: 'crown',
                   tooltip: 'View & edit your Coach Profile, attendance & photo'
+                },
+                {
+                  id: 'ncu_funds',
+                  label: 'NCU Funds',
+                  icon: 'heart',
+                  tooltip: 'NCU Donation Vault — contribute before 10th of next month'
                 },
                 {
                   id: 'branches_coaches',

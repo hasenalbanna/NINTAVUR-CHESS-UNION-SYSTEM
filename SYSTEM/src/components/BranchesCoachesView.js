@@ -5,7 +5,7 @@ import { store } from '../store/state.js';
 import { showToast, escapeHtml } from '../utils/helpers.js';
 import { sendWhatsAppToStudent, sendSmsToStudent } from '../utils/chessAcademyEngine.js';
 import { Icon, renderPageHeader, bindSafeBackdropClose, resizeImageFileToDataUrl } from '../utils/uiSystem.js';
-import { renderAdminNameRequestsBannerHtml, bindAdminNameRequestsHandlers, openProfilePhotoCropModal } from '../utils/profileSelfService.js';
+import { renderAdminNameRequestsBannerHtml, bindAdminNameRequestsHandlers, openProfilePhotoCropModal, compressProfilePhotoFile } from '../utils/profileSelfService.js';
 import {
   COACH_SECTION_STYLES,
   renderCoachLuxuryCardHtml,
@@ -1241,8 +1241,9 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;">
                   ${branchCoaches.map(c => {
                     const dailyRate = getCoachDailyRateForBranch(activeBranch, c);
-                    const moLedger = computeCoachWalletLedger(c, branches, allCoachLogsList, coachPays, { month: curMonth, branchId: activeBranch?.id });
-                    const allLedger = computeCoachWalletLedger(c, branches, allCoachLogsList, coachPays, {});
+                    const ncuDonations = Array.isArray(store.ncuFundDonations) ? store.ncuFundDonations : [];
+                    const moLedger = computeCoachWalletLedger(c, branches, allCoachLogsList, coachPays, { month: curMonth, branchId: activeBranch?.id }, ncuDonations);
+                    const allLedger = computeCoachWalletLedger(c, branches, allCoachLogsList, coachPays, {}, ncuDonations);
                     const paidThisMonth = coachPays.filter(p => p.coachId === c.id && p.month === curMonth);
                     return `
                       <div style="padding:12px 14px;border:1px solid var(--ds-border);border-radius:12px;background:var(--ds-surface-2);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -2037,7 +2038,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           ` : ''}
 
           ${profileCoach
-            ? renderCoachProfileViewHtml(profileCoach, branches, students, coachLogs, selectedDate, classSchedules, selectedCoachProfileScheduleId, { canEditCoaches: !isBranchAdminUser, canViewAs: !isBranchAdminUser, attendanceSessions: sessions })
+            ? renderCoachProfileViewHtml(profileCoach, branches, students, coachLogs, selectedDate, classSchedules, selectedCoachProfileScheduleId, { canEditCoaches: !isBranchAdminUser, canViewAs: !isBranchAdminUser, attendanceSessions: sessions, ncuFundDonations: store.ncuFundDonations || [] })
             : `
               <!-- Luxury Portrait Coaches Directory Grid -->
               <div class="ncu-coa-grid">
@@ -3682,6 +3683,13 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                 <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Note</label>
                 <input id="cpay-note" type="text" class="ds-input" placeholder="e.g. Monthly coaching salary payout" />
               </div>
+              <div>
+                <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Payment Proof / Transfer Slip Image (Optional)</label>
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                  <input id="cpay-proof-inp" type="file" accept="image/*" class="ds-input" style="flex:1;min-width:180px;padding:6px 10px;height:auto;" />
+                  <div id="cpay-proof-prev" style="display:none;align-items:center;gap:6px;"></div>
+                </div>
+              </div>
             </div>
             <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;padding-top:10px;border-top:1px solid var(--ds-border);">
               <button type="button" id="cpay-cancel" class="ds-btn ds-btn-secondary ds-btn-sm">Cancel</button>
@@ -3690,6 +3698,28 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           </div>
         `;
         document.body.appendChild(modal);
+        let branchProofImage = '';
+        modal.querySelector('#cpay-proof-inp')?.addEventListener('change', async (ev) => {
+          const f = ev.target.files?.[0];
+          if (!f) return;
+          try {
+            branchProofImage = await compressProfilePhotoFile(f, 720, 0.82);
+            const prev = modal.querySelector('#cpay-proof-prev');
+            if (prev) {
+              prev.style.display = 'flex';
+              prev.innerHTML = `<img src="${escapeHtml(branchProofImage)}" alt="Proof" style="width:40px;height:40px;border-radius:8px;object-fit:cover;border:1px solid var(--ds-border);" /><button type="button" id="cpay-proof-rm" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:28px;padding:0 8px;">Remove</button>`;
+              prev.querySelector('#cpay-proof-rm')?.addEventListener('click', () => {
+                branchProofImage = '';
+                prev.style.display = 'none';
+                prev.innerHTML = '';
+                const inp = modal.querySelector('#cpay-proof-inp');
+                if (inp) inp.value = '';
+              });
+            }
+          } catch (err) {
+            showToast(err?.message || 'Could not attach proof image.', 'error');
+          }
+        });
         const closePay = () => modal.remove();
         modal.querySelector('#cpay-close').onclick = closePay;
         modal.querySelector('#cpay-cancel').onclick = closePay;
@@ -3712,7 +3742,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             method,
             date: `${dateVal}T12:00:00`,
             department,
-            note
+            note,
+            proofImage: branchProofImage
           });
           if (!res) {
             if (saveBtn) saveBtn.disabled = false;

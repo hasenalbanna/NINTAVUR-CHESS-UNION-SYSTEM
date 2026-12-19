@@ -593,12 +593,19 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
               ${Number(coach.fideRating) > 0 ? `<span class="ncu-coa-lux-star">&#9733; FIDE ${Number(coach.fideRating)}</span>` : ''}
               <span style="padding:3px 10px;border-radius:9999px;background:var(--surface-raised,#f2f3f5);border:1px solid var(--border,#d0d2d7);color:var(--text-secondary,#4f515a);font-size:12px;font-weight:600;">Tower Floor ${floorNum}</span>
             </div>
-            ${(coach.isContentCreator || (Array.isArray(coach.internationalCountries) && coach.internationalCountries.length > 0)) ? `
+            ${(() => {
+              const donList = Array.isArray(options.ncuFundDonations) ? options.ncuFundDonations : [];
+              const donatedTotal = donList
+                .filter(d => d && coachMatchesRecord(d, coach))
+                .reduce((s, d) => s + (Math.max(0, Number(d.amount) || 0)), 0);
+              return (coach.isContentCreator || (Array.isArray(coach.internationalCountries) && coach.internationalCountries.length > 0) || donatedTotal > 0) ? `
               <div style="margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
                 ${renderChessCreatorBadgeHtml(coach, { compact: false })}
                 ${renderInternationalFlagsBadgeHtml(coach.internationalCountries, { compact: false })}
+                ${donatedTotal > 0 ? `<span class="ds-badge success" style="font-size:11.5px;">♥ Donated to NCU Funds: Rs. ${donatedTotal.toLocaleString()}</span>` : ''}
               </div>
-            ` : ''}
+              ` : '';
+            })()}
           </div>
 
           <div class="ncu-coa-prof-hero-fields" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px;padding-top:12px;border-top:1px solid var(--border,#d0d2d7);font-size:13px;">

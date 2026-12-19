@@ -492,6 +492,19 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
           </div>
         </div>
 
+        ${(() => {
+          const donList = Array.isArray(store.ncuFundDonations) ? store.ncuFundDonations : [];
+          const donatedTotal = donList
+            .filter(d => d && coachMatchesRecord(d, c))
+            .reduce((s, d) => s + (Math.max(0, Number(d.amount) || 0)), 0);
+          return donatedTotal > 0 ? `
+            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:4px;">
+              <span style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:9999px;background:rgba(19,122,72,0.12);border:1px solid rgba(19,122,72,0.35);color:var(--success,#137a48);font-size:12.5px;font-weight:700;">
+                ♥ NCU Fund Contributor · Donated Rs. ${donatedTotal.toLocaleString()}
+              </span>
+            </div>
+          ` : '';
+        })()}
         ${(c.isContentCreator || internationalCountries.length) ? `
           <div class="ncu-fp-item-card">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">

@@ -855,6 +855,38 @@ export function openPortalEditProfileModal({ type = 'student', record, store, on
   });
 }
 
+export function openPayoutProofLightbox(proofUrl, title = 'Salary Payout Proof') {
+  if (!proofUrl) return;
+  document.getElementById('ncu-proof-lightbox')?.remove();
+  const backdrop = document.createElement('div');
+  backdrop.id = 'ncu-proof-lightbox';
+  backdrop.className = 'NCU-modal-backdrop';
+  backdrop.style.cssText = 'position:fixed;inset:0;z-index:999999;background:rgba(2,6,23,0.84);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;';
+  backdrop.innerHTML = `
+    <div class="ds-card" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}" style="max-width:680px;width:100%;padding:18px;display:flex;flex-direction:column;gap:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+        <div>
+          <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);">${escapeHtml(title)}</h3>
+          <p class="ds-caption" style="margin:2px 0 0;">Verified transfer slip / receipt attached by Admin</p>
+        </div>
+        <button type="button" id="ncu-proof-close" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('x', { size: 14 })}</button>
+      </div>
+      <div style="border-radius:12px;overflow:hidden;border:1px solid var(--ds-border);background:#0b0f17;display:flex;align-items:center;justify-content:center;max-height:70vh;">
+        <img src="${escapeHtml(proofUrl)}" alt="${escapeHtml(title)}" style="max-width:100%;max-height:68vh;object-fit:contain;" />
+      </div>
+    </div>
+  `;
+  document.body.appendChild(backdrop);
+  const close = () => {
+    document.removeEventListener('keydown', onEsc);
+    backdrop.remove();
+  };
+  const onEsc = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onEsc);
+  bindSafeBackdropClose(backdrop, close);
+  backdrop.querySelector('#ncu-proof-close')?.addEventListener('click', close);
+}
+
 /**
  * Shared Admin Banner & Handler to Review Pending Name Change Requests
  * Used in Students Directory, Branches & Coaches, and Notification Bell.

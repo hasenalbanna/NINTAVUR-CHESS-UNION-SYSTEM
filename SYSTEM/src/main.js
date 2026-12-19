@@ -150,6 +150,7 @@ const VIEW_LOADERS = {
   branches_coaches: () => import('./components/BranchesCoachesView.js'),
   coaches_hub: () => import('./components/CoachesManagementView.js'),
   salary_calculator: () => import('./components/SalaryCalculatorView.js'),
+  ncu_funds: () => import('./components/NcuFundsView.js'),
   tournaments: () => import('./components/TournamentsView.js'),
   add_purchase: () => import('./components/AddPurchaseView.js'),
   inventory: () => import('./components/InventoryView.js'),
@@ -236,6 +237,7 @@ const VALID_TABS = [
   'branches_coaches',
   'coaches_hub',
   'salary_calculator',
+  'ncu_funds',
   'tournaments',
   'add_purchase',
   'inventory',
@@ -270,6 +272,7 @@ const PAGE_LABELS = {
   branches_coaches: 'Branches & Coaches',
   coaches_hub: 'Coaches & Profile Requests',
   salary_calculator: 'Salary Calculator',
+  ncu_funds: 'NCU Funds',
   tournaments: 'Tournaments & Pairings',
   customers: 'Students Directory',
   shop_pos: 'Fee Billing & POS',
@@ -315,6 +318,9 @@ const TAB_ALIASES = {
   'salary': 'salary_calculator',
   'payroll': 'salary_calculator',
   'coach_salary': 'salary_calculator',
+  'funds': 'ncu_funds',
+  'ncu_fund': 'ncu_funds',
+  'donations': 'ncu_funds',
   'coaches': 'ncu_coaches',
   'faculty': 'ncu_coaches',
   'shopping': 'ncu_shopping',
@@ -1102,6 +1108,10 @@ function renderActiveView() {
 
     case 'salary_calculator':
       runViewMod('salary_calculator', m => m.renderSalaryCalculatorView(viewportContainer, store));
+      break;
+
+    case 'ncu_funds':
+      runViewMod('ncu_funds', m => m.renderNcuFundsView(viewportContainer, store, switchTab));
       break;
 
     case 'my_coach_view':

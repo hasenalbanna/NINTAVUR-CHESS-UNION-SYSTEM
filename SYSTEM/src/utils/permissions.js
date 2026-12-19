@@ -19,6 +19,7 @@ export const ALL_SYSTEM_PAGES = [
   { id: 'branches_coaches', label: 'Branches, Coaches & Tables' },
   { id: 'coaches_hub', label: 'Coaches & Profile Requests' },
   { id: 'salary_calculator', label: 'Salary Calculator & Payroll' },
+  { id: 'ncu_funds', label: 'NCU Funds (Coach Contributions & Vault)' },
   { id: 'tournaments', label: 'Tournaments & Pairings' },
   { id: 'customers', label: 'Students & FIDE CRM' },
   { id: 'quotations', label: 'Quotations & Estimates' },
@@ -175,8 +176,8 @@ export function getAllowedPages(user) {
   if (isAdminRole(user)) {
     if (user.explicitPermissions === true && Array.isArray(user.allowedPages)) {
       const legacyAllCount = user.allowedPages.length;
-      if (legacyAllCount >= 17 && (!user.allowedPages.includes('feedback_chat') || !user.allowedPages.includes('activity_monitor') || !user.allowedPages.includes('coaches_hub'))) {
-        return [...new Set([...user.allowedPages, 'ncu_shopping', 'feedback_chat', 'activity_monitor', 'coaches_hub'])];
+      if (legacyAllCount >= 17 && (!user.allowedPages.includes('feedback_chat') || !user.allowedPages.includes('activity_monitor') || !user.allowedPages.includes('coaches_hub') || !user.allowedPages.includes('ncu_funds'))) {
+        return [...new Set([...user.allowedPages, 'ncu_shopping', 'feedback_chat', 'activity_monitor', 'coaches_hub', 'ncu_funds'])];
       }
       return user.allowedPages;
     }
@@ -186,13 +187,13 @@ export function getAllowedPages(user) {
     return ['student_portal', 'palace_3d', 'ncu_history', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];
   }
   if (isCoachRole(user)) {
-    return ['coach_portal', 'palace_3d', 'ncu_history', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];
+    return ['coach_portal', 'ncu_funds', 'palace_3d', 'ncu_history', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];
   }
   if (isGuestRole(user)) {
     return ['public_explore', 'ncu_history', 'ncu_shopping'];
   }
   if (isBranchAdminRole(user)) {
-    return ['coach_portal', 'palace_3d', 'ncu_history', 'branches_coaches', 'customers', 'tournaments', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];
+    return ['coach_portal', 'ncu_funds', 'palace_3d', 'ncu_history', 'branches_coaches', 'customers', 'tournaments', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];
   }
   const r = String(user.role || '').toLowerCase().trim();
   if (Array.isArray(user.allowedPages) && (user.allowedPages.length > 0 || user.explicitPermissions || r === 'custom')) {

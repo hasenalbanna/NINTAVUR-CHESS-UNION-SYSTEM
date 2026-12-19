@@ -20,6 +20,7 @@ const ALLOWED_COLLECTIONS = new Set([
   'coachAttendanceLogs',
   'classSchedules',
   'coachPayments',
+  'ncuFundDonations',
   'expenses',
   'profileChangeRequests',
   'feedbackMessages',
@@ -1065,6 +1066,7 @@ export default {
               attendanceSessions: [],
               coachAttendanceLogs: [],
               coachPayments: [],
+              ncuFundDonations: [],
               expenses: [],
               profileChangeRequests: [],
               feedbackMessages: [],
@@ -1087,9 +1089,9 @@ export default {
         const roleCols = authUser.role === 'student'
           ? ['customers', 'orders', 'payments', 'classSchedules', 'attendanceSessions', 'coachAttendanceLogs', 'branches', 'coaches', 'tournaments', 'profileChangeRequests', 'feedbackMessages', 'notifications', 'products', 'categories']
           : authUser.role === 'coach'
-            ? ['coaches', 'customers', 'branches', 'classSchedules', 'attendanceSessions', 'coachAttendanceLogs', 'coachPayments', 'profileChangeRequests', 'feedbackMessages', 'notifications', 'products', 'categories', 'tournaments']
+            ? ['coaches', 'customers', 'branches', 'classSchedules', 'attendanceSessions', 'coachAttendanceLogs', 'coachPayments', 'ncuFundDonations', 'profileChangeRequests', 'feedbackMessages', 'notifications', 'products', 'categories', 'tournaments']
             : isBranchAdminReq
-              ? ['branches', 'coaches', 'customers', 'classSchedules', 'attendanceSessions', 'coachAttendanceLogs', 'coachPayments', 'orders', 'payments', 'quotations', 'tournaments', 'products', 'categories', 'feedbackMessages', 'notifications', 'profileChangeRequests']
+              ? ['branches', 'coaches', 'customers', 'classSchedules', 'attendanceSessions', 'coachAttendanceLogs', 'coachPayments', 'ncuFundDonations', 'orders', 'payments', 'quotations', 'tournaments', 'products', 'categories', 'feedbackMessages', 'notifications', 'profileChangeRequests']
               : null;
 
         const recQuery = roleCols
@@ -1892,6 +1894,132 @@ export default {
         ).bind('profileChangeRequests', reqObj.id, JSON.stringify(reqObj), now).run();
 
         return json({ ok: true, request: reqObj, ts: now }, 200, secHeaders);
+      }
+
+      // 6B-2. Coach Self-Contribution to NCU Funds (Irrevocable, Before Next Month 10th Salary Day)
+      if (path === '/api/portal/ncu-fund-donate' && request.method === 'POST') {
+        if (authUser.role === 'viewer' || authUser.role === 'guest' || authUser.role === 'student') {
+          return json({ error: 'Only registered Coaches or Admin can contribute to NCU Funds.' }, 403, secHeaders);
+        }
+        const rl = await checkIpRateLimit(env, `ip_ncufund:${ip}`, 25, 600000);
+        if (!rl.allowed) {
+          return json({ error: 'Too many fund contribution attempts. Please wait a few minutes.' }, 429, secHeaders, { 'Retry-After': String(rl.retryAfter) });
+        }
+        const body = await request.json().catch(() => ({}));
+        if (body.agreementAccepted !== true) {
+          return json({ error: 'You must accept the non-refundable NCU Fund Donation Agreement before contributing.' }, 400, secHeaders);
+        }
+        const amount = Math.round((Number(body.amount) || 0) * 100) / 100;
+        if (!Number.isFinite(amount) || amount <= 0) {
+          return json({ error: 'Please enter a valid donation amount (> 0).' }, 400, secHeaders);
+        }
+        const slTodayIso = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+        const salaryMonth = /^\d{4}-\d{2}$/.test(String(body.salaryMonth || '').trim())
+          ? String(body.salaryMonth).trim()
+          : slTodayIso.slice(0, 7);
+        const [yrNum, moNum] = salaryMonth.split('-').map(Number);
+        const nextMoYr = moNum === 12 ? yrNum + 1 : yrNum;
+        const nextMo = moNum === 12 ? 1 : moNum + 1;
+        const deadlineIso = `${nextMoYr}-${String(nextMo).padStart(2, '0')}-10`;
+        if (slTodayIso >= deadlineIso) {
+          return json({ error: `Contribution window for ${salaryMonth} closed on Salary Day (${deadlineIso}). Select an open salary month.` }, 400, secHeaders);
+        }
+
+        const { results: rows } = await env.DB.prepare(
+          "SELECT collection, id, data FROM records WHERE deleted = 0 AND collection IN ('coaches','branches','coachAttendanceLogs','coachPayments','ncuFundDonations')"
+        ).all();
+        const col = { coaches: [], branches: [], coachAttendanceLogs: [], coachPayments: [], ncuFundDonations: [] };
+        for (const r of (rows || [])) {
+          try { if (col[r.collection]) col[r.collection].push(JSON.parse(r.data)); } catch (_) {}
+        }
+
+        const cleanEmail = String(authUser.email || '').toLowerCase().trim();
+        const reqCoachId = String(body.coachId || '').trim();
+        let coachObj = null;
+        if (authUser.role === 'admin') {
+          coachObj = col.coaches.find(c => reqCoachId && String(c.id) === reqCoachId) || null;
+        }
+        if (!coachObj) {
+          coachObj = col.coaches.find(c =>
+            (authUser.coachId && String(c.id) === String(authUser.coachId)) ||
+            (cleanEmail && (String(c.email || '').toLowerCase().trim() === cleanEmail || (Array.isArray(c.accessEmails) && c.accessEmails.some(e => String(e || '').toLowerCase().trim() === cleanEmail)))) ||
+            (authUser.name && String(c.name || '').toLowerCase().trim() === String(authUser.name).toLowerCase().trim())
+          ) || null;
+        }
+        if (!coachObj) {
+          return json({ error: 'Matching coach profile not found.' }, 404, secHeaders);
+        }
+
+        const cid = String(coachObj.id);
+        const cNameLow = String(coachObj.name || '').toLowerCase().trim();
+        const matchesCoach = (rec, idKey = 'coachId', nameKey = 'coachName') =>
+          (rec?.[idKey] && String(rec[idKey]) === cid) ||
+          (cNameLow && rec?.[nameKey] && String(rec[nameKey]).toLowerCase().trim() === cNameLow);
+
+        let earnedLkr = 0;
+        let deductedLkr = 0;
+        let paidLkr = 0;
+        let donatedLkr = 0;
+        const seenAtt = new Set();
+        for (const l of col.coachAttendanceLogs) {
+          if (!matchesCoach(l)) continue;
+          if (l.status !== 'Present' && l.status !== 'Half Day') continue;
+          const k = `${String(l.date || '').slice(0, 10)}|${String(l.branchId || '')}|${String(l.scheduleId || '')}`;
+          if (seenAtt.has(k)) continue;
+          seenAtt.add(k);
+          earnedLkr += Math.max(0, Number(l.earnedAmountLkr) || 0);
+        }
+        for (const p of col.coachPayments) {
+          if (!matchesCoach(p)) continue;
+          const pAmt = Math.max(0, Number(p.amount) || 0);
+          const catLow = String(p.category || '').toLowerCase();
+          if (p.entryType === 'deduction' || p.type === 'deduction' || catLow.includes('deduction') || catLow.includes('take back extra')) {
+            deductedLkr += pAmt;
+          } else if (p.entryType === 'extra' || p.type === 'earning' || catLow.includes('extra money')) {
+            earnedLkr += pAmt;
+          } else {
+            paidLkr += pAmt;
+          }
+        }
+        for (const d of col.ncuFundDonations) {
+          if (!matchesCoach(d)) continue;
+          donatedLkr += Math.max(0, Number(d.amount) || 0);
+        }
+        const availableBalanceLkr = Math.max(0, Math.round((earnedLkr - deductedLkr - paidLkr - donatedLkr) * 100) / 100);
+        if (amount > availableBalanceLkr + 0.01) {
+          return json({ error: `Donation (Rs. ${amount.toLocaleString()}) exceeds your available salary balance (Rs. ${availableBalanceLkr.toLocaleString()}).` }, 400, secHeaders);
+        }
+
+        const brObj = col.branches.find(b => String(b.id) === String(coachObj.branchId || '')) || {};
+        const now = new Date().toISOString();
+        const donation = {
+          id: String(body.id || `ncuf-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`),
+          coachId: cid,
+          coachName: coachObj.name || 'Coach',
+          coachPost: coachObj.post || 'Coach',
+          branchId: brObj.id || coachObj.branchId || '',
+          branchName: brObj.name || coachObj.branchName || 'Academy',
+          salaryMonth,
+          deadlineDate: deadlineIso,
+          amount,
+          note: String(body.note || '').trim().slice(0, 300) || `NCU Fund Contribution (${salaryMonth})`,
+          agreementAccepted: true,
+          agreementText: 'Irrevocable non-refundable contribution to Nintavur Chess Union (NCU Funds). Deducted permanently from Coach Salary and cannot be claimed back.',
+          agreementAcceptedAt: now,
+          nonRefundable: true,
+          donatedByEmail: cleanEmail,
+          donatedByRole: String(authUser.role || 'coach'),
+          date: slTodayIso,
+          createdAt: now,
+          updatedAt: now
+        };
+
+        await env.DB.prepare(
+          'INSERT INTO records (collection, id, data, updated_at, deleted) VALUES (?, ?, ?, ?, 0) ON CONFLICT(collection, id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at, deleted=0'
+        ).bind('ncuFundDonations', donation.id, JSON.stringify(donation), now).run();
+
+        const newTotalFundPool = col.ncuFundDonations.reduce((s, d) => s + (Math.max(0, Number(d?.amount) || 0)), 0) + amount;
+        return json({ ok: true, donation, totalFundPool: newTotalFundPool, remainingBalance: Math.max(0, availableBalanceLkr - amount), ts: now }, 200, secHeaders);
       }
 
       // 6C. Student / Coach / Admin Feedback, Improvements, Suggestions & 2-Way Chat

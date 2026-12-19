@@ -200,6 +200,13 @@ export async function cloudflareSubmitNameRequest(payload) {
   });
 }
 
+export async function cloudflareSubmitNcuDonation(payload) {
+  return await cfFetch('/api/portal/ncu-fund-donate', {
+    method: 'POST',
+    body: JSON.stringify(payload || {})
+  });
+}
+
 export async function cloudflareFetchFeedback() {
   return await cfFetch('/api/portal/feedback', { method: 'GET' });
 }

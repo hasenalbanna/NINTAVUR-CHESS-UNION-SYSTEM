@@ -9,7 +9,7 @@ import { dbEngine } from './databaseEngine.js';
 import { safeLocalStorageSet, evictQuotaBuffer } from '../utils/storageGuard.js';
 import { formatReceiptNumber } from '../utils/helpers.js';
 import { initFirebase, syncToFirestore, fetchFromFirestore, subscribeToFirestore, subscribeFastCollections, publishLive, subscribeLive, syncPresenceToFirestore, subscribePresence, getFirebaseStatus, logoutFirebaseAuth } from './firebaseService.js';
-import { clearCloudflareToken, cloudflareChangePassword, cloudflareDeleteUser, cloudflareListUsers, cloudflareUpsertUser, cloudflareSaveOwnProfile, cloudflareSubmitNameRequest, cloudflareFetchFeedback, cloudflareSubmitFeedback, cloudflareReplyFeedback, cloudflareTrackActivity, cloudflarePushBatch, getCloudflareConfig, isCloudflareConfigured } from './cloudflareService.js';
+import { clearCloudflareToken, cloudflareChangePassword, cloudflareDeleteUser, cloudflareListUsers, cloudflareUpsertUser, cloudflareSaveOwnProfile, cloudflareSubmitNameRequest, cloudflareSubmitNcuDonation, cloudflareFetchFeedback, cloudflareSubmitFeedback, cloudflareReplyFeedback, cloudflareTrackActivity, cloudflarePushBatch, getCloudflareConfig, isCloudflareConfigured } from './cloudflareService.js';
 import {
   signSessionUser,
   verifySessionUser,
@@ -565,6 +565,7 @@ class Store {
     this.attendanceSessions = [];
     this.coachAttendanceLogs = [];
     this.coachPayments = [];
+    this.ncuFundDonations = [];
     this.expenses = [];
     this.profileChangeRequests = [];
     this.feedbackMessages = [];
@@ -611,6 +612,7 @@ class Store {
         attendanceSessions: cloudData.attendanceSessions,
         coachAttendanceLogs: cloudData.coachAttendanceLogs,
         coachPayments: cloudData.coachPayments,
+        ncuFundDonations: cloudData.ncuFundDonations,
         feedbackMessages: cloudData.feedbackMessages,
         notifications: cloudData.notifications,
         profileChangeRequests: cloudData.profileChangeRequests,
@@ -1223,6 +1225,7 @@ class Store {
       att: ids(this.attendanceSessions),
       catt: ids(this.coachAttendanceLogs),
       cpay: ids(this.coachPayments),
+      ncuf: ids(this.ncuFundDonations),
       exp: ids(this.expenses),
       notif: ids(this.notifications),
       bin: ids(this.recycleBin),
@@ -1259,6 +1262,7 @@ class Store {
       att: new Map(toArray(this.attendanceSessions).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
       catt: new Map(toArray(this.coachAttendanceLogs).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
       cpay: new Map(toArray(this.coachPayments).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
+      ncuf: new Map(toArray(this.ncuFundDonations).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
       exp: new Map(toArray(this.expenses).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
       notif: new Map(toArray(this.notifications).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0])),
       upl: new Map(toArray(this.settings?.invoiceCustomizer?.uploadsLibrary).filter(i => i?.id !== undefined).map(i => [tombKey(i.id), Date.parse(i.updatedAt) || 0]))
@@ -1313,6 +1317,7 @@ class Store {
       this.attendanceSessions = [];
       this.coachAttendanceLogs = [];
       this.coachPayments = [];
+      this.ncuFundDonations = [];
     this.expenses = [];
       this.tournaments = [];
       this.profileChangeRequests = [];
@@ -1505,6 +1510,9 @@ class Store {
     }
     if (cloudData.coachPayments !== undefined) {
       this.coachPayments = mergeById(this.coachPayments || [], cloudData.coachPayments, tombs, 'cpay');
+    }
+    if (cloudData.ncuFundDonations !== undefined) {
+      this.ncuFundDonations = mergeById(this.ncuFundDonations || [], cloudData.ncuFundDonations, tombs, 'ncuf');
     }
     if (cloudData.expenses !== undefined) {
       this.expenses = mergeById(this.expenses || [], cloudData.expenses, tombs, 'exp');
@@ -2025,6 +2033,7 @@ class Store {
         attendanceSessions: toArray(this.attendanceSessions),
         coachAttendanceLogs: toArray(this.coachAttendanceLogs),
         coachPayments: toArray(this.coachPayments),
+        ncuFundDonations: toArray(this.ncuFundDonations),
         expenses: toArray(this.expenses),
         profileChangeRequests: toArray(this.profileChangeRequests),
         feedbackMessages: toArray(this.feedbackMessages),
@@ -2093,6 +2102,7 @@ class Store {
     this.attendanceSessions = JSON.parse(JSON.stringify(DEFAULT_ATTENDANCE));
     this.coachAttendanceLogs = [];
     this.coachPayments = [];
+    this.ncuFundDonations = [];
     this.expenses = [];
     this.profileChangeRequests = [];
     this.feedbackMessages = [];
@@ -2162,6 +2172,9 @@ class Store {
         }
         if (Array.isArray(parsed.coachPayments)) {
           this.coachPayments = parsed.coachPayments;
+        }
+        if (Array.isArray(parsed.ncuFundDonations)) {
+          this.ncuFundDonations = parsed.ncuFundDonations;
         }
         if (Array.isArray(parsed.expenses)) {
           this.expenses = parsed.expenses;
@@ -3038,6 +3051,7 @@ class Store {
           attendanceSessions: toArray(this.attendanceSessions),
           coachAttendanceLogs: toArray(this.coachAttendanceLogs),
           coachPayments: toArray(this.coachPayments),
+          ncuFundDonations: toArray(this.ncuFundDonations),
         expenses: toArray(this.expenses),
           profileChangeRequests: toArray(this.profileChangeRequests),
           feedbackMessages: toArray(this.feedbackMessages),
@@ -3094,6 +3108,7 @@ class Store {
               attendanceSessions: this.attendanceSessions,
               coachAttendanceLogs: toArray(this.coachAttendanceLogs),
               coachPayments: toArray(this.coachPayments),
+              ncuFundDonations: toArray(this.ncuFundDonations),
               expenses: toArray(this.expenses),
               profileChangeRequests: toArray(this.profileChangeRequests),
               feedbackMessages: toArray(this.feedbackMessages),
@@ -5360,7 +5375,7 @@ class Store {
     return p;
   }
 
-  recordCoachPayment(coachId, branchId, { amount = 25000, month = '', method = 'Bank Transfer', date = '', note = '', category = 'Admin Payout', department = '' } = {}) {
+  recordCoachPayment(coachId, branchId, { amount = 25000, month = '', method = 'Bank Transfer', date = '', note = '', category = 'Admin Payout', department = '', proofImage = '' } = {}) {
     if (this.isBranchAdmin?.() || this.isCoach?.() || this.isStudent?.() || this.isViewer?.()) return null;
     if (!Array.isArray(this.coachPayments)) this.coachPayments = [];
     const coach = (this.coaches || []).find(c => c.id === coachId) || {};
@@ -5384,6 +5399,7 @@ class Store {
       method,
       date: paidIso,
       note: note || `Coach Salary — ${fullBranchLabel} (${monthKey})`,
+      proofImage: String(proofImage || '').slice(0, 480000),
       status: 'Paid',
       createdAt: nowIso,
       updatedAt: nowIso
@@ -6131,6 +6147,7 @@ class Store {
           attendanceSessions: toArray(this.attendanceSessions),
           coachAttendanceLogs: toArray(this.coachAttendanceLogs),
           coachPayments: toArray(this.coachPayments),
+          ncuFundDonations: toArray(this.ncuFundDonations),
           feedbackMessages: toArray(this.feedbackMessages),
           notifications: toArray(this.notifications),
           profileChangeRequests: toArray(this.profileChangeRequests),
@@ -6335,6 +6352,101 @@ class Store {
       try { await updated._cloudSyncPromise; } catch (_) {}
     }
     return updated;
+  }
+
+  async donateToNcuFund({ coachId = '', amount = 0, salaryMonth = '', note = '', agreementAccepted = false } = {}) {
+    if (this.isStudent?.() || this.isViewer?.() || this.isGuest?.()) {
+      throw new Error('Only registered Coaches or Admin can contribute to NCU Funds.');
+    }
+    if (agreementAccepted !== true) {
+      throw new Error('You must accept the non-refundable NCU Fund Donation Agreement.');
+    }
+    const amt = Math.round((Number(amount) || 0) * 100) / 100;
+    if (!Number.isFinite(amt) || amt <= 0) {
+      throw new Error('Please enter a valid contribution amount (> 0).');
+    }
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const cleanMonth = /^\d{4}-\d{2}$/.test(String(salaryMonth || '').trim())
+      ? String(salaryMonth).trim()
+      : todayIso.slice(0, 7);
+    const [yrNum, moNum] = cleanMonth.split('-').map(Number);
+    const nextYr = moNum === 12 ? yrNum + 1 : yrNum;
+    const nextMo = moNum === 12 ? 1 : moNum + 1;
+    const deadlineIso = `${nextYr}-${String(nextMo).padStart(2, '0')}-10`;
+    if (todayIso >= deadlineIso) {
+      throw new Error(`Contribution window for ${cleanMonth} closed on Salary Day (${deadlineIso}).`);
+    }
+
+    if (!Array.isArray(this.ncuFundDonations)) this.ncuFundDonations = [];
+    const coach = (this.coaches || []).find(c => coachId && String(c.id) === String(coachId))
+      || (this.coaches || []).find(c => this.currentUser?.email && String(c.email || '').toLowerCase().trim() === String(this.currentUser.email).toLowerCase().trim())
+      || {};
+    const nowIso = new Date().toISOString();
+    const localId = `ncuf-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+    let savedEntry = {
+      id: localId,
+      coachId: String(coach.id || coachId || ''),
+      coachName: coach.name || this.currentUser?.name || 'Coach',
+      coachPost: coach.post || 'Coach',
+      branchId: coach.branchId || '',
+      branchName: coach.branchName || 'Academy',
+      salaryMonth: cleanMonth,
+      deadlineDate: deadlineIso,
+      amount: amt,
+      note: String(note || '').trim() || `NCU Fund Contribution (${cleanMonth})`,
+      agreementAccepted: true,
+      agreementText: 'Irrevocable non-refundable contribution to Nintavur Chess Union (NCU Funds). Deducted permanently from Coach Salary and cannot be claimed back.',
+      agreementAcceptedAt: nowIso,
+      nonRefundable: true,
+      donatedByEmail: String(this.currentUser?.email || '').toLowerCase().trim(),
+      donatedByRole: String(this.currentUser?.role || 'coach'),
+      date: todayIso,
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+
+    if (!this.viewAsPreview && isCloudflareConfigured()) {
+      const res = await cloudflareSubmitNcuDonation({
+        id: localId,
+        coachId: savedEntry.coachId,
+        amount: amt,
+        salaryMonth: cleanMonth,
+        note: savedEntry.note,
+        agreementAccepted: true
+      });
+      if (res?.donation) savedEntry = res.donation;
+      this.ncuFundDonations.unshift(savedEntry);
+      try {
+        this._savePortalFastCache?.({
+          profileLinked: true,
+          customers: toArray(this.customers),
+          coaches: toArray(this.coaches),
+          branches: toArray(this.branches),
+          classSchedules: toArray(this.classSchedules),
+          attendanceSessions: toArray(this.attendanceSessions),
+          coachAttendanceLogs: toArray(this.coachAttendanceLogs),
+          coachPayments: toArray(this.coachPayments),
+          ncuFundDonations: toArray(this.ncuFundDonations),
+          feedbackMessages: toArray(this.feedbackMessages),
+          notifications: toArray(this.notifications),
+          profileChangeRequests: toArray(this.profileChangeRequests),
+          products: toArray(this.products),
+          categories: toArray(this.categories),
+          tournaments: toArray(this.tournaments),
+          settings: this.settings
+        });
+      } catch (_) {}
+    } else {
+      this.ncuFundDonations.unshift(savedEntry);
+      if (!this.isViewer() && !this.isStudent() && !this.isCoach()) {
+        this.persist(true, `NCU Fund Contribution: ${savedEntry.coachName} (Rs. ${amt.toLocaleString()})`, true);
+      }
+    }
+    this._markOwnTimestamp?.(nowIso);
+    this.logAuditAction('NCU_FUND_DONATION', `${savedEntry.coachName} donated Rs. ${amt.toLocaleString()} to NCU Funds (${cleanMonth}, non-refundable)`, 'NCU Funds');
+    this.notify();
+    return savedEntry;
   }
 
   async syncFeedbackFromCloud({ force = false } = {}) {
@@ -8259,6 +8371,7 @@ class Store {
     this.attendanceSessions = [];
     this.coachAttendanceLogs = [];
     this.coachPayments = [];
+    this.ncuFundDonations = [];
     this.expenses = [];
     this.feedbackMessages = [];
     this.notifications = [];

@@ -6,7 +6,8 @@
 import { escapeHtml, formatCurrency } from '../utils/helpers.js';
 import { Icon, renderBadge, renderEmptyState } from '../utils/uiSystem.js';
 import { getStudentMonthlyAttendanceData, formatYmLabel } from '../utils/academyMetrics.js';
-import { openPortalEditProfileModal, openNameChangeRequestModal, openBankAccountModal, getPortalHeroGradient } from '../utils/profileSelfService.js';
+import { openPortalEditProfileModal, openNameChangeRequestModal, openBankAccountModal, openPayoutProofLightbox, getPortalHeroGradient } from '../utils/profileSelfService.js';
+import { renderNcuDonationFooterVaultHtml, bindNcuDonationFooterVault, getNcuFundSummary } from './NcuFundsView.js';
 import { openCoachPublicProfileModal, openCoachPortfolioEditorModal } from './CoachPublicProfileModal.js';
 import { analyzeAndRankCoaches, coachMatchesRecord, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
 import { renderInternationalFlagsBadgeHtml, renderChessCreatorBadgeHtml } from '../utils/internationalFlags.js';
@@ -631,9 +632,15 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
                     ${links.map(l => `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener noreferrer" class="ui-btn ui-btn--secondary" style="min-height:36px;padding:0 12px;font-size:13px;text-decoration:none;">${Icon('external-link', { size: 13 })}<span>${escapeHtml(l.label)}</span></a>`).join('')}
                     ${links.length === 0 ? `<button type="button" class="ui-btn ui-btn--secondary" style="min-height:36px;font-size:13px;" onclick="document.getElementById('cp-fide-portfolio-btn')?.click()">+ Connect FIDE / Lichess / Chess.com / FOA</button>` : ''}
                   </div>
-                  <div class="ui-caption" style="padding-top:2px;">
-                    Portfolio: <strong>${playedCount}</strong> tournaments · <strong>${arbCount}</strong> arbited · <strong>${leadCount}</strong> leadership roles
-                  </div>
+                  ${(() => {
+                    const fundSum = getNcuFundSummary(store, coach);
+                    return `
+                      <div class="ui-caption" style="padding-top:2px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                        <span>Portfolio: <strong>${playedCount}</strong> tournaments · <strong>${arbCount}</strong> arbited · <strong>${leadCount}</strong> leadership roles</span>
+                        ${fundSum.coachTotalDonated > 0 ? `<span class="ds-badge success" style="font-size:11px;">♥ NCU Fund Donated: Rs. ${fundSum.coachTotalDonated.toLocaleString()}</span>` : ''}
+                      </div>
+                    `;
+                  })()}
                 `;
               })()}
             </section>
@@ -650,12 +657,22 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
         </div>
         <div id="cp-slot-heatmap">${immediate ? '' : renderProgressiveSkeletonSlot('heatmap')}</div>
         <div id="cp-slot-map"></div>
+        ${renderNcuDonationFooterVaultHtml({ store, coach })}
       `}
       <div class="ui-caption" style="text-align:center;padding:6px 0 8px;">
-        Nintavur Chess Union · Created by <strong style="color:var(--text-primary);">MOYLOXOR SYNDICATE</strong>
+        NCU Donation Vault · Nintavur Chess Union · Created by <strong style="color:var(--text-primary);">MOYLOXOR SYNDICATE</strong>
       </div>
     </div>
   `;
+
+  if (coach) {
+    bindNcuDonationFooterVault(container, {
+      store,
+      coach,
+      switchTab,
+      onDonated: () => renderCoachPortalView(container, store, switchTab, { immediate: true })
+    });
+  }
 
   container.querySelector('#cp-exit-preview-btn')?.addEventListener('click', () => {
     store.clearViewAsPreview?.();
@@ -861,8 +878,9 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
 
     const tilesSlot = container.querySelector('#cp-slot-tiles');
     if (tilesSlot) {
-      const walletCurMo = computeCoachWalletLedger(coach, branches, allCoachLogs, allCoachPayments, { month: activePayrollMonth });
-      const walletAll = computeCoachWalletLedger(coach, branches, allCoachLogs, allCoachPayments, {});
+      const allDonations = Array.isArray(store.ncuFundDonations) ? store.ncuFundDonations : [];
+      const walletCurMo = computeCoachWalletLedger(coach, branches, allCoachLogs, allCoachPayments, { month: activePayrollMonth }, allDonations);
+      const walletAll = computeCoachWalletLedger(coach, branches, allCoachLogs, allCoachPayments, {}, allDonations);
       tilesSlot.innerHTML = `<div class="${immediate ? '' : 'ncu-stream-in'}">${renderFiveMetricTilesHtml([
         { themeClass: 'ncu-tile-obsidian', icon: 'calendar', label: 'Branch Classes', value: branchTotalClasses, sub: 'Classes Happened' },
         { themeClass: 'ncu-tile-sky', icon: 'calendar-check', label: 'Upcoming Classes', value: upcomingSchedules.length, sub: `${mySpecialSchedules.length} Special Classes` },
@@ -963,7 +981,7 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
               month: selectedWalletMonth,
               branchId: selectedWalletBranch,
               category: selectedWalletCategory
-            });
+            }, Array.isArray(store.ncuFundDonations) ? store.ncuFundDonations : []);
             const allWalletMonths = Array.from(new Set([...(wallet.months || []), curMonthYm])).sort((a, b) => b.localeCompare(a));
             const walletCats = Array.from(new Set(['Class Attendance', 'Admin Payout', ...(wallet.allItems || []).map(x => x.category)]));
             const myRateBranches = (assignedBranches.length > 0 ? assignedBranches : branches.filter(b => getCoachDailyRateForBranch(b, coach) > 0)).filter(Boolean);
@@ -1077,18 +1095,22 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
                       ${wallet.items.map(it => {
                         const isEarn = it.type === 'earning';
                         const isDeduct = it.type === 'deduction';
+                        const isDonation = it.type === 'donation';
                         return `
                           <tr>
                             <td class="ds-num" style="font-weight:700;white-space:nowrap;">${escapeHtml(formatPureDate(it.date))}</td>
                             <td style="font-weight:600;">${escapeHtml(it.branchName)}</td>
-                            <td><span class="ds-badge ${isEarn ? 'primary' : (isDeduct ? 'danger' : 'success')}" style="font-size:10.5px;">${escapeHtml(it.category)}</span></td>
+                            <td><span class="ds-badge ${isEarn ? 'primary' : (isDeduct ? 'danger' : (isDonation ? 'info' : 'success'))}" style="font-size:10.5px;">${escapeHtml(it.category)}</span></td>
                             <td>
                               <div style="font-weight:600;">${escapeHtml(it.title)}</div>
                               ${it.timeRange ? `<div class="ds-caption ds-num">${escapeHtml(it.timeRange)}</div>` : ''}
                             </td>
-                            <td class="ds-caption ds-num">${escapeHtml(it.method)}</td>
-                            <td class="ds-num" style="text-align:right;font-weight:800;color:${isEarn ? '#0284c7' : (isDeduct ? '#dc2626' : '#059669')};white-space:nowrap;">
-                              ${isEarn ? '+' : (isDeduct ? '−' : '')}${escapeHtml(formatCurrency(it.amount, currency))}
+                            <td class="ds-caption ds-num">
+                              <div>${escapeHtml(it.method)}</div>
+                              ${it.proofImage ? `<button type="button" class="ds-btn ds-btn-secondary ds-btn-sm cp-view-proof-btn" data-proof="${escapeHtml(it.proofImage)}" data-title="${escapeHtml(it.title || 'Salary Payout Proof')}" style="margin-top:4px;min-height:24px;height:24px;padding:0 8px;font-size:10.5px;">${Icon('image', { size: 11 })}<span>View Proof</span></button>` : ''}
+                            </td>
+                            <td class="ds-num" style="text-align:right;font-weight:800;color:${isEarn ? '#0284c7' : ((isDeduct || isDonation) ? '#dc2626' : '#059669')};white-space:nowrap;">
+                              ${isEarn ? '+' : ((isDeduct || isDonation) ? '−' : '')}${escapeHtml(formatCurrency(it.amount, currency))}
                             </td>
                           </tr>
                         `;
@@ -1163,6 +1185,11 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
       tabsSlot.querySelector('#cp-wallet-branch')?.addEventListener('change', (e) => {
         selectedWalletBranch = e.target.value || 'ALL';
         renderCoachPortalView(container, store, switchTab, { immediate: true });
+      });
+      tabsSlot.querySelectorAll('.cp-view-proof-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          openPayoutProofLightbox(btn.dataset.proof || '', btn.dataset.title || 'Salary Payout Proof');
+        });
       });
       tabsSlot.querySelector('#cp-bank-setup-btn')?.addEventListener('click', () => {
         openBankAccountModal({

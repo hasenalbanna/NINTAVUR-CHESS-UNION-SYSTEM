@@ -155,6 +155,8 @@ export function renderDashboard(container, store, onNavigate) {
   const totalCoachDeducted = coachPaymentsList
     .filter(p => isCoachDeductEntry(p))
     .reduce((s, p) => s + (Math.max(0, Number(p.amount) || 0)), 0);
+  const ncuFundDonationsList = Array.isArray(store.ncuFundDonations) ? store.ncuFundDonations.filter(Boolean) : [];
+  const totalNcuFundDonated = ncuFundDonationsList.reduce((s, d) => s + (Math.max(0, Number(d.amount) || 0)), 0);
   const totalCoachAccruedSalary = Math.max(0,
     coachLogsList
       .filter(l => l.status === 'Present' || l.status === 'Half Day')
@@ -163,6 +165,7 @@ export function renderDashboard(container, store, onNavigate) {
       .filter(p => isCoachExtraEntry(p))
       .reduce((s, p) => s + (Math.max(0, Number(p.amount) || 0)), 0)
     - totalCoachDeducted
+    - totalNcuFundDonated
   );
   const totalAcademyExpenses = Math.round((totalOperatingExpenses + totalCoachPayouts) * 100) / 100;
   const netAcademyProfit = Math.round((totalAcademyEarned - totalAcademyExpenses) * 100) / 100;

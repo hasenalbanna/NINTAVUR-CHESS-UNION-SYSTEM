@@ -130,6 +130,31 @@ export function getCoachDailyRateForBranch(branch = null, coach = null, monthKey
   return 0;
 }
 
+export function getNcuFundSalaryDeadlineInfo(salaryMonth = '') {
+  const today = new Date();
+  const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const cleanYm = /^\d{4}-\d{2}$/.test(String(salaryMonth || '').trim())
+    ? String(salaryMonth).trim()
+    : todayIso.slice(0, 7);
+  const [yrNum, moNum] = cleanYm.split('-').map(Number);
+  const nextYr = moNum === 12 ? yrNum + 1 : yrNum;
+  const nextMo = moNum === 12 ? 1 : moNum + 1;
+  const deadlineIso = `${nextYr}-${String(nextMo).padStart(2, '0')}-10`;
+  const isOpen = todayIso < deadlineIso;
+  const msDiff = Date.parse(`${deadlineIso}T00:00:00Z`) - Date.parse(`${todayIso}T00:00:00Z`);
+  const daysLeft = Math.max(0, Math.ceil(msDiff / 86400000));
+  const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const deadlineLabel = `${MONTH_NAMES[nextMo - 1]} 10, ${nextYr}`;
+  return {
+    salaryMonth: cleanYm,
+    deadlineIso,
+    deadlineLabel,
+    isOpen,
+    daysLeft,
+    todayIso
+  };
+}
+
 /**
  * Builds the complete, private Wallet & Monthly Payroll ledger for a single coach.
  */
@@ -138,14 +163,21 @@ export function computeCoachWalletLedger(
   branches = [],
   coachAttendanceLogs = [],
   coachPayments = [],
-  filters = {}
+  filters = {},
+  ncuFundDonations = null
 ) {
   if (!coach || !coach.id) {
     return {
       items: [],
+      grossEarnedAllTimeLkr: 0,
+      deductedAllTimeLkr: 0,
+      donatedAllTimeLkr: 0,
       earnedAllTimeLkr: 0,
       paidAllTimeLkr: 0,
       balanceAllTimeLkr: 0,
+      grossEarnedFilteredLkr: 0,
+      deductedFilteredLkr: 0,
+      donatedFilteredLkr: 0,
       earnedFilteredLkr: 0,
       paidFilteredLkr: 0,
       balanceFilteredLkr: 0,
@@ -269,7 +301,38 @@ export function computeCoachWalletLedger(
       title: p.note || `Coach Salary Payout (${monthStr})`,
       timeRange: '',
       method: p.method || 'Bank Transfer',
+      proofImage: String(p.proofImage || ''),
       status: p.status || 'Paid',
+      amount: amt
+    });
+  });
+
+  // 3. Irrevocable NCU Fund Donations contributed from this coach's salary
+  const donationsSource = Array.isArray(ncuFundDonations)
+    ? ncuFundDonations
+    : (Array.isArray(filters?.ncuFundDonations) ? filters.ncuFundDonations : []);
+  donationsSource.forEach(d => {
+    if (!d) return;
+    const matchesId = d.coachId && String(d.coachId) === cid;
+    const matchesName = d.coachName && cNameLow && String(d.coachName).toLowerCase().trim() === cNameLow;
+    if (!matchesId && !matchesName) return;
+    const amt = Math.max(0, Number(d.amount) || 0);
+    if (amt <= 0) return;
+    const dateStr = String(d.date || d.createdAt || '').slice(0, 10) || `${d.salaryMonth || new Date().toISOString().slice(0, 7)}-01`;
+    const monthStr = String(d.salaryMonth || dateStr.slice(0, 7)).slice(0, 7);
+    const branchObj = branchById.get(String(d.branchId || '')) || null;
+    items.push({
+      id: d.id || `ncuf-${dateStr}-${amt}`,
+      type: 'donation',
+      category: 'NCU Fund Donation',
+      date: dateStr,
+      month: monthStr,
+      branchId: branchObj?.id || String(d.branchId || 'ncu-fund'),
+      branchName: branchObj?.name || d.branchName || coach.branchName || 'NCU Funds',
+      title: d.note || `NCU Fund Contribution (${monthStr}) · Non-Refundable`,
+      timeRange: '',
+      method: 'NCU Funds (Final · No Refund)',
+      status: 'Donated (Final)',
       amount: amt
     });
   });
@@ -285,9 +348,10 @@ export function computeCoachWalletLedger(
 
   const grossEarnedAllTimeLkr = items.filter(i => i.type === 'earning').reduce((s, i) => s + i.amount, 0);
   const deductedAllTimeLkr = items.filter(i => i.type === 'deduction').reduce((s, i) => s + i.amount, 0);
+  const donatedAllTimeLkr = items.filter(i => i.type === 'donation').reduce((s, i) => s + i.amount, 0);
   const earnedAllTimeLkr = Math.max(0, grossEarnedAllTimeLkr - deductedAllTimeLkr);
   const paidAllTimeLkr = items.filter(i => i.type === 'payout').reduce((s, i) => s + i.amount, 0);
-  const balanceAllTimeLkr = Math.max(0, earnedAllTimeLkr - paidAllTimeLkr);
+  const balanceAllTimeLkr = Math.max(0, earnedAllTimeLkr - paidAllTimeLkr - donatedAllTimeLkr);
 
   const monthFilter = filters.month && filters.month !== 'ALL' ? String(filters.month) : 'ALL';
   const branchFilter = filters.branchId && filters.branchId !== 'ALL' ? String(filters.branchId) : 'ALL';
@@ -302,9 +366,10 @@ export function computeCoachWalletLedger(
 
   const grossEarnedFilteredLkr = filteredItems.filter(i => i.type === 'earning').reduce((s, i) => s + i.amount, 0);
   const deductedFilteredLkr = filteredItems.filter(i => i.type === 'deduction').reduce((s, i) => s + i.amount, 0);
+  const donatedFilteredLkr = filteredItems.filter(i => i.type === 'donation').reduce((s, i) => s + i.amount, 0);
   const earnedFilteredLkr = Math.max(0, grossEarnedFilteredLkr - deductedFilteredLkr);
   const paidFilteredLkr = filteredItems.filter(i => i.type === 'payout').reduce((s, i) => s + i.amount, 0);
-  const balanceFilteredLkr = Math.max(0, earnedFilteredLkr - paidFilteredLkr);
+  const balanceFilteredLkr = Math.max(0, earnedFilteredLkr - paidFilteredLkr - donatedFilteredLkr);
   const presentDaysFiltered = filteredItems
     .filter(i => i.type === 'earning' && i.category !== 'Extra Money (+)')
     .reduce((s, i) => s + (Number(i.dayWeight) || 1), 0);
@@ -314,11 +379,13 @@ export function computeCoachWalletLedger(
     items: filteredItems,
     grossEarnedAllTimeLkr,
     deductedAllTimeLkr,
+    donatedAllTimeLkr,
     earnedAllTimeLkr,
     paidAllTimeLkr,
     balanceAllTimeLkr,
     grossEarnedFilteredLkr,
     deductedFilteredLkr,
+    donatedFilteredLkr,
     earnedFilteredLkr,
     paidFilteredLkr,
     balanceFilteredLkr,
