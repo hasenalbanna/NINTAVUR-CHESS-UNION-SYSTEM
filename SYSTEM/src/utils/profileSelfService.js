@@ -431,7 +431,7 @@ export function openBankAccountModal({ coach, store, onDone }) {
   const backdrop = document.createElement('div');
   backdrop.id = 'ncu-bank-acct-modal';
   backdrop.className = 'NCU-modal-backdrop';
-  backdrop.style.cssText = 'position:fixed;inset:0;z-index:2600;background:rgba(15,23,42,0.72);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;';
+  backdrop.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.72);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;';
 
   const SL_BANKS = [
     'Bank of Ceylon (BOC)',

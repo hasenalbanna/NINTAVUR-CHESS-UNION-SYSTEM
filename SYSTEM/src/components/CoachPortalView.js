@@ -666,6 +666,29 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
   `;
 
   if (coach) {
+    container.__ncuCpBankCtx = { coach, store, switchTab };
+    if (!container.__ncuCpBankDelegated) {
+      container.__ncuCpBankDelegated = true;
+      container.addEventListener('click', (e) => {
+        const ctx = container.__ncuCpBankCtx;
+        if (!ctx?.coach) return;
+        const bankBtn = e.target?.closest?.('#cp-bank-setup-btn');
+        if (bankBtn && container.contains(bankBtn)) {
+          e.preventDefault();
+          openBankAccountModal({
+            coach: ctx.coach,
+            store: ctx.store,
+            onDone: () => renderCoachPortalView(container, ctx.store, ctx.switchTab, { immediate: true })
+          });
+          return;
+        }
+        const proofBtn = e.target?.closest?.('.cp-view-proof-btn');
+        if (proofBtn && container.contains(proofBtn)) {
+          e.preventDefault();
+          openPayoutProofLightbox(proofBtn.dataset.proof || '', proofBtn.dataset.title || 'Salary Payout Proof');
+        }
+      });
+    }
     bindNcuDonationFooterVault(container, {
       store,
       coach,
@@ -1185,18 +1208,6 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
       tabsSlot.querySelector('#cp-wallet-branch')?.addEventListener('change', (e) => {
         selectedWalletBranch = e.target.value || 'ALL';
         renderCoachPortalView(container, store, switchTab, { immediate: true });
-      });
-      tabsSlot.querySelectorAll('.cp-view-proof-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          openPayoutProofLightbox(btn.dataset.proof || '', btn.dataset.title || 'Salary Payout Proof');
-        });
-      });
-      tabsSlot.querySelector('#cp-bank-setup-btn')?.addEventListener('click', () => {
-        openBankAccountModal({
-          coach,
-          store,
-          onDone: () => renderCoachPortalView(container, store, switchTab, { immediate: true })
-        });
       });
       tabsSlot.querySelector('#cp-wallet-cat')?.addEventListener('change', (e) => {
         selectedWalletCategory = e.target.value || 'ALL';
