@@ -5,12 +5,22 @@
 // ==========================================================================
 import { escapeHtml, formatCurrency, showToast } from '../utils/helpers.js';
 import { Icon } from '../utils/uiSystem.js';
+import {
+  DEFAULT_GOLDEN_TICKET_TEMPLATE,
+  renderGoldenTicketDataUrl,
+  downloadGoldenTicketPng,
+  openGoldenTicketPopup,
+  buildGoldenTicketShopWhatsAppUrl,
+  resolveDisplayRecipientName
+} from '../utils/goldenTicketEngine.js';
 
 const NCU_SHOP_WHATSAPP_NUMBER = '94761123832';
 const NCU_SHOP_WHATSAPP_DISPLAY = '+94 76 112 3832';
 
 let shopSearchQuery = '';
 let shopSelectedCategory = 'ALL';
+let shopGoldenOfferMinimized = false;
+let shopCatalogMinimized = false;
 
 function resolveRequesterMeta(store) {
   const user = store?.currentUser || {};
@@ -220,6 +230,21 @@ export function renderNcuShoppingView(container, store) {
 
   const req = resolveRequesterMeta(store);
   const preview = store?.viewAsPreview || null;
+  const isMemberView = Boolean(store?.isStudent?.() || store?.isCoach?.() || preview?.mode === 'student' || preview?.mode === 'coach');
+  const myTickets = (typeof store?.getActiveGoldenTicketsForUser === 'function' ? store.getActiveGoldenTicketsForUser() : [])
+    .filter(t => t && t.active !== false && t.showInShop !== false);
+  const allShopTickets = (Array.isArray(store?.goldenTickets) ? store.goldenTickets : [])
+    .filter(t => t && t.active !== false && t.showInShop !== false)
+    .sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+  const featuredTicket = isMemberView ? (myTickets[0] || allShopTickets[0] || null) : (allShopTickets[0] || null);
+  const featuredDispName = featuredTicket
+    ? (isMemberView ? resolveDisplayRecipientName(featuredTicket, store) : (featuredTicket.recipientName || 'NCU GOLDEN MEMBER'))
+    : '';
+  const linkedProductIds = new Set(
+    (isMemberView ? (myTickets.length ? myTickets : allShopTickets) : allShopTickets)
+      .map(t => String(t?.linkedProductId || '').trim())
+      .filter(Boolean)
+  );
   const generalWaUrl = `https://wa.me/${NCU_SHOP_WHATSAPP_NUMBER}?text=${encodeURIComponent(
     `Hello Nintavur Chess Union! ♟️\nI am ${req.name} (${req.role}${req.branch ? ` · ${req.branch}` : ''}). I would like to ask about NCU Shopping products.`
   )}`;
@@ -447,6 +472,59 @@ export function renderNcuShoppingView(container, store) {
         </a>
       </div>
 
+      ${featuredTicket ? (() => {
+        const gtWaUrl = buildGoldenTicketShopWhatsAppUrl(featuredTicket, store);
+        return `
+          <section class="ds-card" style="padding:16px 18px;border-radius:24px;border:1.5px solid rgba(217,119,6,0.45);background:linear-gradient(135deg, rgba(245,158,11,0.12), rgba(217,119,6,0.04));">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;${shopGoldenOfferMinimized ? '' : 'margin-bottom:14px;'}">
+              <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+                <span style="width:36px;height:36px;border-radius:999px;background:linear-gradient(135deg,#f59e0b,#b45309);color:#fff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
+                  ${Icon('ticket', { size: 18 })}
+                </span>
+                <div style="min-width:0;">
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <span style="font-size:15px;font-weight:800;color:var(--ds-text);">Golden Ticket Special Offer</span>
+                    ${featuredTicket.offerDiscount ? `<span class="ds-badge warning" style="font-size:10.5px;">${escapeHtml(featuredTicket.offerDiscount)}</span>` : ''}
+                    ${featuredTicket.ticketCode ? `<span class="ds-badge neutral ds-num" style="font-size:10.5px;">${escapeHtml(featuredTicket.ticketCode)}</span>` : ''}
+                  </div>
+                  <div class="ds-caption" style="margin-top:2px;">${escapeHtml(featuredTicket.offerTitle || featuredTicket.title)}</div>
+                </div>
+              </div>
+              <button type="button" id="ncu-shop-gt-toggle" class="ds-btn ds-btn-secondary ds-btn-sm" aria-expanded="${shopGoldenOfferMinimized ? 'false' : 'true'}" style="border-radius:999px;min-height:34px;height:34px;padding:0 12px;gap:5px;">
+                <span style="font-size:11.5px;font-weight:700;">${shopGoldenOfferMinimized ? 'Expand' : 'Minimize'}</span>
+                <span style="display:inline-flex;transition:transform 0.18s ease;transform:rotate(${shopGoldenOfferMinimized ? '-90deg' : '0deg'});">${Icon('chevron-down', { size: 15 })}</span>
+              </button>
+            </div>
+            ${shopGoldenOfferMinimized ? '' : `
+              <div style="display:grid;grid-template-columns:minmax(220px,360px) minmax(0,1fr);gap:16px;align-items:center;" class="ncu-shop-gt-grid">
+                <div style="border-radius:16px;overflow:hidden;border:1px solid rgba(217,119,6,0.45);background:#0c0e14;aspect-ratio:7/4;">
+                  <img id="ncu-shop-gt-img" src="${escapeHtml(featuredTicket.templateUrl || DEFAULT_GOLDEN_TICKET_TEMPLATE)}" alt="NCU Golden Ticket Offer" style="width:100%;height:100%;object-fit:contain;display:block;" />
+                </div>
+                <div style="display:flex;flex-direction:column;gap:8px;min-width:0;">
+                  <div style="font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#b45309;">Personalized for ${escapeHtml(featuredDispName)}</div>
+                  <h2 style="margin:0;font-size:20px;font-weight:900;color:var(--ds-text);line-height:1.25;">${escapeHtml(featuredTicket.offerTitle || featuredTicket.title)}</h2>
+                  ${featuredTicket.linkedProductName ? `<div style="font-size:12.5px;font-weight:700;color:var(--ds-text);">Applicable Item: <span>${escapeHtml(featuredTicket.linkedProductName)}</span></div>` : ''}
+                  ${featuredTicket.message ? `<p class="ds-caption" style="margin:0;font-size:13px;line-height:1.5;">${escapeHtml(featuredTicket.message)}</p>` : ''}
+                  ${featuredTicket.validUntil ? `<div class="ds-caption" style="font-weight:700;">Offer valid until: ${escapeHtml(featuredTicket.validUntil)}</div>` : ''}
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:4px;">
+                    <button type="button" id="ncu-shop-gt-popup-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="border-radius:999px;">
+                      ${Icon('eye', { size: 14 })}<span>View Ticket Popup</span>
+                    </button>
+                    <button type="button" id="ncu-shop-gt-dl-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="border-radius:999px;">
+                      ${Icon('download', { size: 14 })}<span>Download Ticket (PNG)</span>
+                    </button>
+                    <a href="${escapeHtml(gtWaUrl)}" target="_blank" rel="noopener noreferrer" class="ds-btn ds-btn-secondary ds-btn-sm" style="border-radius:999px;text-decoration:none;color:#15803d;border-color:rgba(22,163,74,0.4);">
+                      ${Icon('message-circle', { size: 14, color: '#16a34a' })}<span>Claim on WhatsApp</span>
+                    </a>
+                  </div>
+                </div>
+              </div>
+            `}
+          </section>
+          <style>@media (max-width: 780px) { .ncu-shop-gt-grid { grid-template-columns: 1fr !important; } }</style>
+        `;
+      })() : ''}
+
       <!-- Search & Category Filter Row -->
       <div class="ds-card" style="padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
         <div class="ncu-shop-search-wrap" style="position:relative;flex:1;min-width:210px;max-width:380px;">
@@ -459,9 +537,13 @@ export function renderNcuShoppingView(container, store) {
             <button type="button" class="ncu-shop-chip ${shopSelectedCategory === cat ? 'is-active' : ''}" data-shop-cat="${escapeHtml(cat)}">${escapeHtml(cat)}</button>
           `).join('')}
         </div>
+        <button type="button" id="ncu-shop-cat-toggle" class="ds-btn ds-btn-secondary ds-btn-sm" aria-expanded="${shopCatalogMinimized ? 'false' : 'true'}" style="border-radius:999px;min-height:34px;height:34px;padding:0 12px;gap:5px;">
+          <span style="font-size:11.5px;font-weight:700;">${shopCatalogMinimized ? 'Show Catalog' : 'Minimize Catalog'}</span>
+          <span style="display:inline-flex;transition:transform 0.18s ease;transform:rotate(${shopCatalogMinimized ? '-90deg' : '0deg'});">${Icon('chevron-down', { size: 15 })}</span>
+        </button>
       </div>
 
-      ${activeProducts.length === 0 ? `
+      ${shopCatalogMinimized ? '' : activeProducts.length === 0 ? `
         <div class="ds-card" style="padding:42px 24px;text-align:center;">
           <div class="ds-icon-chip primary" style="width:52px;height:52px;border-radius:16px;margin:0 auto 14px;">
             ${Icon('chess-knight', { size: 28 })}
@@ -508,8 +590,9 @@ export function renderNcuShoppingView(container, store) {
                     <span class="ncu-shop-dot" style="background:#3b82f6;opacity:0.45;"></span>
                     <span class="ncu-shop-dot" style="background:#f59e0b;opacity:0.45;"></span>
                   </div>
-                  <div style="font-size:10.5px;font-weight:800;color:${badgeColor};margin-top:4px;">
-                    ${escapeHtml(badgeText)}
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:4px;flex-wrap:wrap;">
+                    <span style="font-size:10.5px;font-weight:800;color:${badgeColor};">${escapeHtml(badgeText)}</span>
+                    ${linkedProductIds.has(String(prod.id)) ? `<span class="ds-badge warning" style="font-size:9.5px;">Golden Offer</span>` : ''}
                   </div>
                   <h3 style="margin:4px 0 0;font-size:16.5px;font-weight:800;color:var(--ds-text);line-height:1.25;">
                     ${escapeHtml(prod.name)}
@@ -563,6 +646,33 @@ export function renderNcuShoppingView(container, store) {
   container.querySelector('#ncu-shop-exit-preview-btn')?.addEventListener('click', () => {
     store.clearViewAsPreview?.();
     if (typeof window.__exitViewAsPreview === 'function') window.__exitViewAsPreview();
+  });
+
+  if (featuredTicket && !shopGoldenOfferMinimized) {
+    renderGoldenTicketDataUrl(featuredTicket, featuredDispName, { maxWidth: 960, mime: 'image/png' }).then((dataUrl) => {
+      const imgEl = container.querySelector('#ncu-shop-gt-img');
+      if (imgEl && imgEl.isConnected) imgEl.src = dataUrl;
+    }).catch(() => {});
+  }
+  container.querySelector('#ncu-shop-gt-toggle')?.addEventListener('click', () => {
+    shopGoldenOfferMinimized = !shopGoldenOfferMinimized;
+    renderNcuShoppingView(container, store);
+  });
+  container.querySelector('#ncu-shop-cat-toggle')?.addEventListener('click', () => {
+    shopCatalogMinimized = !shopCatalogMinimized;
+    renderNcuShoppingView(container, store);
+  });
+  container.querySelector('#ncu-shop-gt-popup-btn')?.addEventListener('click', () => {
+    if (featuredTicket) {
+      openGoldenTicketPopup(myTickets.length ? myTickets : [featuredTicket], {
+        store,
+        recipientNameOverride: featuredDispName,
+        markSeen: false
+      });
+    }
+  });
+  container.querySelector('#ncu-shop-gt-dl-btn')?.addEventListener('click', () => {
+    if (featuredTicket) downloadGoldenTicketPng(featuredTicket, featuredDispName);
   });
 
   container.querySelector('#ncu-shop-search')?.addEventListener('input', (e) => {

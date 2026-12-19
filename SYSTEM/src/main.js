@@ -12,6 +12,7 @@ import { installGlobalStorageInterceptor } from './utils/storageGuard.js';
 import { openCommandPalette } from './utils/uiSystem.js';
 import { syncAnthemDynamicIsland } from './components/AnthemDynamicIsland.js';
 import { maybeShowLoginNotificationPopup } from './components/NotificationGlassPopup.js';
+import { maybeShowLoginGoldenTicketPopup } from './utils/goldenTicketEngine.js';
 import { initInstallPromptListener, maybeShowInstallPopupBanner } from './components/InstallAppPrompt.js';
 
 // Global Avatar Fallback: prevents blank white avatar circles when a photo URL fails to load
@@ -140,6 +141,7 @@ const VIEW_LOADERS = {
   public_explore: () => import('./components/PublicExploreView.js'),
   ncu_history: () => import('./components/NcuHistoryView.js'),
   certificates_studio: () => import('./components/CertificateStudioView.js'),
+  tickets_studio: () => import('./components/GoldenTicketsStudioView.js'),
   notifications: () => import('./components/NotificationsAdminView.js'),
   student_portal: () => import('./components/StudentPortalView.js'),
   coach_portal: () => import('./components/CoachPortalView.js'),
@@ -227,6 +229,7 @@ const VALID_TABS = [
   'public_explore',
   'ncu_history',
   'certificates_studio',
+  'tickets_studio',
   'notifications',
   'student_portal',
   'coach_portal',
@@ -263,6 +266,7 @@ const PAGE_LABELS = {
   public_explore: 'Explore NCU (Public)',
   ncu_history: 'NCU History (Public)',
   certificates_studio: 'Certificates & Awards Studio',
+  tickets_studio: 'Golden Tickets & Shop Offers Studio',
   notifications: 'Set Notification',
   student_portal: 'Student Portal & Profile',
   coach_portal: 'Coach Portal & Classes',
@@ -306,6 +310,9 @@ const TAB_ALIASES = {
   'history': 'ncu_history',
   'certificates': 'certificates_studio',
   'certs': 'certificates_studio',
+  'tickets': 'tickets_studio',
+  'golden_tickets': 'tickets_studio',
+  'ticket_studio': 'tickets_studio',
   'notif': 'notifications',
   'set_notification': 'notifications',
   'announcements': 'notifications',
@@ -1049,6 +1056,10 @@ function renderActiveView() {
       runViewMod('certificates_studio', m => m.renderCertificateStudioView(viewportContainer, store));
       break;
 
+    case 'tickets_studio':
+      runViewMod('tickets_studio', m => m.renderGoldenTicketsStudioView(viewportContainer, store, switchTab));
+      break;
+
     case 'notifications':
       runViewMod('notifications', m => m.renderNotificationsAdminView(viewportContainer, store));
       break;
@@ -1312,7 +1323,7 @@ function renderShell(forceFullRebuild = false) {
         return;
       }
       // Always allow student & coach self-service profile editing, photo upload & crop modal, name requests, bank setup, NCU Fund donations, proof viewer, FIDE Coach Profile modal, notifications/install popups, NCU Shopping, Feedback & Chat, and 3D Royal Palace navigation
-      if (isPortalSelfUser && (t.closest('#ncu-self-edit-modal') || t.closest('#ncu-photo-crop-modal') || t.closest('#ncu-name-req-modal') || t.closest('#ncu-bank-acct-modal') || t.closest('#ncu-fund-donate-modal') || t.closest('#ncu-proof-lightbox') || t.closest('#ncu-coach-public-modal') || t.closest('#ncu-coach-portfolio-modal') || t.closest('#ncu-rating-info-modal') || t.closest('#ncu-notif-glass-popup') || t.closest('#ncu-install-popup') || t.closest('#ncu-install-guide-modal') || t.closest('#header-alerts-dropdown') || t.closest('#header-user-dropdown') || t.closest('#ncu-shop-detail-modal') || t.closest('.ncu-shop-root') || t.closest('.ncu-fb-root') || t.closest('.c3'))) {
+      if (isPortalSelfUser && (t.closest('#ncu-self-edit-modal') || t.closest('#ncu-photo-crop-modal') || t.closest('#ncu-name-req-modal') || t.closest('#ncu-bank-acct-modal') || t.closest('#ncu-fund-donate-modal') || t.closest('#ncu-proof-lightbox') || t.closest('#ncu-golden-ticket-popup') || t.closest('#ncu-coach-public-modal') || t.closest('#ncu-coach-portfolio-modal') || t.closest('#ncu-rating-info-modal') || t.closest('#ncu-notif-glass-popup') || t.closest('#ncu-install-popup') || t.closest('#ncu-install-guide-modal') || t.closest('#header-alerts-dropdown') || t.closest('#header-user-dropdown') || t.closest('#ncu-shop-detail-modal') || t.closest('.ncu-shop-root') || t.closest('.ncu-fb-root') || t.closest('.c3'))) {
         return;
       }
       const btn = t.closest('button, label');
@@ -1320,7 +1331,7 @@ function renderShell(forceFullRebuild = false) {
       const id = btn.id || '';
       const cls = btn.className || '';
       const txt = (btn.textContent || '').trim().toLowerCase();
-      const isSelfServiceBtn = ['sp-edit-profile-btn', 'sp-ncu-rating-btn', 'sp-open-rating-guide-btn', 'sp-hero-photo-btn', 'sp-direct-photo-btn', 'sp-direct-photo-input', 'sp-card-edit-btn', 'sp-tab-edit-btn', 'sp-req-name-btn', 'sp-card-namereq-btn', 'sp-change-pwd-btn', 'cp-add-exp-btn', 'cp-fide-portfolio-btn', 'cp-edit-profile-btn', 'cp-hero-photo-btn', 'cp-jump-students-btn', 'cp-card-edit-btn', 'cp-req-name-btn', 'cp-card-namereq-btn', 'cp-change-pwd-btn', 'cp-bank-setup-btn', 'ncu-vault-donate-btn', 'ncu-vault-open-tab-btn', 'ncuf-page-donate-btn', 'user-menu-install-btn', 'ncu-install-now-btn'].includes(id);
+      const isSelfServiceBtn = ['sp-edit-profile-btn', 'sp-ncu-rating-btn', 'sp-open-rating-guide-btn', 'sp-hero-photo-btn', 'sp-direct-photo-btn', 'sp-direct-photo-input', 'sp-card-edit-btn', 'sp-tab-edit-btn', 'sp-req-name-btn', 'sp-card-namereq-btn', 'sp-change-pwd-btn', 'cp-add-exp-btn', 'cp-fide-portfolio-btn', 'cp-edit-profile-btn', 'cp-hero-photo-btn', 'cp-jump-students-btn', 'cp-card-edit-btn', 'cp-req-name-btn', 'cp-card-namereq-btn', 'cp-change-pwd-btn', 'cp-bank-setup-btn', 'ncu-vault-donate-btn', 'ncu-vault-open-tab-btn', 'ncuf-page-donate-btn', 'ncu-gt-download-btn', 'ncu-gt-shop-btn', 'ncu-gt-close-btn', 'ncu-gt-next-btn', 'user-menu-install-btn', 'ncu-install-now-btn'].includes(id);
       if (isSelfServiceBtn && isPortalSelfUser) return;
       const isWriteAction =
         /save|delete|remove|pay|mark|create|add|edit|reset|restore|clear|sync|push|import/i.test(id) ||
@@ -1410,8 +1421,9 @@ function renderShell(forceFullRebuild = false) {
   // Populate mobile bottom nav
   renderMobileBottomNav();
 
-  // Centered glassmorphism login notice popup (Students & Coaches) + PWA Install Banner
+  // Centered glassmorphism login notice popup + Golden Ticket popup (Students & Coaches) + PWA Install Banner
   maybeShowLoginNotificationPopup(store);
+  maybeShowLoginGoldenTicketPopup(store, switchTab);
   initInstallPromptListener();
   setTimeout(() => maybeShowInstallPopupBanner(), 2500);
 }

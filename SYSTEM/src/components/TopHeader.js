@@ -5,6 +5,7 @@ import { PREMIUM_ICONS } from '../utils/premiumIcons.js';
 import { openCommandPalette, Icon } from '../utils/uiSystem.js';
 import { bindAdminNameRequestsHandlers, openPortalEditProfileModal } from '../utils/profileSelfService.js';
 import { openNotificationGlassCard, getMissingPhotoReminder } from './NotificationGlassPopup.js';
+import { openGoldenTicketPopup, resolveDisplayRecipientName } from '../utils/goldenTicketEngine.js';
 import { isAppInstalled, triggerAppInstall } from './InstallAppPrompt.js';
 
 let keyboardListenerAttached = false;
@@ -66,6 +67,9 @@ function computeMemberNotifications(store, isStuMode) {
   const adminNotices = typeof store?.getActiveNotificationsForUser === 'function'
     ? store.getActiveNotificationsForUser()
     : [];
+  const goldenTickets = typeof store?.getActiveGoldenTicketsForUser === 'function'
+    ? store.getActiveGoldenTicketsForUser()
+    : [];
   const photoReminder = getMissingPhotoReminder(store);
   return {
     todayIso,
@@ -73,8 +77,9 @@ function computeMemberNotifications(store, isStuMode) {
     upcomingClasses,
     adminReplies,
     adminNotices,
+    goldenTickets,
     photoReminder,
-    totalCount: (photoReminder ? 1 : 0) + adminNotices.length + upcomingClasses.length + adminReplies.length
+    totalCount: (photoReminder ? 1 : 0) + goldenTickets.length + adminNotices.length + upcomingClasses.length + adminReplies.length
   };
 }
 
@@ -414,6 +419,25 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
                           </div>
                           <span style="font-size:10.5px;font-weight:700;color:#dc2626;flex-shrink:0;">Upload →</span>
                         </button>
+                      </div>
+                    ` : ''}
+                    ${(alerts.goldenTickets || []).length > 0 ? `
+                      <div style="margin-top: 10px;">
+                        <div style="font-size: 10.5px; font-weight: 800; color: #d97706; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">
+                          Golden Tickets (${alerts.goldenTickets.length})
+                        </div>
+                        <div style="display: flex; flex-direction: column; gap: 6px;">
+                          ${alerts.goldenTickets.slice(0, 5).map(t => `
+                            <button type="button" class="ncu-gt-bell-item" data-gt-id="${escapeHeaderHtml(t.id)}" style="width:100%;text-align:left;padding:8px 10px;border-radius:10px;background:rgba(245,158,11,0.12);border:1px solid rgba(217,119,6,0.38);display:flex;align-items:center;gap:9px;cursor:pointer;">
+                              <span style="width:32px;height:32px;border-radius:9999px;background:linear-gradient(135deg,#f59e0b,#b45309);color:#ffffff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${Icon('ticket', { size: 15 })}</span>
+                              <div style="min-width:0;flex:1;">
+                                <div style="font-size:12px;font-weight:700;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHeaderHtml(t.offerTitle || t.title || 'NCU Golden Ticket')}</div>
+                                <div style="font-size:11px;color:var(--ds-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHeaderHtml(resolveDisplayRecipientName(t, store))}${t.ticketCode ? ` · ${escapeHeaderHtml(t.ticketCode)}` : ''}</div>
+                              </div>
+                              <span style="font-size:10px;font-weight:700;color:#b45309;flex-shrink:0;">Download →</span>
+                            </button>
+                          `).join('')}
+                        </div>
                       </div>
                     ` : ''}
                     ${adminNotices.length > 0 ? `
@@ -983,6 +1007,17 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
         const n = (Array.isArray(store?.notifications) ? store.notifications : []).find(x => String(x?.id) === String(btn.dataset.nid));
         if (n) {
           openNotificationGlassCard(n, { userEmail: store?.currentUser?.email || '', markSeen: true });
+        }
+      });
+    });
+    alertsDropdown.querySelectorAll('.ncu-gt-bell-item[data-gt-id]').forEach(btn => {
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        alertsDropdown.style.display = 'none';
+        alertsBtn.setAttribute('aria-expanded', 'false');
+        const t = (Array.isArray(store?.goldenTickets) ? store.goldenTickets : []).find(x => String(x?.id) === String(btn.dataset.gtId));
+        if (t) {
+          openGoldenTicketPopup(t, { store, markSeen: true });
         }
       });
     });

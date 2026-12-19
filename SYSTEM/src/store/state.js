@@ -570,6 +570,7 @@ class Store {
     this.profileChangeRequests = [];
     this.feedbackMessages = [];
     this.notifications = [];
+    this.goldenTickets = [];
     this.classSchedules = [];
     this._stateHydrated = false;
   }
@@ -615,6 +616,7 @@ class Store {
         ncuFundDonations: cloudData.ncuFundDonations,
         feedbackMessages: cloudData.feedbackMessages,
         notifications: cloudData.notifications,
+        goldenTickets: cloudData.goldenTickets,
         profileChangeRequests: cloudData.profileChangeRequests,
         products: cloudData.products,
         categories: cloudData.categories,
@@ -1323,6 +1325,7 @@ class Store {
       this.profileChangeRequests = [];
       this.feedbackMessages = [];
       this.notifications = [];
+      this.goldenTickets = [];
       return;
     }
 
@@ -1525,6 +1528,9 @@ class Store {
     }
     if (cloudData.notifications !== undefined) {
       this.notifications = mergeById(this.notifications || [], cloudData.notifications, tombs, 'notif');
+    }
+    if (cloudData.goldenTickets !== undefined) {
+      this.goldenTickets = mergeById(this.goldenTickets || [], cloudData.goldenTickets, tombs, 'gtkt');
     }
     if (cloudData.classSchedules !== undefined) {
       const mergedCls = mergeById(this.classSchedules, cloudData.classSchedules, tombs, 'cls');
@@ -2038,6 +2044,7 @@ class Store {
         profileChangeRequests: toArray(this.profileChangeRequests),
         feedbackMessages: toArray(this.feedbackMessages),
         notifications: toArray(this.notifications),
+        goldenTickets: toArray(this.goldenTickets),
         classSchedules: toArray(this.classSchedules),
         suppliers: toArray(this.suppliers),
         purchases: toArray(this.purchases),
@@ -2187,6 +2194,9 @@ class Store {
         }
         if (Array.isArray(parsed.notifications)) {
           this.notifications = parsed.notifications;
+        }
+        if (Array.isArray(parsed.goldenTickets)) {
+          this.goldenTickets = parsed.goldenTickets;
         }
         if (Array.isArray(parsed.classSchedules) && parsed.classSchedules.length > 0) {
           this.classSchedules = parsed.classSchedules;
@@ -3056,6 +3066,7 @@ class Store {
           profileChangeRequests: toArray(this.profileChangeRequests),
           feedbackMessages: toArray(this.feedbackMessages),
           notifications: toArray(this.notifications),
+          goldenTickets: toArray(this.goldenTickets),
           classSchedules: toArray(this.classSchedules),
           suppliers: toArray(this.suppliers),
           purchases: toArray(this.purchases),
@@ -3113,6 +3124,7 @@ class Store {
               profileChangeRequests: toArray(this.profileChangeRequests),
               feedbackMessages: toArray(this.feedbackMessages),
               notifications: toArray(this.notifications),
+              goldenTickets: toArray(this.goldenTickets),
               classSchedules: this.classSchedules,
               suppliers: this.suppliers,
               purchases: this.purchases,
@@ -6136,7 +6148,8 @@ class Store {
           products: toArray(this.products),
           profileChangeRequests: toArray(this.profileChangeRequests),
           feedbackMessages: toArray(this.feedbackMessages),
-          notifications: toArray(this.notifications)
+          notifications: toArray(this.notifications),
+          goldenTickets: toArray(this.goldenTickets)
         }).catch(() => {});
         this._savePortalFastCache({
           profileLinked: true,
@@ -6150,6 +6163,7 @@ class Store {
           ncuFundDonations: toArray(this.ncuFundDonations),
           feedbackMessages: toArray(this.feedbackMessages),
           notifications: toArray(this.notifications),
+          goldenTickets: toArray(this.goldenTickets),
           profileChangeRequests: toArray(this.profileChangeRequests),
           products: toArray(this.products),
           categories: toArray(this.categories),
@@ -6430,6 +6444,7 @@ class Store {
           ncuFundDonations: toArray(this.ncuFundDonations),
           feedbackMessages: toArray(this.feedbackMessages),
           notifications: toArray(this.notifications),
+          goldenTickets: toArray(this.goldenTickets),
           profileChangeRequests: toArray(this.profileChangeRequests),
           products: toArray(this.products),
           categories: toArray(this.categories),
@@ -6705,6 +6720,138 @@ class Store {
         if (isStu) return aud === 'All' || aud === 'Students';
         if (isCoa) return aud === 'All' || aud === 'Coaches';
         return true;
+      })
+      .sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+  }
+
+  _normalizeGoldenTicket(ticketData = {}) {
+    const nowIso = new Date().toISOString();
+    const id = String(ticketData.id || `gtkt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
+    const existing = (this.goldenTickets || []).find(t => t && String(t.id) === id);
+    return {
+      id,
+      campaignId: String(ticketData.campaignId || existing?.campaignId || `camp-${Date.now()}`),
+      recipientType: ['student', 'coach', 'custom', 'all'].includes(ticketData.recipientType) ? ticketData.recipientType : 'student',
+      recipientId: String(ticketData.recipientId || '').trim(),
+      recipientName: String(ticketData.recipientName || '').trim().slice(0, 120),
+      recipientEmail: String(ticketData.recipientEmail || '').toLowerCase().trim(),
+      branchId: String(ticketData.branchId || '').trim(),
+      branchName: String(ticketData.branchName || '').trim(),
+      ticketCode: String(ticketData.ticketCode || existing?.ticketCode || `NCU-GT-${new Date().getFullYear()}-${String(Math.floor(100 + Math.random() * 900))}`).trim(),
+      title: String(ticketData.title || 'NCU Golden Ticket').trim().slice(0, 140),
+      offerTitle: String(ticketData.offerTitle || 'GOLDEN DISCOUNT — NCU New Edition Book').trim().slice(0, 160),
+      offerDiscount: String(ticketData.offerDiscount || 'Special Golden Discount').trim().slice(0, 80),
+      linkedProductId: String(ticketData.linkedProductId || '').trim(),
+      linkedProductName: String(ticketData.linkedProductName || '').trim(),
+      message: String(ticketData.message || '').trim().slice(0, 1200),
+      validUntil: String(ticketData.validUntil || '').trim(),
+      templateUrl: String(ticketData.templateUrl || '/assets/golden_ticket_2026.png').trim(),
+      holders: ticketData.holders && typeof ticketData.holders === 'object' ? ticketData.holders : (existing?.holders || null),
+      audience: ['All', 'Students', 'Coaches'].includes(ticketData.audience)
+        ? ticketData.audience
+        : (ticketData.recipientType === 'coach' ? 'Coaches' : 'Students'),
+      showPopup: ticketData.showPopup !== false,
+      showInShop: ticketData.showInShop !== false,
+      active: ticketData.active !== false,
+      issuedBy: ticketData.issuedBy || existing?.issuedBy || this.currentUser?.name || this.currentUser?.email || 'Super Admin',
+      createdAt: existing?.createdAt || ticketData.createdAt || nowIso,
+      updatedAt: nowIso
+    };
+  }
+
+  saveGoldenTicket(ticketData = {}) {
+    if (!Array.isArray(this.goldenTickets)) this.goldenTickets = [];
+    const next = this._normalizeGoldenTicket(ticketData);
+    const idx = this.goldenTickets.findIndex(t => t && String(t.id) === next.id);
+    if (idx >= 0) this.goldenTickets[idx] = next;
+    else this.goldenTickets.unshift(next);
+    this.logAuditAction('SAVE_GOLDEN_TICKET', `Saved Golden Ticket '${next.ticketCode}' for ${next.recipientName || next.audience}`, 'Golden Tickets Studio');
+    this.persist(true, `Save Golden Ticket: ${next.ticketCode}`, true);
+    this.notify();
+    return next;
+  }
+
+  saveGoldenTicketsBatch(list = []) {
+    if (!Array.isArray(this.goldenTickets)) this.goldenTickets = [];
+    const created = [];
+    for (const item of (Array.isArray(list) ? list : [])) {
+      if (!item) continue;
+      const next = this._normalizeGoldenTicket(item);
+      const idx = this.goldenTickets.findIndex(t => t && String(t.id) === next.id);
+      if (idx >= 0) this.goldenTickets[idx] = next;
+      else this.goldenTickets.unshift(next);
+      created.push(next);
+    }
+    if (created.length > 0) {
+      this.logAuditAction('SEND_GOLDEN_TICKETS', `Sent ${created.length} Golden Ticket(s) (${created[0]?.title || 'Offer'})`, 'Golden Tickets Studio');
+      this.persist(true, `Send ${created.length} Golden Ticket(s)`, true);
+      this.notify();
+    }
+    return created;
+  }
+
+  toggleGoldenTicketActive(ticketId, activeVal) {
+    if (!Array.isArray(this.goldenTickets)) return null;
+    const idx = this.goldenTickets.findIndex(t => t && String(t.id) === String(ticketId));
+    if (idx < 0) return null;
+    const nextActive = typeof activeVal === 'boolean' ? activeVal : this.goldenTickets[idx].active === false;
+    this.goldenTickets[idx] = {
+      ...this.goldenTickets[idx],
+      active: nextActive,
+      updatedAt: new Date().toISOString()
+    };
+    this.persist(true, `Toggle Golden Ticket: ${this.goldenTickets[idx].ticketCode}`, true);
+    this.notify();
+    return this.goldenTickets[idx];
+  }
+
+  deleteGoldenTicket(ticketId) {
+    if (!Array.isArray(this.goldenTickets)) return false;
+    const target = this.goldenTickets.find(t => t && String(t.id) === String(ticketId));
+    if (!target) return false;
+    const nowIso = new Date().toISOString();
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    if (!this.settings.deletedIds) this.settings.deletedIds = {};
+    this.settings.deletedIds[`gtkt:${tombKey(target.id)}`] = `D|${nowIso}`;
+    this._persistTombstonesSync();
+    this.goldenTickets = this.goldenTickets.filter(t => t && String(t.id) !== String(ticketId));
+    this.persist(true, `Delete Golden Ticket: ${target.ticketCode || target.recipientName}`, true);
+    this.notify();
+    return true;
+  }
+
+  getActiveGoldenTicketsForUser() {
+    const all = Array.isArray(this.goldenTickets) ? this.goldenTickets : [];
+    const activeOnly = all.filter(t => t && t.active !== false);
+    const isStu = Boolean(this.isStudent?.() || this.viewAsPreview?.mode === 'student');
+    const isCoa = Boolean(this.isCoach?.() || this.viewAsPreview?.mode === 'coach');
+    if (!isStu && !isCoa) {
+      return [...activeOnly].sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+    }
+    const actor = isStu ? this.getMyStudentProfile?.() : this.getMyCoachProfile?.();
+    const actorId = String(actor?.id || '').trim();
+    const actorEmail = String(actor?.email || this.currentUser?.email || '').toLowerCase().trim();
+    const actorName = String(actor?.name || '').toLowerCase().trim();
+
+    return activeOnly
+      .filter(t => {
+        if (t.recipientType === 'all') {
+          const aud = t.audience || 'All';
+          if (isStu && (aud === 'All' || aud === 'Students')) return true;
+          if (isCoa && (aud === 'All' || aud === 'Coaches')) return true;
+          return false;
+        }
+        if (isStu && t.recipientType === 'student') {
+          if (actorId && String(t.recipientId || '') === actorId) return true;
+          if (actorEmail && String(t.recipientEmail || '').toLowerCase().trim() === actorEmail) return true;
+          if (actorName && String(t.recipientName || '').toLowerCase().trim() === actorName) return true;
+        }
+        if (isCoa && t.recipientType === 'coach') {
+          if (actorId && String(t.recipientId || '') === actorId) return true;
+          if (actorEmail && String(t.recipientEmail || '').toLowerCase().trim() === actorEmail) return true;
+          if (actorName && String(t.recipientName || '').toLowerCase().trim() === actorName) return true;
+        }
+        return false;
       })
       .sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
   }
@@ -8375,6 +8522,7 @@ class Store {
     this.expenses = [];
     this.feedbackMessages = [];
     this.notifications = [];
+    this.goldenTickets = [];
     this.profileChangeRequests = [];
     this.tournaments = [];
     this.quotations = [];

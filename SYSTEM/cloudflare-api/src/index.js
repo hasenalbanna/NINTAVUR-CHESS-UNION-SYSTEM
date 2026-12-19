@@ -25,6 +25,7 @@ const ALLOWED_COLLECTIONS = new Set([
   'profileChangeRequests',
   'feedbackMessages',
   'notifications',
+  'goldenTickets',
   'categories',
   'auditLogs',
   'recycleBin'
@@ -1070,6 +1071,7 @@ export default {
               expenses: [],
               profileChangeRequests: [],
               feedbackMessages: [],
+              goldenTickets: [],
               auditLogs: [],
               recycleBin: []
             },
@@ -1087,11 +1089,11 @@ export default {
         }
         const isBranchAdminReq = authUser.role === 'branch_admin' || (authUser.role !== 'admin' && Array.isArray(authUser.allowedBranchIds) && authUser.allowedBranchIds.length > 0);
         const roleCols = authUser.role === 'student'
-          ? ['customers', 'orders', 'payments', 'classSchedules', 'attendanceSessions', 'coachAttendanceLogs', 'branches', 'coaches', 'tournaments', 'profileChangeRequests', 'feedbackMessages', 'notifications', 'products', 'categories']
+          ? ['customers', 'orders', 'payments', 'classSchedules', 'attendanceSessions', 'coachAttendanceLogs', 'branches', 'coaches', 'tournaments', 'profileChangeRequests', 'feedbackMessages', 'notifications', 'goldenTickets', 'products', 'categories']
           : authUser.role === 'coach'
-            ? ['coaches', 'customers', 'branches', 'classSchedules', 'attendanceSessions', 'coachAttendanceLogs', 'coachPayments', 'ncuFundDonations', 'profileChangeRequests', 'feedbackMessages', 'notifications', 'products', 'categories', 'tournaments']
+            ? ['coaches', 'customers', 'branches', 'classSchedules', 'attendanceSessions', 'coachAttendanceLogs', 'coachPayments', 'ncuFundDonations', 'profileChangeRequests', 'feedbackMessages', 'notifications', 'goldenTickets', 'products', 'categories', 'tournaments']
             : isBranchAdminReq
-              ? ['branches', 'coaches', 'customers', 'classSchedules', 'attendanceSessions', 'coachAttendanceLogs', 'coachPayments', 'ncuFundDonations', 'orders', 'payments', 'quotations', 'tournaments', 'products', 'categories', 'feedbackMessages', 'notifications', 'profileChangeRequests']
+              ? ['branches', 'coaches', 'customers', 'classSchedules', 'attendanceSessions', 'coachAttendanceLogs', 'coachPayments', 'ncuFundDonations', 'orders', 'payments', 'quotations', 'tournaments', 'products', 'categories', 'feedbackMessages', 'notifications', 'goldenTickets', 'profileChangeRequests']
               : null;
 
         const recQuery = roleCols
@@ -1255,6 +1257,15 @@ export default {
             notifications: (collections.notifications || []).filter(n =>
               n && n.active !== false && ['All', 'Students', undefined, ''].includes(n.audience)
             ),
+            goldenTickets: (collections.goldenTickets || []).filter(t => {
+              if (!t || t.active === false) return false;
+              const recType = String(t.recipientType || '').toLowerCase();
+              const aud = String(t.audience || '');
+              const recEmail = String(t.recipientEmail || '').toLowerCase().trim();
+              const isMine = (recType === 'student' && (myIds.has(String(t.recipientId || '')) || (cleanEmail && recEmail === cleanEmail)))
+                || aud === 'All' || aud === 'Students';
+              return isMine || t.showInShop !== false;
+            }),
             tournaments: collections.tournaments || [],
             profileChangeRequests: (collections.profileChangeRequests || []).filter(r =>
               r && (myIds.has(String(r.targetId || '')) || (cleanEmail && String(r.requesterEmail || '').toLowerCase().trim() === cleanEmail))
@@ -1377,6 +1388,15 @@ export default {
             notifications: (collections.notifications || []).filter(n =>
               n && n.active !== false && ['All', 'Coaches', undefined, ''].includes(n.audience)
             ),
+            goldenTickets: (collections.goldenTickets || []).filter(t => {
+              if (!t || t.active === false) return false;
+              const recType = String(t.recipientType || '').toLowerCase();
+              const aud = String(t.audience || '');
+              const recEmail = String(t.recipientEmail || '').toLowerCase().trim();
+              const isMine = (recType === 'coach' && (myCoachIds.has(String(t.recipientId || '')) || (cleanEmail && recEmail === cleanEmail)))
+                || aud === 'All' || aud === 'Coaches';
+              return isMine || t.showInShop !== false;
+            }),
             customers: (collections.customers || []).map(s => ({
               id: s.id,
               studentNo: s.studentNo,
@@ -1610,6 +1630,15 @@ export default {
               r && (myStudentIds.has(String(r.targetId || '')) || myCoachIds.has(String(r.targetId || '')))
             ),
             notifications: collections.notifications || [],
+            goldenTickets: (collections.goldenTickets || []).filter(t =>
+              t && (
+                allowedSet.has(String(t.branchId || '')) ||
+                myStudentIds.has(String(t.recipientId || '')) ||
+                myCoachIds.has(String(t.recipientId || '')) ||
+                t.showInShop !== false ||
+                ['All', 'Students', 'Coaches'].includes(t.audience)
+              )
+            ),
             palaceRoster: (collections.customers || [])
               .filter(s => s && !s.archived && s.status !== 'Inactive' && s.status !== 'Left')
               .map(s => ({

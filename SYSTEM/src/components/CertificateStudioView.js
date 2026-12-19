@@ -189,6 +189,7 @@ export function renderCertificateStudioView(container, store) {
   };
 
   let activeHolderKey = 'name'; // 'name' | 'title' | 'date'
+  const certSectionOpen = { stage: true, details: true };
 
   const getFilteredStudents = () => allStudents.filter((s) => {
     if (branchFilter === 'ALL') return true;
@@ -251,15 +252,20 @@ export function renderCertificateStudioView(container, store) {
               <div style="font-size:15px;font-weight:600;color:var(--text-primary);">
                 Interactive template stage <span class="ui-caption">(drag text boxes directly)</span>
               </div>
-              <div style="display:flex;align-items:center;gap:8px;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                 <button type="button" id="cs-prev-rec" class="ui-btn ui-btn--secondary ui-btn--icon" ${queue.length <= 1 ? 'disabled' : ''} aria-label="Previous recipient">◀</button>
                 <span style="font-size:13px;font-weight:600;color:var(--text-primary);min-width:120px;text-align:center;">
                   ${queue.length ? `${previewIndex + 1} / ${queue.length} · ${escapeHtml(currentRec.name.slice(0, 16))}` : 'Sample preview'}
                 </span>
                 <button type="button" id="cs-next-rec" class="ui-btn ui-btn--secondary ui-btn--icon" ${queue.length <= 1 ? 'disabled' : ''} aria-label="Next recipient">▶</button>
+                <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm cs-sec-toggle" data-cs-sec="stage" aria-expanded="${certSectionOpen.stage ? 'true' : 'false'}" style="border-radius:999px;min-height:32px;height:32px;padding:0 10px;gap:4px;">
+                  <span style="font-size:11.5px;font-weight:700;">${certSectionOpen.stage ? 'Minimize' : 'Expand'}</span>
+                  <span style="display:inline-flex;transition:transform 0.18s ease;transform:rotate(${certSectionOpen.stage ? '0deg' : '-90deg'});">${Icon('chevron-down', { size: 14 })}</span>
+                </button>
               </div>
             </div>
 
+            ${!certSectionOpen.stage ? '' : `
             <!-- Interactive Stage Wrapper -->
             <div id="cs-stage" style="position:relative;width:100%;border-radius:18px;overflow:hidden;border:1px solid var(--border);background:var(--surface-raised);user-select:none;touch-action:none;">
               <img id="cs-stage-img" src="${escapeHtml(templateUrl)}" alt="Certificate Template" style="display:block;width:100%;height:auto;pointer-events:none;" />
@@ -329,10 +335,19 @@ export function renderCertificateStudioView(container, store) {
                 </div>
               </div>
             </div>
+            `}
           </div>
 
           <!-- RIGHT: Certificate Details & Recipient Names -->
           <div class="ds-card" style="padding:14px;display:flex;flex-direction:column;gap:12px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span style="font-size:14px;font-weight:800;color:var(--text-primary);">Details &amp; Recipients (${queue.length})</span>
+              <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm cs-sec-toggle" data-cs-sec="details" aria-expanded="${certSectionOpen.details ? 'true' : 'false'}" style="border-radius:999px;min-height:32px;height:32px;padding:0 10px;gap:4px;">
+                <span style="font-size:11.5px;font-weight:700;">${certSectionOpen.details ? 'Minimize' : 'Expand'}</span>
+                <span style="display:inline-flex;transition:transform 0.18s ease;transform:rotate(${certSectionOpen.details ? '0deg' : '-90deg'});">${Icon('chevron-down', { size: 14 })}</span>
+              </button>
+            </div>
+            ${!certSectionOpen.details ? '' : `
             <div>
               <label class="ds-caption" style="font-weight:800;display:block;margin-bottom:4px;">Achievement / Event Title</label>
               <input id="cs-ach-title" class="ds-input" value="${escapeHtml(achievementTitle)}" placeholder="e.g., District Chess Champion 2026" />
@@ -381,6 +396,7 @@ export function renderCertificateStudioView(container, store) {
                 <div class="ds-caption">Every line automatically creates a personalized certificate with that name placed at the <strong>{{STUDENT_NAME}}</strong> holder!</div>
               </div>
             `}
+            `}
           </div>
         </div>
       </div>
@@ -406,6 +422,16 @@ export function renderCertificateStudioView(container, store) {
       if (stageImg.complete) updateOverlayFontSizes();
       else stageImg.onload = updateOverlayFontSizes;
     }
+
+    container.querySelectorAll('.cs-sec-toggle[data-cs-sec]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const k = btn.dataset.csSec;
+        if (k && k in certSectionOpen) {
+          certSectionOpen[k] = !certSectionOpen[k];
+          render();
+        }
+      });
+    });
 
     // Dragging logic for text holders
     const stageEl = container.querySelector('#cs-stage');

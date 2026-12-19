@@ -11,6 +11,7 @@ export const ALL_SYSTEM_PAGES = [
   { id: 'public_explore', label: 'Public Global Explorer (Tournaments, Branches & Shop)' },
   { id: 'ncu_history', label: 'NCU History (Public Story)' },
   { id: 'certificates_studio', label: 'Certificates & Awards Studio' },
+  { id: 'tickets_studio', label: 'Golden Tickets & Shop Offers Studio' },
   { id: 'notifications', label: 'Set Notification (Announcements)' },
   { id: 'shop_pos', label: 'Fee Billing & Chess POS' },
   { id: 'ncu_coaches', label: 'Academy Coaches Directory' },
