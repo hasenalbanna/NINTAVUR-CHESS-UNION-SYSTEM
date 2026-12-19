@@ -1306,13 +1306,13 @@ function renderShell(forceFullRebuild = false) {
       const t = e.target;
       if (!t || !t.closest) return;
       if (e.type === 'submit') {
-        if (t.closest('.erp-login-overlay') || t.closest('#sp-pwd-form') || t.closest('#ncu-pe-form') || t.closest('#ncreq-form') || t.closest('#fb-compose-form') || t.closest('#fb-reply-form')) return;
+        if (t.closest('.erp-login-overlay') || t.closest('#sp-pwd-form') || t.closest('#ncu-pe-form') || t.closest('#ncreq-form') || t.closest('#fb-compose-form') || t.closest('#fb-reply-form') || (isPortalSelfUser && (t.closest('#bk-form') || t.closest('#ncuf-form')))) return;
         e.preventDefault();
         e.stopPropagation();
         return;
       }
-      // Always allow student & coach self-service profile editing, photo upload & crop modal, name requests, FIDE Coach Profile modal, notifications/install popups, NCU Shopping, Feedback & Chat, and 3D Royal Palace navigation
-      if (isPortalSelfUser && (t.closest('#ncu-self-edit-modal') || t.closest('#ncu-photo-crop-modal') || t.closest('#ncu-name-req-modal') || t.closest('#ncu-coach-public-modal') || t.closest('#ncu-coach-portfolio-modal') || t.closest('#ncu-rating-info-modal') || t.closest('#ncu-notif-glass-popup') || t.closest('#ncu-install-popup') || t.closest('#ncu-install-guide-modal') || t.closest('#header-alerts-dropdown') || t.closest('#header-user-dropdown') || t.closest('#ncu-shop-detail-modal') || t.closest('.ncu-shop-root') || t.closest('.ncu-fb-root') || t.closest('.c3'))) {
+      // Always allow student & coach self-service profile editing, photo upload & crop modal, name requests, bank setup, NCU Fund donations, proof viewer, FIDE Coach Profile modal, notifications/install popups, NCU Shopping, Feedback & Chat, and 3D Royal Palace navigation
+      if (isPortalSelfUser && (t.closest('#ncu-self-edit-modal') || t.closest('#ncu-photo-crop-modal') || t.closest('#ncu-name-req-modal') || t.closest('#ncu-bank-acct-modal') || t.closest('#ncu-fund-donate-modal') || t.closest('#ncu-proof-lightbox') || t.closest('#ncu-coach-public-modal') || t.closest('#ncu-coach-portfolio-modal') || t.closest('#ncu-rating-info-modal') || t.closest('#ncu-notif-glass-popup') || t.closest('#ncu-install-popup') || t.closest('#ncu-install-guide-modal') || t.closest('#header-alerts-dropdown') || t.closest('#header-user-dropdown') || t.closest('#ncu-shop-detail-modal') || t.closest('.ncu-shop-root') || t.closest('.ncu-fb-root') || t.closest('.c3'))) {
         return;
       }
       const btn = t.closest('button, label');
@@ -1320,7 +1320,7 @@ function renderShell(forceFullRebuild = false) {
       const id = btn.id || '';
       const cls = btn.className || '';
       const txt = (btn.textContent || '').trim().toLowerCase();
-      const isSelfServiceBtn = ['sp-edit-profile-btn', 'sp-ncu-rating-btn', 'sp-open-rating-guide-btn', 'sp-hero-photo-btn', 'sp-direct-photo-btn', 'sp-direct-photo-input', 'sp-card-edit-btn', 'sp-tab-edit-btn', 'sp-req-name-btn', 'sp-card-namereq-btn', 'sp-change-pwd-btn', 'cp-add-exp-btn', 'cp-fide-portfolio-btn', 'cp-edit-profile-btn', 'cp-hero-photo-btn', 'cp-jump-students-btn', 'cp-card-edit-btn', 'cp-req-name-btn', 'cp-card-namereq-btn', 'cp-change-pwd-btn', 'user-menu-install-btn', 'ncu-install-now-btn'].includes(id);
+      const isSelfServiceBtn = ['sp-edit-profile-btn', 'sp-ncu-rating-btn', 'sp-open-rating-guide-btn', 'sp-hero-photo-btn', 'sp-direct-photo-btn', 'sp-direct-photo-input', 'sp-card-edit-btn', 'sp-tab-edit-btn', 'sp-req-name-btn', 'sp-card-namereq-btn', 'sp-change-pwd-btn', 'cp-add-exp-btn', 'cp-fide-portfolio-btn', 'cp-edit-profile-btn', 'cp-hero-photo-btn', 'cp-jump-students-btn', 'cp-card-edit-btn', 'cp-req-name-btn', 'cp-card-namereq-btn', 'cp-change-pwd-btn', 'cp-bank-setup-btn', 'ncu-vault-donate-btn', 'ncu-vault-open-tab-btn', 'ncuf-page-donate-btn', 'user-menu-install-btn', 'ncu-install-now-btn'].includes(id);
       if (isSelfServiceBtn && isPortalSelfUser) return;
       const isWriteAction =
         /save|delete|remove|pay|mark|create|add|edit|reset|restore|clear|sync|push|import/i.test(id) ||
@@ -1338,7 +1338,7 @@ function renderShell(forceFullRebuild = false) {
   // Ensure user has permission for active tab
   const isPreviewPortalTab = Boolean(
     (store.viewAsPreview?.mode === 'student' && ['student_portal', 'palace_3d', 'ncu_history', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'].includes(activeTab)) ||
-    (store.viewAsPreview?.mode === 'coach' && ['coach_portal', 'palace_3d', 'ncu_history', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'].includes(activeTab))
+    (store.viewAsPreview?.mode === 'coach' && ['coach_portal', 'ncu_funds', 'palace_3d', 'ncu_history', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'].includes(activeTab))
   );
   if (!isPreviewPortalTab && store.hasPermission && !store.hasPermission(activeTab)) {
     activeTab = getDefaultPageForUser(store.currentUser);
