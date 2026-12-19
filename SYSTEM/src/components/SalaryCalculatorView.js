@@ -231,11 +231,24 @@ export function renderSalaryCalculatorView(container, store) {
                     <td class="ds-num">${escapeHtml(formatCurrency(row.attEarn, currency))}</td>
                     <td class="ds-num" style="color:var(--warning,#8a5a00);font-weight:700;">${row.extraEarn > 0 ? `+ ${escapeHtml(formatCurrency(row.extraEarn, currency))}` : '—'}</td>
                     <td class="ds-num" style="font-weight:800;font-size:14px;color:var(--info,#2456c9);">${escapeHtml(formatCurrency(displayAmt, currency))}</td>
-                    <td class="ds-num" style="font-weight:700;color:${row.balance > 0 ? 'var(--danger,#c02b22)' : 'var(--success,#137a48)'};">${escapeHtml(formatCurrency(row.balance, currency))}</td>
+                    <td class="ds-num" style="font-weight:700;color:${row.balance > 0 ? 'var(--danger,#c02b22)' : 'var(--success,#137a48)'};">
+                      <div>${escapeHtml(formatCurrency(row.balance, currency))}</div>
+                      ${row.paid > 0 && row.balance > 0 ? `<div class="ds-caption ds-num" style="font-weight:600;color:var(--success,#137a48);">Paid: ${escapeHtml(formatCurrency(row.paid, currency))}</div>` : ''}
+                      ${row.balance <= 0 && row.paid > 0 ? `<div class="ds-caption" style="font-weight:700;color:var(--success,#137a48);">✓ Paid</div>` : ''}
+                    </td>
                     <td style="text-align:right;white-space:nowrap;">
-                      <div style="display:inline-flex;gap:6px;">
+                      <div style="display:inline-flex;gap:6px;align-items:center;">
+                        ${row.balance > 0 ? `
+                          <button type="button" class="ds-btn ds-btn-primary ds-btn-sm sc-coach-pay-btn" data-coach-id="${escapeHtml(c.id)}" data-branch-id="${escapeHtml(c.branchId || '')}" data-due="${row.balance}" title="Mark salary as Paid (Record Payout)">
+                            ${Icon('check', { size: 13 })}<span>Mark Paid</span>
+                          </button>
+                        ` : (row.paid > 0 ? `
+                          <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-coach-pay-btn" data-coach-id="${escapeHtml(c.id)}" data-branch-id="${escapeHtml(c.branchId || '')}" data-due="0" title="Salary Paid — click to record another payout" style="color:var(--success,#137a48);font-weight:700;">
+                            ${Icon('check', { size: 13 })}<span>Paid</span>
+                          </button>
+                        ` : '')}
                         <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-coach-plus-extra-btn" data-coach-id="${escapeHtml(c.id)}" data-branch-id="${escapeHtml(c.branchId || '')}" title="Add Extra Money (+)">${Icon('plus', { size: 13 })}<span>Extra</span></button>
-                        <button type="button" class="ds-btn ds-btn-primary ds-btn-sm sc-open-coach-prof-btn" data-coach-id="${escapeHtml(c.id)}" title="Open Coach Profile">${Icon('user', { size: 13 })}<span>Profile</span></button>
+                        <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-open-coach-prof-btn" data-coach-id="${escapeHtml(c.id)}" title="Open Coach Profile">${Icon('user', { size: 13 })}<span>Profile</span></button>
                       </div>
                     </td>
                   </tr>
@@ -587,8 +600,8 @@ export function renderSalaryCalculatorView(container, store) {
                           <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-coach-plus-extra-btn" data-coach-id="${escapeHtml(row.coach.id)}" data-branch-id="${escapeHtml(row.coach.branchId || '')}" title="Add Extra Money (+)">
                             ${Icon('plus', { size: 13 })}<span>Extra</span>
                           </button>
-                          <button type="button" class="ds-btn ds-btn-primary ds-btn-sm sc-coach-pay-btn" data-coach-id="${escapeHtml(row.coach.id)}" data-branch-id="${escapeHtml(row.coach.branchId || '')}" data-due="${row.balance}">
-                            ${Icon('wallet', { size: 13 })}<span>${row.balance > 0 ? 'Pay Due' : 'Payout'}</span>
+                          <button type="button" class="ds-btn ${row.balance > 0 ? 'ds-btn-primary' : 'ds-btn-secondary'} ds-btn-sm sc-coach-pay-btn" data-coach-id="${escapeHtml(row.coach.id)}" data-branch-id="${escapeHtml(row.coach.branchId || '')}" data-due="${row.balance}" style="${row.balance <= 0 && row.paid > 0 ? 'color:var(--success,#137a48);font-weight:700;' : ''}">
+                            ${Icon(row.balance <= 0 && row.paid > 0 ? 'check' : 'wallet', { size: 13 })}<span>${row.balance > 0 ? 'Mark Paid' : (row.paid > 0 ? 'Paid' : 'Payout')}</span>
                           </button>
                         </div>
                       </td>
@@ -995,7 +1008,7 @@ export function renderSalaryCalculatorView(container, store) {
         <div class="ds-card" style="max-width:460px;width:100%;padding:18px 20px;border-radius:20px;display:flex;flex-direction:column;gap:12px;">
           <div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:10px;border-bottom:1px solid var(--border);">
             <div>
-              <h3 style="margin:0;font-size:16px;font-weight:700;">Record Salary Payout</h3>
+              <h3 style="margin:0;font-size:16px;font-weight:700;">${due > 0 ? 'Mark Salary as Paid' : 'Record Salary Payout'}</h3>
               <div class="ds-caption">${escapeHtml(co.name)} · ${escapeHtml(formatYmLabel(mKey))}</div>
             </div>
             <button type="button" id="sc-pay-close" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('x', { size: 14 })}</button>
@@ -1033,7 +1046,7 @@ export function renderSalaryCalculatorView(container, store) {
           </div>
           <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:8px;border-top:1px solid var(--border);">
             <button type="button" id="sc-pay-cancel" class="ds-btn ds-btn-secondary ds-btn-sm">Cancel</button>
-            <button type="button" id="sc-pay-save" class="ds-btn ds-btn-primary ds-btn-sm">${Icon('check', { size: 13 })}<span>Save Payout</span></button>
+            <button type="button" id="sc-pay-save" class="ds-btn ds-btn-primary ds-btn-sm">${Icon('check', { size: 13 })}<span>${due > 0 ? 'Confirm & Mark Paid' : 'Save Payout'}</span></button>
           </div>
         </div>
       `;
