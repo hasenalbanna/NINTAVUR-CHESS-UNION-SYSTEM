@@ -34,20 +34,21 @@ export function renderGoldenTicketsStudioView(container, store, switchTab = null
   let templateUrl = DEFAULT_GOLDEN_TICKET_TEMPLATE;
   let templateImg = null;
 
-  const branches = Array.isArray(store.branches) ? store.branches.filter(Boolean) : [];
-  const allStudents = (Array.isArray(store.customers) ? store.customers : [])
+  const getBranches = () => (Array.isArray(store.branches) ? store.branches.filter(Boolean) : []);
+  const getAllStudents = () => (Array.isArray(store.customers) ? store.customers : [])
     .filter(s => s && s.name && !s.deleted && !s.archived)
     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
-  const allCoaches = (Array.isArray(store.coaches) ? store.coaches : [])
+  const getAllCoaches = () => (Array.isArray(store.coaches) ? store.coaches : [])
     .filter(c => c && c.name && !c.deleted)
     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
-  const allProducts = (Array.isArray(store.products) ? store.products : [])
+  const getAllProducts = () => (Array.isArray(store.products) ? store.products : [])
     .filter(p => p && !p.deleted && !p.archived);
 
   let sourceMode = 'students'; // 'students' | 'coaches' | 'all_members' | 'custom'
   let branchFilter = 'ALL';
   let recipientSearch = '';
-  let selectedStudentIds = new Set(allStudents.slice(0, 3).map(s => String(s.id)));
+  let selectedStudentIds = new Set(getAllStudents().slice(0, 3).map(s => String(s.id)));
+  let didAutoSeedStudents = selectedStudentIds.size > 0;
   let selectedCoachIds = new Set();
   let customNamesText = '';
   let previewIndex = 0;
@@ -103,7 +104,7 @@ export function renderGoldenTicketsStudioView(container, store, switchTab = null
 
   const getFilteredStudents = () => {
     const q = recipientSearch.trim().toLowerCase();
-    return allStudents.filter(s => {
+    return getAllStudents().filter(s => {
       if (branchFilter !== 'ALL' && String(s.branchId || '') !== String(branchFilter)) return false;
       if (!q) return true;
       return [s.name, s.studentNo, s.branchName, s.email].some(v => String(v || '').toLowerCase().includes(q));
@@ -112,7 +113,7 @@ export function renderGoldenTicketsStudioView(container, store, switchTab = null
 
   const getFilteredCoaches = () => {
     const q = recipientSearch.trim().toLowerCase();
-    return allCoaches.filter(c => {
+    return getAllCoaches().filter(c => {
       if (branchFilter !== 'ALL' && String(c.branchId || '') !== String(branchFilter)) return false;
       if (!q) return true;
       return [c.name, c.code, c.post, c.branchName, c.email].some(v => String(v || '').toLowerCase().includes(q));
@@ -121,7 +122,7 @@ export function renderGoldenTicketsStudioView(container, store, switchTab = null
 
   const getRecipientQueue = () => {
     if (sourceMode === 'students') {
-      return allStudents
+      return getAllStudents()
         .filter(s => selectedStudentIds.has(String(s.id)))
         .map((s, i) => ({
           id: String(s.id),
@@ -135,7 +136,7 @@ export function renderGoldenTicketsStudioView(container, store, switchTab = null
         }));
     }
     if (sourceMode === 'coaches') {
-      return allCoaches
+      return getAllCoaches()
         .filter(c => selectedCoachIds.has(String(c.id)))
         .map((c, i) => ({
           id: String(c.id),
@@ -177,6 +178,13 @@ export function renderGoldenTicketsStudioView(container, store, switchTab = null
   };
 
   const render = () => {
+    const branches = getBranches();
+    const allStudents = getAllStudents();
+    const allProducts = getAllProducts();
+    if (!didAutoSeedStudents && allStudents.length > 0 && selectedStudentIds.size === 0) {
+      allStudents.slice(0, 3).forEach(s => selectedStudentIds.add(String(s.id)));
+      didAutoSeedStudents = true;
+    }
     const queue = getRecipientQueue();
     if (previewIndex >= queue.length) previewIndex = Math.max(0, queue.length - 1);
     const currentRec = queue[previewIndex] || { name: 'STUDENT FULL NAME', code: `NCU-GT-${new Date().getFullYear()}-001`, type: 'student' };
@@ -787,6 +795,19 @@ export function renderGoldenTicketsStudioView(container, store, switchTab = null
       });
     });
   };
+
+  let lastStuLen = getAllStudents().length;
+  const unsub = store.subscribe?.(() => {
+    if (!container.isConnected) {
+      unsub?.();
+      return;
+    }
+    const curLen = getAllStudents().length;
+    if (lastStuLen === 0 && curLen > 0) {
+      lastStuLen = curLen;
+      render();
+    }
+  });
 
   loadTicketImage(templateUrl).then(img => {
     templateImg = img;
