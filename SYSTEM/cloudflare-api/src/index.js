@@ -1747,8 +1747,15 @@ export default {
           'specialization', 'qualifications', 'experienceYears',
           'fideId', 'fideTitle', 'foaTitle', 'fideRating', 'standardRating', 'rapidRating', 'blitzRating',
           'fideProfileUrl', 'lichessId', 'chessComId', 'foaUrl', 'federation', 'birthYear', 'gender',
-          'tournamentsPlayed', 'tournamentsArbited', 'leadershipRoles', 'schoolsPlayed', 'awards'
+          'tournamentsPlayed', 'tournamentsArbited', 'leadershipRoles', 'schoolsPlayed', 'awards',
+          'bankName', 'bankBranch', 'accountHolderName', 'bankAccountNumber', 'bankUpdatedAt'
         ];
+        const BANK_KEYS = ['bankName', 'bankBranch', 'accountHolderName', 'bankAccountNumber', 'bankUpdatedAt'];
+        const touchesBank = BANK_KEYS.some(bk => updates[bk] !== undefined);
+        const alreadyHasBank = Boolean(String(matchedData.bankAccountNumber || '').trim());
+        if (isRestrictedMember && touchesBank && alreadyHasBank) {
+          return json({ error: 'Bank account is already saved. Submit a Bank Account Change Request for Admin approval.' }, 403, secHeaders);
+        }
         const allowedKeys = isRestrictedMember
           ? (targetType === 'coach'
               ? COACH_SELF_FIELDS
@@ -1835,12 +1842,24 @@ export default {
         if (authUser.role === 'coach' && targetType !== 'coach') {
           return json({ error: 'Coaches can only submit coach name requests.' }, 403, secHeaders);
         }
+        const requestKind = body.requestKind === 'bank_account' ? 'bank_account' : 'name';
         const requestedName = String(body.requestedName || '').trim().slice(0, 140);
         const currentName = String(body.currentName || '').trim().slice(0, 140);
         const reason = String(body.reason || '').trim().slice(0, 400);
         const targetId = String(body.targetId || (targetType === 'coach' ? authUser.coachId : authUser.studentId) || '').trim();
+        const bankName = String(body.bankName || '').trim().slice(0, 100);
+        const bankBranch = String(body.bankBranch || '').trim().slice(0, 100);
+        const accountHolderName = String(body.accountHolderName || '').trim().slice(0, 140);
+        const bankAccountNumber = String(body.bankAccountNumber || '').trim().slice(0, 60);
 
-        if (!requestedName || requestedName.length < 2) {
+        if (requestKind === 'bank_account') {
+          if (targetType !== 'coach') {
+            return json({ error: 'Only coaches can submit bank account requests.' }, 403, secHeaders);
+          }
+          if (!bankName || !bankAccountNumber || bankAccountNumber.length < 4) {
+            return json({ error: 'Please enter a valid Bank Name and Account Number.' }, 400, secHeaders);
+          }
+        } else if (!requestedName || requestedName.length < 2) {
           return json({ error: 'Please enter a valid requested name.' }, 400, secHeaders);
         }
         if (!targetId) {
@@ -1850,10 +1869,17 @@ export default {
         const now = new Date().toISOString();
         const reqObj = {
           id: String(body.id || `ncreq-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`),
+          requestKind,
           targetType,
           targetId,
           currentName,
-          requestedName,
+          requestedName: requestKind === 'bank_account' ? `${bankName}${bankBranch ? ` (${bankBranch})` : ''} · ${bankAccountNumber}` : requestedName,
+          ...(requestKind === 'bank_account' ? {
+            bankName,
+            bankBranch,
+            accountHolderName,
+            bankAccountNumber
+          } : {}),
           reason,
           requesterEmail: String(authUser.email || '').toLowerCase().trim(),
           requesterRole: String(authUser.role || targetType),

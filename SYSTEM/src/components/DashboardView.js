@@ -147,15 +147,23 @@ export function renderDashboard(container, store, onNavigate) {
   });
   const totalAcademyEarned = Math.round((earnedFromOrders + earnedFromDirectFees) * 100) / 100;
   const totalOperatingExpenses = expensesList.reduce((s, e) => s + (Math.max(0, Number(e.amount) || 0)), 0);
+  const isCoachExtraEntry = (p) => p && (p.entryType === 'extra' || p.type === 'earning' || String(p.category || '').toLowerCase().includes('extra money'));
+  const isCoachDeductEntry = (p) => p && (p.entryType === 'deduction' || p.type === 'deduction' || String(p.category || '').toLowerCase().includes('deduction') || String(p.category || '').toLowerCase().includes('take back extra'));
   const totalCoachPayouts = coachPaymentsList
-    .filter(p => p.entryType !== 'extra' && p.type !== 'earning' && !String(p.category || '').toLowerCase().includes('extra money'))
+    .filter(p => !isCoachExtraEntry(p) && !isCoachDeductEntry(p))
     .reduce((s, p) => s + (Math.max(0, Number(p.amount) || 0)), 0);
-  const totalCoachAccruedSalary = coachLogsList
-    .filter(l => l.status === 'Present' || l.status === 'Half Day')
-    .reduce((s, l) => s + (Math.max(0, Number(l.earnedAmountLkr) || 0)), 0)
+  const totalCoachDeducted = coachPaymentsList
+    .filter(p => isCoachDeductEntry(p))
+    .reduce((s, p) => s + (Math.max(0, Number(p.amount) || 0)), 0);
+  const totalCoachAccruedSalary = Math.max(0,
+    coachLogsList
+      .filter(l => l.status === 'Present' || l.status === 'Half Day')
+      .reduce((s, l) => s + (Math.max(0, Number(l.earnedAmountLkr) || 0)), 0)
     + coachPaymentsList
-      .filter(p => p.entryType === 'extra' || p.type === 'earning' || String(p.category || '').toLowerCase().includes('extra money'))
-      .reduce((s, p) => s + (Math.max(0, Number(p.amount) || 0)), 0);
+      .filter(p => isCoachExtraEntry(p))
+      .reduce((s, p) => s + (Math.max(0, Number(p.amount) || 0)), 0)
+    - totalCoachDeducted
+  );
   const totalAcademyExpenses = Math.round((totalOperatingExpenses + totalCoachPayouts) * 100) / 100;
   const netAcademyProfit = Math.round((totalAcademyEarned - totalAcademyExpenses) * 100) / 100;
   const profitMarginPct = totalAcademyEarned > 0 ? Math.round((netAcademyProfit / totalAcademyEarned) * 100) : 0;

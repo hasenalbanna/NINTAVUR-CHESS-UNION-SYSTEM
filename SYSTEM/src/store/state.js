@@ -5452,6 +5452,57 @@ class Store {
     return entry;
   }
 
+  deductCoachSalary({ coachId, amount = 0, reason = '', date = '', branchId = '', month = '', department = '', deductFrom = 'salary' } = {}) {
+    if (this.isBranchAdmin?.() || this.isCoach?.() || this.isStudent?.() || this.isViewer?.()) return null;
+    if (!Array.isArray(this.coachPayments)) this.coachPayments = [];
+    const coach = (this.coaches || []).find(c => c && String(c.id) === String(coachId)) || {};
+    const branch = branchId ? ((this.branches || []).find(b => b && String(b.id) === String(branchId)) || {}) : {};
+    const amt = Math.max(0, Number(amount) || 0);
+    if (!coachId || amt <= 0) return null;
+    const cleanDate = date ? String(date).slice(0, 10) : new Date().toISOString().slice(0, 10);
+    const isoDate = `${cleanDate}T12:00:00.000Z`;
+    const monthKey = month || cleanDate.slice(0, 7);
+    const isReversal = deductFrom === 'extra';
+    const cleanReason = String(reason || '').trim() || (isReversal ? 'Take Back Extra Money' : 'Salary Deduction');
+    const cleanDept = String(department || '').trim();
+    const baseBranchName = branch.name || 'All Branches (Common)';
+    const fullBranchLabel = cleanDept ? `${branch.name || 'NCU HEAD OFFICE'} · ${cleanDept}` : baseBranchName;
+    const nowIso = new Date().toISOString();
+    const entry = {
+      id: 'cpay-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+      coachId: coach.id || String(coachId),
+      coachName: coach.name || 'Academy Coach',
+      branchId: branch.id || (cleanDept ? 'br-ncu-head-office' : ''),
+      branchName: fullBranchLabel,
+      department: cleanDept,
+      entryType: 'deduction',
+      deductFrom: isReversal ? 'extra' : 'salary',
+      category: isReversal ? 'Take Back Extra (-)' : 'Salary Deduction (-)',
+      amount: amt,
+      month: monthKey,
+      reason: cleanReason,
+      note: cleanReason,
+      method: cleanDept ? `Deduction · ${cleanDept}` : (isReversal ? 'Take Back Extra (-)' : 'Salary Deduction (-)'),
+      date: isoDate,
+      status: 'Deducted',
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+    this.coachPayments.unshift(entry);
+    this._markOwnTimestamp?.(nowIso);
+    this.logAuditAction('COACH_SALARY_DEDUCTION', `Deducted -Rs. ${amt.toLocaleString()} from ${entry.coachName} (${cleanReason})`, 'Salary Calculator');
+    const latestAudit = Array.isArray(this.auditLogs) && this.auditLogs[0]?.id ? this.auditLogs[0] : null;
+    this.persist(true, `Deduction: ${entry.coachName} (-Rs. ${amt.toLocaleString()})`, true);
+    entry._cloudSyncPromise = this._pushCriticalD1Batch({
+      upserts: [
+        { collection: 'coachPayments', id: String(entry.id), data: entry, updatedAt: nowIso },
+        latestAudit ? { collection: 'auditLogs', id: String(latestAudit.id), data: latestAudit, updatedAt: nowIso } : null
+      ]
+    });
+    this.notify();
+    return entry;
+  }
+
   deleteCoachPayment(paymentId) {
     if (this.isBranchAdmin?.() || this.isCoach?.() || this.isStudent?.() || this.isViewer?.()) return false;
     if (!Array.isArray(this.coachPayments)) return false;
@@ -5965,7 +6016,8 @@ class Store {
           'fideRating', 'standardRating', 'rapidRating', 'blitzRating', 'experienceYears', 'qualifications',
           'availability', 'address', 'bio', 'heroGradient', 'fideProfileUrl', 'lichessId', 'chessComId',
           'foaUrl', 'federation', 'birthYear', 'gender',
-          'tournamentsPlayed', 'tournamentsArbited', 'leadershipRoles', 'schoolsPlayed', 'awards'
+          'tournamentsPlayed', 'tournamentsArbited', 'leadershipRoles', 'schoolsPlayed', 'awards',
+          'bankName', 'bankBranch', 'accountHolderName', 'bankAccountNumber', 'bankUpdatedAt'
         ]
       : ['photoUrl', 'photo', 'phone', 'parentName', 'parentPhone', 'whatsappPhone', 'school', 'address', 'dob', 'age', 'gender', 'fideId', 'bio', 'notes', 'heroGradient'];
 
@@ -5991,6 +6043,12 @@ class Store {
     if (type === 'coach') {
       if (!Array.isArray(this.coaches)) this.coaches = [];
       targetIdx = this.coaches.findIndex(c => c && String(c.id) === String(targetId));
+      const existingCoach = targetIdx >= 0 ? this.coaches[targetIdx] : null;
+      const touchesBank = ['bankName', 'bankBranch', 'accountHolderName', 'bankAccountNumber'].some(bk => cleanUpdates[bk] !== undefined);
+      if (touchesBank && existingCoach && String(existingCoach.bankAccountNumber || '').trim() && (this.isCoach?.() && !this.viewAsPreview)) {
+        throw new Error('Bank account is already saved. Please submit a Bank Account Change Request for Admin approval.');
+      }
+      if (touchesBank && !cleanUpdates.bankUpdatedAt) cleanUpdates.bankUpdatedAt = nowIso;
       if (targetIdx < 0 && this.isBranchAdmin?.()) {
         const myBranch = (Array.isArray(this.branches) ? this.branches : [])[0] || null;
         const newCoach = {
@@ -6140,6 +6198,57 @@ class Store {
     return reqEntry;
   }
 
+  async submitBankAccountChangeRequest({ targetId, coachName = '', currentBankSummary = '', bankName = '', bankBranch = '', accountHolderName = '', bankAccountNumber = '', reason = '' }) {
+    const cleanBank = String(bankName || '').trim();
+    const cleanAcct = String(bankAccountNumber || '').trim();
+    if (!cleanBank || cleanAcct.length < 4) throw new Error('Please enter a valid Bank Name and Account Number.');
+    const nowIso = new Date().toISOString();
+    if (!Array.isArray(this.profileChangeRequests)) this.profileChangeRequests = [];
+
+    const summary = `${cleanBank}${bankBranch ? ` (${String(bankBranch).trim()})` : ''} · ${cleanAcct}`;
+    const reqEntry = {
+      id: `ncreq-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      requestKind: 'bank_account',
+      targetType: 'coach',
+      targetId: String(targetId || ''),
+      currentName: currentBankSummary || `${String(coachName || 'Coach').trim()} (No Bank Set)`,
+      requestedName: summary,
+      bankName: cleanBank,
+      bankBranch: String(bankBranch || '').trim(),
+      accountHolderName: String(accountHolderName || coachName || '').trim(),
+      bankAccountNumber: cleanAcct,
+      reason: String(reason || '').trim(),
+      requesterEmail: String(this.currentUser?.email || '').toLowerCase().trim(),
+      requesterRole: String(this.currentUser?.role || 'coach'),
+      status: 'Pending',
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+
+    const isPortalMember = (this.isStudent?.() || this.isCoach?.()) && !this.viewAsPreview;
+    if (isPortalMember && isCloudflareConfigured()) {
+      const res = await cloudflareSubmitNameRequest(reqEntry);
+      this.profileChangeRequests.unshift(res?.request || reqEntry);
+    } else {
+      this.profileChangeRequests.unshift(reqEntry);
+      if (this.viewAsPreview || (!isPortalMember && !this.isViewer())) {
+        this.persist(true, `Bank Account Change Request: ${coachName || summary}`, true);
+      } else if (isCloudflareConfigured()) {
+        await cloudflareSubmitNameRequest(reqEntry).catch(() => {});
+      }
+    }
+    this.notify();
+    if (!this.viewAsPreview) {
+      this.trackActivity('action', {
+        pageId: 'coach_portal',
+        pageLabel: 'Requested Bank Account Change',
+        actionName: 'BANK_CHANGE_REQUEST',
+        detail: `${coachName || 'Coach'} -> ${summary}`
+      });
+    }
+    return reqEntry;
+  }
+
   reviewNameChangeRequest(requestId, decision = 'Approved', reviewNote = '') {
     if (this.isViewer() || this.isStudent() || this.isCoach()) return null;
     if (!Array.isArray(this.profileChangeRequests)) return null;
@@ -6148,13 +6257,27 @@ class Store {
     const req = this.profileChangeRequests[idx];
     const nowIso = new Date().toISOString();
     const approved = decision === 'Approved';
+    const isBankReq = req.requestKind === 'bank_account';
+    let modifiedCoach = null;
 
-    if (approved && req.requestedName) {
+    if (approved && isBankReq) {
+      const c = (this.coaches || []).find(x => x && String(x.id) === String(req.targetId));
+      if (c) {
+        c.bankName = String(req.bankName || '').trim();
+        c.bankBranch = String(req.bankBranch || '').trim();
+        c.accountHolderName = String(req.accountHolderName || c.name || '').trim();
+        c.bankAccountNumber = String(req.bankAccountNumber || '').trim();
+        c.bankUpdatedAt = nowIso;
+        c.updatedAt = nowIso;
+        modifiedCoach = c;
+      }
+    } else if (approved && req.requestedName) {
       if (req.targetType === 'coach') {
         const c = (this.coaches || []).find(x => x && String(x.id) === String(req.targetId));
         if (c) {
           c.name = req.requestedName;
           c.updatedAt = nowIso;
+          modifiedCoach = c;
           try { this.syncAllBranchCoachesToStudents(); } catch (_) {}
         }
       } else {
@@ -6189,12 +6312,28 @@ class Store {
     };
     this.profileChangeRequests[idx] = updated;
     this.logAuditAction(
-      approved ? 'NAME_REQUEST_APPROVED' : 'NAME_REQUEST_REJECTED',
-      `${approved ? 'Approved' : 'Rejected'} ${req.targetType} name change: "${req.currentName}" -> "${req.requestedName}"`,
+      approved ? (isBankReq ? 'BANK_REQUEST_APPROVED' : 'NAME_REQUEST_APPROVED') : (isBankReq ? 'BANK_REQUEST_REJECTED' : 'NAME_REQUEST_REJECTED'),
+      `${approved ? 'Approved' : 'Rejected'} ${req.targetType} ${isBankReq ? 'bank account change' : 'name change'}: "${req.currentName}" -> "${req.requestedName}"`,
       'Profile Requests'
     );
-    this.persist(true, `${approved ? 'Approved' : 'Rejected'} Name Change: ${req.requestedName}`, true);
+    const latestAudit = Array.isArray(this.auditLogs) && this.auditLogs[0]?.id ? this.auditLogs[0] : null;
+    this.persist(true, `${approved ? 'Approved' : 'Rejected'} ${isBankReq ? 'Bank Account' : 'Name Change'}: ${req.requestedName}`, true);
+    updated._cloudSyncPromise = this._pushCriticalD1Batch({
+      upserts: [
+        { collection: 'profileChangeRequests', id: String(updated.id), data: updated, updatedAt: nowIso },
+        modifiedCoach ? { collection: 'coaches', id: String(modifiedCoach.id), data: modifiedCoach, updatedAt: nowIso } : null,
+        latestAudit ? { collection: 'auditLogs', id: String(latestAudit.id), data: latestAudit, updatedAt: nowIso } : null
+      ]
+    });
     this.notify();
+    return updated;
+  }
+
+  async resolveProfileChangeRequest(requestId, decision = 'Approved', reviewNote = '') {
+    const updated = this.reviewNameChangeRequest(requestId, decision, reviewNote);
+    if (updated?._cloudSyncPromise) {
+      try { await updated._cloudSyncPromise; } catch (_) {}
+    }
     return updated;
   }
 

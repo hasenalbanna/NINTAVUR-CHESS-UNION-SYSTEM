@@ -218,7 +218,26 @@ export function computeCoachWalletLedger(
     const branchObj = branchById.get(String(p.branchId || '')) || null;
     const branchName = branchObj?.name || p.branchName || coach.branchName || 'All Branches (Common)';
     const amt = Math.max(0, Number(p.amount) || 0);
-    const isExtraEarning = p.entryType === 'extra' || p.type === 'earning' || String(p.category || '').toLowerCase().includes('extra money');
+    const isDeduction = p.entryType === 'deduction' || p.type === 'deduction' || String(p.category || '').toLowerCase().includes('deduction') || String(p.category || '').toLowerCase().includes('take back extra');
+    const isExtraEarning = !isDeduction && (p.entryType === 'extra' || p.type === 'earning' || String(p.category || '').toLowerCase().includes('extra money'));
+
+    if (isDeduction) {
+      items.push({
+        id: p.id || `deduct-${dateStr}-${amt}`,
+        type: 'deduction',
+        category: String(p.category || 'Salary Deduction (-)'),
+        date: dateStr,
+        month: monthStr,
+        branchId: branchObj?.id || String(p.branchId || 'common'),
+        branchName,
+        title: p.reason || p.note || 'Salary Deduction / Take Back Extra',
+        timeRange: '',
+        method: p.method || 'Deduction · Admin',
+        status: 'Deducted',
+        amount: amt
+      });
+      return;
+    }
 
     if (isExtraEarning) {
       items.push({
@@ -264,7 +283,9 @@ export function computeCoachWalletLedger(
   });
   const branchesUsed = Array.from(branchMap.entries()).map(([id, name]) => ({ id, name }));
 
-  const earnedAllTimeLkr = items.filter(i => i.type === 'earning').reduce((s, i) => s + i.amount, 0);
+  const grossEarnedAllTimeLkr = items.filter(i => i.type === 'earning').reduce((s, i) => s + i.amount, 0);
+  const deductedAllTimeLkr = items.filter(i => i.type === 'deduction').reduce((s, i) => s + i.amount, 0);
+  const earnedAllTimeLkr = Math.max(0, grossEarnedAllTimeLkr - deductedAllTimeLkr);
   const paidAllTimeLkr = items.filter(i => i.type === 'payout').reduce((s, i) => s + i.amount, 0);
   const balanceAllTimeLkr = Math.max(0, earnedAllTimeLkr - paidAllTimeLkr);
 
@@ -279,7 +300,9 @@ export function computeCoachWalletLedger(
     return true;
   });
 
-  const earnedFilteredLkr = filteredItems.filter(i => i.type === 'earning').reduce((s, i) => s + i.amount, 0);
+  const grossEarnedFilteredLkr = filteredItems.filter(i => i.type === 'earning').reduce((s, i) => s + i.amount, 0);
+  const deductedFilteredLkr = filteredItems.filter(i => i.type === 'deduction').reduce((s, i) => s + i.amount, 0);
+  const earnedFilteredLkr = Math.max(0, grossEarnedFilteredLkr - deductedFilteredLkr);
   const paidFilteredLkr = filteredItems.filter(i => i.type === 'payout').reduce((s, i) => s + i.amount, 0);
   const balanceFilteredLkr = Math.max(0, earnedFilteredLkr - paidFilteredLkr);
   const presentDaysFiltered = filteredItems
@@ -289,9 +312,13 @@ export function computeCoachWalletLedger(
   return {
     allItems: items,
     items: filteredItems,
+    grossEarnedAllTimeLkr,
+    deductedAllTimeLkr,
     earnedAllTimeLkr,
     paidAllTimeLkr,
     balanceAllTimeLkr,
+    grossEarnedFilteredLkr,
+    deductedFilteredLkr,
     earnedFilteredLkr,
     paidFilteredLkr,
     balanceFilteredLkr,

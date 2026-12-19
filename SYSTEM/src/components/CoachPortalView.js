@@ -6,7 +6,7 @@
 import { escapeHtml, formatCurrency } from '../utils/helpers.js';
 import { Icon, renderBadge, renderEmptyState } from '../utils/uiSystem.js';
 import { getStudentMonthlyAttendanceData, formatYmLabel } from '../utils/academyMetrics.js';
-import { openPortalEditProfileModal, openNameChangeRequestModal, getPortalHeroGradient } from '../utils/profileSelfService.js';
+import { openPortalEditProfileModal, openNameChangeRequestModal, openBankAccountModal, getPortalHeroGradient } from '../utils/profileSelfService.js';
 import { openCoachPublicProfileModal, openCoachPortfolioEditorModal } from './CoachPublicProfileModal.js';
 import { analyzeAndRankCoaches, coachMatchesRecord, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
 import { renderInternationalFlagsBadgeHtml, renderChessCreatorBadgeHtml } from '../utils/internationalFlags.js';
@@ -1000,6 +1000,36 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
                 </div>
               </div>
 
+              ${(() => {
+                const hasBank = Boolean(String(coach.bankAccountNumber || '').trim());
+                const pendingBankReq = (Array.isArray(store.profileChangeRequests) ? store.profileChangeRequests : []).find(
+                  r => r && r.requestKind === 'bank_account' && String(r.targetId) === String(coach.id) && r.status === 'Pending'
+                );
+                return `
+                  <div style="padding:12px 14px;border-radius:14px;background:var(--ds-surface-2);border:1px solid ${hasBank ? 'var(--ds-border)' : 'rgba(245,158,11,0.45)'};display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                    <div style="min-width:0;flex:1;">
+                      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                        <span style="font-size:13px;font-weight:800;color:var(--ds-text);">Payout Bank Account</span>
+                        ${hasBank ? `<span class="ds-badge success" style="font-size:10px;">✓ Saved on File</span>` : `<span class="ds-badge warning" style="font-size:10px;">First-Time Setup Available</span>`}
+                        ${pendingBankReq ? `<span class="ds-badge warning" style="font-size:10px;">Change Pending Admin Approval</span>` : ''}
+                      </div>
+                      ${hasBank ? `
+                        <div class="ds-caption ds-num" style="margin-top:3px;">
+                          <b>${escapeHtml(coach.bankName || 'Bank')}</b>${coach.bankBranch ? ` · ${escapeHtml(coach.bankBranch)}` : ''} · Acct: <b>${escapeHtml(coach.bankAccountNumber)}</b> · ${escapeHtml(coach.accountHolderName || coach.name || '')}
+                        </div>
+                      ` : `
+                        <div class="ds-caption" style="margin-top:3px;">
+                          Add your bank account details yourself for the first time so Super Admin can send payouts directly. Any future change after saving requires Admin approval.
+                        </div>
+                      `}
+                    </div>
+                    <button type="button" id="cp-bank-setup-btn" class="ds-btn ${hasBank ? 'ds-btn-secondary' : 'ds-btn-primary'} ds-btn-sm" style="flex-shrink:0;">
+                      ${Icon(hasBank ? 'edit-3' : 'plus', { size: 13 })}<span>${hasBank ? 'Request Change (Admin Approval)' : 'Add Bank Account (First Time)'}</span>
+                    </button>
+                  </div>
+                `;
+              })()}
+
               ${myRateBranches.length > 0 ? `
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                   <span class="ds-caption" style="font-weight:700;">Your Branch Daily Rates:</span>
@@ -1046,18 +1076,19 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
                     <tbody>
                       ${wallet.items.map(it => {
                         const isEarn = it.type === 'earning';
+                        const isDeduct = it.type === 'deduction';
                         return `
                           <tr>
                             <td class="ds-num" style="font-weight:700;white-space:nowrap;">${escapeHtml(formatPureDate(it.date))}</td>
                             <td style="font-weight:600;">${escapeHtml(it.branchName)}</td>
-                            <td><span class="ds-badge ${isEarn ? 'primary' : 'success'}" style="font-size:10.5px;">${escapeHtml(it.category)}</span></td>
+                            <td><span class="ds-badge ${isEarn ? 'primary' : (isDeduct ? 'danger' : 'success')}" style="font-size:10.5px;">${escapeHtml(it.category)}</span></td>
                             <td>
                               <div style="font-weight:600;">${escapeHtml(it.title)}</div>
                               ${it.timeRange ? `<div class="ds-caption ds-num">${escapeHtml(it.timeRange)}</div>` : ''}
                             </td>
                             <td class="ds-caption ds-num">${escapeHtml(it.method)}</td>
-                            <td class="ds-num" style="text-align:right;font-weight:800;color:${isEarn ? '#0284c7' : '#059669'};white-space:nowrap;">
-                              ${isEarn ? '+' : ''}${escapeHtml(formatCurrency(it.amount, currency))}
+                            <td class="ds-num" style="text-align:right;font-weight:800;color:${isEarn ? '#0284c7' : (isDeduct ? '#dc2626' : '#059669')};white-space:nowrap;">
+                              ${isEarn ? '+' : (isDeduct ? '−' : '')}${escapeHtml(formatCurrency(it.amount, currency))}
                             </td>
                           </tr>
                         `;
@@ -1132,6 +1163,13 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
       tabsSlot.querySelector('#cp-wallet-branch')?.addEventListener('change', (e) => {
         selectedWalletBranch = e.target.value || 'ALL';
         renderCoachPortalView(container, store, switchTab, { immediate: true });
+      });
+      tabsSlot.querySelector('#cp-bank-setup-btn')?.addEventListener('click', () => {
+        openBankAccountModal({
+          coach,
+          store,
+          onDone: () => renderCoachPortalView(container, store, switchTab, { immediate: true })
+        });
       });
       tabsSlot.querySelector('#cp-wallet-cat')?.addEventListener('change', (e) => {
         selectedWalletCategory = e.target.value || 'ALL';

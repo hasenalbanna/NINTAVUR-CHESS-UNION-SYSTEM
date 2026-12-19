@@ -414,6 +414,175 @@ export function openNameChangeRequestModal({ type = 'student', record, store, on
 }
 
 /**
+ * Opens modal for Coach to add Bank Account for the first time OR request a Bank Account change via Admin Approval.
+ */
+export function openBankAccountModal({ coach, store, onDone }) {
+  if (!coach) return;
+  document.getElementById('ncu-bank-acct-modal')?.remove();
+
+  const hasSavedBank = Boolean(String(coach.bankAccountNumber || '').trim());
+  const existingPending = (store?.profileChangeRequests || []).find(
+    r => r && r.requestKind === 'bank_account' && String(r.targetId) === String(coach.id) && r.status === 'Pending'
+  );
+  const currentSummary = hasSavedBank
+    ? `${coach.bankName || 'Bank'}${coach.bankBranch ? ` (${coach.bankBranch})` : ''} · ${coach.bankAccountNumber}`
+    : '';
+
+  const backdrop = document.createElement('div');
+  backdrop.id = 'ncu-bank-acct-modal';
+  backdrop.className = 'NCU-modal-backdrop';
+  backdrop.style.cssText = 'position:fixed;inset:0;z-index:2600;background:rgba(15,23,42,0.72);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;';
+
+  const SL_BANKS = [
+    'Bank of Ceylon (BOC)',
+    'Commercial Bank of Ceylon',
+    'Hatton National Bank (HNB)',
+    "People's Bank",
+    'Sampath Bank',
+    'Seylan Bank',
+    'National Savings Bank (NSB)',
+    'NDB Bank',
+    'DFCC Bank',
+    'Nations Trust Bank',
+    'Amana Bank',
+    'Pan Asia Bank'
+  ];
+
+  backdrop.innerHTML = `
+    <div class="ds-card" role="dialog" aria-modal="true" aria-label="Coach Payout Bank Account" style="width:100%;max-width:480px;padding:22px;max-height:92vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;">
+        <div>
+          <h3 style="margin:0;font-size:17px;font-weight:800;color:var(--ds-text);">
+            ${hasSavedBank ? 'Request Bank Account Change' : 'Add Payout Bank Account (First-Time Setup)'}
+          </h3>
+          <p class="ds-caption" style="margin:2px 0 0;">
+            ${hasSavedBank
+              ? 'Your bank account is locked on file. Changes require Super Admin approval.'
+              : 'You can enter your bank account details yourself for the first time. Future edits after saving require Admin approval.'}
+          </p>
+        </div>
+        <button type="button" id="bk-close-btn" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('x', { size: 14 })}</button>
+      </div>
+
+      ${hasSavedBank ? `
+        <div style="padding:10px 12px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);font-size:12.5px;margin-bottom:12px;">
+          <div class="ds-caption" style="font-weight:700;">Current Saved Bank Account</div>
+          <div style="font-weight:700;color:var(--ds-text);margin-top:2px;">${escapeHtml(coach.bankName || '')}${coach.bankBranch ? ` · ${escapeHtml(coach.bankBranch)}` : ''}</div>
+          <div class="ds-num" style="font-weight:700;color:var(--ds-accent);margin-top:1px;">${escapeHtml(coach.bankAccountNumber || '')} · ${escapeHtml(coach.accountHolderName || coach.name || '')}</div>
+        </div>
+      ` : ''}
+
+      ${existingPending ? `
+        <div style="padding:10px 12px;border-radius:10px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.4);color:var(--ds-text);font-size:12.5px;margin-bottom:12px;">
+          <strong>Pending Admin Approval:</strong> Requested update to <strong>"${escapeHtml(existingPending.requestedName)}"</strong>.
+        </div>
+      ` : ''}
+
+      <form id="bk-form" style="display:flex;flex-direction:column;gap:12px;">
+        <div>
+          <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Bank Name *</label>
+          <input type="text" id="bk-name" list="ncu-sl-banks-list" class="ds-input" value="${escapeHtml(hasSavedBank ? '' : (coach.bankName || ''))}" placeholder="e.g., Bank of Ceylon / Commercial Bank / Amana Bank" required />
+          <datalist id="ncu-sl-banks-list">
+            ${SL_BANKS.map(b => `<option value="${escapeHtml(b)}"></option>`).join('')}
+          </datalist>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div>
+            <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Bank Branch</label>
+            <input type="text" id="bk-branch" class="ds-input" value="${escapeHtml(hasSavedBank ? '' : (coach.bankBranch || ''))}" placeholder="e.g., Nintavur / Kalmunai" />
+          </div>
+          <div>
+            <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Account Number *</label>
+            <input type="text" id="bk-acct-no" class="ds-input ds-num" value="${escapeHtml(hasSavedBank ? '' : (coach.bankAccountNumber || ''))}" placeholder="Enter account number" required minlength="4" maxlength="50" />
+          </div>
+        </div>
+        <div>
+          <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Account Holder Full Name *</label>
+          <input type="text" id="bk-holder" class="ds-input" value="${escapeHtml(coach.accountHolderName || coach.name || '')}" placeholder="Name as shown on bank passbook" required />
+        </div>
+        ${hasSavedBank ? `
+          <div>
+            <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Reason for Bank Account Change *</label>
+            <textarea id="bk-reason" class="ds-input" rows="2" placeholder="e.g., Switched salary account, corrected branch/number..." required style="min-height:66px;padding-top:8px;"></textarea>
+          </div>
+        ` : ''}
+        <div id="bk-err" style="display:none;font-size:12px;color:var(--ds-danger);font-weight:600;"></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:6px;">
+          <button type="button" id="bk-cancel-btn" class="ds-btn ds-btn-secondary">Cancel</button>
+          <button type="submit" id="bk-submit-btn" class="ds-btn ds-btn-primary">
+            ${Icon(hasSavedBank ? 'send' : 'check', { size: 14 })}<span>${hasSavedBank ? 'Send Request to Admin' : 'Save Bank Account'}</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  `;
+
+  document.body.appendChild(backdrop);
+
+  const closeModal = () => {
+    document.removeEventListener('keydown', onEsc);
+    backdrop.remove();
+  };
+  const onEsc = (e) => { if (e.key === 'Escape') closeModal(); };
+  document.addEventListener('keydown', onEsc);
+  bindSafeBackdropClose(backdrop, closeModal);
+  backdrop.querySelector('#bk-close-btn')?.addEventListener('click', closeModal);
+  backdrop.querySelector('#bk-cancel-btn')?.addEventListener('click', closeModal);
+
+  backdrop.querySelector('#bk-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errEl = backdrop.querySelector('#bk-err');
+    const submitBtn = backdrop.querySelector('#bk-submit-btn');
+    const bankName = String(backdrop.querySelector('#bk-name')?.value || '').trim();
+    const bankBranch = String(backdrop.querySelector('#bk-branch')?.value || '').trim();
+    const bankAccountNumber = String(backdrop.querySelector('#bk-acct-no')?.value || '').trim();
+    const accountHolderName = String(backdrop.querySelector('#bk-holder')?.value || '').trim();
+    const reason = String(backdrop.querySelector('#bk-reason')?.value || '').trim();
+
+    if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+    if (!bankName || bankAccountNumber.length < 4) {
+      if (errEl) { errEl.textContent = 'Please enter a valid Bank Name and Account Number.'; errEl.style.display = 'block'; }
+      return;
+    }
+
+    try {
+      if (submitBtn) submitBtn.disabled = true;
+      if (hasSavedBank) {
+        await store.submitBankAccountChangeRequest({
+          targetId: coach.id,
+          coachName: coach.name || '',
+          currentBankSummary: currentSummary,
+          bankName,
+          bankBranch,
+          accountHolderName,
+          bankAccountNumber,
+          reason
+        });
+        closeModal();
+        showToast('Bank account change request sent to Super Admin for approval!', 'success');
+      } else {
+        await store.updateOwnPortalProfile('coach', coach.id, {
+          bankName,
+          bankBranch,
+          accountHolderName: accountHolderName || coach.name || '',
+          bankAccountNumber,
+          bankUpdatedAt: new Date().toISOString()
+        });
+        closeModal();
+        showToast('Bank account saved for salary payouts!', 'success');
+      }
+      if (typeof onDone === 'function') onDone();
+    } catch (err) {
+      if (submitBtn) submitBtn.disabled = false;
+      if (errEl) {
+        errEl.textContent = err.message || 'Could not save bank account details.';
+        errEl.style.display = 'block';
+      }
+    }
+  });
+}
+
+/**
  * Opens unified Portal Settings modal (Profile Photo, Contact Info, Hero Card Gradient, Name Change Request & Password).
  */
 export function openPortalEditProfileModal({ type = 'student', record, store, onSaved }) {
@@ -702,35 +871,39 @@ export function renderAdminNameRequestsBannerHtml(requests = [], targetFilter = 
         <div style="display:flex;align-items:center;gap:8px;">
           <span class="ds-icon-chip warning" style="width:30px;height:30px;border-radius:8px;">${Icon('bell', { size: 15 })}</span>
           <div>
-            <div style="font-size:13.5px;font-weight:800;color:var(--ds-text);">Pending Name Change Requests (${pending.length})</div>
-            <div class="ds-caption">Review &amp; approve official name change requests sent by ${targetFilter === 'coach' ? 'Coaches' : targetFilter === 'student' ? 'Students' : 'Students & Coaches'}</div>
+            <div style="font-size:13.5px;font-weight:800;color:var(--ds-text);">Pending Profile &amp; Bank Approval Requests (${pending.length})</div>
+            <div class="ds-caption">Review &amp; approve name or bank account change requests sent by ${targetFilter === 'coach' ? 'Coaches' : targetFilter === 'student' ? 'Students' : 'Students & Coaches'}</div>
           </div>
         </div>
       </div>
       <div style="display:flex;flex-direction:column;gap:8px;">
-        ${pending.map(req => `
+        ${pending.map(req => {
+          const isBankReq = req.requestKind === 'bank_account';
+          return `
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:var(--ds-surface);border:1px solid var(--ds-border);flex-wrap:wrap;">
             <div style="min-width:0;flex:1;">
               <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
                 <span class="ds-badge ${req.targetType === 'coach' ? 'warning' : 'primary'}" style="font-size:10px;text-transform:uppercase;">${escapeHtml(req.targetType || 'student')}</span>
-                <span style="font-size:12.5px;color:var(--ds-text-muted);text-decoration:line-through;">${escapeHtml(req.currentName)}</span>
+                ${isBankReq ? `<span class="ds-badge info" style="font-size:10px;text-transform:uppercase;">Bank Account</span>` : ''}
+                <span style="font-size:12.5px;color:var(--ds-text-muted);${isBankReq ? '' : 'text-decoration:line-through;'}">${escapeHtml(req.currentName)}</span>
                 <span style="font-size:12px;color:var(--ds-text-muted);">&rarr;</span>
                 <strong style="font-size:13.5px;color:var(--ds-text);">${escapeHtml(req.requestedName)}</strong>
               </div>
               <div class="ds-caption" style="margin-top:3px;">
-                ${req.requesterEmail ? `${escapeHtml(req.requesterEmail)} · ` : ''}${req.reason ? `Reason: "${escapeHtml(req.reason)}"` : 'No reason specified'}
+                ${isBankReq && req.accountHolderName ? `Holder: <b>${escapeHtml(req.accountHolderName)}</b> · ` : ''}${req.requesterEmail ? `${escapeHtml(req.requesterEmail)} · ` : ''}${req.reason ? `Reason: "${escapeHtml(req.reason)}"` : 'No reason specified'}
               </div>
             </div>
             <div style="display:flex;align-items:center;gap:6px;">
               <button type="button" class="ncu-ncreq-approve ds-btn ds-btn-primary ds-btn-sm" data-req-id="${escapeHtml(req.id)}" style="background:#059669;border-color:#059669;">
-                ${Icon('check', { size: 13 })}<span>Approve &amp; Rename</span>
+                ${Icon('check', { size: 13 })}<span>${isBankReq ? 'Approve &amp; Update Bank' : 'Approve &amp; Rename'}</span>
               </button>
               <button type="button" class="ncu-ncreq-reject ds-btn ds-btn-secondary ds-btn-sm" data-req-id="${escapeHtml(req.id)}" style="color:#dc2626;">
                 ${Icon('x', { size: 13 })}<span>Reject</span>
               </button>
             </div>
           </div>
-        `).join('')}
+        `;
+        }).join('')}
       </div>
     </section>
   `;
@@ -739,24 +912,37 @@ export function renderAdminNameRequestsBannerHtml(requests = [], targetFilter = 
 export function bindAdminNameRequestsHandlers(rootEl, store, onDone) {
   if (!rootEl || !store) return;
   rootEl.querySelectorAll('.ncu-ncreq-approve').forEach(btn => {
-    btn.addEventListener('click', (e) => {
+    btn.addEventListener('click', async (e) => {
       e.stopPropagation();
       const id = btn.dataset.reqId;
-      const updated = store.reviewNameChangeRequest?.(id, 'Approved');
+      btn.disabled = true;
+      const updated = typeof store.resolveProfileChangeRequest === 'function'
+        ? await store.resolveProfileChangeRequest(id, 'Approved')
+        : store.reviewNameChangeRequest?.(id, 'Approved');
       if (updated) {
-        showToast(`Approved rename to "${updated.requestedName}".`, 'success');
+        const msg = updated.requestKind === 'bank_account'
+          ? `Approved bank account update: "${updated.requestedName}".`
+          : `Approved rename to "${updated.requestedName}".`;
+        showToast(msg, 'success');
         if (typeof onDone === 'function') onDone();
+      } else {
+        btn.disabled = false;
       }
     });
   });
   rootEl.querySelectorAll('.ncu-ncreq-reject').forEach(btn => {
-    btn.addEventListener('click', (e) => {
+    btn.addEventListener('click', async (e) => {
       e.stopPropagation();
       const id = btn.dataset.reqId;
-      const updated = store.reviewNameChangeRequest?.(id, 'Rejected');
+      btn.disabled = true;
+      const updated = typeof store.resolveProfileChangeRequest === 'function'
+        ? await store.resolveProfileChangeRequest(id, 'Rejected')
+        : store.reviewNameChangeRequest?.(id, 'Rejected');
       if (updated) {
-        showToast(`Rejected name change request for "${updated.currentName}".`, 'info');
+        showToast(`Rejected request for "${updated.currentName}".`, 'info');
         if (typeof onDone === 'function') onDone();
+      } else {
+        btn.disabled = false;
       }
     });
   });

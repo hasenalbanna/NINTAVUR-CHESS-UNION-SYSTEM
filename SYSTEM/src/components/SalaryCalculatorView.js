@@ -33,6 +33,7 @@ let expandedBranchIds = new Set();
 let showAllCoachesInExpanded = new Set();
 let applyRateToExisting = true;
 let showExtraDropdown = false;
+let extraAdjustmentMode = 'extra'; // 'extra' | 'deduct_salary' | 'take_extra'
 let extraDraftCoachId = '';
 let extraDraftBranchId = '';
 let extraDraftDepartment = '';
@@ -115,8 +116,10 @@ export function renderSalaryCalculatorView(container, store) {
     const extraEarn = (fullLedger.items || [])
       .filter(i => i.type === 'earning' && i.category === 'Extra Money (+)')
       .reduce((s, i) => s + (Number(i.amount) || 0), 0);
+    const deductAmt = Number(fullLedger.deductedFilteredLkr) || 0;
+    const netEarn = Math.max(0, (attEarn + extraEarn) - deductAmt);
     const filteredCategoryEarn = (ledger.items || [])
-      .filter(i => i.type === 'earning')
+      .filter(i => i.type === 'earning' || i.type === 'deduction')
       .reduce((s, i) => s + (Number(i.amount) || 0), 0);
     const attDays = (fullLedger.items || [])
       .filter(i => i.type === 'earning' && i.category !== 'Extra Money (+)')
@@ -131,10 +134,11 @@ export function renderSalaryCalculatorView(container, store) {
       filteredDays,
       attEarn,
       extraEarn,
-      grossEarn: attEarn + extraEarn,
+      deductAmt,
+      grossEarn: netEarn,
       filteredCategoryEarn,
       paid: fullLedger.paidFilteredLkr,
-      balance: Math.max(0, (attEarn + extraEarn) - fullLedger.paidFilteredLkr)
+      balance: Math.max(0, netEarn - fullLedger.paidFilteredLkr)
     };
   });
 
@@ -175,6 +179,8 @@ export function renderSalaryCalculatorView(container, store) {
             <option value="Class Attendance" ${earningsCategoryFilter === 'Class Attendance' ? 'selected' : ''}>Class Attendance (Full Day)</option>
             <option value="Half Day (50%)" ${earningsCategoryFilter === 'Half Day (50%)' ? 'selected' : ''}>Half Day (50%)</option>
             <option value="Extra Money (+)" ${earningsCategoryFilter === 'Extra Money (+)' ? 'selected' : ''}>Extra Money (+)</option>
+            <option value="Salary Deduction (-)" ${earningsCategoryFilter === 'Salary Deduction (-)' ? 'selected' : ''}>Salary Deduction (−)</option>
+            <option value="Take Back Extra (-)" ${earningsCategoryFilter === 'Take Back Extra (-)' ? 'selected' : ''}>Take Back Extra (−)</option>
           </select>
           <select id="sc-earn-sort-filter" class="ds-select" style="width:auto;min-width:165px;height:36px;font-size:12.5px;" title="Sort Order">
             <option value="high_to_low" ${earningsSortOrder === 'high_to_low' ? 'selected' : ''}>Earned: High to Low ↓</option>
@@ -189,15 +195,15 @@ export function renderSalaryCalculatorView(container, store) {
         <div class="ds-caption" style="padding:18px;text-align:center;">No coaches found.</div>
       ` : `
         <div class="ds-table-wrap" style="overflow-x:auto;">
-          <table class="ds-table" style="width:100%;font-size:13px;">
+          <table class="ds-table" style="width:100%;font-size:12.5px;">
             <thead>
               <tr>
-                <th>Rank</th>
+                <th style="width:52px;">Rank</th>
                 <th>Coach &amp; Profile</th>
                 <th>Days</th>
-                <th>Attendance Earned</th>
-                <th>Extra Money (+)</th>
-                <th>Total Earned (${selectedMonth === 'ALL' ? 'All Time' : escapeHtml(formatYmLabel(selectedMonth))})</th>
+                <th>Attendance</th>
+                <th>Extra / Deduct</th>
+                <th>Total Net (${selectedMonth === 'ALL' ? 'All Time' : escapeHtml(formatYmLabel(selectedMonth))})</th>
                 <th>Balance Due</th>
                 <th style="text-align:right;">Actions</th>
               </tr>
@@ -213,42 +219,47 @@ export function renderSalaryCalculatorView(container, store) {
                 return `
                   <tr>
                     <td>
-                      <span style="display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:26px;padding:0 8px;border-radius:9999px;background:${rankBadgeBg};color:${rankBadgeFg};font-weight:800;font-size:12px;">#${idx + 1}</span>
+                      <span style="display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:24px;padding:0 7px;border-radius:9999px;background:${rankBadgeBg};color:${rankBadgeFg};font-weight:800;font-size:11.5px;">#${idx + 1}</span>
                     </td>
                     <td>
-                      <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                      <div style="display:flex;align-items:center;gap:9px;min-width:0;">
                         ${photo
-                          ? `<img src="${escapeHtml(photo)}" alt="${escapeHtml(c.name)}" style="width:40px;height:40px;border-radius:9999px;object-fit:cover;border:1.5px solid var(--border);flex-shrink:0;" />`
-                          : `<div style="width:40px;height:40px;border-radius:9999px;background:var(--action-bg);color:var(--action-text);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;flex-shrink:0;">${escapeHtml(initials)}</div>`
+                          ? `<img src="${escapeHtml(photo)}" alt="${escapeHtml(c.name)}" style="width:36px;height:36px;border-radius:9999px;object-fit:cover;border:1.5px solid var(--border);flex-shrink:0;" />`
+                          : `<div style="width:36px;height:36px;border-radius:9999px;background:var(--action-bg);color:var(--action-text);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;flex-shrink:0;">${escapeHtml(initials)}</div>`
                         }
                         <div style="min-width:0;">
                           <div style="font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.name)}</div>
-                          <div class="ds-caption">${escapeHtml(c.post || 'Coach')} · ${escapeHtml(c.branchName || 'Academy')}</div>
+                          <div class="ds-caption" style="font-size:11px;">${escapeHtml(c.post || 'Coach')} · ${escapeHtml(c.branchName || 'Academy')}</div>
                         </div>
                       </div>
                     </td>
                     <td class="ds-num"><strong>${earningsCategoryFilter === 'Extra Money (+)' ? '—' : `${row.attDays}d`}</strong></td>
                     <td class="ds-num">${escapeHtml(formatCurrency(row.attEarn, currency))}</td>
-                    <td class="ds-num" style="color:var(--warning,#8a5a00);font-weight:700;">${row.extraEarn > 0 ? `+ ${escapeHtml(formatCurrency(row.extraEarn, currency))}` : '—'}</td>
-                    <td class="ds-num" style="font-weight:800;font-size:14px;color:var(--info,#2456c9);">${escapeHtml(formatCurrency(displayAmt, currency))}</td>
+                    <td class="ds-num" style="font-weight:700;">
+                      ${row.extraEarn > 0 ? `<div style="color:var(--warning,#8a5a00);">+ ${escapeHtml(formatCurrency(row.extraEarn, currency))}</div>` : ''}
+                      ${row.deductAmt > 0 ? `<div style="color:var(--danger,#c02b22);">− ${escapeHtml(formatCurrency(row.deductAmt, currency))}</div>` : ''}
+                      ${row.extraEarn <= 0 && row.deductAmt <= 0 ? '—' : ''}
+                    </td>
+                    <td class="ds-num" style="font-weight:800;font-size:13.5px;color:${earningsCategoryFilter.includes('Deduct') || earningsCategoryFilter.includes('Take Back') ? 'var(--danger,#c02b22)' : 'var(--info,#2456c9)'};">${escapeHtml(formatCurrency(displayAmt, currency))}</td>
                     <td class="ds-num" style="font-weight:700;color:${row.balance > 0 ? 'var(--danger,#c02b22)' : 'var(--success,#137a48)'};">
                       <div>${escapeHtml(formatCurrency(row.balance, currency))}</div>
-                      ${row.paid > 0 && row.balance > 0 ? `<div class="ds-caption ds-num" style="font-weight:600;color:var(--success,#137a48);">Paid: ${escapeHtml(formatCurrency(row.paid, currency))}</div>` : ''}
-                      ${row.balance <= 0 && row.paid > 0 ? `<div class="ds-caption" style="font-weight:700;color:var(--success,#137a48);">✓ Paid</div>` : ''}
+                      ${row.paid > 0 && row.balance > 0 ? `<div class="ds-caption ds-num" style="font-weight:600;color:var(--success,#137a48);font-size:11px;">Paid: ${escapeHtml(formatCurrency(row.paid, currency))}</div>` : ''}
+                      ${row.balance <= 0 && row.paid > 0 ? `<div class="ds-caption" style="font-weight:700;color:var(--success,#137a48);font-size:11px;">✓ Paid</div>` : ''}
                     </td>
                     <td style="text-align:right;white-space:nowrap;">
-                      <div style="display:inline-flex;gap:6px;align-items:center;">
+                      <div style="display:inline-flex;gap:5px;align-items:center;justify-content:flex-end;">
                         ${row.balance > 0 ? `
-                          <button type="button" class="ds-btn ds-btn-primary ds-btn-sm sc-coach-pay-btn" data-coach-id="${escapeHtml(c.id)}" data-branch-id="${escapeHtml(c.branchId || '')}" data-due="${row.balance}" title="Mark salary as Paid (Record Payout)">
-                            ${Icon('check', { size: 13 })}<span>Mark Paid</span>
+                          <button type="button" class="ds-btn ds-btn-primary ds-btn-sm sc-coach-pay-btn" data-coach-id="${escapeHtml(c.id)}" data-branch-id="${escapeHtml(c.branchId || '')}" data-due="${row.balance}" title="Mark salary as Paid" style="min-height:30px;height:30px;padding:0 10px;font-size:11.5px;">
+                            ${Icon('check', { size: 12 })}<span>Mark Paid</span>
                           </button>
                         ` : (row.paid > 0 ? `
-                          <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-coach-pay-btn" data-coach-id="${escapeHtml(c.id)}" data-branch-id="${escapeHtml(c.branchId || '')}" data-due="0" title="Salary Paid — click to record another payout" style="color:var(--success,#137a48);font-weight:700;">
-                            ${Icon('check', { size: 13 })}<span>Paid</span>
+                          <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-coach-pay-btn" data-coach-id="${escapeHtml(c.id)}" data-branch-id="${escapeHtml(c.branchId || '')}" data-due="0" title="Salary Paid — click to record another payout" style="min-height:30px;height:30px;padding:0 10px;font-size:11.5px;color:var(--success,#137a48);font-weight:700;">
+                            ${Icon('check', { size: 12 })}<span>Paid</span>
                           </button>
                         ` : '')}
-                        <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-coach-plus-extra-btn" data-coach-id="${escapeHtml(c.id)}" data-branch-id="${escapeHtml(c.branchId || '')}" title="Add Extra Money (+)">${Icon('plus', { size: 13 })}<span>Extra</span></button>
-                        <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-open-coach-prof-btn" data-coach-id="${escapeHtml(c.id)}" title="Open Coach Profile">${Icon('user', { size: 13 })}<span>Profile</span></button>
+                        <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-coach-plus-extra-btn" data-coach-id="${escapeHtml(c.id)}" data-branch-id="${escapeHtml(c.branchId || '')}" title="Add Extra Money (+)" style="min-height:30px;height:30px;padding:0 9px;font-size:11.5px;">${Icon('plus', { size: 12 })}<span>Extra</span></button>
+                        <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-coach-deduct-btn" data-coach-id="${escapeHtml(c.id)}" data-branch-id="${escapeHtml(c.branchId || '')}" title="Deduct Salary / Take Back Extra Money (−)" style="min-height:30px;height:30px;padding:0 9px;font-size:11.5px;color:var(--danger,#c02b22);">${Icon('minus', { size: 12 })}<span>Deduct</span></button>
+                        <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-open-coach-prof-btn" data-coach-id="${escapeHtml(c.id)}" title="Open Coach Profile" aria-label="Open ${escapeHtml(c.name)} Profile" style="min-height:30px;height:30px;width:30px;padding:0;justify-content:center;">${Icon('user', { size: 13 })}</button>
                       </div>
                     </td>
                   </tr>
@@ -263,26 +274,37 @@ export function renderSalaryCalculatorView(container, store) {
 
   const totalAttEarn = coachSummaries.reduce((s, x) => s + x.attEarn, 0);
   const totalExtraEarn = coachSummaries.reduce((s, x) => s + x.extraEarn, 0);
+  const totalDeducted = coachSummaries.reduce((s, x) => s + x.deductAmt, 0);
   const totalPaid = coachSummaries.reduce((s, x) => s + x.paid, 0);
   const totalPayable = coachSummaries.reduce((s, x) => s + x.balance, 0);
 
+  const isExtraPay = (p) => p && p.entryType !== 'deduction' && p.type !== 'deduction' && (p.entryType === 'extra' || p.type === 'earning' || String(p.category || '').toLowerCase().includes('extra money'));
+  const isDeductPay = (p) => p && (p.entryType === 'deduction' || p.type === 'deduction' || String(p.category || '').toLowerCase().includes('deduction') || String(p.category || '').toLowerCase().includes('take back extra'));
   const extraEntries = coachPayments
-    .filter(p => p && (p.entryType === 'extra' || p.type === 'earning' || String(p.category || '').toLowerCase().includes('extra money')))
+    .filter(p => isExtraPay(p))
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  const deductEntries = coachPayments
+    .filter(p => isDeductPay(p))
     .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
   const payoutEntries = coachPayments
-    .filter(p => p && p.entryType !== 'extra' && p.type !== 'earning' && !String(p.category || '').toLowerCase().includes('extra money'))
+    .filter(p => p && !isExtraPay(p) && !isDeductPay(p))
     .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+
+  const isDeductMode = extraAdjustmentMode === 'deduct_salary' || extraAdjustmentMode === 'take_extra';
 
   container.innerHTML = `
     <div class="ds-page" style="max-width:1280px;margin:0 auto;display:flex;flex-direction:column;gap:16px;padding-bottom:92px;">
       ${renderPageHeader({
         title: 'Salary Calculator',
-        description: 'Set default per-day coach salaries by branch, expand any branch to customize coach position rates, add extra money with a reason, and calculate monthly payouts.',
+        description: 'Set default per-day coach salaries by branch, expand any branch to customize coach rates, add extra money or deduct salary, and record payouts.',
         breadcrumbs: ['Finance & Payroll', 'Salary Calculator'],
         actionsHtml: isAdmin ? `
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <button type="button" id="sc-toggle-extra-btn" class="ds-btn ds-btn-primary ds-btn-sm" aria-expanded="${showExtraDropdown ? 'true' : 'false'}">
-              ${Icon('plus', { size: 15 })}<span>Extra Money for Coach</span>${Icon(showExtraDropdown ? 'chevron-up' : 'chevron-down', { size: 14 })}
+            <button type="button" id="sc-toggle-extra-btn" class="ds-btn ${showExtraDropdown && !isDeductMode ? 'ds-btn-primary' : 'ds-btn-primary'} ds-btn-sm" aria-expanded="${showExtraDropdown && !isDeductMode ? 'true' : 'false'}">
+              ${Icon('plus', { size: 15 })}<span>Extra Money</span>
+            </button>
+            <button type="button" id="sc-toggle-deduct-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="color:var(--danger,#c02b22);" aria-expanded="${showExtraDropdown && isDeductMode ? 'true' : 'false'}">
+              ${Icon('minus', { size: 15 })}<span>Deduct / Take Money</span>
             </button>
           </div>
         ` : ''
@@ -293,17 +315,25 @@ export function renderSalaryCalculatorView(container, store) {
         title: 'Super Admin / Finance Access Only',
         description: 'Only Super Admin can configure branch default coach daily rates, custom position overrides, and extra money additions.'
       }) : `
-        <!-- Common Top "+ Extra Money for Coach" Dropdown Panel -->
+        <!-- Common Top Extra Money / Salary Deduction Panel -->
         ${showExtraDropdown ? `
-          <section id="sc-extra-money-panel" class="ds-card" style="padding:16px 18px;border:1.5px solid rgba(36,86,201,0.35);background:var(--surface-raised,#f2f3f5);display:flex;flex-direction:column;gap:12px;">
+          <section id="sc-extra-money-panel" class="ds-card" style="padding:16px 18px;border:1.5px solid ${isDeductMode ? 'rgba(192,43,34,0.4)' : 'rgba(36,86,201,0.35)'};background:var(--surface-raised,#f2f3f5);display:flex;flex-direction:column;gap:12px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
               <div>
-                <h3 style="margin:0;font-size:15.5px;font-weight:700;color:var(--text-primary);display:flex;align-items:center;gap:6px;">
-                  ${Icon('plus-circle', { size: 16 })}<span>Add Extra Money for Coach</span>
+                <h3 style="margin:0;font-size:15.5px;font-weight:700;color:${isDeductMode ? 'var(--danger,#c02b22)' : 'var(--text-primary)'};display:flex;align-items:center;gap:6px;">
+                  ${Icon(isDeductMode ? 'minus-circle' : 'plus-circle', { size: 16 })}
+                  <span>${extraAdjustmentMode === 'take_extra' ? 'Take Back Extra Money (−)' : (extraAdjustmentMode === 'deduct_salary' ? 'Deduct from Coach Salary (−)' : 'Add Extra Money for Coach (+)')}</span>
                 </h3>
-                <p class="ds-caption" style="margin:2px 0 0;">Common across all branches — instantly credits the coach's Salary Wallet with the amount and reason.</p>
+                <p class="ds-caption" style="margin:2px 0 0;">${isDeductMode ? 'Subtracts from the coach’s Balance Due, Dashboard Accrued Salary, and Coach Wallet with an audit reason.' : 'Common across all branches — instantly credits the coach’s Salary Wallet with the amount and reason.'}</p>
               </div>
-              <button type="button" id="sc-extra-close-btn" class="ds-btn ds-btn-secondary ds-btn-sm">Close</button>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <div class="ui-seg" role="tablist">
+                  <button type="button" class="ui-seg-btn sc-adj-mode-btn ${extraAdjustmentMode === 'extra' ? 'is-active' : ''}" data-adj-mode="extra" style="min-height:30px;padding:4px 10px;font-size:12px;">+ Extra Money</button>
+                  <button type="button" class="ui-seg-btn sc-adj-mode-btn ${extraAdjustmentMode === 'deduct_salary' ? 'is-active' : ''}" data-adj-mode="deduct_salary" style="min-height:30px;padding:4px 10px;font-size:12px;">− Deduct Salary</button>
+                  <button type="button" class="ui-seg-btn sc-adj-mode-btn ${extraAdjustmentMode === 'take_extra' ? 'is-active' : ''}" data-adj-mode="take_extra" style="min-height:30px;padding:4px 10px;font-size:12px;">− Take Extra</button>
+                </div>
+                <button type="button" id="sc-extra-close-btn" class="ds-btn ds-btn-secondary ds-btn-sm">Close</button>
+              </div>
             </div>
 
             <form id="sc-extra-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;align-items:end;">
@@ -342,11 +372,11 @@ export function renderSalaryCalculatorView(container, store) {
               </div>
               <div style="grid-column:span 2;">
                 <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Reason *</label>
-                <input id="sc-extra-reason" type="text" class="ds-input" value="${escapeHtml(extraDraftReason)}" placeholder="e.g. Tournament Arbiter Duty, Travel Allowance, Special Class Bonus..." required />
+                <input id="sc-extra-reason" type="text" class="ds-input" value="${escapeHtml(extraDraftReason)}" placeholder="${isDeductMode ? 'e.g. Advance Recovery, Take Back Extra Money, Absence Fine, Uniform Fee...' : 'e.g. Tournament Arbiter Duty, Travel Allowance, Special Class Bonus...'}" required />
               </div>
               <div style="display:flex;gap:8px;align-items:center;">
-                <button type="submit" class="ds-btn ds-btn-primary" style="width:100%;height:40px;">
-                  ${Icon('check', { size: 15 })}<span>Save Extra Money</span>
+                <button type="submit" class="ds-btn ds-btn-primary" style="width:100%;height:40px;${isDeductMode ? 'background:var(--danger,#c02b22);color:#ffffff;' : ''}">
+                  ${Icon('check', { size: 15 })}<span>${extraAdjustmentMode === 'take_extra' ? 'Take Back Extra (−)' : (extraAdjustmentMode === 'deduct_salary' ? 'Deduct Salary (−)' : 'Save Extra Money (+)')}</span>
                 </button>
               </div>
             </form>
@@ -354,7 +384,7 @@ export function renderSalaryCalculatorView(container, store) {
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
               <span class="ds-caption" style="font-weight:700;">Quick Amounts:</span>
               ${[500, 1000, 1500, 2000, 3000, 5000].map(v => `
-                <button type="button" class="ds-btn ds-btn-secondary sc-quick-amt-btn" data-amt="${v}" style="min-height:28px;height:28px;padding:2px 10px;font-size:12px;">+ Rs. ${v.toLocaleString()}</button>
+                <button type="button" class="ds-btn ds-btn-secondary sc-quick-amt-btn" data-amt="${v}" style="min-height:28px;height:28px;padding:2px 10px;font-size:12px;">${isDeductMode ? '−' : '+'} Rs. ${v.toLocaleString()}</button>
               `).join('')}
             </div>
           </section>
@@ -367,8 +397,9 @@ export function renderSalaryCalculatorView(container, store) {
             <div class="ds-num" style="font-size:22px;font-weight:700;color:var(--info,#2456c9);margin-top:4px;">${escapeHtml(formatCurrency(totalAttEarn, currency))}</div>
           </div>
           <div class="ds-card" style="padding:14px 16px;">
-            <div class="ds-caption">Extra Money Added (+)</div>
-            <div class="ds-num" style="font-size:22px;font-weight:700;color:var(--warning,#8a5a00);margin-top:4px;">+ ${escapeHtml(formatCurrency(totalExtraEarn, currency))}</div>
+            <div class="ds-caption">Extra (+) / Deduct (−)</div>
+            <div class="ds-num" style="font-size:20px;font-weight:700;color:var(--warning,#8a5a00);margin-top:4px;">+ ${escapeHtml(formatCurrency(totalExtraEarn, currency))}</div>
+            ${totalDeducted > 0 ? `<div class="ds-caption ds-num" style="font-weight:700;color:var(--danger,#c02b22);">− ${escapeHtml(formatCurrency(totalDeducted, currency))} deducted</div>` : ''}
           </div>
           <div class="ds-card" style="padding:14px 16px;">
             <div class="ds-caption">Paid Out</div>
@@ -386,7 +417,7 @@ export function renderSalaryCalculatorView(container, store) {
             <button type="button" class="ui-seg-btn ${activeCalcTab === 'branches' ? 'is-active' : ''}" data-sc-tab="branches">All Branches Salary Table (${branches.length})</button>
             <button type="button" class="ui-seg-btn ${activeCalcTab === 'earnings' ? 'is-active' : ''}" data-sc-tab="earnings">Coach Earnings Ranking (${coaches.length})</button>
             <button type="button" class="ui-seg-btn ${activeCalcTab === 'calculation' ? 'is-active' : ''}" data-sc-tab="calculation">Monthly Coach Calculation (${coaches.length})</button>
-            <button type="button" class="ui-seg-btn ${activeCalcTab === 'ledger' ? 'is-active' : ''}" data-sc-tab="ledger">Extra Money &amp; Payouts (${extraEntries.length + payoutEntries.length})</button>
+            <button type="button" class="ui-seg-btn ${activeCalcTab === 'ledger' ? 'is-active' : ''}" data-sc-tab="ledger">Extra, Deductions &amp; Payouts (${extraEntries.length + deductEntries.length + payoutEntries.length})</button>
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <label class="ds-caption" style="font-weight:700;">Period:</label>
@@ -531,9 +562,14 @@ export function renderSalaryCalculatorView(container, store) {
                                               <div class="ds-caption">${escapeHtml(co.post || 'Coach')} · Effective: <b class="ds-num">Rs. ${effectiveRate.toLocaleString()}/day</b></div>
                                               <div class="ds-caption ds-num">${brPresentDays} present days (${selectedMonth === 'ALL' ? 'All time' : escapeHtml(formatYmLabel(selectedMonth))}) · ${escapeHtml(formatCurrency(moLed.earnedFilteredLkr, currency))}</div>
                                             </div>
-                                            <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-coach-plus-extra-btn" data-coach-id="${escapeHtml(cid)}" data-branch-id="${escapeHtml(brId)}" title="Add Extra Money (+) for ${escapeHtml(co.name)}" style="min-height:32px;height:32px;padding:0 10px;">
-                                              ${Icon('plus', { size: 13 })}<span>Extra</span>
-                                            </button>
+                                            <div style="display:flex;gap:5px;flex-shrink:0;">
+                                              <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-coach-plus-extra-btn" data-coach-id="${escapeHtml(cid)}" data-branch-id="${escapeHtml(brId)}" title="Add Extra Money (+) for ${escapeHtml(co.name)}" style="min-height:30px;height:30px;padding:0 9px;font-size:11.5px;">
+                                                ${Icon('plus', { size: 12 })}<span>Extra</span>
+                                              </button>
+                                              <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-coach-deduct-btn" data-coach-id="${escapeHtml(cid)}" data-branch-id="${escapeHtml(brId)}" title="Deduct Salary / Take Back Extra (−) for ${escapeHtml(co.name)}" style="min-height:30px;height:30px;padding:0 9px;font-size:11.5px;color:var(--danger,#c02b22);">
+                                                ${Icon('minus', { size: 12 })}<span>Deduct</span>
+                                              </button>
+                                            </div>
                                           </div>
                                           <div style="display:flex;align-items:center;gap:6px;">
                                             <input type="number" min="0" step="100" class="ds-input ds-num sc-coach-override-inp" data-branch-id="${escapeHtml(brId)}" data-coach-id="${escapeHtml(cid)}" value="${escapeHtml(String(shownOverrideVal))}" placeholder="Default (Rs. ${defRate.toLocaleString()})" style="height:36px;font-size:12.5px;" />
@@ -575,8 +611,8 @@ export function renderSalaryCalculatorView(container, store) {
                     <th>Coach &amp; Position</th>
                     <th>Days Present</th>
                     <th>Attendance Salary</th>
-                    <th>Extra Money (+)</th>
-                    <th>Total Gross</th>
+                    <th>Extra / Deduct</th>
+                    <th>Net Earned</th>
                     <th>Paid Out</th>
                     <th>Net Balance Due</th>
                     <th style="text-align:right;">Actions</th>
@@ -591,17 +627,24 @@ export function renderSalaryCalculatorView(container, store) {
                       </td>
                       <td class="ds-num"><strong>${row.attDays} days</strong></td>
                       <td class="ds-num">${escapeHtml(formatCurrency(row.attEarn, currency))}</td>
-                      <td class="ds-num" style="color:var(--warning,#8a5a00);font-weight:700;">${row.extraEarn > 0 ? `+ ${escapeHtml(formatCurrency(row.extraEarn, currency))}` : '—'}</td>
+                      <td class="ds-num" style="font-weight:700;">
+                        ${row.extraEarn > 0 ? `<div style="color:var(--warning,#8a5a00);">+ ${escapeHtml(formatCurrency(row.extraEarn, currency))}</div>` : ''}
+                        ${row.deductAmt > 0 ? `<div style="color:var(--danger,#c02b22);">− ${escapeHtml(formatCurrency(row.deductAmt, currency))}</div>` : ''}
+                        ${row.extraEarn <= 0 && row.deductAmt <= 0 ? '—' : ''}
+                      </td>
                       <td class="ds-num"><strong>${escapeHtml(formatCurrency(row.grossEarn, currency))}</strong></td>
                       <td class="ds-num" style="color:var(--success,#137a48);">${escapeHtml(formatCurrency(row.paid, currency))}</td>
                       <td class="ds-num" style="font-weight:700;color:${row.balance > 0 ? 'var(--danger,#c02b22)' : 'var(--success,#137a48)'};">${escapeHtml(formatCurrency(row.balance, currency))}</td>
                       <td style="text-align:right;white-space:nowrap;">
-                        <div style="display:inline-flex;gap:6px;">
+                        <div style="display:inline-flex;gap:5px;">
                           <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-coach-plus-extra-btn" data-coach-id="${escapeHtml(row.coach.id)}" data-branch-id="${escapeHtml(row.coach.branchId || '')}" title="Add Extra Money (+)">
-                            ${Icon('plus', { size: 13 })}<span>Extra</span>
+                            ${Icon('plus', { size: 12 })}<span>Extra</span>
+                          </button>
+                          <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-coach-deduct-btn" data-coach-id="${escapeHtml(row.coach.id)}" data-branch-id="${escapeHtml(row.coach.branchId || '')}" title="Deduct Salary / Take Back Extra (−)" style="color:var(--danger,#c02b22);">
+                            ${Icon('minus', { size: 12 })}<span>Deduct</span>
                           </button>
                           <button type="button" class="ds-btn ${row.balance > 0 ? 'ds-btn-primary' : 'ds-btn-secondary'} ds-btn-sm sc-coach-pay-btn" data-coach-id="${escapeHtml(row.coach.id)}" data-branch-id="${escapeHtml(row.coach.branchId || '')}" data-due="${row.balance}" style="${row.balance <= 0 && row.paid > 0 ? 'color:var(--success,#137a48);font-weight:700;' : ''}">
-                            ${Icon(row.balance <= 0 && row.paid > 0 ? 'check' : 'wallet', { size: 13 })}<span>${row.balance > 0 ? 'Mark Paid' : (row.paid > 0 ? 'Paid' : 'Payout')}</span>
+                            ${Icon(row.balance <= 0 && row.paid > 0 ? 'check' : 'wallet', { size: 12 })}<span>${row.balance > 0 ? 'Mark Paid' : (row.paid > 0 ? 'Paid' : 'Payout')}</span>
                           </button>
                         </div>
                       </td>
@@ -616,12 +659,12 @@ export function renderSalaryCalculatorView(container, store) {
         ${activeCalcTab === 'ledger' ? `
           <section class="ds-card" style="padding:18px;display:flex;flex-direction:column;gap:14px;">
             <div>
-              <h2 style="margin:0;font-size:17px;font-weight:700;color:var(--text-primary);">Extra Money Additions &amp; Admin Payouts</h2>
-              <p class="ds-caption" style="margin:2px 0 0;">Complete audit log of every Extra Money (+) bonus/allowance with reason, and salary payouts.</p>
+              <h2 style="margin:0;font-size:17px;font-weight:700;color:var(--text-primary);">Extra Money, Deductions &amp; Admin Payouts</h2>
+              <p class="ds-caption" style="margin:2px 0 0;">Complete audit log of Extra Money (+) bonuses, Salary Deductions / Extra Reversals (−), and Coach Salary Payouts.</p>
             </div>
 
             ${coachPayments.length === 0 ? `
-              <div class="ds-caption" style="padding:20px;text-align:center;border:1px dashed var(--border);border-radius:14px;">No extra money or payout records recorded yet.</div>
+              <div class="ds-caption" style="padding:20px;text-align:center;border:1px dashed var(--border);border-radius:14px;">No extra money, deduction, or payout records recorded yet.</div>
             ` : `
               <div class="ds-table-wrap" style="overflow-x:auto;">
                 <table class="ds-table" style="width:100%;font-size:13px;">
@@ -637,16 +680,17 @@ export function renderSalaryCalculatorView(container, store) {
                     </tr>
                   </thead>
                   <tbody>
-                    ${[...extraEntries, ...payoutEntries].sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))).map(p => {
-                      const isExtra = p.entryType === 'extra' || p.type === 'earning' || String(p.category || '').toLowerCase().includes('extra money');
+                    ${[...extraEntries, ...deductEntries, ...payoutEntries].sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))).map(p => {
+                      const isExtra = isExtraPay(p);
+                      const isDeduct = isDeductPay(p);
                       return `
                         <tr>
                           <td class="ds-num">${escapeHtml(formatSimpleDate(String(p.date || '').slice(0, 10)))}</td>
-                          <td><span class="ds-badge ${isExtra ? 'warning' : 'success'}">${isExtra ? 'Extra Money (+)' : 'Salary Payout'}</span></td>
+                          <td><span class="ds-badge ${isExtra ? 'warning' : (isDeduct ? 'danger' : 'success')}">${isExtra ? 'Extra Money (+)' : (isDeduct ? escapeHtml(p.category || 'Deduction (−)') : 'Salary Payout')}</span></td>
                           <td style="font-weight:700;">${escapeHtml(p.coachName || 'Coach')}</td>
                           <td>${escapeHtml(p.branchName || 'Common')}</td>
                           <td>${escapeHtml(p.reason || p.note || '—')}</td>
-                          <td class="ds-num" style="text-align:right;font-weight:700;color:${isExtra ? 'var(--warning,#8a5a00)' : 'var(--success,#137a48)'};">${isExtra ? '+ ' : ''}${escapeHtml(formatCurrency(p.amount, currency))}</td>
+                          <td class="ds-num" style="text-align:right;font-weight:700;color:${isExtra ? 'var(--warning,#8a5a00)' : (isDeduct ? 'var(--danger,#c02b22)' : 'var(--success,#137a48)')};">${isExtra ? '+ ' : (isDeduct ? '− ' : '')}${escapeHtml(formatCurrency(p.amount, currency))}</td>
                           <td style="text-align:right;">
                             <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-del-pay-btn" data-pay-id="${escapeHtml(p.id)}" style="color:var(--danger,#c02b22);">Delete</button>
                           </td>
@@ -665,18 +709,39 @@ export function renderSalaryCalculatorView(container, store) {
 
   if (!isAdmin) return;
 
-  // Toggle top "+ Extra Money for Coach" dropdown menu
-  const openExtraFor = (coachId = '', branchId = '') => {
+  // Toggle top Extra Money / Salary Deduction dropdown menu
+  const openExtraFor = (coachId = '', branchId = '', mode = 'extra') => {
     if (coachId) extraDraftCoachId = String(coachId);
     if (branchId !== undefined) extraDraftBranchId = String(branchId || '');
+    extraAdjustmentMode = mode || 'extra';
     showExtraDropdown = true;
     renderSalaryCalculatorView(container, store);
     container.querySelector('#sc-extra-reason')?.focus();
   };
 
   container.querySelector('#sc-toggle-extra-btn')?.addEventListener('click', () => {
-    showExtraDropdown = !showExtraDropdown;
+    if (showExtraDropdown && extraAdjustmentMode === 'extra') {
+      showExtraDropdown = false;
+    } else {
+      extraAdjustmentMode = 'extra';
+      showExtraDropdown = true;
+    }
     renderSalaryCalculatorView(container, store);
+  });
+  container.querySelector('#sc-toggle-deduct-btn')?.addEventListener('click', () => {
+    if (showExtraDropdown && (extraAdjustmentMode === 'deduct_salary' || extraAdjustmentMode === 'take_extra')) {
+      showExtraDropdown = false;
+    } else {
+      extraAdjustmentMode = 'deduct_salary';
+      showExtraDropdown = true;
+    }
+    renderSalaryCalculatorView(container, store);
+  });
+  container.querySelectorAll('.sc-adj-mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      extraAdjustmentMode = btn.dataset.adjMode || 'extra';
+      renderSalaryCalculatorView(container, store);
+    });
   });
   container.querySelector('#sc-extra-close-btn')?.addEventListener('click', () => {
     showExtraDropdown = false;
@@ -718,10 +783,13 @@ export function renderSalaryCalculatorView(container, store) {
       submitBtn.disabled = true;
       submitBtn.textContent = 'Saving to Cloud...';
     }
-    const created = store.addCoachExtraMoney?.({ coachId, amount, reason, date, branchId, department });
+    const deductMode = extraAdjustmentMode === 'deduct_salary' || extraAdjustmentMode === 'take_extra';
+    const created = deductMode
+      ? store.deductCoachSalary?.({ coachId, amount, reason, date, branchId, department, deductFrom: extraAdjustmentMode === 'take_extra' ? 'extra' : 'salary' })
+      : store.addCoachExtraMoney?.({ coachId, amount, reason, date, branchId, department });
     if (!created) {
       if (submitBtn) submitBtn.disabled = false;
-      return showToast('Unable to add extra money — Super Admin access required.', 'error');
+      return showToast(`Unable to ${deductMode ? 'deduct salary' : 'add extra money'} — Super Admin access required.`, 'error');
     }
     const syncRes = await (created._cloudSyncPromise || store._lastCriticalSyncPromise || Promise.resolve({ ok: true }));
     extraDraftReason = '';
@@ -732,7 +800,12 @@ export function renderSalaryCalculatorView(container, store) {
     if (syncRes && syncRes.ok === false) {
       showToast(`Saved locally ONLY — Cloud D1 sync failed: ${syncRes.error || 'Unknown error'}`, 'error');
     } else {
-      showToast(`Added +Rs. ${amount.toLocaleString()} extra money for ${created.coachName} & synced to Cloud D1!`, 'success');
+      showToast(
+        deductMode
+          ? `Deducted −Rs. ${amount.toLocaleString()} from ${created.coachName} & synced to Cloud D1!`
+          : `Added +Rs. ${amount.toLocaleString()} extra money for ${created.coachName} & synced to Cloud D1!`,
+        deductMode ? 'info' : 'success'
+      );
     }
     renderSalaryCalculatorView(container, store);
   });
@@ -982,10 +1055,16 @@ export function renderSalaryCalculatorView(container, store) {
     });
   });
 
-  // Quick "+ Extra" button from branch coach row or monthly calculation table
+  // Quick "+ Extra" & "− Deduct" buttons from coach rows
   container.querySelectorAll('.sc-coach-plus-extra-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-      openExtraFor(btn.dataset.coachId || '', btn.dataset.branchId || '');
+      openExtraFor(btn.dataset.coachId || '', btn.dataset.branchId || '', 'extra');
+      container.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    });
+  });
+  container.querySelectorAll('.sc-coach-deduct-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      openExtraFor(btn.dataset.coachId || '', btn.dataset.branchId || '', 'deduct_salary');
       container.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     });
   });
@@ -1027,6 +1106,13 @@ export function renderSalaryCalculatorView(container, store) {
               </select>
             </div>
           </div>
+          ${co.bankAccountNumber ? `
+            <div style="padding:10px 12px;border-radius:12px;background:var(--surface-raised,#f2f3f5);border:1px solid var(--border);font-size:12.5px;">
+              <div class="ds-caption" style="font-weight:700;">Coach Payout Bank Account</div>
+              <div style="font-weight:700;color:var(--text-primary);margin-top:2px;">${escapeHtml(co.bankName || 'Bank')}${co.bankBranch ? ` · ${escapeHtml(co.bankBranch)}` : ''}</div>
+              <div class="ds-num" style="font-weight:700;color:var(--info,#2456c9);margin-top:1px;">Acct: ${escapeHtml(co.bankAccountNumber)} · ${escapeHtml(co.accountHolderName || co.name || '')}</div>
+            </div>
+          ` : ''}
           <div>
             <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Branch / Head Office</label>
             <select id="sc-pay-branch" class="ds-select">

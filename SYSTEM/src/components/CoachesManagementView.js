@@ -178,6 +178,25 @@ function openCoachFullEditModal(coach, store, onSaved) {
             <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Qualifications / Bio</label>
             <textarea id="ch-ec-qual" class="ds-textarea" rows="2" placeholder="FIDE Instructor certifications, achievements...">${escapeHtml(c.qualifications || '')}</textarea>
           </div>
+          <div style="padding:12px 14px;border-radius:14px;background:var(--surface-raised,#f2f3f5);border:1px solid var(--border);display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;">
+            <div style="grid-column:1/-1;font-size:12.5px;font-weight:700;color:var(--text-primary);">Payout Bank Account (Super Admin)</div>
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Bank Name</label>
+              <input id="ch-ec-bank-name" type="text" class="ds-input" value="${escapeHtml(c.bankName || '')}" placeholder="e.g., Bank of Ceylon" />
+            </div>
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Bank Branch</label>
+              <input id="ch-ec-bank-branch" type="text" class="ds-input" value="${escapeHtml(c.bankBranch || '')}" placeholder="e.g., Nintavur" />
+            </div>
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Account Holder</label>
+              <input id="ch-ec-bank-holder" type="text" class="ds-input" value="${escapeHtml(c.accountHolderName || c.name || '')}" placeholder="Account holder name" />
+            </div>
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Account Number</label>
+              <input id="ch-ec-bank-acct" type="text" class="ds-input ds-num" value="${escapeHtml(c.bankAccountNumber || '')}" placeholder="Account number" />
+            </div>
+          </div>
           ${renderInternationalEditorSectionHtml({ containerId: 'ch-ec-intl-editor', countries: c.internationalCountries || [], canEdit: true })}
           ${renderContentCreatorEditorHtml({ prefix: 'ch-ec-cc', isContentCreator: Boolean(c.isContentCreator), contentCreatorChannel: c.contentCreatorChannel || '', contentCreatorUrl: c.contentCreatorUrl || '', canEdit: true })}
         </div>
@@ -269,6 +288,10 @@ function openCoachFullEditModal(coach, store, onSaved) {
       adminRatingStars: normalizeCoachStars(backdrop.querySelector('#ch-ec-stars')?.value, 1),
       specialization: backdrop.querySelector('#ch-ec-spec')?.value?.trim() || '',
       qualifications: backdrop.querySelector('#ch-ec-qual')?.value?.trim() || '',
+      bankName: backdrop.querySelector('#ch-ec-bank-name')?.value?.trim() || '',
+      bankBranch: backdrop.querySelector('#ch-ec-bank-branch')?.value?.trim() || '',
+      accountHolderName: backdrop.querySelector('#ch-ec-bank-holder')?.value?.trim() || '',
+      bankAccountNumber: backdrop.querySelector('#ch-ec-bank-acct')?.value?.trim() || '',
       internationalCountries: intlEditorCtrl.getCountries(),
       isContentCreator: Boolean(backdrop.querySelector('#ch-ec-cc-enabled')?.checked),
       contentCreatorChannel: backdrop.querySelector('#ch-ec-cc-channel')?.value?.trim() || '',
@@ -489,8 +512,8 @@ export function renderCoachesManagementView(container, store, switchTab) {
       <section class="ds-card" style="padding:16px 18px;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
           <div>
-            <h2 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);">All Name &amp; Profile Change Requests (${filteredRequests.length})</h2>
-            <p class="ds-caption" style="margin:2px 0 0;">Review, approve, or reject name change &amp; profile update requests from both Coaches and Students.</p>
+            <h2 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);">All Name, Bank &amp; Profile Change Requests (${filteredRequests.length})</h2>
+            <p class="ds-caption" style="margin:2px 0 0;">Review, approve, or reject name change &amp; coach bank account requests from Coaches and Students.</p>
           </div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             ${['ALL', 'Pending', 'Approved', 'Rejected'].map(st => `
@@ -530,11 +553,15 @@ export function renderCoachesManagementView(container, store, switchTab) {
                   const isApp = req.status === 'Approved';
                   const badgeCls = isPend ? 'warning' : (isApp ? 'success' : 'danger');
                   const dtStr = req.createdAt ? new Date(req.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+                  const isBankReq = req.requestKind === 'bank_account';
                   return `
                     <tr>
-                      <td><span class="ds-badge ${req.targetType === 'coach' ? 'warning' : 'primary'}" style="text-transform:capitalize;">${escapeHtml(req.targetType || 'member')}</span></td>
+                      <td>
+                        <span class="ds-badge ${req.targetType === 'coach' ? 'warning' : 'primary'}" style="text-transform:capitalize;">${escapeHtml(req.targetType || 'member')}</span>
+                        ${isBankReq ? `<div style="margin-top:3px;"><span class="ds-badge info" style="font-size:10px;">Bank Account</span></div>` : ''}
+                      </td>
                       <td style="font-weight:700;">${escapeHtml(req.currentName || '—')}</td>
-                      <td style="font-weight:800;color:var(--ds-accent);">${escapeHtml(req.requestedName || '—')}${req.reason ? `<div class="ds-caption" style="font-weight:500;">${escapeHtml(req.reason)}</div>` : ''}</td>
+                      <td style="font-weight:800;color:var(--ds-accent);">${escapeHtml(req.requestedName || '—')}${isBankReq && req.accountHolderName ? `<div class="ds-caption" style="font-weight:600;">Holder: ${escapeHtml(req.accountHolderName)}</div>` : ''}${req.reason ? `<div class="ds-caption" style="font-weight:500;">${escapeHtml(req.reason)}</div>` : ''}</td>
                       <td>
                         <div style="font-size:12px;font-weight:600;">${escapeHtml(req.branchName || 'Academy')}</div>
                         <div class="ds-caption">${escapeHtml(req.requesterEmail || '')}</div>
