@@ -379,7 +379,7 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
         ${!canAlerts ? '' : (() => {
           const isMemberAlerts = isStudent || isCoachPortal;
           if (isMemberAlerts) {
-            const { todayIso, actor, upcomingClasses, adminReplies, adminNotices, photoReminder, totalCount } = computeMemberNotifications(store, isStudent);
+            const { todayIso, actor, upcomingClasses, adminReplies, adminNotices, goldenTickets, photoReminder, totalCount } = computeMemberNotifications(store, isStudent);
             return `
               <div id="header-alerts-wrap" style="position: relative;">
                 <button id="header-alerts-btn"
@@ -421,13 +421,13 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
                         </button>
                       </div>
                     ` : ''}
-                    ${(alerts.goldenTickets || []).length > 0 ? `
+                    ${(goldenTickets || []).length > 0 ? `
                       <div style="margin-top: 10px;">
                         <div style="font-size: 10.5px; font-weight: 800; color: #d97706; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">
-                          Golden Tickets (${alerts.goldenTickets.length})
+                          Golden Tickets (${goldenTickets.length})
                         </div>
                         <div style="display: flex; flex-direction: column; gap: 6px;">
-                          ${alerts.goldenTickets.slice(0, 5).map(t => `
+                          ${goldenTickets.slice(0, 5).map(t => `
                             <button type="button" class="ncu-gt-bell-item" data-gt-id="${escapeHeaderHtml(t.id)}" style="width:100%;text-align:left;padding:8px 10px;border-radius:10px;background:rgba(245,158,11,0.12);border:1px solid rgba(217,119,6,0.38);display:flex;align-items:center;gap:9px;cursor:pointer;">
                               <span style="width:32px;height:32px;border-radius:9999px;background:linear-gradient(135deg,#f59e0b,#b45309);color:#ffffff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${Icon('ticket', { size: 15 })}</span>
                               <div style="min-width:0;flex:1;">
