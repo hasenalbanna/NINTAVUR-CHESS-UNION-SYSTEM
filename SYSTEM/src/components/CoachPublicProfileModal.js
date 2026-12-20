@@ -80,22 +80,71 @@ const MODAL_CSS = `
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 18px 24px;
+  padding: 14px 20px;
   background: var(--fp-card);
   border-bottom: 1px solid var(--fp-border);
   color: var(--fp-text);
+  flex-shrink: 0;
+}
+.ncu-fp-topbar-row1 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.ncu-fp-topbar-lead {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.ncu-fp-topbar-kicker {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fp-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ncu-fp-topbar-name {
+  margin: 1px 0 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--fp-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ncu-fp-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.ncu-fp-topbar-actions .ui-btn {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.ncu-fp-mobile-close {
+  display: none;
 }
 .ncu-fp-link-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
-  padding: 0 12px;
+  min-height: 34px;
+  padding: 0 11px;
   border-radius: 9999px;
   background: var(--fp-subcard);
   border: 1px solid var(--fp-border);
   color: var(--fp-text);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   text-decoration: none;
   transition: background 150ms ease, color 150ms ease;
@@ -108,22 +157,22 @@ const MODAL_CSS = `
 .ncu-fp-body {
   flex: 1;
   overflow-y: auto;
-  padding: 22px 24px 28px;
+  padding: 18px 20px 24px;
   display: grid;
-  grid-template-columns: 288px minmax(0, 1fr);
-  gap: 22px;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 18px;
   align-items: start;
 }
 .ncu-fp-left {
   background: var(--fp-card);
   border: 1px solid var(--fp-border);
   border-radius: 18px;
-  padding: 18px;
+  padding: 16px;
   box-shadow: var(--fp-shadow);
 }
 .ncu-fp-photo {
   width: 100%;
-  aspect-ratio: 4 / 4.4;
+  aspect-ratio: 4 / 4.2;
   border-radius: 14px;
   overflow: hidden;
   background: linear-gradient(145deg, #1e293b, #0f172a);
@@ -131,7 +180,7 @@ const MODAL_CSS = `
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
   box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14);
 }
 .ncu-fp-photo img {
@@ -144,18 +193,18 @@ const MODAL_CSS = `
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
-  padding: 14px 4px;
+  padding: 12px 4px;
   border-top: 1px solid var(--fp-border);
   border-bottom: 1px solid var(--fp-border);
-  margin-bottom: 16px;
+  margin-bottom: 14px;
   text-align: center;
 }
 .ncu-fp-r-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: 8px;
   background: var(--fp-subcard);
   color: var(--fp-navy);
@@ -166,7 +215,7 @@ body.dark-theme #ncu-coach-public-modal .ncu-fp-r-icon {
   color: #60a5fa;
 }
 .ncu-fp-r-val {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 800;
   color: var(--fp-text);
   line-height: 1.2;
@@ -182,7 +231,7 @@ body.dark-theme #ncu-coach-public-modal .ncu-fp-r-icon {
 .ncu-fp-meta {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   font-size: 12.5px;
 }
 .ncu-fp-meta-row {
@@ -190,7 +239,7 @@ body.dark-theme #ncu-coach-public-modal .ncu-fp-r-icon {
   justify-content: space-between;
   align-items: center;
   gap: 10px;
-  padding-bottom: 8px;
+  padding-bottom: 7px;
   border-bottom: 1px dashed var(--fp-border);
 }
 .ncu-fp-meta-row:last-child {
@@ -213,29 +262,37 @@ body.dark-theme #ncu-coach-public-modal .ncu-fp-r-icon {
   background: var(--fp-card);
   border: 1px solid var(--fp-border);
   border-radius: 18px;
-  padding: 20px;
+  padding: 16px 18px;
   box-shadow: var(--fp-shadow);
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 12px;
   min-width: 0;
 }
 .ncu-fp-tabs {
   display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 6px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
   border-bottom: 1px solid var(--fp-border);
-  padding-bottom: 14px;
+  padding-bottom: 12px;
+}
+.ncu-fp-tabs::-webkit-scrollbar {
+  display: none;
 }
 .ncu-fp-tab {
   border: 1px solid var(--fp-border);
   background: var(--fp-subcard);
   color: var(--fp-muted);
-  padding: 9px 15px;
+  padding: 7px 13px;
   border-radius: 9999px;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: all 0.16s ease;
 }
 .ncu-fp-tab:hover {
@@ -250,45 +307,176 @@ body.dark-theme #ncu-coach-public-modal .ncu-fp-r-icon {
 .ncu-fp-stat-cards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  gap: 10px;
 }
 .ncu-fp-stat-card {
   background: var(--fp-subcard);
   border: 1px solid var(--fp-border);
   border-radius: 14px;
-  padding: 16px;
+  padding: 12px 14px;
+}
+/* LinkedIn-style Experience Sections & Timeline Rows */
+.ncu-li-section {
+  background: var(--fp-subcard);
+  border: 1px solid var(--fp-border);
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ncu-li-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 4px;
+}
+.ncu-li-sec-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--fp-text);
+  letter-spacing: -0.01em;
+}
+.ncu-li-sec-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fp-muted);
+}
+.ncu-li-list {
+  display: flex;
+  flex-direction: column;
+}
+.ncu-li-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--fp-border);
+}
+.ncu-li-row:last-child {
+  border-bottom: none;
+  padding-bottom: 2px;
+}
+.ncu-li-emblem {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--fp-card);
+  border: 1px solid var(--fp-border);
+  color: var(--fp-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.ncu-li-content {
+  flex: 1;
+  min-width: 0;
+}
+.ncu-li-title-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ncu-li-item-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--fp-text);
+  line-height: 1.3;
+  word-break: break-word;
+}
+.ncu-li-item-date {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fp-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ncu-li-item-sub {
+  font-size: 13px;
+  color: var(--fp-muted);
+  line-height: 1.4;
+  margin-top: 2px;
+}
+.ncu-li-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+.ncu-li-thumb {
+  width: 64px;
+  height: 46px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--fp-border);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+.ncu-li-thumb:hover {
+  transform: scale(1.05);
 }
 .ncu-fp-item-card {
   background: var(--fp-subcard);
   border: 1px solid var(--fp-border);
   border-radius: 14px;
-  padding: 16px;
+  padding: 12px 14px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
 }
 .ncu-fp-photo-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-  gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .ncu-fp-thumb {
-  width: 100%;
-  aspect-ratio: 4 / 3;
+  width: 82px;
+  height: 60px;
   object-fit: cover;
-  border-radius: 10px;
+  border-radius: 9px;
   border: 1px solid var(--fp-border);
   cursor: pointer;
   transition: transform 0.16s ease;
 }
 .ncu-fp-thumb:hover {
-  transform: scale(1.03);
+  transform: scale(1.04);
 }
 @media (max-width: 820px) {
-  #ncu-coach-public-modal { padding: 8px; }
-  .ncu-fp-body { grid-template-columns: 1fr; padding: 14px; gap: 14px; }
-  .ncu-fp-photo { max-width: 220px; margin: 0 auto 14px; }
-  .ncu-fp-stat-cards { grid-template-columns: 1fr; }
+  #ncu-coach-public-modal { padding: 6px; }
+  .ncu-fp-shell { max-height: 95vh; border-radius: 20px; }
+  .ncu-fp-topbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px 14px;
+  }
+  .ncu-fp-topbar-name { font-size: 17px; }
+  .ncu-fp-mobile-close { display: inline-flex; flex-shrink: 0; }
+  .ncu-fp-desktop-close { display: none; }
+  .ncu-fp-topbar-actions {
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 6px;
+  }
+  .ncu-fp-topbar-actions::-webkit-scrollbar { display: none; }
+  .ncu-fp-topbar-actions .ui-btn {
+    min-height: 32px;
+    padding: 0 11px;
+    font-size: 12px;
+  }
+  .ncu-fp-body { grid-template-columns: 1fr; padding: 12px; gap: 12px; }
+  .ncu-fp-left { padding: 14px; }
+  .ncu-fp-right { padding: 14px; gap: 10px; }
+  .ncu-fp-photo { max-width: 175px; margin: 0 auto 12px; }
+  .ncu-fp-stat-cards { grid-template-columns: 1fr; gap: 8px; }
+  .ncu-li-section { padding: 12px 14px; }
 }
 `;
 
@@ -422,39 +610,53 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
       return String(it.year || '').trim();
     };
 
-    const renderGalleryList = (items, emptyTitle, emptyHint, roleLabel = 'Result / Notes') => {
+    const renderGalleryList = (items, emptyTitle, emptyHint, roleLabel = 'Result / Notes', iconName = 'award') => {
       if (!items.length) {
         return `
-          <div style="text-align:center;padding:34px 16px;border:1px dashed var(--fp-border);border-radius:18px;color:var(--fp-muted);">
-            <div style="font-size:15px;font-weight:600;color:var(--fp-text);margin-bottom:4px;">${escapeHtml(emptyTitle)}</div>
+          <div style="text-align:center;padding:26px 16px;border:1px dashed var(--fp-border);border-radius:14px;color:var(--fp-muted);">
+            <div style="font-size:14.5px;font-weight:600;color:var(--fp-text);margin-bottom:4px;">${escapeHtml(emptyTitle)}</div>
             <div style="font-size:13px;">${escapeHtml(emptyHint)}</div>
             ${editable ? `<button type="button" class="ui-btn ui-btn--primary ncu-fp-open-editor" style="margin-top:12px;">+ Add entry &amp; photos</button>` : ''}
           </div>
         `;
       }
       return `
-        <div style="display:flex;flex-direction:column;gap:12px;">
+        <div class="ncu-li-list">
           ${items.map((it) => {
             const photos = Array.isArray(it.photos) ? it.photos.filter(Boolean) : (it.photoUrl ? [it.photoUrl] : []);
             const yrSpan = formatYearRange(it);
             return `
-              <div class="ncu-fp-item-card">
-                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
-                  <div>
-                    <div style="font-size:15px;font-weight:600;color:var(--fp-text);">${escapeHtml(it.name || 'Untitled')}</div>
-                    ${it.detail ? `<div style="font-size:13px;color:var(--fp-muted);margin-top:3px;"><strong>${escapeHtml(roleLabel)}:</strong> ${escapeHtml(it.detail)}</div>` : ''}
+              <div class="ncu-li-row">
+                <div class="ncu-li-emblem">${Icon(iconName, { size: 16 })}</div>
+                <div class="ncu-li-content">
+                  <div class="ncu-li-title-line">
+                    <span class="ncu-li-item-title">${escapeHtml(it.name || 'Untitled')}</span>
+                    ${yrSpan ? `<span class="ncu-li-item-date">${escapeHtml(yrSpan)}</span>` : ''}
                   </div>
-                  ${yrSpan ? `<span style="padding:4px 12px;border-radius:999px;background:var(--fp-canvas);border:1px solid var(--fp-border);color:var(--fp-text);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;">${escapeHtml(yrSpan)}</span>` : ''}
+                  ${it.detail ? `<div class="ncu-li-item-sub">${escapeHtml(it.detail)}</div>` : ''}
+                  ${photos.length ? `
+                    <div class="ncu-li-thumbs">
+                      ${photos.map((pUrl) => `<img src="${escapeHtml(pUrl)}" alt="${escapeHtml(it.name || '')}" class="ncu-li-thumb" data-lightbox-src="${escapeHtml(pUrl)}" data-lightbox-cap="${escapeHtml(it.name || '')}" />`).join('')}
+                    </div>
+                  ` : ''}
                 </div>
-                ${photos.length ? `
-                  <div class="ncu-fp-photo-grid">
-                    ${photos.map((pUrl) => `<img src="${escapeHtml(pUrl)}" alt="${escapeHtml(it.name || '')}" class="ncu-fp-thumb" data-lightbox-src="${escapeHtml(pUrl)}" data-lightbox-cap="${escapeHtml(it.name || '')}" />`).join('')}
-                  </div>
-                ` : ''}
               </div>
             `;
           }).join('')}
         </div>
+      `;
+    };
+
+    const renderLinkedInSection = (title, items, iconName) => {
+      if (!items.length) return '';
+      return `
+        <section class="ncu-li-section">
+          <div class="ncu-li-sec-head">
+            <h3 class="ncu-li-sec-title">${escapeHtml(title)}</h3>
+            <span class="ncu-li-sec-count">${items.length}</span>
+          </div>
+          ${renderGalleryList(items, '', '', '', iconName)}
+        </section>
       `;
     };
 
@@ -463,35 +665,37 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
       tabContentHtml = `
         <div class="ncu-fp-stat-cards">
           <div class="ncu-fp-stat-card">
-            <div style="font-size:12px;font-weight:700;color:var(--fp-muted);margin-bottom:8px;">Academy Rank &amp; Performance</div>
-            <div style="font-size:20px;font-weight:800;color:var(--fp-text);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div style="font-size:11.5px;font-weight:700;color:var(--fp-muted);margin-bottom:4px;">Academy Rank</div>
+            <div style="font-size:18px;font-weight:800;color:var(--fp-text);display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
               ${coachRank ? `<span>#${coachRank}</span>` : ''}
-              <span style="font-size:12px;font-weight:700;padding:3px 9px;border-radius:9999px;background:var(--fp-card);border:1px solid var(--fp-border);">${escapeHtml(coachStats.tierLabel)}</span>
+              <span style="font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:9999px;background:var(--fp-card);border:1px solid var(--fp-border);">${escapeHtml(coachStats.tierLabel)}</span>
             </div>
-            <div style="font-size:12px;color:var(--fp-muted);margin-top:6px;">
-              <strong style="color:var(--fp-text);">${coachStats.presentDays}</strong> classes presented (${coachStats.attendanceRatePct}% rate)
+            <div style="font-size:12px;color:var(--fp-muted);margin-top:4px;">
+              <strong style="color:var(--fp-text);">${coachStats.presentDays}</strong> classes (${coachStats.attendanceRatePct}%)
             </div>
           </div>
           <div class="ncu-fp-stat-card">
-            <div style="font-size:12px;font-weight:700;color:var(--fp-muted);margin-bottom:8px;">Admin Rating &amp; Experience</div>
-            <div style="margin-bottom:4px;">${renderStarRatingHtml(coachStats.adminRatingStars, { size: 16 })}</div>
-            <div style="font-size:12px;color:var(--fp-muted);margin-top:6px;">
+            <div style="font-size:11.5px;font-weight:700;color:var(--fp-muted);margin-bottom:4px;">Rating &amp; Tenure</div>
+            <div style="margin-bottom:2px;">${renderStarRatingHtml(coachStats.adminRatingStars, { size: 15 })}</div>
+            <div style="font-size:12px;color:var(--fp-muted);margin-top:4px;">
               ${escapeHtml(expYears)} · ${escapeHtml(c.specialization || 'Chess Coaching')}
             </div>
           </div>
           <div class="ncu-fp-stat-card">
-            <div style="font-size:12px;font-weight:700;color:var(--fp-muted);margin-bottom:8px;">Tournaments, Arbiting &amp; Awards</div>
-            <div style="font-size:20px;font-weight:800;color:var(--fp-text);">${tournamentsPlayed.length} <span style="font-size:13px;font-weight:600;color:var(--fp-muted);">Played</span> · ${tournamentsArbited.length} <span style="font-size:13px;font-weight:600;color:var(--fp-muted);">Arbited</span></div>
-            <div style="font-size:12px;color:var(--fp-muted);margin-top:6px;">${awards.length} Awards · ${schoolsPlayed.length} Schools</div>
+            <div style="font-size:11.5px;font-weight:700;color:var(--fp-muted);margin-bottom:4px;">Chess Record</div>
+            <div style="font-size:17px;font-weight:800;color:var(--fp-text);">${tournamentsPlayed.length} <span style="font-size:12.5px;font-weight:600;color:var(--fp-muted);">Played</span> · ${tournamentsArbited.length} <span style="font-size:12.5px;font-weight:600;color:var(--fp-muted);">Arbited</span></div>
+            <div style="font-size:12px;color:var(--fp-muted);margin-top:4px;">${leadershipRoles.length} Roles · ${awards.length} Awards</div>
           </div>
         </div>
 
-        <div class="ncu-fp-item-card">
-          <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--warning,#b45309);">About &amp; Coaching Experience</div>
-          <div style="font-size:13.5px;line-height:1.65;color:var(--fp-text);white-space:pre-line;">
+        <section class="ncu-li-section">
+          <div class="ncu-li-sec-head">
+            <h3 class="ncu-li-sec-title">About</h3>
+          </div>
+          <div style="font-size:13.5px;line-height:1.55;color:var(--fp-text);white-space:pre-line;">
             ${escapeHtml(c.bio || c.qualifications || `${c.name} serves as ${postLabel} at ${branchName} (${expYears} of chess experience).`)}
           </div>
-        </div>
+        </section>
 
         ${(() => {
           const donList = Array.isArray(store.ncuFundDonations) ? store.ncuFundDonations : [];
@@ -499,89 +703,64 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
             .filter(d => d && coachMatchesRecord(d, c))
             .reduce((s, d) => s + (Math.max(0, Number(d.amount) || 0)), 0);
           return donatedTotal > 0 ? `
-            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:4px;">
-              <span style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:9999px;background:rgba(19,122,72,0.12);border:1px solid rgba(19,122,72,0.35);color:var(--success,#137a48);font-size:12.5px;font-weight:700;">
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <span style="display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:9999px;background:rgba(19,122,72,0.12);border:1px solid rgba(19,122,72,0.35);color:var(--success,#137a48);font-size:12px;font-weight:700;">
                 ♥ NCU Fund Contributor · Donated Rs. ${donatedTotal.toLocaleString()}
               </span>
             </div>
           ` : '';
         })()}
         ${(c.isContentCreator || internationalCountries.length) ? `
-          <div class="ncu-fp-item-card">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-              <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--info,#2456c9);">Badges &amp; International Teaching Experience</div>
-              ${internationalCountries.length ? `<span style="font-size:11.5px;font-weight:600;color:var(--fp-muted);">${internationalCountries.length} ${internationalCountries.length === 1 ? 'Country' : 'Countries'}</span>` : ''}
+          <section class="ncu-li-section">
+            <div class="ncu-li-sec-head">
+              <h3 class="ncu-li-sec-title">Badges &amp; International Coaching</h3>
+              ${internationalCountries.length ? `<span class="ncu-li-sec-count">${internationalCountries.length} ${internationalCountries.length === 1 ? 'Country' : 'Countries'}</span>` : ''}
             </div>
-            <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:2px;">
               ${renderChessCreatorBadgeHtml(c, { compact: false })}
               ${internationalCountries.length ? renderInternationalFlagsBadgeHtml(internationalCountries, { compact: false }) : ''}
             </div>
-          </div>
+          </section>
         ` : ''}
 
-        ${tournamentsPlayed.length ? `
-          <div class="ncu-fp-item-card">
-            <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--warning,#b45309);">Tournaments Played (${tournamentsPlayed.length})</div>
-            ${renderGalleryList(tournamentsPlayed, 'No Tournaments Played Added Yet', '', 'Result / Venue')}
-          </div>
-        ` : ''}
-
-        ${tournamentsArbited.length ? `
-          <div class="ncu-fp-item-card">
-            <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--info,#2456c9);">Tournaments Arbited (${tournamentsArbited.length})</div>
-            ${renderGalleryList(tournamentsArbited, 'No Arbiting Experience Added Yet', '', 'Role / Venue')}
-          </div>
-        ` : ''}
-
-        ${leadershipRoles.length ? `
-          <div class="ncu-fp-item-card">
-            <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--success,#137a48);">Leadership &amp; Organizational Roles (${leadershipRoles.length})</div>
-            ${renderGalleryList(leadershipRoles, 'No Leadership Roles Added Yet', '', 'Organization / Branch')}
-          </div>
-        ` : ''}
-
-        ${schoolsPlayed.length ? `
-          <div class="ncu-fp-item-card">
-            <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--fp-muted);">Schools Represented (${schoolsPlayed.length})</div>
-            ${renderGalleryList(schoolsPlayed, 'No Schools Added Yet', '', 'Achievements / Board')}
-          </div>
-        ` : ''}
-
-        ${awards.length ? `
-          <div class="ncu-fp-item-card">
-            <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--warning,#b45309);">Awards &amp; Honours (${awards.length})</div>
-            ${renderGalleryList(awards, 'No Awards Added Yet', '', 'Honour / Organiser')}
-          </div>
-        ` : ''}
+        ${renderLinkedInSection('Experience & Leadership Roles', leadershipRoles, 'users')}
+        ${renderLinkedInSection('Tournaments Played', tournamentsPlayed, 'trophy')}
+        ${renderLinkedInSection('Tournaments Arbited', tournamentsArbited, 'shield')}
+        ${renderLinkedInSection('Schools & Teams Represented', schoolsPlayed, 'chess-knight')}
+        ${renderLinkedInSection('Honours & Awards', awards, 'award')}
       `;
     } else if (activeTab === 'played') {
-      tabContentHtml = renderGalleryList(
+      tabContentHtml = `<section class="ncu-li-section"><div class="ncu-li-sec-head"><h3 class="ncu-li-sec-title">Tournaments Played</h3><span class="ncu-li-sec-count">${tournamentsPlayed.length}</span></div>${renderGalleryList(
         tournamentsPlayed,
         'No Tournaments Played Added Yet',
         'Tournament history and event photos will appear here once added.',
-        'Result / Venue'
-      );
+        'Result / Venue',
+        'trophy'
+      )}</section>`;
     } else if (activeTab === 'arbited') {
-      tabContentHtml = renderGalleryList(
+      tabContentHtml = `<section class="ncu-li-section"><div class="ncu-li-sec-head"><h3 class="ncu-li-sec-title">Tournaments Arbited</h3><span class="ncu-li-sec-count">${tournamentsArbited.length}</span></div>${renderGalleryList(
         tournamentsArbited,
         'No Arbited Tournaments Added Yet',
         'Tournaments officiated / arbited and photos will appear here once added.',
-        'Arbiter Role'
-      );
+        'Arbiter Role',
+        'shield'
+      )}</section>`;
     } else if (activeTab === 'leadership') {
-      tabContentHtml = renderGalleryList(
+      tabContentHtml = `<section class="ncu-li-section"><div class="ncu-li-sec-head"><h3 class="ncu-li-sec-title">Experience &amp; Leadership Roles</h3><span class="ncu-li-sec-count">${leadershipRoles.length}</span></div>${renderGalleryList(
         leadershipRoles,
         'No Leadership Roles Added Yet',
         'Club leadership, captaincy, committee roles, and start–end years will appear here.',
-        'Organization / Scope'
-      );
+        'Organization / Scope',
+        'users'
+      )}</section>`;
     } else if (activeTab === 'schools') {
-      tabContentHtml = renderGalleryList(
+      tabContentHtml = `<section class="ncu-li-section"><div class="ncu-li-sec-head"><h3 class="ncu-li-sec-title">Schools &amp; Teams Represented</h3><span class="ncu-li-sec-count">${schoolsPlayed.length}</span></div>${renderGalleryList(
         schoolsPlayed,
         'No Schools Added Yet',
         'Schools represented as a player or coach and school chess photos will appear here.',
-        'Achievements / Role'
-      );
+        'Achievements / Role',
+        'chess-knight'
+      )}</section>`;
     } else if (activeTab === 'attendance') {
       const coachAttendanceLogs = (Array.isArray(store.coachAttendanceLogs) ? store.coachAttendanceLogs : [])
         .filter(l => coachMatchesRecord(l, c))
@@ -602,48 +781,60 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
           </div>
         </div>
         ${coachAttendanceLogs.length === 0 ? `
-          <div style="text-align:center;padding:34px 16px;border:1px dashed var(--fp-border);border-radius:18px;color:var(--fp-muted);">
-            <div style="font-size:15px;font-weight:600;color:var(--fp-text);margin-bottom:4px;">No Attendance Sessions Logged Yet</div>
+          <div style="text-align:center;padding:28px 16px;border:1px dashed var(--fp-border);border-radius:16px;color:var(--fp-muted);">
+            <div style="font-size:14.5px;font-weight:600;color:var(--fp-text);margin-bottom:4px;">No Attendance Sessions Logged Yet</div>
             <div style="font-size:13px;">Attendance records marked for ${escapeHtml(c.name)} across branches will appear here.</div>
           </div>
         ` : `
-          <div style="display:flex;flex-direction:column;gap:8px;">
-            ${coachAttendanceLogs.map(l => {
-              const isPres = l.status === 'Present';
-              const isHalf = l.status === 'Half Day';
-              return `
-                <div class="ncu-fp-item-card" style="padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-                  <div style="min-width:0;">
-                    <div style="font-weight:700;font-size:13.5px;color:var(--fp-text);">${escapeHtml(l.teaches || l.topic || c.specialization || 'Chess Coaching Session')}</div>
-                    <div style="font-size:12px;color:var(--fp-muted);margin-top:2px;">${escapeHtml(String(l.date || '').slice(0, 10))} · ${escapeHtml(l.branchName || branchName)}${(l.timeFrom || l.timeTo) ? ` · ${escapeHtml(l.timeFrom || '')}–${escapeHtml(l.timeTo || '')}` : ''}</div>
+          <section class="ncu-li-section">
+            <div class="ncu-li-sec-head">
+              <h3 class="ncu-li-sec-title">Coaching Sessions</h3>
+              <span class="ncu-li-sec-count">${coachAttendanceLogs.length}</span>
+            </div>
+            <div class="ncu-li-list">
+              ${coachAttendanceLogs.map(l => {
+                const isPres = l.status === 'Present';
+                const isHalf = l.status === 'Half Day';
+                return `
+                  <div class="ncu-li-row" style="align-items:center;">
+                    <div style="flex:1;min-width:0;">
+                      <div style="font-weight:700;font-size:13.5px;color:var(--fp-text);">${escapeHtml(l.teaches || l.topic || c.specialization || 'Chess Coaching Session')}</div>
+                      <div style="font-size:12px;color:var(--fp-muted);margin-top:2px;">${escapeHtml(String(l.date || '').slice(0, 10))} · ${escapeHtml(l.branchName || branchName)}${(l.timeFrom || l.timeTo) ? ` · ${escapeHtml(l.timeFrom || '')}–${escapeHtml(l.timeTo || '')}` : ''}</div>
+                    </div>
+                    <span style="padding:3px 10px;border-radius:9999px;font-size:11.5px;font-weight:700;flex-shrink:0;background:${isPres ? 'rgba(19,122,72,0.14)' : isHalf ? 'rgba(245,158,11,0.18)' : 'rgba(192,43,34,0.14)'};color:${isPres ? 'var(--success,#137a48)' : isHalf ? 'var(--warning,#8a5a00)' : 'var(--danger,#c02b22)'};">${escapeHtml(l.status || 'Present')}</span>
                   </div>
-                  <span style="padding:3px 10px;border-radius:9999px;font-size:11.5px;font-weight:700;background:${isPres ? 'rgba(19,122,72,0.14)' : isHalf ? 'rgba(245,158,11,0.18)' : 'rgba(192,43,34,0.14)'};color:${isPres ? 'var(--success,#137a48)' : isHalf ? 'var(--warning,#8a5a00)' : 'var(--danger,#c02b22)'};">${escapeHtml(l.status || 'Present')}</span>
-                </div>
-              `;
-            }).join('')}
-          </div>
+                `;
+              }).join('')}
+            </div>
+          </section>
         `}
       `;
     } else if (activeTab === 'awards') {
-      tabContentHtml = renderGalleryList(
+      tabContentHtml = `<section class="ncu-li-section"><div class="ncu-li-sec-head"><h3 class="ncu-li-sec-title">Honours &amp; Awards</h3><span class="ncu-li-sec-count">${awards.length}</span></div>${renderGalleryList(
         awards,
         'No Awards & Honours Added Yet',
         'Medals, FIDE certificates, and national awards with photos can be added here.',
-        'Award / Recognition'
-      );
+        'Award / Recognition',
+        'award'
+      )}</section>`;
     }
 
     overlay.innerHTML = `
       <div class="ncu-fp-shell" role="dialog" aria-modal="true" aria-label="${escapeHtml(c.name)} Coach Profile">
         <div class="ncu-fp-topbar">
-          <div style="display:flex;align-items:center;gap:12px;min-width:0;">
-            <span class="ui-list-icon">${Icon('chess-knight', { size: 18 })}</span>
-            <div style="min-width:0;">
-              <div style="font-size:13px;font-weight:500;color:var(--fp-muted);">Nintavur Chess Union · Official Coach Profile</div>
-              <h2 style="margin:2px 0 0;font-size:22px;font-weight:600;color:var(--fp-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.name)}</h2>
+          <div class="ncu-fp-topbar-row1">
+            <div class="ncu-fp-topbar-lead">
+              <span class="ui-list-icon">${Icon('chess-knight', { size: 18 })}</span>
+              <div style="min-width:0;flex:1;">
+                <div class="ncu-fp-topbar-kicker">Nintavur Chess Union · Coach Profile</div>
+                <h2 class="ncu-fp-topbar-name">${escapeHtml(c.name)}</h2>
+              </div>
             </div>
+            <button type="button" id="ncu-fp-close-btn-mobile" class="ui-btn ui-btn--secondary ui-btn--icon ncu-fp-mobile-close" aria-label="Close profile">
+              ${Icon('x', { size: 16 })}
+            </button>
           </div>
-          <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;flex-wrap:wrap;">
+          <div class="ncu-fp-topbar-actions">
             ${(store.isSuperAdmin?.() && !store.isBranchAdmin?.()) ? `
               <button type="button" id="ncu-fp-admin-edit-btn" class="ui-btn ui-btn--secondary">
                 ${Icon('settings', { size: 14 })}<span>Admin Edit &amp; Attendance</span>
@@ -657,7 +848,7 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
                 ${Icon('edit', { size: 14 })}<span>Edit portfolio</span>
               </button>
             ` : ''}
-            <button type="button" id="ncu-fp-close-btn" class="ui-btn ui-btn--secondary ui-btn--icon" aria-label="Close profile">
+            <button type="button" id="ncu-fp-close-btn" class="ui-btn ui-btn--secondary ui-btn--icon ncu-fp-desktop-close" aria-label="Close profile">
               ${Icon('x', { size: 16 })}
             </button>
           </div>
@@ -736,6 +927,7 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
     `;
 
     overlay.querySelector('#ncu-fp-close-btn')?.addEventListener('click', () => overlay.remove());
+    overlay.querySelector('#ncu-fp-close-btn-mobile')?.addEventListener('click', () => overlay.remove());
     overlay.querySelector('#ncu-fp-export-pdf-btn')?.addEventListener('click', async () => {
       const m = await import('../utils/academyExports.js');
       m.exportCoachFullReportPdf(c, store);
