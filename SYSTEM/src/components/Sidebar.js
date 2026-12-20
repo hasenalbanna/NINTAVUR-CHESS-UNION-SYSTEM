@@ -419,6 +419,7 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
           label: 'PUBLIC EXPLORER',
           items: [
             exploreNavItem,
+            coachesNavItem,
             historyNavItem,
             shopNavItem
           ]

@@ -657,6 +657,38 @@ export function openPortalEditProfileModal({ type = 'student', record, store, on
             <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Short Bio / Note</label>
             <textarea class="ds-input ncu-pe-field" data-key="bio" rows="2" placeholder="Optional chess goals or short note..." style="min-height:58px;padding-top:7px;">${escapeHtml(String(record.bio || ''))}</textarea>
           </div>
+          ${isCoach ? `
+            <div style="margin-top:4px;padding-top:12px;border-top:1px dashed var(--ds-border);display:flex;flex-direction:column;gap:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span style="font-size:12.5px;font-weight:800;color:var(--ds-text);">Connected Chess Platform Profiles</span>
+                <button type="button" id="ncu-pe-open-portfolio" class="ds-btn ds-btn-secondary ds-btn-sm" style="font-size:11.5px;padding:4px 10px;min-height:28px;">
+                  ${Icon('award', { size: 13 })}<span>Edit Full Experience &amp; Tournaments →</span>
+                </button>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div>
+                  <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">FIDE ID</label>
+                  <input type="text" class="ds-input ncu-pe-field" data-key="fideId" value="${escapeHtml(String(record.fideId || ''))}" placeholder="e.g., 80808247" />
+                </div>
+                <div>
+                  <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">FIDE Profile Link (optional)</label>
+                  <input type="text" class="ds-input ncu-pe-field" data-key="fideProfileUrl" value="${escapeHtml(String(record.fideProfileUrl || ''))}" placeholder="ratings.fide.com/profile/..." />
+                </div>
+                <div>
+                  <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Lichess Username / Link</label>
+                  <input type="text" class="ds-input ncu-pe-field" data-key="lichessId" value="${escapeHtml(String(record.lichessId || ''))}" placeholder="e.g., grandmaster_lk" />
+                </div>
+                <div>
+                  <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Chess.com Username / Link</label>
+                  <input type="text" class="ds-input ncu-pe-field" data-key="chessComId" value="${escapeHtml(String(record.chessComId || ''))}" placeholder="e.g., player_lk" />
+                </div>
+              </div>
+              <div>
+                <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">FIDE Online Arena (FOA) Link</label>
+                <input type="text" class="ds-input ncu-pe-field" data-key="foaUrl" value="${escapeHtml(String(record.foaUrl || ''))}" placeholder="https://chessarena.com/profile/..." />
+              </div>
+            </div>
+          ` : ''}
         </div>
 
         <!-- 3. Hero Card Gradient Color -->
@@ -818,6 +850,11 @@ export function openPortalEditProfileModal({ type = 'student', record, store, on
   backdrop.querySelector('#ncu-pe-open-pwd')?.addEventListener('click', () => {
     closeModal();
     openChangePasswordModal(store);
+  });
+  backdrop.querySelector('#ncu-pe-open-portfolio')?.addEventListener('click', async () => {
+    closeModal();
+    const { openCoachPortfolioEditorModal } = await import('../components/CoachPublicProfileModal.js');
+    openCoachPortfolioEditorModal(record, store, onSaved);
   });
 
   backdrop.querySelector('#ncu-pe-form')?.addEventListener('submit', async (e) => {

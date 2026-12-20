@@ -11,7 +11,7 @@ import { cloudflareFetchPublicExplore } from '../store/cloudflareService.js';
 const SUPPORT_WA_NUMBER = '94761123832';
 const SUPPORT_PHONE_DISPLAY = '076 112 3832';
 
-let activeExploreSection = 'tournaments'; // 'tournaments' | 'branches' | 'history' | 'shop'
+let activeExploreSection = 'tournaments'; // 'tournaments' | 'coaches' | 'branches' | 'history' | 'shop'
 let selectedPublicTrnId = null;
 let trnSearchQuery = '';
 let cachedExplorePayload = null;
@@ -28,12 +28,15 @@ async function ensurePublicExploreData(store, forceRefresh = false) {
     store?.currentUser &&
     (Array.isArray(store.tournaments) && store.tournaments.length > 0 ||
       Array.isArray(store.branches) && store.branches.length > 0 ||
+      Array.isArray(store.coaches) && store.coaches.length > 0 ||
       Array.isArray(store.products) && store.products.length > 0)
   );
   if (!forceRefresh && hasStorePublicData) {
     return {
       tournaments: Array.isArray(store.tournaments) ? store.tournaments : [],
       branches: Array.isArray(store.branches) ? store.branches : [],
+      coaches: Array.isArray(store.coaches) ? store.coaches : [],
+      coachAttendanceLogs: Array.isArray(store.coachAttendanceLogs) ? store.coachAttendanceLogs : [],
       products: Array.isArray(store.products) ? store.products : [],
       categories: Array.isArray(store.categories) ? store.categories : []
     };
@@ -48,6 +51,8 @@ async function ensurePublicExploreData(store, forceRefresh = false) {
         cachedExplorePayload = {
           tournaments: Array.isArray(cols.tournaments) ? cols.tournaments : [],
           branches: Array.isArray(cols.branches) ? cols.branches : [],
+          coaches: Array.isArray(cols.coaches) ? cols.coaches : [],
+          coachAttendanceLogs: Array.isArray(cols.coachAttendanceLogs) ? cols.coachAttendanceLogs : [],
           products: Array.isArray(cols.products) ? cols.products : [],
           categories: Array.isArray(cols.categories) ? cols.categories : []
         };
@@ -71,13 +76,15 @@ export function renderPublicExploreView(container, store, options = {}) {
   if (!container) return;
   const isStandalone = Boolean(options?.isPublicStandalone || !store?.currentUser);
   const initialTab = options?.initialSection;
-  if (initialTab && ['tournaments', 'branches', 'history', 'shop'].includes(initialTab)) {
+  if (initialTab && ['tournaments', 'coaches', 'branches', 'history', 'shop'].includes(initialTab)) {
     activeExploreSection = initialTab;
   }
 
   let dataState = cachedExplorePayload || {
     tournaments: Array.isArray(store?.tournaments) ? store.tournaments : [],
     branches: Array.isArray(store?.branches) ? store.branches : [],
+    coaches: Array.isArray(store?.coaches) ? store.coaches : [],
+    coachAttendanceLogs: Array.isArray(store?.coachAttendanceLogs) ? store.coachAttendanceLogs : [],
     products: Array.isArray(store?.products) ? store.products : [],
     categories: Array.isArray(store?.categories) ? store.categories : []
   };
@@ -438,6 +445,9 @@ export function renderPublicExploreView(container, store, options = {}) {
               <button type="button" class="ui-seg-btn ${activeExploreSection === 'tournaments' ? 'is-active' : ''}" data-pub-sec="tournaments" role="tab" aria-selected="${activeExploreSection === 'tournaments'}">
                 <span>Tournaments &amp; Results</span>
               </button>
+              <button type="button" class="ui-seg-btn ${activeExploreSection === 'coaches' ? 'is-active' : ''}" data-pub-sec="coaches" role="tab" aria-selected="${activeExploreSection === 'coaches'}">
+                <span>Coaches${dataState.coaches?.length ? ` (${dataState.coaches.length})` : ''}</span>
+              </button>
               <button type="button" class="ui-seg-btn ${activeExploreSection === 'branches' ? 'is-active' : ''}" data-pub-sec="branches" role="tab" aria-selected="${activeExploreSection === 'branches'}">
                 <span>Branches</span>
               </button>
@@ -579,11 +589,29 @@ export function renderPublicExploreView(container, store, options = {}) {
       }
     }
 
-    // Embedded NCU History or NCU Shop
-    if (!isLoading && !loadError && (activeExploreSection === 'history' || activeExploreSection === 'shop')) {
+    // Embedded Coaches Directory, NCU History or NCU Shop
+    if (!isLoading && !loadError && (activeExploreSection === 'coaches' || activeExploreSection === 'history' || activeExploreSection === 'shop')) {
       const host = container.querySelector('#pub-nested-host');
       if (host) {
-        if (activeExploreSection === 'history') {
+        if (activeExploreSection === 'coaches') {
+          import('./NcuCoachesView.js').then((m) => {
+            if (!host.isConnected) return;
+            const coachesStore = {
+              coaches: dataState.coaches,
+              branches: dataState.branches,
+              coachAttendanceLogs: dataState.coachAttendanceLogs,
+              attendanceSessions: [],
+              ncuFundDonations: [],
+              currentUser: store?.currentUser || { name: 'Public Visitor', role: 'guest' },
+              isAdmin: () => false,
+              isSuperAdmin: () => false,
+              isBranchAdmin: () => false,
+              isCoach: () => false,
+              isStudent: () => false
+            };
+            m.renderNcuCoachesView(host, coachesStore);
+          }).catch(() => {});
+        } else if (activeExploreSection === 'history') {
           import('./NcuHistoryView.js').then((m) => {
             if (!host.isConnected) return;
             m.renderNcuHistoryView(host, store, { isPublicStandalone: true });

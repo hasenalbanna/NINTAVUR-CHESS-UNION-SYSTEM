@@ -60,8 +60,6 @@ let filterBatch = 'ALL';
 let filterStatus = 'ALL'; // 'ALL' | 'active' | 'inactive' | 'paid' | 'free' | 'fees_due'
 let sortBy = 'DEFAULT'; // 'DEFAULT' | 'NAME_ASC' | 'MONEY_DESC' | 'MONEY_ASC' | 'FREE_FIRST' | 'PAID_FIRST' | 'DUE_FIRST'
 let viewMode = 'table'; // 'table' | 'cards'
-let currentPage = 1;
-let pageSize = 10;
 let selectedIds = new Set();
 let showStudentDrawer = false;
 let editingStudentId = null;
@@ -1552,10 +1550,6 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
 
   const filteredTotalMoney = filtered.reduce((sum, s) => sum + ((s.feeStatus === 'Free' || s.feeStatus === 'Frozen') ? 0 : (Number(s.monthlyFee) || 4500)), 0);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  if (currentPage > totalPages) currentPage = totalPages;
-  const pageItems = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-
   const avgRating = students.length ? Math.round(students.reduce((a, s) => a + (Number(s.rating) || 1200), 0) / students.length) : 1200;
   const attMetricsMap = new Map(students.map(s => [s.id, getStudentRealAttMetrics(s, allAttSessions, currentMonthYm, allClassSchedules, branches)]));
   const avgAttendance = students.length
@@ -1786,7 +1780,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
           </div>
         ` : `
           <div class="stu-m-list ${viewMode === 'cards' ? 'is-grid' : ''}">
-            ${pageItems.map(s => {
+            ${filtered.map(s => {
               const isFree = s.feeStatus === 'Free';
               const isFrozen = s.feeStatus === 'Frozen';
               const isDue = !isFree && !isFrozen && hasFeesDue(s, orders);
@@ -1818,13 +1812,9 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
               `;
             }).join('')}
           </div>
-          ${totalPages > 1 ? `
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding:10px 14px;border-radius:18px;background:var(--ds-surface);box-shadow:0 4px 14px rgba(15,23,42,0.05);">
-              <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm stu-m-prev-page" style="min-height:40px;border-radius:12px;" ${currentPage <= 1 ? 'disabled' : ''}>Prev</button>
-              <span class="ds-caption ds-num" style="font-weight:700;">Page ${currentPage} of ${totalPages}</span>
-              <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm stu-m-next-page" style="min-height:40px;border-radius:12px;" ${currentPage >= totalPages ? 'disabled' : ''}>Next</button>
-            </div>
-          ` : ''}
+          <div style="text-align:center;margin-top:12px;font-size:12px;font-weight:600;color:var(--ds-text-muted);">
+            Showing all ${filtered.length} ${filtered.length === 1 ? 'student' : 'students'}
+          </div>
         `}
       </div>
 
@@ -1967,7 +1957,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
         actionHtml: hasActiveFilters ? `<button id="stu-empty-clear" class="ds-btn ds-btn-primary ds-btn-sm">Clear filters</button>` : `<button id="stu-empty-add" class="ds-btn ds-btn-primary ds-btn-sm">Register Student</button>`
       }) : viewMode === 'cards' ? `
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;">
-          ${pageItems.map(s => {
+          ${filtered.map(s => {
             const stuM = attMetricsMap.get(s.id) || { pct: 0, total: 0, present: 0, dailyHours: 2, monthHours: 0 };
             const att = stuM.total > 0 ? getAttendanceVisual(stuM.pct) : { val: 0, color: 'var(--ds-text-muted)', bg: 'var(--ds-surface-2)', border: 'var(--ds-border)' };
             return `
@@ -2012,7 +2002,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
           <table class="ds-table">
             <thead>
               <tr>
-                ${!isStudentReadOnlyMode ? `<th style="width:40px;"><input type="checkbox" id="stu-select-all" aria-label="Select all students on page" ${pageItems.length && pageItems.every(s => selectedIds.has(s.id)) ? 'checked' : ''} /></th>` : ''}
+                ${!isStudentReadOnlyMode ? `<th style="width:40px;"><input type="checkbox" id="stu-select-all" aria-label="Select all students" ${filtered.length && filtered.every(s => selectedIds.has(s.id)) ? 'checked' : ''} /></th>` : ''}
                 <th>Student</th>
                 <th>FIDE &amp; NCU</th>
                 <th>Branch &amp; Coach</th>
@@ -2023,7 +2013,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
               </tr>
             </thead>
             <tbody>
-              ${pageItems.map(s => {
+              ${filtered.map(s => {
                 const stuM = attMetricsMap.get(s.id) || { pct: 0, total: 0, present: 0, dailyHours: 2, monthHours: 0 };
                 const att = stuM.total > 0 ? getAttendanceVisual(stuM.pct) : { val: 0, color: 'var(--ds-text-muted)', bg: 'var(--ds-surface-2)', border: 'var(--ds-border)' };
                 const phone = s.whatsappPhone || s.parentPhone || s.phone || '';
@@ -2114,20 +2104,10 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
         </div>
       `}
 
-      <!-- Pagination -->
+      <!-- Continuous List Summary -->
       ${filtered.length > 0 ? `
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;">
-          <div style="display:flex;align-items:center;gap:8px;">
-            <span class="ds-caption">Rows per page</span>
-            <select id="stu-page-size" class="ds-select" style="width:auto;height:30px;padding:0 8px;">
-              ${[10, 25, 50].map(sz => `<option value="${sz}" ${pageSize === sz ? 'selected' : ''}>${sz}</option>`).join('')}
-            </select>
-          </div>
-          <div style="display:flex;align-items:center;gap:8px;">
-            <span class="ds-caption ds-num">Page ${currentPage} of ${totalPages}</span>
-            <button id="stu-prev-page" class="ds-btn ds-btn-secondary ds-btn-sm" ${currentPage <= 1 ? 'disabled' : ''}>${Icon('chevron-left', { size: 14 })}</button>
-            <button id="stu-next-page" class="ds-btn ds-btn-secondary ds-btn-sm" ${currentPage >= totalPages ? 'disabled' : ''}>${Icon('chevron-right', { size: 14 })}</button>
-          </div>
+          <span class="ds-caption ds-num" style="font-weight:600;">Showing all ${filtered.length} ${filtered.length === 1 ? 'student' : 'students'}</span>
         </div>
       ` : ''}
       </div>
@@ -2764,12 +2744,6 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     viewMode = e.currentTarget.dataset.mode === 'cards' ? 'cards' : 'table';
     renderCustomersView(container, store, switchTab);
   });
-  container.querySelector('.stu-m-prev-page')?.addEventListener('click', () => {
-    if (currentPage > 1) { currentPage--; renderCustomersView(container, store, switchTab); }
-  });
-  container.querySelector('.stu-m-next-page')?.addEventListener('click', () => {
-    if (currentPage < totalPages) { currentPage++; renderCustomersView(container, store, switchTab); }
-  });
 
   // Mobile Filters Bottom Sheet (Branch, Batch, Status, Sort)
   const openStudentFiltersSheet = () => {
@@ -2924,18 +2898,6 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
   container.querySelector('#stu-bulk-wa')?.addEventListener('click', () => {
     const first = students.find(s => selectedIds.has(s.id));
     if (first) sendWhatsAppToStudent(first, buildStudentProgressReportMessage(first, store));
-  });
-
-  container.querySelector('#stu-page-size')?.addEventListener('change', (e) => {
-    pageSize = Number(e.target.value) || 10;
-    currentPage = 1;
-    renderCustomersView(container, store, switchTab);
-  });
-  container.querySelector('#stu-prev-page')?.addEventListener('click', () => {
-    if (currentPage > 1) { currentPage--; renderCustomersView(container, store, switchTab); }
-  });
-  container.querySelector('#stu-next-page')?.addEventListener('click', () => {
-    if (currentPage < totalPages) { currentPage++; renderCustomersView(container, store, switchTab); }
   });
 
   const openProfile = (id) => {

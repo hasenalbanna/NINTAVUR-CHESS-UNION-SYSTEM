@@ -127,7 +127,7 @@ export const ROLE_PRESETS = {
   },
   guest: {
     label: 'Global Public Explorer (Read-Only)',
-    pages: ['public_explore', 'ncu_history', 'ncu_shopping'],
+    pages: ['public_explore', 'ncu_coaches', 'ncu_history', 'ncu_shopping'],
     actions: []
   }
 };
@@ -191,7 +191,7 @@ export function getAllowedPages(user) {
     return ['coach_portal', 'ncu_funds', 'palace_3d', 'ncu_history', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];
   }
   if (isGuestRole(user)) {
-    return ['public_explore', 'ncu_history', 'ncu_shopping'];
+    return ['public_explore', 'ncu_coaches', 'ncu_history', 'ncu_shopping'];
   }
   if (isBranchAdminRole(user)) {
     return ['coach_portal', 'ncu_funds', 'palace_3d', 'ncu_history', 'branches_coaches', 'customers', 'tournaments', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];

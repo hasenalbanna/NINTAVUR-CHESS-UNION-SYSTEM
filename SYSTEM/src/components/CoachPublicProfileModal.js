@@ -405,7 +405,8 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
     const coachRank = rankedItem.rank;
 
     const cleanFideNum = String(c.fideId || '').replace(/[^\d]/g, '');
-    const fideProfileUrl = c.fideProfileUrl || (cleanFideNum ? `https://ratings.fide.com/profile/${cleanFideNum}` : '');
+    const rawFideUrl = String(c.fideProfileUrl || '').trim();
+    const fideProfileUrl = rawFideUrl ? (/^https?:\/\//i.test(rawFideUrl) ? rawFideUrl : `https://${rawFideUrl}`) : (cleanFideNum ? `https://ratings.fide.com/profile/${cleanFideNum}` : '');
     const lichessId = String(c.lichessId || '').trim().replace(/^@/, '');
     const lichessUrl = lichessId ? ( /^https?:\/\//i.test(lichessId) ? lichessId : `https://lichess.org/@/${encodeURIComponent(lichessId)}` ) : '';
     const chessComId = String(c.chessComId || '').trim().replace(/^@/, '');
@@ -518,6 +519,34 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
           </div>
         ` : ''}
 
+        ${tournamentsPlayed.length ? `
+          <div class="ncu-fp-item-card">
+            <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--warning,#b45309);">Tournaments Played (${tournamentsPlayed.length})</div>
+            ${renderGalleryList(tournamentsPlayed, 'No Tournaments Played Added Yet', '', 'Result / Venue')}
+          </div>
+        ` : ''}
+
+        ${tournamentsArbited.length ? `
+          <div class="ncu-fp-item-card">
+            <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--info,#2456c9);">Tournaments Arbited (${tournamentsArbited.length})</div>
+            ${renderGalleryList(tournamentsArbited, 'No Arbiting Experience Added Yet', '', 'Role / Venue')}
+          </div>
+        ` : ''}
+
+        ${leadershipRoles.length ? `
+          <div class="ncu-fp-item-card">
+            <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--success,#137a48);">Leadership &amp; Organizational Roles (${leadershipRoles.length})</div>
+            ${renderGalleryList(leadershipRoles, 'No Leadership Roles Added Yet', '', 'Organization / Branch')}
+          </div>
+        ` : ''}
+
+        ${schoolsPlayed.length ? `
+          <div class="ncu-fp-item-card">
+            <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--fp-muted);">Schools Represented (${schoolsPlayed.length})</div>
+            ${renderGalleryList(schoolsPlayed, 'No Schools Added Yet', '', 'Achievements / Board')}
+          </div>
+        ` : ''}
+
         ${awards.length ? `
           <div class="ncu-fp-item-card">
             <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--warning,#b45309);">Awards &amp; Honours (${awards.length})</div>
@@ -579,7 +608,7 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
           </div>
         ` : `
           <div style="display:flex;flex-direction:column;gap:8px;">
-            ${coachAttendanceLogs.slice(0, 40).map(l => {
+            ${coachAttendanceLogs.map(l => {
               const isPres = l.status === 'Present';
               const isHalf = l.status === 'Half Day';
               return `
@@ -817,6 +846,7 @@ export function openCoachPortfolioEditorModal(coachObj, store, onSaved) {
   };
 
   const renderEditor = () => {
+    const prevScroll = modal.querySelector('#ncu-pe-scroll-body')?.scrollTop || 0;
     modal.innerHTML = `
       <div style="width:100%;max-width:760px;max-height:90vh;background:var(--canvas,#d4d5d8);color:var(--text-primary,#0e0e10);border:1px solid var(--border,#d0d2d7);border-radius:20px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.45);">
         <div style="padding:14px 18px;background:var(--surface,#e6e7ea);border-bottom:1px solid var(--border,#d0d2d7);display:flex;justify-content:space-between;align-items:center;">
@@ -827,7 +857,7 @@ export function openCoachPortfolioEditorModal(coachObj, store, onSaved) {
           <button type="button" id="ncu-pe-close" style="width:32px;height:32px;border-radius:10px;border:1px solid var(--border);background:var(--surface-raised);color:var(--text-primary);cursor:pointer;">✕</button>
         </div>
 
-        <div style="flex:1;overflow-y:auto;padding:16px 18px;display:flex;flex-direction:column;gap:14px;">
+        <div id="ncu-pe-scroll-body" style="flex:1;overflow-y:auto;padding:16px 18px;display:flex;flex-direction:column;gap:14px;">
           <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">
             <div><label style="font-size:11px;font-weight:700;">Standard Rating</label><input id="pe-std" type="number" class="ds-input" value="${escapeHtml(String(draft.standardRating))}" placeholder="e.g., 1419" /></div>
             <div><label style="font-size:11px;font-weight:700;">Rapid Rating</label><input id="pe-rap" type="number" class="ds-input" value="${escapeHtml(String(draft.rapidRating))}" placeholder="e.g., 1427" /></div>
@@ -878,10 +908,10 @@ export function openCoachPortfolioEditorModal(coachObj, store, onSaved) {
           <div style="border:1px solid var(--border);border-radius:14px;padding:12px;background:var(--surface-raised);display:flex;flex-direction:column;gap:10px;">
             <strong style="font-size:13.5px;color:var(--text-primary);">Connected Chess Platform Profiles</strong>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;">
-              <div><label style="font-size:13px;font-weight:600;">FIDE Profile Link (optional)</label><input id="pe-fide-url" type="url" class="ds-input" value="${escapeHtml(draft.fideProfileUrl)}" placeholder="Auto from FIDE ID or URL" /></div>
+              <div><label style="font-size:13px;font-weight:600;">FIDE Profile Link (optional)</label><input id="pe-fide-url" type="text" class="ds-input" value="${escapeHtml(draft.fideProfileUrl)}" placeholder="Auto from FIDE ID or URL" /></div>
               <div><label style="font-size:13px;font-weight:600;">Lichess Username / Link</label><input id="pe-lichess" type="text" class="ds-input" value="${escapeHtml(draft.lichessId)}" placeholder="e.g., grandmaster_lk" /></div>
               <div><label style="font-size:13px;font-weight:600;">Chess.com Username / Link</label><input id="pe-chesscom" type="text" class="ds-input" value="${escapeHtml(draft.chessComId)}" placeholder="e.g., player_lk" /></div>
-              <div><label style="font-size:13px;font-weight:600;">FIDE Online Arena (FOA) Link</label><input id="pe-foa-url" type="url" class="ds-input" value="${escapeHtml(draft.foaUrl)}" placeholder="https://chessarena.com/profile/..." /></div>
+              <div><label style="font-size:13px;font-weight:600;">FIDE Online Arena (FOA) Link</label><input id="pe-foa-url" type="text" class="ds-input" value="${escapeHtml(draft.foaUrl)}" placeholder="https://chessarena.com/profile/..." /></div>
             </div>
           </div>
 
@@ -1096,6 +1126,11 @@ export function openCoachPortfolioEditorModal(coachObj, store, onSaved) {
         if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save Chess Portfolio'; }
       }
     };
+
+    const nextScrollEl = modal.querySelector('#ncu-pe-scroll-body');
+    if (nextScrollEl && prevScroll > 0) {
+      nextScrollEl.scrollTop = prevScroll;
+    }
   };
 
   modal.addEventListener('click', (e) => {

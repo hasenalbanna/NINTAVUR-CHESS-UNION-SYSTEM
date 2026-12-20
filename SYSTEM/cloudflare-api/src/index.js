@@ -388,10 +388,10 @@ export default {
 
       const loadSanitizedExploreData = async () => {
         const [{ results: pubRows }, histRow] = await Promise.all([
-          env.DB.prepare("SELECT collection, id, data FROM records WHERE deleted = 0 AND collection IN ('branches', 'tournaments', 'products', 'categories')").all(),
+          env.DB.prepare("SELECT collection, id, data FROM records WHERE deleted = 0 AND collection IN ('branches', 'tournaments', 'products', 'categories', 'coaches', 'coachAttendanceLogs')").all(),
           env.DB.prepare("SELECT value, updated_at FROM kv_settings WHERE key = 'ncu_history_doc'").first()
         ]);
-        const pubCols = { branches: [], tournaments: [], products: [], categories: [] };
+        const pubCols = { branches: [], tournaments: [], products: [], categories: [], coaches: [], coachAttendanceLogs: [] };
         (pubRows || []).forEach(r => {
           try {
             const d = JSON.parse(r.data);
@@ -411,6 +411,72 @@ export default {
                 lat: d.locationLat ?? d.lat ?? null,
                 lng: d.locationLng ?? d.lng ?? null,
                 active: d.active !== false
+              });
+            } else if (r.collection === 'coaches') {
+              if (d.deleted || d.archived) return;
+              const sanitizeList = (arr) => Array.isArray(arr) ? arr.map(it => ({
+                name: String(it?.name || ''),
+                year: String(it?.year || ''),
+                startYear: String(it?.startYear || ''),
+                endYear: String(it?.endYear || ''),
+                detail: String(it?.detail || ''),
+                photos: Array.isArray(it?.photos) ? it.photos.filter(Boolean) : (it?.photoUrl ? [String(it.photoUrl)] : [])
+              })) : [];
+              pubCols.coaches.push({
+                id: String(d.id || r.id || ''),
+                name: String(d.name || 'NCU Coach'),
+                roleTitle: String(d.roleTitle || ''),
+                post: String(d.post || ''),
+                fideTitle: String(d.fideTitle || ''),
+                foaTitle: String(d.foaTitle || ''),
+                fideId: String(d.fideId || ''),
+                fideRating: Number(d.fideRating) || 0,
+                standardRating: Number(d.standardRating || d.fideRating) || 0,
+                rapidRating: Number(d.rapidRating) || 0,
+                blitzRating: Number(d.blitzRating) || 0,
+                fideProfileUrl: String(d.fideProfileUrl || ''),
+                lichessId: String(d.lichessId || ''),
+                chessComId: String(d.chessComId || ''),
+                foaUrl: String(d.foaUrl || ''),
+                federation: String(d.federation || 'Sri Lanka'),
+                birthYear: d.birthYear || '',
+                gender: String(d.gender || ''),
+                branchId: String(d.branchId || ''),
+                branchName: String(d.branchName || ''),
+                branchIds: Array.isArray(d.branchIds) ? d.branchIds.map(String) : [],
+                specialization: String(d.specialization || ''),
+                qualifications: String(d.qualifications || ''),
+                bio: String(d.bio || ''),
+                experienceYears: Number(d.experienceYears) || 0,
+                adminRatingStars: d.adminRatingStars ?? d.ratingStars ?? d.stars ?? undefined,
+                isContentCreator: Boolean(d.isContentCreator),
+                contentCreatorChannel: String(d.contentCreatorChannel || ''),
+                contentCreatorUrl: String(d.contentCreatorUrl || ''),
+                internationalCountries: Array.isArray(d.internationalCountries) ? d.internationalCountries : [],
+                tournamentsPlayed: sanitizeList(d.tournamentsPlayed),
+                tournamentsArbited: sanitizeList(d.tournamentsArbited),
+                leadershipRoles: sanitizeList(d.leadershipRoles),
+                schoolsPlayed: sanitizeList(d.schoolsPlayed),
+                awards: sanitizeList(d.awards),
+                photoUrl: String(d.photoUrl || d.photo || d.avatarDataUrl || ''),
+                photo: String(d.photoUrl || d.photo || d.avatarDataUrl || ''),
+                heroGradient: String(d.heroGradient || ''),
+                status: String(d.status || 'Active'),
+                towerFloor: d.towerFloor ?? 2
+              });
+            } else if (r.collection === 'coachAttendanceLogs') {
+              pubCols.coachAttendanceLogs.push({
+                id: String(d.id || r.id || ''),
+                coachId: String(d.coachId || ''),
+                coachName: String(d.coachName || ''),
+                branchId: String(d.branchId || ''),
+                branchName: String(d.branchName || ''),
+                date: String(d.date || ''),
+                timeFrom: String(d.timeFrom || ''),
+                timeTo: String(d.timeTo || ''),
+                status: String(d.status || 'Present'),
+                hours: Number(d.hours) || 0,
+                teaches: String(d.teaches || d.topic || '')
               });
             } else if (r.collection === 'tournaments') {
               const rawParts = Array.isArray(d.participants) ? d.participants : [];
@@ -1057,7 +1123,6 @@ export default {
             collections: {
               ...pub.collections,
               customers: [],
-              coaches: [],
               orders: [],
               payments: [],
               quotations: [],
@@ -1065,7 +1130,6 @@ export default {
               suppliers: [],
               classSchedules: [],
               attendanceSessions: [],
-              coachAttendanceLogs: [],
               coachPayments: [],
               ncuFundDonations: [],
               expenses: [],
@@ -1735,7 +1799,8 @@ export default {
                 (cleanEmail && (
                   String(d.email || '').toLowerCase().trim() === cleanEmail ||
                   (Array.isArray(d.accessEmails) && d.accessEmails.some(e => String(e || '').toLowerCase().trim() === cleanEmail))
-                ));
+                )) ||
+                (authUser.name && String(d.name || '').toLowerCase().trim() === String(authUser.name).toLowerCase().trim());
               if (byOwnCoach) {
                 matchedRow = row;
                 matchedData = d;
@@ -1767,6 +1832,26 @@ export default {
           }
         }
 
+        if ((!matchedRow || !matchedData) && authUser.role === 'branch_admin' && targetType === 'coach') {
+          const allowedBrs = Array.isArray(authUser.allowedBranchIds) ? authUser.allowedBranchIds.map(String).filter(Boolean) : [];
+          const newId = (reqTargetId && !reqTargetId.startsWith('ba-coach-')) ? reqTargetId : `coach-${Date.now()}`;
+          matchedData = {
+            id: newId,
+            name: String(authUser.name || 'Branch Admin').trim(),
+            email: cleanEmail || '',
+            accessEmails: cleanEmail ? [cleanEmail] : [],
+            post: 'Branch Admin & Coach',
+            fideTitle: 'Coach',
+            branchId: allowedBrs[0] || '',
+            branchIds: allowedBrs,
+            specialization: 'Branch Management & Chess Coaching',
+            salary: 1000,
+            towerFloor: 2,
+            status: 'Active',
+            createdAt: new Date().toISOString()
+          };
+          matchedRow = { id: newId };
+        }
         if (!matchedRow || !matchedData) {
           return json({ error: 'Matching profile record not found.' }, 404, secHeaders);
         }

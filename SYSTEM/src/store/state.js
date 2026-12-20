@@ -6099,8 +6099,13 @@ class Store {
       } else if (PORTFOLIO_ARR_KEYS.has(k)) {
         cleanUpdates[k] = Array.isArray(safeInput[k]) ? safeInput[k] : [];
       } else if (['fideRating', 'standardRating', 'rapidRating', 'blitzRating', 'experienceYears', 'age', 'birthYear'].includes(k)) {
-        const n = Number(safeInput[k]);
-        if (Number.isFinite(n) && n >= 0) cleanUpdates[k] = n;
+        const raw = String(safeInput[k] ?? '').trim();
+        if (!raw) {
+          cleanUpdates[k] = k === 'experienceYears' ? 0 : '';
+        } else {
+          const n = Number(raw);
+          if (Number.isFinite(n) && n >= 0) cleanUpdates[k] = n;
+        }
       } else {
         cleanUpdates[k] = String(safeInput[k] ?? '').trim();
       }
