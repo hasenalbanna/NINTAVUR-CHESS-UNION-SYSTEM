@@ -5808,12 +5808,25 @@ class Store {
   }
 
   deleteBranch(branchId) {
+    const curRole = String(this.currentUser?.role || '').toLowerCase().trim();
+    const isSuper = Boolean(!this.isViewer?.() && !this.isStudent?.() && !this.isCoach?.() && !this.isBranchAdmin?.() && this.currentUser && (this.isSuperAdmin?.(this.currentUser.email) || ['admin', 'super_admin', 'master_owner', 'primary_owner', 'root'].includes(curRole)));
+    if (!isSuper) return false;
     if (!Array.isArray(this.branches)) return false;
     const br = this.branches.find(b => b.id === branchId);
     if (!br) return false;
     this.recordSnapshot('Delete Branch');
+    const nowIso = new Date().toISOString();
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    if (!this.settings.deletedIds) this.settings.deletedIds = {};
+    this.settings.deletedIds[`br:${tombKey(branchId)}`] = `D|${nowIso}`;
+    this._persistTombstonesSync();
+    this._markOwnTimestamp?.(nowIso);
     this.branches = this.branches.filter(b => b.id !== branchId);
     this.persist(true, `Delete Branch ${br.name}`, true);
+    this._pushCriticalD1Batch?.({
+      deletes: [{ collection: 'branches', id: String(branchId) }],
+      settings: { settings: this.settings }
+    });
     this.notify();
     return true;
   }
@@ -7097,16 +7110,38 @@ class Store {
     const idx = this.classSchedules.findIndex(c => c.id === id);
     if (idx >= 0) this.classSchedules[idx] = obj;
     else this.classSchedules.unshift(obj);
+    if (this.settings?.deletedIds?.[`cls:${tombKey(id)}`]) {
+      delete this.settings.deletedIds[`cls:${tombKey(id)}`];
+      this._persistTombstonesSync();
+    }
+    this._markOwnTimestamp?.(nowIso);
     this.persist(true, `Class Schedule ${obj.groupName}`, true);
+    this._pushCriticalD1Batch?.({ upserts: { classSchedules: [obj] } });
     this.notify();
     return obj;
   }
 
   deleteClassSchedule(id) {
-    if (!Array.isArray(this.classSchedules)) return;
-    this.classSchedules = this.classSchedules.filter(c => c.id !== id);
+    const curRole = String(this.currentUser?.role || '').toLowerCase().trim();
+    const isSuper = Boolean(!this.isViewer?.() && !this.isStudent?.() && !this.isCoach?.() && !this.isBranchAdmin?.() && this.currentUser && (this.isSuperAdmin?.(this.currentUser.email) || ['admin', 'super_admin', 'master_owner', 'primary_owner', 'root'].includes(curRole)));
+    if (!isSuper) return false;
+    if (!Array.isArray(this.classSchedules)) return false;
+    const prev = this.classSchedules.length;
+    this.classSchedules = this.classSchedules.filter(c => String(c.id) !== String(id));
+    if (this.classSchedules.length === prev) return false;
+    const nowIso = new Date().toISOString();
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    if (!this.settings.deletedIds) this.settings.deletedIds = {};
+    this.settings.deletedIds[`cls:${tombKey(id)}`] = `D|${nowIso}`;
+    this._persistTombstonesSync();
+    this._markOwnTimestamp?.(nowIso);
     this.persist(true, `Delete Class Schedule ${id}`, true);
+    this._pushCriticalD1Batch?.({
+      deletes: [{ collection: 'classSchedules', id: String(id) }],
+      settings: { settings: this.settings }
+    });
     this.notify();
+    return true;
   }
 
   recalculateAllStudentAttendancePercentages() {

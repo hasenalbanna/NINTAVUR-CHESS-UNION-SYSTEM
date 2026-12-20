@@ -574,10 +574,17 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
             <button type="button" id="coa-prof-fide-btn" class="ds-btn ds-btn-secondary ds-btn-sm">
               ${Icon('award', { size: 14 })}<span>FIDE Portfolio</span>
             </button>
+            <button type="button" id="coa-prof-export-pdf-btn" class="ds-btn ds-btn-secondary ds-btn-sm" title="Export Coach Performance, Attendance, Classes & Tournaments as PDF">
+              ${Icon('file-text', { size: 14 })}<span>Export Full PDF</span>
+            </button>
             <button type="button" id="coa-prof-edit" class="ds-btn ds-btn-primary ds-btn-sm" style="font-weight:700;">
               ${Icon('edit', { size: 14 })}<span>Edit Profile &amp; Photo</span>
             </button>
-          ` : ''}
+          ` : `
+            <button type="button" id="coa-prof-export-pdf-btn" class="ds-btn ds-btn-secondary ds-btn-sm" title="Export Coach Performance, Attendance, Classes & Tournaments as PDF">
+              ${Icon('file-text', { size: 14 })}<span>Export Full PDF</span>
+            </button>
+          `}
         </div>
       </div>
 
@@ -831,6 +838,7 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
 
 export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, selectedDate, coachLogs = [], classSchedules = [], selectedScheduleByCoach = {}, options = {}) {
   const canOpenProfile = options.canOpenProfile !== false;
+  const exportMonthYm = /^\d{4}-\d{2}$/.test(String(options.exportMonthYm || '')) ? options.exportMonthYm : new Date().toISOString().slice(0, 7);
   const lockedCoachIds = new Set((Array.isArray(options.lockedCoachIds) ? options.lockedCoachIds : []).map(String).filter(Boolean));
   const lockedCoachEmails = new Set((Array.isArray(options.lockedCoachEmails) ? options.lockedCoachEmails : []).map(e => String(e || '').toLowerCase().trim()).filter(Boolean));
   const dateStr = selectedDate || new Date().toISOString().slice(0, 10);
@@ -895,6 +903,20 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
           ${unmarkedCoaCount > 0 ? `<span class="ds-badge neutral" style="font-size:10.5px;">${unmarkedCoaCount} Pending</span>` : ''}
           <button type="button" id="br-add-assign-coach-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="height:28px;font-size:11.5px;font-weight:700;padding:0 10px;">
             ${Icon('user-plus', { size: 13 })}<span>Add / Assign Coach</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Branch Monthly Coaches Attendance Export Bar -->
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 12px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
+        <div style="font-size:12px;font-weight:700;color:var(--ds-text);">Monthly Coaches Attendance Export (${escapeHtml(activeBranch?.name || 'Branch')})</div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <input type="month" id="br-coa-export-month" class="ds-input ds-num" value="${escapeHtml(exportMonthYm)}" style="height:32px;width:142px;font-size:12px;" aria-label="Select month for coach attendance export" />
+          <button type="button" id="br-export-coa-pdf-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:32px;font-size:11.5px;font-weight:700;">
+            ${Icon('file-text', { size: 13 })}<span>Export PDF</span>
+          </button>
+          <button type="button" id="br-export-coa-xls-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:32px;font-size:11.5px;font-weight:700;border-color:rgba(16,185,129,0.45);color:#059669;">
+            ${Icon('download', { size: 13 })}<span>Export Excel</span>
           </button>
         </div>
       </div>

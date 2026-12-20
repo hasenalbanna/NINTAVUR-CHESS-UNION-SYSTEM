@@ -271,6 +271,9 @@ export function renderStudentPortalView(container, store, opts = {}) {
               ${Icon('camera', { size: 14 })}
               <span>Edit photo</span>
             </button>
+            <button type="button" id="sp-export-pdf-btn" class="pp-mode-icon-btn" title="Export Full Student Report as PDF (Performance, Attendance, Classes & Tournaments)" aria-label="Export Full PDF Report">
+              ${Icon('file-text', { size: 16 })}
+            </button>
             ${supportPhone ? `
               <a href="https://wa.me/${escapeHtml(supportPhone)}" target="_blank" rel="noopener noreferrer" class="pp-mode-icon-btn" title="Contact Support on WhatsApp" aria-label="Contact Support">
                 ${Icon('message-circle', { size: 17 })}
@@ -572,6 +575,11 @@ export function renderStudentPortalView(container, store, opts = {}) {
   container.querySelector('#sp-hero-photo-btn')?.addEventListener('click', openStuEdit);
   container.querySelector('#sp-top-profile-chip')?.addEventListener('click', openStuEdit);
   container.querySelector('#sp-discover-btn')?.addEventListener('click', openStuEdit);
+  container.querySelector('#sp-export-pdf-btn')?.addEventListener('click', async () => {
+    if (!student) return;
+    const m = await import('../utils/academyExports.js');
+    m.exportStudentFullReportPdf(student, store);
+  });
   container.querySelector('#sp-more-settings-btn')?.addEventListener('click', openStuEdit);
   container.querySelector('#sp-req-name-btn')?.addEventListener('click', openStuNameReq);
 

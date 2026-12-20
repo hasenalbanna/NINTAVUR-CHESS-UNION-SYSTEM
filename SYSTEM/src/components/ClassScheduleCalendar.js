@@ -13,6 +13,15 @@ let filterBranchId = 'ALL';
 export function mountClassScheduleCalendar(hostEl, store, onNavigate) {
   if (!hostEl || !store) return;
 
+  const realUserRole = String(store?.currentUser?.role || '').toLowerCase().trim();
+  const isSuperAdminUser = Boolean(
+    !store?.isViewer?.() &&
+    !store?.isStudent?.() &&
+    !store?.isCoach?.() &&
+    !store?.isBranchAdmin?.() &&
+    store?.currentUser &&
+    (store?.isSuperAdmin?.(store.currentUser.email) || ['admin', 'super_admin', 'master_owner', 'primary_owner', 'root'].includes(realUserRole))
+  );
   const renderCalendar = () => {
     const branches = Array.isArray(store.branches) ? store.branches : [];
     const coaches = Array.isArray(store.coaches) ? store.coaches : [];
@@ -137,7 +146,7 @@ export function mountClassScheduleCalendar(hostEl, store, onNavigate) {
                       <div style="display:flex;gap:6px;flex-wrap:wrap;">
                         <button type="button" class="ds-btn ds-btn-primary ds-btn-sm cal-mark-att" data-id="${escapeHtml(cls.id)}">${Icon('calendar-check', { size: 13 })}<span>Mark Attendance</span></button>
                         <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm cal-edit-cls" data-id="${escapeHtml(cls.id)}">Edit</button>
-                        <button type="button" class="ds-btn ds-btn-danger ds-btn-icon cal-del-cls" data-id="${escapeHtml(cls.id)}" style="width:30px;height:30px;" title="Delete class" aria-label="Delete class">${Icon('trash', { size: 13 })}</button>
+                        ${isSuperAdminUser ? `<button type="button" class="ds-btn ds-btn-danger ds-btn-icon cal-del-cls" data-id="${escapeHtml(cls.id)}" style="width:30px;height:30px;" title="Delete class (Super Admin Only)" aria-label="Delete class">${Icon('trash', { size: 13 })}</button>` : ''}
                       </div>
                     </div>
                   `;
@@ -335,9 +344,15 @@ export function mountClassScheduleCalendar(hostEl, store, onNavigate) {
     });
     hostEl.querySelectorAll('.cal-del-cls').forEach(btn => {
       btn.addEventListener('click', () => {
-        store.deleteClassSchedule(btn.dataset.id);
-        showToast('Scheduled class removed.', 'info');
-        renderCalendar();
+        if (!isSuperAdminUser) {
+          showToast('Only Super Admin can delete scheduled classes.', 'error');
+          return;
+        }
+        const ok = store.deleteClassSchedule(btn.dataset.id);
+        if (ok) {
+          showToast('Scheduled class deleted.', 'info');
+          renderCalendar();
+        }
       });
     });
     hostEl.querySelectorAll('.cal-mark-att').forEach(btn => {

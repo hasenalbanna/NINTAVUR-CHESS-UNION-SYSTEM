@@ -414,6 +414,9 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
               ${Icon('plus', { size: 14 })}
               <span>Add tournaments &amp; awards</span>
             </button>
+            <button type="button" id="cp-export-pdf-btn" class="pp-mode-icon-btn" title="Export Full Coach Report as PDF (Performance, Attendance, Classes & Tournaments)" aria-label="Export Full PDF Report">
+              ${Icon('file-text', { size: 16 })}
+            </button>
             <button type="button" id="cp-fide-portfolio-btn" class="pp-mode-icon-btn" title="View Public FIDE Portfolio" aria-label="View Public Portfolio">
               ${Icon('trophy', { size: 16 })}
             </button>
@@ -732,6 +735,11 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
     }
   };
   container.querySelector('#cp-add-exp-btn')?.addEventListener('click', openCoachAddExperience);
+  container.querySelector('#cp-export-pdf-btn')?.addEventListener('click', async () => {
+    if (!coach) return;
+    const m = await import('../utils/academyExports.js');
+    m.exportCoachFullReportPdf(coach, store);
+  });
   container.querySelector('#cp-fide-portfolio-btn')?.addEventListener('click', openCoachPortfolio);
   container.querySelector('#cp-thumb-portfolio-btn')?.addEventListener('click', openCoachPortfolio);
   container.querySelector('#cp-quick-portfolio-circle')?.addEventListener('click', openCoachPortfolio);

@@ -10,7 +10,11 @@ import { Icon } from '../utils/uiSystem.js';
 import { cloudflareUpsertUser } from '../store/cloudflareService.js';
 
 function normHeader(h) {
-  return String(h || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return String(h || '')
+    .replace(/['’`]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
 }
 
 function pickField(rowObj, aliases) {
@@ -48,13 +52,80 @@ function normalizeGender(raw) {
   return 'male';
 }
 
+function normalizePhoneList(raw) {
+  const txt = String(raw || '').trim();
+  if (!txt) return '';
+  return txt
+    .split(/[,;/]+/)
+    .map(part => {
+      const cleaned = part.replace(/[^\d+]/g, '');
+      // If Excel stripped leading 0 from a 9-digit Sri Lankan mobile (e.g. 776056202 -> 0776056202)
+      if (/^7\d{8}$/.test(cleaned)) return `0${cleaned}`;
+      return part.trim();
+    })
+    .filter(Boolean)
+    .join(', ');
+}
+
+function normalizeDob(raw) {
+  const txt = String(raw || '').trim();
+  if (!txt) return { dob: '', ageCategory: '' };
+  let iso = '';
+  let birthYear = 0;
+  // DD/MM/YYYY or D/M/YYYY
+  const dmy = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/.exec(txt);
+  if (dmy) {
+    const dd = dmy[1].padStart(2, '0');
+    const mm = dmy[2].padStart(2, '0');
+    let yyyy = Number(dmy[3]);
+    if (yyyy < 100) yyyy += yyyy > 30 ? 1900 : 2000;
+    if (Number(mm) >= 1 && Number(mm) <= 12 && Number(dd) >= 1 && Number(dd) <= 31) {
+      iso = `${yyyy}-${mm}-${dd}`;
+      birthYear = yyyy;
+    }
+  } else {
+    const ymd = /^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/.exec(txt);
+    if (ymd) {
+      birthYear = Number(ymd[1]);
+      iso = `${ymd[1]}-${ymd[2].padStart(2, '0')}-${ymd[3].padStart(2, '0')}`;
+    } else if (/^\d{5}$/.test(txt)) {
+      // Excel serial date fallback
+      const serial = Number(txt);
+      const dt = new Date(Math.round((serial - 25569) * 86400 * 1000));
+      if (!isNaN(dt.getTime())) {
+        birthYear = dt.getUTCFullYear();
+        iso = dt.toISOString().slice(0, 10);
+      }
+    }
+  }
+  let derivedCat = '';
+  if (birthYear > 1995) {
+    const age = new Date().getFullYear() - birthYear;
+    if (age <= 7) derivedCat = 'U8';
+    else if (age <= 9) derivedCat = 'U10';
+    else if (age <= 11) derivedCat = 'U12';
+    else if (age <= 13) derivedCat = 'U14';
+    else if (age <= 15) derivedCat = 'U16';
+    else if (age <= 18) derivedCat = 'U18';
+    else derivedCat = 'Open';
+  }
+  return { dob: iso || txt, ageCategory: derivedCat };
+}
+
 function mapSpreadsheetRow(row) {
-  const name = pickField(row, ['student name', 'full name', 'name', 'player name', 'player', 'student']);
-  const email = pickField(row, ['gmail', 'portal email', 'student email', 'email address', 'email', 'e mail']).toLowerCase();
-  const phone = pickField(row, ['whatsapp', 'phone', 'mobile', 'contact', 'tel', 'parent phone', 'contact number']);
+  const name = pickField(row, ['name with initials', 'student name', 'full name', 'name', 'player name', 'player', 'student']);
+  const emailRaw = pickField(row, ['email for system access', 'system access', 'gmail', 'portal email', 'student email', 'email address', 'email', 'e mail']);
+  const emailMatch = String(emailRaw || '').match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+  const email = (emailMatch ? emailMatch[0] : String(emailRaw || '').trim()).toLowerCase();
+  const phoneRaw = pickField(row, ['whats app number', 'whatsapp number', 'whats app', 'whatsapp', 'contact number', 'phone number', 'mobile', 'phone', 'contact', 'tel', 'parent phone']);
+  const phone = normalizePhoneList(phoneRaw);
+  const primaryPhone = phone.split(',')[0]?.trim() || phone;
   const parentName = pickField(row, ['parent name', 'guardian', 'father', 'mother', 'parent']);
   const school = pickField(row, ['school name', 'school', 'college', 'institution']);
-  const ageCategory = normalizeAgeCategory(pickField(row, ['age category', 'category', 'age group', 'age', 'group']));
+  const dobRaw = pickField(row, ['date of birth', 'dob', 'birth date', 'birthday']);
+  const dobInfo = normalizeDob(dobRaw);
+  const explicitCat = pickField(row, ['age category', 'category', 'age group', 'age', 'group']);
+  const ageCategory = explicitCat ? normalizeAgeCategory(explicitCat) : (dobInfo.ageCategory || 'U12');
   const batch = pickField(row, ['batch', 'level', 'class']) || 'Beginner / Foundation';
   const gender = normalizeGender(pickField(row, ['gender', 'sex']));
   const monthlyFeeRaw = pickField(row, ['monthly fee', 'fee', 'fees', 'amount']);
@@ -68,8 +139,10 @@ function mapSpreadsheetRow(row) {
     name,
     email,
     phone,
+    primaryPhone,
     parentName,
     school,
+    dob: dobInfo.dob,
     ageCategory,
     batch,
     gender,
@@ -147,7 +220,7 @@ export function openStudentExcelImportModal(store, { defaultBranchId = '', onImp
                 <input type="file" id="exi-file" accept=".xlsx,.xls,.csv" style="display:none;" />
               </label>
               <span style="font-size:12.5px;font-weight:700;color:var(--ds-text);">
-                ${fileName ? `✅ Loaded: ${escapeHtml(fileName)} (${parsedRows.length} rows)` : 'Columns auto-detected: Name, Gmail/Email, Phone, Parent, School, Category, Fee, FIDE ID'}
+                ${fileName ? `✅ Loaded: ${escapeHtml(fileName)} (${parsedRows.length} rows)` : 'Columns auto-detected: Name with Initials, Email for System Access, DOB, What\'s App Number, School Name, Fee, FIDE ID'}
               </span>
             </div>
             <button type="button" id="exi-dl-template" class="ds-btn ds-btn-secondary ds-btn-sm">
@@ -169,10 +242,10 @@ export function openStudentExcelImportModal(store, { defaultBranchId = '', onImp
                   <tr>
                     <th style="padding:8px;text-align:center;"><input type="checkbox" id="exi-check-all" ${selectedCount === parsedRows.length ? 'checked' : ''} /></th>
                     <th style="padding:8px;text-align:left;">Student Name *</th>
-                    <th style="padding:8px;text-align:left;">Gmail (Portal Access)</th>
-                    <th style="padding:8px;text-align:left;">Phone / WhatsApp</th>
-                    <th style="padding:8px;text-align:left;">Parent</th>
-                    <th style="padding:8px;text-align:left;">School</th>
+                    <th style="padding:8px;text-align:left;">Email (System Access)</th>
+                    <th style="padding:8px;text-align:left;">Contact / WhatsApp</th>
+                    <th style="padding:8px;text-align:left;">School Name</th>
+                    <th style="padding:8px;text-align:left;">DOB</th>
                     <th style="padding:8px;text-align:left;">Cat.</th>
                     <th style="padding:8px;text-align:right;">Fee</th>
                   </tr>
@@ -184,8 +257,8 @@ export function openStudentExcelImportModal(store, { defaultBranchId = '', onImp
                       <td style="padding:6px 8px;font-weight:700;">${escapeHtml(r.name || '—')}</td>
                       <td style="padding:6px 8px;color:${r.email ? '#38bdf8' : 'var(--ds-text-muted)'};">${escapeHtml(r.email || 'No email')}</td>
                       <td style="padding:6px 8px;">${escapeHtml(r.phone || '—')}</td>
-                      <td style="padding:6px 8px;">${escapeHtml(r.parentName || '—')}</td>
                       <td style="padding:6px 8px;">${escapeHtml(r.school || '—')}</td>
+                      <td style="padding:6px 8px;white-space:nowrap;">${escapeHtml(r.dob || '—')}</td>
                       <td style="padding:6px 8px;">${escapeHtml(r.ageCategory)}</td>
                       <td style="padding:6px 8px;text-align:right;">${r.monthlyFee || defaultFee}</td>
                     </tr>
@@ -285,7 +358,7 @@ export function openStudentExcelImportModal(store, { defaultBranchId = '', onImp
         const buf = await f.arrayBuffer();
         const wb = XLSX.read(buf, { type: 'array' });
         const sheetName = wb.SheetNames[0];
-        const jsonRows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: '' });
+        const jsonRows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: '', raw: false });
         parsedRows = jsonRows.map(mapSpreadsheetRow).filter(r => r.name);
         fileName = f.name;
         if (!parsedRows.length) {
@@ -318,11 +391,12 @@ export function openStudentExcelImportModal(store, { defaultBranchId = '', onImp
           name: row.name,
           email: row.email || '',
           portalEmail: row.email || '',
-          phone: row.phone || '',
-          whatsappPhone: row.phone || '',
-          parentPhone: row.phone || '',
+          phone: row.phone || row.primaryPhone || '',
+          whatsappPhone: row.primaryPhone || row.phone || '',
+          parentPhone: row.phone || row.primaryPhone || '',
           parentName: row.parentName || '',
           school: row.school || '',
+          dob: row.dob || '',
           ageCategory: row.ageCategory || 'U12',
           batch: row.batch || defaultBatch || 'Beginner / Foundation',
           gender: row.gender || 'male',

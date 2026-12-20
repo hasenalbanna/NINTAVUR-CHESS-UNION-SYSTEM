@@ -379,6 +379,126 @@ export async function exportAsPdf(title, htmlContent, extraStyles = '', paperSiz
   }
 }
 
+/**
+ * Exports a multi-page white-background A4 report directly to PDF using html2canvas + jsPDF,
+ * slicing tall reports cleanly across multiple A4 pages without shrinking text.
+ */
+export async function exportReportAsPdf(title, htmlContent, { orientation = 'portrait', extraStyles = '' } = {}) {
+  const overlay = document.createElement('div');
+  overlay.id = 'pdf-loading-overlay';
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(11,20,40,0.72);backdrop-filter:blur(4px);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:99999999;gap:16px;';
+  overlay.innerHTML = '<div style="width:48px;height:48px;border:4px solid rgba(255,255,255,0.18);border-top:4px solid #10b981;border-radius:50%;animation:spinPdf 0.75s linear infinite;"></div><div style="color:#fff;font-family:Inter,Arial,sans-serif;font-size:1rem;font-weight:700;">Exporting NCU PDF Report\u2026</div><div style="color:#94a3b8;font-family:Inter,Arial,sans-serif;font-size:0.8rem;">Formatting all sections on white A4 pages</div><style>@keyframes spinPdf{to{transform:rotate(360deg);}}</style>';
+  document.body.appendChild(overlay);
+
+  let container = null;
+  try {
+    const { default: jsPDF } = await import('jspdf');
+    const { default: html2canvas } = await import('html2canvas');
+
+    const isLand = orientation === 'landscape';
+    const wMm = isLand ? 297 : 210;
+    const hMm = isLand ? 210 : 297;
+    const marginMm = 8;
+    const contentWMm = wMm - marginMm * 2;
+    const contentHMm = hMm - marginMm * 2;
+    const pxW = isLand ? 1120 : 794;
+
+    container = document.createElement('div');
+    container.style.cssText = `position:fixed;left:0;top:0;width:${pxW}px;background:#ffffff;color:#0f172a;z-index:-9999;opacity:0.001;pointer-events:none;overflow:visible;`;
+    container.innerHTML = `
+      <style>
+        * { box-sizing: border-box; }
+        .ncu-pdf-root { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; background: #ffffff; color: #0f172a; padding: 18px 22px; width: ${pxW}px; }
+        .ncu-pdf-root table { border-collapse: collapse; width: 100%; }
+        .ncu-pdf-root th, .ncu-pdf-root td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; font-size: 11px; color: #0f172a; }
+        .ncu-pdf-root th { background: #f1f5f9; font-weight: 700; color: #0f172a; }
+        ${extraStyles}
+      </style>
+      <div class="ncu-pdf-root">${htmlContent}</div>
+    `;
+    document.body.appendChild(container);
+
+    const imgs = Array.from(container.querySelectorAll('img'));
+    if (imgs.length > 0) {
+      await Promise.all(imgs.map(img =>
+        img.complete ? Promise.resolve() : new Promise(res => { img.onload = res; img.onerror = res; })
+      ));
+    }
+    await new Promise(res => setTimeout(res, 180));
+
+    const rootEl = container.querySelector('.ncu-pdf-root') || container;
+    const canvas = await html2canvas(rootEl, {
+      scale: 2,
+      useCORS: true,
+      allowTaint: true,
+      backgroundColor: '#ffffff',
+      logging: false,
+      width: pxW,
+      windowWidth: pxW
+    });
+
+    const pdf = new jsPDF({ orientation: isLand ? 'l' : 'p', unit: 'mm', format: 'a4' });
+    const pxPerMm = canvas.width / contentWMm;
+    const slicePxH = Math.max(100, Math.floor(contentHMm * pxPerMm));
+    let yOffset = 0;
+    let pageIdx = 0;
+
+    while (yOffset < canvas.height) {
+      if (pageIdx > 0) pdf.addPage('a4', isLand ? 'l' : 'p');
+      const curSliceH = Math.min(slicePxH, canvas.height - yOffset);
+      const pageCanvas = document.createElement('canvas');
+      pageCanvas.width = canvas.width;
+      pageCanvas.height = curSliceH;
+      const pctx = pageCanvas.getContext('2d');
+      pctx.fillStyle = '#ffffff';
+      pctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+      pctx.drawImage(canvas, 0, yOffset, canvas.width, curSliceH, 0, 0, canvas.width, curSliceH);
+
+      const pageImg = pageCanvas.toDataURL('image/jpeg', 0.94);
+      const drawHMm = curSliceH / pxPerMm;
+      pdf.addImage(pageImg, 'JPEG', marginMm, marginMm, contentWMm, drawHMm);
+      pdf.setFontSize(8);
+      pdf.setTextColor(100, 116, 139);
+      pdf.text(`Nintavur Chess Union · Page ${pageIdx + 1}`, wMm - marginMm - 36, hMm - 3.5);
+
+      try {
+        pageCanvas.width = 0;
+        pageCanvas.height = 0;
+      } catch (_) {}
+      yOffset += curSliceH;
+      pageIdx++;
+    }
+
+    try {
+      canvas.width = 0;
+      canvas.height = 0;
+    } catch (_) {}
+
+    const safeTitle = String(title || 'NCU_Report').replace(/[^\w\s\-_.]/g, '_');
+    pdf.save(`${safeTitle}.pdf`);
+
+    container.remove();
+    overlay.remove();
+
+    const toast = document.createElement('div');
+    toast.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#065f46;color:#ecfdf5;padding:12px 22px;border-radius:10px;font-family:Inter,Arial,sans-serif;font-size:0.88rem;font-weight:700;box-shadow:0 8px 32px rgba(0,0,0,0.35);z-index:9999999;display:flex;align-items:center;gap:10px;border:1px solid #10b981;';
+    toast.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg><span>PDF report downloaded — check your Downloads folder!</span>';
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), 4500);
+    return true;
+  } catch (err) {
+    console.error('[Multi-page PDF Export] Failed:', err);
+    try { container?.remove(); } catch (_) {}
+    overlay.remove();
+    const errToast = document.createElement('div');
+    errToast.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#7f1d1d;color:#fef2f2;padding:12px 22px;border-radius:10px;font-family:Inter,Arial,sans-serif;font-size:0.88rem;font-weight:700;box-shadow:0 8px 32px rgba(0,0,0,0.35);z-index:9999999;';
+    errToast.textContent = 'PDF export failed: ' + (err.message || 'Unknown error');
+    document.body.appendChild(errToast);
+    setTimeout(() => errToast.remove(), 6000);
+    return false;
+  }
+}
+
 
 /**
  * Opens a clean Report Modal Preview with direct "Print / Save PDF" and "Close" controls.

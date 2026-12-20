@@ -773,6 +773,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
             </div>
 
             <div class="sp-actions">
+              <button type="button" id="stu-prof-export-pdf-btn" class="sp-btn" title="Export Student Performance, Attendance, Classes & Tournaments as PDF">${Icon('file-text', { size: 15 })}<span>Export PDF</span></button>
               ${canPreviewAsStudent ? `<button type="button" id="stu-prof-view-as-btn" class="sp-btn" title="Preview how this student sees the portal">${Icon('eye', { size: 15 })}<span>View as Student</span></button>` : ''}
               ${canChatParents ? `<button type="button" id="stu-prof-wa-report" class="sp-btn">${Icon('message-circle', { size: 15 })}<span>Message Parent</span></button>` : ''}
               ${canManageStudents ? `<button type="button" id="stu-prof-edit" class="sp-btn">${Icon(hasPaidProtection ? 'lock' : 'edit', { size: 15 })}<span>Edit Student</span></button>` : ''}
@@ -1353,6 +1354,10 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     });
     container.querySelector('#stu-prof-delete')?.addEventListener('click', () => {
       openDeleteStudentConfirm(activeStudent);
+    });
+    container.querySelector('#stu-prof-export-pdf-btn')?.addEventListener('click', async () => {
+      const m = await import('../utils/academyExports.js');
+      m.exportStudentFullReportPdf(activeStudent, store);
     });
     container.querySelector('#stu-save-hours-btn')?.addEventListener('click', () => {
       if (!canManageStudents) return;

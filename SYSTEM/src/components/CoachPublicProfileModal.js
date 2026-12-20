@@ -620,6 +620,9 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
                 ${Icon('settings', { size: 14 })}<span>Admin Edit &amp; Attendance</span>
               </button>
             ` : ''}
+            <button type="button" id="ncu-fp-export-pdf-btn" class="ui-btn ui-btn--secondary" title="Export full Coach Performance, Attendance, Classes & Tournaments PDF">
+              ${Icon('file-text', { size: 14 })}<span>Export PDF</span>
+            </button>
             ${editable ? `
               <button type="button" class="ui-btn ui-btn--primary ncu-fp-open-editor">
                 ${Icon('edit', { size: 14 })}<span>Edit portfolio</span>
@@ -704,6 +707,10 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
     `;
 
     overlay.querySelector('#ncu-fp-close-btn')?.addEventListener('click', () => overlay.remove());
+    overlay.querySelector('#ncu-fp-export-pdf-btn')?.addEventListener('click', async () => {
+      const m = await import('../utils/academyExports.js');
+      m.exportCoachFullReportPdf(c, store);
+    });
     overlay.querySelector('#ncu-fp-admin-edit-btn')?.addEventListener('click', () => {
       overlay.remove();
       if (typeof window.switchTab === 'function') {

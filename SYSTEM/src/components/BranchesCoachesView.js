@@ -35,6 +35,7 @@ let selectedBranchCoachScheduleMap = {};
 let branchStudentSearch = '';
 let branchFeeFilter = 'ALL'; // 'ALL' | 'Paid' | 'Free' | 'Due'
 let branchStudentSort = 'DEFAULT'; // 'DEFAULT' | 'NAME_ASC' | 'MONEY_DESC' | 'MONEY_ASC' | 'FREE_FIRST' | 'PAID_FIRST' | 'DUE_FIRST'
+let exportMonthYm = new Date().toISOString().slice(0, 7);
 
 function getCoachesForBranch(coachesList, branch) {
   if (!branch) return [];
@@ -156,6 +157,15 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
   const classSchedules = Array.isArray(store.classSchedules) ? store.classSchedules : [];
 
   const isBranchAdminUser = Boolean(store.isBranchAdmin?.());
+  const realUserRole = String(store.currentUser?.role || '').toLowerCase().trim();
+  const isSuperAdminUser = Boolean(
+    !store.isViewer?.() &&
+    !store.isStudent?.() &&
+    !store.isCoach?.() &&
+    !isBranchAdminUser &&
+    store.currentUser &&
+    (store.isSuperAdmin?.(store.currentUser.email) || ['admin', 'super_admin', 'master_owner', 'primary_owner', 'root'].includes(realUserRole))
+  );
   if (!selectedBranchId || !branches.some(b => b.id === selectedBranchId)) {
     selectedBranchId = branches[0]?.id || null;
   }
@@ -850,13 +860,27 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             </div>
           </div>
 
+          <!-- Monthly Student Table Export Bar (Every Branch) -->
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 12px;margin-bottom:12px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
+            <div style="font-size:12px;font-weight:700;color:var(--ds-text);">Export Monthly Student Attendance Table — ${escapeHtml(activeBranch?.name || 'Branch')}</div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <input type="month" id="br-stu-export-month" class="ds-input ds-num" value="${escapeHtml(exportMonthYm)}" style="height:32px;width:142px;font-size:12px;" aria-label="Select month for student attendance export" />
+              <button type="button" id="br-export-stu-pdf-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:32px;font-size:11.5px;font-weight:700;">
+                ${Icon('file-text', { size: 13 })}<span>Export PDF</span>
+              </button>
+              <button type="button" id="br-export-stu-xls-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:32px;font-size:11.5px;font-weight:700;border-color:rgba(16,185,129,0.45);color:#059669;">
+                ${Icon('download', { size: 13 })}<span>Export Excel</span>
+              </button>
+            </div>
+          </div>
+
           ${branchSchedules.length === 0 ? `
             <div style="padding:24px;text-align:center;color:var(--ds-text-muted);border:1px dashed var(--ds-border);border-radius:12px;">
               No calendar classes scheduled for <b>${escapeHtml(activeBranch?.name || 'this branch')}</b> yet. Click <b>Schedule / Calendar</b> to create a class, or <b>Open All Students</b> to mark attendance directly.
             </div>
           ` : `
-            <div class="ds-table-wrap" style="overflow-x:auto;">
-              <table class="ds-table" style="font-size:12.5px;">
+            <div class="ds-table-wrap" style="overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;">
+              <table class="ds-table" style="font-size:12.5px;width:100%;min-width:680px;">
                 <thead>
                   <tr>
                     <th>Date</th>
@@ -898,9 +922,19 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                             : `<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(245,158,11,0.14);color:#d97706;">Pending</span>`}
                         </td>
                         <td style="text-align:right;white-space:nowrap;">
-                          <button type="button" class="ds-btn ds-btn-primary ds-btn-sm pk-open-class-att-btn" data-class-id="${escapeHtml(cls.id)}" data-class-date="${escapeHtml(cls.date || selectedDate)}">
-                            Take Attendance →
-                          </button>
+                          <div style="display:inline-flex;align-items:center;gap:6px;justify-content:flex-end;" onclick="event.stopPropagation()">
+                            <button type="button" class="ds-btn ds-btn-primary ds-btn-sm pk-open-class-att-btn" data-class-id="${escapeHtml(cls.id)}" data-class-date="${escapeHtml(cls.date || selectedDate)}">
+                              Take Attendance →
+                            </button>
+                            <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm pk-edit-class-btn" data-class-id="${escapeHtml(cls.id)}" title="Edit class date, time, name or coach" aria-label="Edit class" style="height:32px;padding:0 10px;">
+                              ${Icon('edit', { size: 13 })}<span>Edit</span>
+                            </button>
+                            ${isSuperAdminUser ? `
+                              <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm pk-del-class-btn" data-class-id="${escapeHtml(cls.id)}" title="Delete scheduled class (Super Admin Only)" aria-label="Delete scheduled class" style="height:32px;padding:0 9px;color:var(--danger,#c02b22);border-color:rgba(192,43,34,0.35);">
+                                ${Icon('trash', { size: 13 })}
+                              </button>
+                            ` : ''}
+                          </div>
                         </td>
                       </tr>
                     `;
@@ -955,6 +989,15 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             <input type="text" id="att-topic-input" class="ds-input" value="${escapeHtml(existingSession?.topic || activeSchedule?.groupName || 'Tactical Combinations, Endgames & Practice Games')}" placeholder="Today's lesson topic..." style="flex:1;min-width:160px;height:32px;font-size:12px;" />
             <button type="button" id="att-mark-all-present" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:32px;white-space:nowrap;">All Present</button>
             <button type="button" id="att-save-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="height:32px;white-space:nowrap;padding:0 14px;">Save Session</button>
+            <div style="display:inline-flex;align-items:center;gap:4px;margin-left:auto;flex-wrap:wrap;">
+              <input type="month" id="br-stu-export-month" class="ds-input ds-num" value="${escapeHtml(exportMonthYm)}" style="height:32px;width:136px;font-size:11.5px;" aria-label="Select month for student attendance export" />
+              <button type="button" id="br-export-stu-pdf-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:32px;font-size:11.5px;white-space:nowrap;" title="Export Monthly Student Table as PDF">
+                ${Icon('file-text', { size: 12 })}<span>PDF</span>
+              </button>
+              <button type="button" id="br-export-stu-xls-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:32px;font-size:11.5px;white-space:nowrap;border-color:rgba(16,185,129,0.45);color:#059669;" title="Export Monthly Student Table as Excel">
+                ${Icon('download', { size: 12 })}<span>Excel</span>
+              </button>
+            </div>
           </div>
 
           ${branchStudents.length === 0 ? `
@@ -1180,7 +1223,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           return renderBranchCoachesAttendanceTabHtml(getCoachesForBranch(coaches, activeBranch), activeBranch, selectedDate, coachLogs, classSchedules, selectedBranchCoachScheduleMap, {
             canOpenProfile: !isBranchAdminUser,
             lockedCoachIds: lockedIds,
-            lockedCoachEmails: lockedEmails
+            lockedCoachEmails: lockedEmails,
+            exportMonthYm
           });
         })() : ''}
 
@@ -1808,7 +1852,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                       <button type="button" class="ui-btn ui-btn--secondary ui-btn--icon br-add-stu-btn" data-id="${escapeHtml(b.id)}" title="Add student to branch" aria-label="Add student">${Icon('user-plus', { size: 15 })}</button>
                       <button type="button" class="ui-btn ui-btn--secondary ui-btn--icon br-settings-btn" data-id="${escapeHtml(b.id)}" title="Branch settings" aria-label="Branch settings">${Icon('settings', { size: 15 })}</button>
                       <button type="button" class="ui-btn ui-btn--secondary ui-btn--icon br-edit-btn" data-id="${escapeHtml(b.id)}" title="Edit branch" aria-label="Edit branch">${Icon('edit', { size: 15 })}</button>
-                      <button type="button" class="ui-btn ui-btn--secondary ui-btn--icon br-del-btn" data-id="${escapeHtml(b.id)}" title="Delete branch" aria-label="Delete branch" style="color:var(--danger);">${Icon('trash', { size: 15 })}</button>
+                      ${isSuperAdminUser ? `<button type="button" class="ui-btn ui-btn--secondary ui-btn--icon br-del-btn" data-id="${escapeHtml(b.id)}" title="Delete branch (Super Admin Only)" aria-label="Delete branch" style="color:var(--danger);">${Icon('trash', { size: 15 })}</button>` : ''}
                     </div>
                   </div>
 
@@ -2269,6 +2313,37 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         defaultBranchId: activeBranch?.id || selectedBranchId || '',
         onImported: () => render()
       });
+    });
+
+    container.querySelector('#br-stu-export-month')?.addEventListener('change', (e) => {
+      if (e.target.value) exportMonthYm = e.target.value;
+    });
+    container.querySelector('#br-export-stu-pdf-btn')?.addEventListener('click', async () => {
+      const ym = container.querySelector('#br-stu-export-month')?.value || exportMonthYm;
+      exportMonthYm = ym;
+      const m = await import('../utils/academyExports.js');
+      m.exportBranchMonthlyStudentAttendance(activeBranch, students, sessions, classSchedules, ym, 'pdf');
+    });
+    container.querySelector('#br-export-stu-xls-btn')?.addEventListener('click', async () => {
+      const ym = container.querySelector('#br-stu-export-month')?.value || exportMonthYm;
+      exportMonthYm = ym;
+      const m = await import('../utils/academyExports.js');
+      m.exportBranchMonthlyStudentAttendance(activeBranch, students, sessions, classSchedules, ym, 'excel');
+    });
+    container.querySelector('#br-coa-export-month')?.addEventListener('change', (e) => {
+      if (e.target.value) exportMonthYm = e.target.value;
+    });
+    container.querySelector('#br-export-coa-pdf-btn')?.addEventListener('click', async () => {
+      const ym = container.querySelector('#br-coa-export-month')?.value || exportMonthYm;
+      exportMonthYm = ym;
+      const m = await import('../utils/academyExports.js');
+      m.exportBranchMonthlyCoachAttendance(activeBranch, coaches, coachLogs, classSchedules, ym, 'pdf');
+    });
+    container.querySelector('#br-export-coa-xls-btn')?.addEventListener('click', async () => {
+      const ym = container.querySelector('#br-coa-export-month')?.value || exportMonthYm;
+      exportMonthYm = ym;
+      const m = await import('../utils/academyExports.js');
+      m.exportBranchMonthlyCoachAttendance(activeBranch, coaches, coachLogs, classSchedules, ym, 'excel');
     });
 
     ['#att-add-stu-top-btn', '#att-add-stu-classes-btn', '#att-add-stu-table-btn', '#att-add-stu-empty-btn'].forEach(sel => {
@@ -2871,6 +2946,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     });
     container.querySelectorAll('.pk-class-schedule-row, .pk-open-class-att-btn').forEach(el => {
       el.addEventListener('click', (e) => {
+        if (e.target.closest('.pk-edit-class-btn') || e.target.closest('.pk-del-class-btn')) return;
         e.stopPropagation();
         const cId = el.dataset.classId || 'ALL';
         const cDate = el.dataset.classDate || selectedDate;
@@ -2878,6 +2954,137 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         selectedDate = cDate;
         attendanceStep = 'students';
         renderBranchesCoachesView(container);
+      });
+    });
+
+    container.querySelectorAll('.pk-edit-class-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const clsId = btn.dataset.classId;
+        const cls = branchSchedules.find(x => String(x.id) === String(clsId)) || classSchedules.find(x => String(x.id) === String(clsId));
+        if (!cls) return;
+        document.getElementById('NCU-edit-class-modal')?.remove();
+        const modal = document.createElement('div');
+        modal.id = 'NCU-edit-class-modal';
+        modal.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.65);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;';
+        const isSpec = Boolean(cls.isSpecialClass || cls.classType === 'special');
+        const selStuSet = new Set((Array.isArray(cls.studentIds) ? cls.studentIds : []).map(String));
+        modal.innerHTML = `
+          <div class="ds-card" role="dialog" aria-modal="true" aria-label="Edit Scheduled Class" style="width:100%;max-width:520px;padding:20px;border-radius:16px;background:var(--ds-surface,#ffffff);border:1px solid var(--ds-border,#e2e8f0);box-shadow:0 24px 48px rgba(0,0,0,0.28);max-height:92vh;overflow-y:auto;">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--ds-border);">
+              <div>
+                <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);">Edit Scheduled Class</h3>
+                <div class="ds-caption">${escapeHtml(cls.branchName || activeBranch?.name || 'Academy Branch')}</div>
+              </div>
+              <button type="button" id="ecls-close" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('x', { size: 14 })}</button>
+            </div>
+            <form id="ecls-form" style="display:flex;flex-direction:column;gap:12px;">
+              <div>
+                <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Class / Group Name *</label>
+                <input type="text" id="ecls-group" class="ds-input" value="${escapeHtml(cls.groupName || '')}" required />
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
+                <div>
+                  <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Class Date *</label>
+                  <input type="date" id="ecls-date" class="ds-input ds-num" value="${escapeHtml(String(cls.date || selectedDate).slice(0, 10))}" required />
+                </div>
+                <div>
+                  <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Start Time *</label>
+                  <input type="time" id="ecls-start" class="ds-input ds-num" value="${escapeHtml(cls.startTime || '09:00')}" required />
+                </div>
+                <div>
+                  <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">End Time *</label>
+                  <input type="time" id="ecls-end" class="ds-input ds-num" value="${escapeHtml(cls.endTime || '11:00')}" required />
+                </div>
+              </div>
+              <div>
+                <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Assigned Coach</label>
+                <select id="ecls-coach" class="ds-select">
+                  ${coaches.map(c => `<option value="${escapeHtml(c.id)}" ${String(c.id) === String(cls.coachId || '') ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+                </select>
+              </div>
+              ${isSpec ? `
+                <div style="padding:10px 12px;border-radius:10px;border:1px solid rgba(139,92,246,0.35);background:rgba(139,92,246,0.05);">
+                  <div style="font-size:11.5px;font-weight:800;color:#7c3aed;margin-bottom:6px;">Special Class Students (${selStuSet.size})</div>
+                  <div style="max-height:150px;overflow-y:auto;display:grid;grid-template-columns:1fr;gap:4px;">
+                    ${allBranchStudents.map(st => `
+                      <label style="display:flex;align-items:center;gap:8px;padding:4px 8px;border-radius:6px;border:1px solid var(--ds-border);background:var(--ds-surface);cursor:pointer;font-size:12px;">
+                        <input type="checkbox" class="ecls-stu-cb" value="${escapeHtml(st.id)}" ${selStuSet.has(String(st.id)) ? 'checked' : ''} />
+                        <span style="font-weight:600;flex:1;">${escapeHtml(st.name)}</span>
+                      </label>
+                    `).join('')}
+                  </div>
+                </div>
+              ` : ''}
+              <div>
+                <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Notes / Lesson Plan</label>
+                <input type="text" id="ecls-notes" class="ds-input" value="${escapeHtml(cls.notes || '')}" placeholder="Optional class notes..." />
+              </div>
+              <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:8px;border-top:1px solid var(--ds-border);">
+                <button type="button" id="ecls-cancel" class="ds-btn ds-btn-secondary ds-btn-sm">Cancel</button>
+                <button type="submit" class="ds-btn ds-btn-primary ds-btn-sm">${Icon('check', { size: 13 })}<span>Save Changes</span></button>
+              </div>
+            </form>
+          </div>
+        `;
+        document.body.appendChild(modal);
+        const closeEdit = () => modal.remove();
+        modal.querySelector('#ecls-close')?.addEventListener('click', closeEdit);
+        modal.querySelector('#ecls-cancel')?.addEventListener('click', closeEdit);
+        bindSafeBackdropClose(modal, closeEdit);
+        modal.querySelector('#ecls-form')?.addEventListener('submit', (ev) => {
+          ev.preventDefault();
+          const nextGroup = modal.querySelector('#ecls-group')?.value?.trim() || cls.groupName || 'Chess Class';
+          const nextDate = modal.querySelector('#ecls-date')?.value || cls.date;
+          const nextStart = modal.querySelector('#ecls-start')?.value || cls.startTime || '09:00';
+          const nextEnd = modal.querySelector('#ecls-end')?.value || cls.endTime || '11:00';
+          const nextCoachId = modal.querySelector('#ecls-coach')?.value || '';
+          const nextCoachObj = coaches.find(c => String(c.id) === String(nextCoachId));
+          const nextNotes = modal.querySelector('#ecls-notes')?.value?.trim() || '';
+          const nextStuIds = isSpec
+            ? Array.from(modal.querySelectorAll('.ecls-stu-cb:checked')).map(cb => cb.value)
+            : cls.studentIds;
+          if (isSpec && nextStuIds.length === 0) {
+            return showToast('Select at least 1 student for Special Class.', 'error');
+          }
+          store.saveClassSchedule({
+            ...cls,
+            date: nextDate,
+            startTime: nextStart,
+            endTime: nextEnd,
+            groupName: nextGroup,
+            coachId: nextCoachObj?.id || nextCoachId,
+            coachName: nextCoachObj?.name || cls.coachName || 'Assigned Coach',
+            notes: nextNotes,
+            studentIds: nextStuIds
+          });
+          selectedDate = nextDate;
+          closeEdit();
+          showToast(`Updated "${nextGroup}" (${nextDate} · ${nextStart}–${nextEnd}).`, 'success');
+          renderBranchesCoachesView(container);
+        });
+      });
+    });
+
+    container.querySelectorAll('.pk-del-class-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!isSuperAdminUser) {
+          showToast('Only Super Admin can delete scheduled classes.', 'error');
+          return;
+        }
+        const clsId = btn.dataset.classId;
+        const cls = branchSchedules.find(x => String(x.id) === String(clsId)) || classSchedules.find(x => String(x.id) === String(clsId));
+        if (!cls) return;
+        if (!confirm(`Delete scheduled class "${cls.groupName || 'Chess Class'}" on ${cls.date || 'this date'}?`)) return;
+        const ok = store.deleteClassSchedule(cls.id);
+        if (ok) {
+          if (selectedClassId === cls.id) selectedClassId = 'ALL';
+          showToast(`Deleted class "${cls.groupName || 'Chess Class'}".`, 'info');
+          renderBranchesCoachesView(container);
+        } else {
+          showToast('Only Super Admin can delete scheduled classes.', 'error');
+        }
       });
     });
     container.querySelector('#att-date-picker-btn')?.addEventListener('click', () => {
@@ -4192,10 +4399,16 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
 
     container.querySelectorAll('.br-del-btn').forEach(btn => {
       btn.addEventListener('click', () => {
+        if (!isSuperAdminUser) {
+          showToast('Only Super Admin can delete academy branches.', 'error');
+          return;
+        }
         if (confirm('Delete this academy branch?')) {
-          store.deleteBranch(btn.dataset.id);
-          showToast('Branch deleted.', 'info');
-          renderBranchesCoachesView(container);
+          const ok = store.deleteBranch(btn.dataset.id);
+          if (ok) {
+            showToast('Branch deleted.', 'info');
+            renderBranchesCoachesView(container);
+          }
         }
       });
     });
@@ -4393,6 +4606,12 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       if (!c) return;
       const mod = await import('./CoachPublicProfileModal.js');
       mod.openCoachPublicProfileModal(c.id, store);
+    });
+    container.querySelector('#coa-prof-export-pdf-btn')?.addEventListener('click', async () => {
+      const c = coaches.find(x => x.id === selectedCoachProfileId);
+      if (!c) return;
+      const m = await import('../utils/academyExports.js');
+      m.exportCoachFullReportPdf(c, store);
     });
     container.querySelector('#coa-prof-edit')?.addEventListener('click', () => {
       if (isBranchAdminUser) return;
