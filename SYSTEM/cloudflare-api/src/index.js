@@ -5,6 +5,8 @@
 // Collection Whitelist • Append-Only Audit Logs • Automated SQL Snapshots
 // ==========================================================================
 
+import { handlePublicTournamentRoutes, handleTournamentRoutes } from './tournaments.js';
+
 const ALLOWED_COLLECTIONS = new Set([
   'products',
   'customers',
@@ -321,7 +323,11 @@ async function runSnapshot(env, kind = 'manual', createdBy = 'system') {
       .bind(snapId, kind, createdBy, Number(recCntRow?.cnt || 0), Number(kvCntRow?.cnt || 0), Number(usrCntRow?.cnt || 0), now),
     env.DB.prepare('INSERT INTO backup_records (snapshot_id, collection, id, data, updated_at, deleted) SELECT ?, collection, id, data, updated_at, deleted FROM records').bind(snapId),
     env.DB.prepare('INSERT INTO backup_kv (snapshot_id, key, value, updated_at) SELECT ?, key, value, updated_at FROM kv_settings').bind(snapId),
-    env.DB.prepare('INSERT INTO backup_users (snapshot_id, id, email, name, role, password_hash, allow_google, active, permissions_json, avatar, created_at, updated_at) SELECT ?, id, email, name, role, password_hash, allow_google, active, permissions_json, avatar, created_at, updated_at FROM users').bind(snapId)
+    env.DB.prepare('INSERT INTO backup_users (snapshot_id, id, email, name, role, password_hash, allow_google, active, permissions_json, avatar, created_at, updated_at) SELECT ?, id, email, name, role, password_hash, allow_google, active, permissions_json, avatar, created_at, updated_at FROM users').bind(snapId),
+    env.DB.prepare('INSERT INTO backup_tn_tournaments (snapshot_id, id, name, venue, city, federation, start_date, end_date, rounds_total, current_round, time_control, arbiter, fide_rated, status, created_by, created_at, updated_at) SELECT ?, id, name, venue, city, federation, start_date, end_date, rounds_total, current_round, time_control, arbiter, fide_rated, status, created_by, created_at, updated_at FROM tn_tournaments').bind(snapId),
+    env.DB.prepare('INSERT INTO backup_tn_players (snapshot_id, id, tournament_id, start_no, name, student_id, club, gender, birth_date, fide_id, fide_rating, fide_title, rating_before, games_before, rating_after, rating_change, withdrawn) SELECT ?, id, tournament_id, start_no, name, student_id, club, gender, birth_date, fide_id, fide_rating, fide_title, rating_before, games_before, rating_after, rating_change, withdrawn FROM tn_players').bind(snapId),
+    env.DB.prepare('INSERT INTO backup_tn_games (snapshot_id, id, tournament_id, round, board, white_id, black_id, result, updated_at) SELECT ?, id, tournament_id, round, board, white_id, black_id, result, updated_at FROM tn_games').bind(snapId),
+    env.DB.prepare('INSERT INTO backup_tn_ratings (snapshot_id, student_id, name, rating, games, updated_at) SELECT ?, student_id, name, rating, games, updated_at FROM tn_ratings').bind(snapId)
   ]);
 
   // Prune snapshots beyond latest 14
@@ -333,6 +339,10 @@ async function runSnapshot(env, kind = 'manual', createdBy = 'system') {
       pruneStmts.push(env.DB.prepare('DELETE FROM backup_records WHERE snapshot_id = ?').bind(s.id));
       pruneStmts.push(env.DB.prepare('DELETE FROM backup_kv WHERE snapshot_id = ?').bind(s.id));
       pruneStmts.push(env.DB.prepare('DELETE FROM backup_users WHERE snapshot_id = ?').bind(s.id));
+      pruneStmts.push(env.DB.prepare('DELETE FROM backup_tn_tournaments WHERE snapshot_id = ?').bind(s.id));
+      pruneStmts.push(env.DB.prepare('DELETE FROM backup_tn_players WHERE snapshot_id = ?').bind(s.id));
+      pruneStmts.push(env.DB.prepare('DELETE FROM backup_tn_games WHERE snapshot_id = ?').bind(s.id));
+      pruneStmts.push(env.DB.prepare('DELETE FROM backup_tn_ratings WHERE snapshot_id = ?').bind(s.id));
       pruneStmts.push(env.DB.prepare('DELETE FROM backup_index WHERE id = ?').bind(s.id));
     }
     await env.DB.batch(pruneStmts);
@@ -546,6 +556,17 @@ export default {
         const pub = await loadSanitizedExploreData();
         return json({ ok: true, ...pub, ts: new Date().toISOString() }, 200, secHeaders);
       }
+
+      const pubTnRes = await handlePublicTournamentRoutes({
+        request,
+        env,
+        path,
+        method: request.method,
+        json,
+        headers: secHeaders,
+        getAuthUser: async () => null
+      });
+      if (pubTnRes) return pubTnRes;
 
       // 4. Edge Geo-Fence (LK by default when cf.country is present; global public guest Google login & guest bootstrap permitted)
       const geoAllow = String(env.GEO_ALLOW_COUNTRIES || 'LK').split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
@@ -767,6 +788,25 @@ export default {
       // 6. All Protected Routes Require Live-Verified Auth User
       const authUser = await requireAuth(request, env);
       if (!authUser) return json({ error: 'Unauthorized' }, 401, secHeaders);
+
+      if (path.startsWith('/api/tournaments')) {
+        if (request.method !== 'GET') {
+          const rl = await checkIpRateLimit(env, `ip_tn:${ip}`, 180, 600000);
+          if (!rl.allowed) {
+            return json({ error: 'Too many tournament requests. Please slow down.' }, 429, secHeaders, { 'Retry-After': String(rl.retryAfter) });
+          }
+        }
+        const tnRes = await handleTournamentRoutes({
+          request,
+          env,
+          path,
+          method: request.method,
+          json,
+          headers: secHeaders,
+          getAuthUser: async () => authUser
+        });
+        if (tnRes) return tnRes;
+      }
 
       if (path === '/api/auth/change-password' && request.method === 'POST') {
         const { currentPassword, newPassword } = await request.json();
@@ -2543,7 +2583,15 @@ export default {
           env.DB.prepare('DELETE FROM records'),
           env.DB.prepare('INSERT INTO records (collection, id, data, updated_at, deleted) SELECT collection, id, data, updated_at, deleted FROM backup_records WHERE snapshot_id = ?').bind(exists.id),
           env.DB.prepare("DELETE FROM kv_settings WHERE key != '_bootstrap_done'"),
-          env.DB.prepare("INSERT OR REPLACE INTO kv_settings (key, value, updated_at) SELECT key, value, updated_at FROM backup_kv WHERE snapshot_id = ? AND key != '_bootstrap_done'").bind(exists.id)
+          env.DB.prepare("INSERT OR REPLACE INTO kv_settings (key, value, updated_at) SELECT key, value, updated_at FROM backup_kv WHERE snapshot_id = ? AND key != '_bootstrap_done'").bind(exists.id),
+          env.DB.prepare('DELETE FROM tn_games'),
+          env.DB.prepare('DELETE FROM tn_players'),
+          env.DB.prepare('DELETE FROM tn_tournaments'),
+          env.DB.prepare('DELETE FROM tn_ratings'),
+          env.DB.prepare('INSERT INTO tn_tournaments (id, name, venue, city, federation, start_date, end_date, rounds_total, current_round, time_control, arbiter, fide_rated, status, created_by, created_at, updated_at) SELECT id, name, venue, city, federation, start_date, end_date, rounds_total, current_round, time_control, arbiter, fide_rated, status, created_by, created_at, updated_at FROM backup_tn_tournaments WHERE snapshot_id = ?').bind(exists.id),
+          env.DB.prepare('INSERT INTO tn_players (id, tournament_id, start_no, name, student_id, club, gender, birth_date, fide_id, fide_rating, fide_title, rating_before, games_before, rating_after, rating_change, withdrawn) SELECT id, tournament_id, start_no, name, student_id, club, gender, birth_date, fide_id, fide_rating, fide_title, rating_before, games_before, rating_after, rating_change, withdrawn FROM backup_tn_players WHERE snapshot_id = ?').bind(exists.id),
+          env.DB.prepare('INSERT INTO tn_games (id, tournament_id, round, board, white_id, black_id, result, updated_at) SELECT id, tournament_id, round, board, white_id, black_id, result, updated_at FROM backup_tn_games WHERE snapshot_id = ?').bind(exists.id),
+          env.DB.prepare('INSERT INTO tn_ratings (student_id, name, rating, games, updated_at) SELECT student_id, name, rating, games, updated_at FROM backup_tn_ratings WHERE snapshot_id = ?').bind(exists.id)
         ]);
         return json({ ok: true, restored: exists.id, preRestoreSnapshot: preSnap.id }, 200, secHeaders);
       }

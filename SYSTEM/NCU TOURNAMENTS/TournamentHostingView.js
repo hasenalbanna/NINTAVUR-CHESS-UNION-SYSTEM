@@ -1,0 +1,317 @@
+import './tournament-hosting.css';
+import { adminApi } from './tournamentApi.js';
+import { esc, statusPill, tournamentMeta, boardsHtml, standingsHtml, downloadText } from './tournamentParts.js';
+import { generateSwissRound, tournamentToTRF } from '../../utils/tournamentEngine.js';
+
+/**
+ * Admin screen for hosting tournaments.
+ *   renderTournamentHostingView(container, { getStudents })
+ * getStudents: () => array of student records (from the existing customers collection).
+ */
+export function renderTournamentHostingView(container, options = {}) {
+  const getStudents = options.getStudents || (() => []);
+  const S = {
+    screen: 'list', list: [], data: null, tab: 'players', round: 1,
+    draft: [], notice: null, busy: false, loading: true, editing: false
+  };
+
+  const say = (text, kind = 'error') => { S.notice = text ? { text, kind } : null; };
+  const publicLink = id => `${location.origin}${location.pathname}#/live?t=${id}`;
+
+  async function run(fn) {
+    S.busy = true; say(null); draw();
+    try { await fn(); } catch (e) { say(e.message || 'Something went wrong.'); }
+    S.busy = false; draw();
+  }
+
+  async function loadList() {
+    S.loading = true; draw();
+    try { S.list = (await adminApi.list()).tournaments; } catch (e) { say(e.message); }
+    S.loading = false; draw();
+  }
+
+  async function open(id) {
+    await run(async () => {
+      S.data = await adminApi.get(id);
+      S.screen = 'detail';
+      S.draft = S.data.players.map(p => ({ ...p }));
+      S.round = Math.max(1, S.data.tournament.currentRound);
+      S.tab = S.data.tournament.currentRound > 0 ? 'rounds' : 'players';
+    });
+  }
+
+  const setData = d => { S.data = d; S.draft = d.players.map(p => ({ ...p })); };
+
+  /* ------------------------------ views ------------------------------ */
+
+  function notice() {
+    return S.notice ? `<div class="tn-notice ${S.notice.kind}" role="status">${esc(S.notice.text)}</div>` : '';
+  }
+
+  function listView() {
+    const cards = S.list.map(t => `
+      <button class="tn-item" data-action="open" data-id="${t.id}">
+        <div class="tn-row" style="justify-content:space-between"><strong>${esc(t.name)}</strong>${statusPill(t)}</div>
+        <span class="tn-meta">${tournamentMeta(t) || 'No dates yet'}</span>
+        <span class="tn-meta">${t.playerCount} players \u00b7 round ${t.currentRound} of ${t.roundsTotal}</span>
+      </button>`).join('');
+    return `
+      <div class="tn-head">
+        <div><h1 class="tn-title">Tournaments</h1>
+        <p class="tn-sub">Host a tournament, enter results round by round, and everyone can follow it live. Players earn NCU ratings automatically.</p></div>
+        <button class="tn-btn primary" data-action="new">New tournament</button>
+      </div>
+      ${notice()}
+      ${S.editing ? detailsForm(null) : ''}
+      ${S.loading ? '<div class="tn-empty">Loading...</div>'
+        : cards ? `<div class="tn-list">${cards}</div>`
+        : '<div class="tn-empty">No tournaments yet. Choose New tournament to start your first one.</div>'}`;
+  }
+
+  function detailsForm(t) {
+    const v = t || { name: '', city: '', startDate: '', endDate: '', roundsTotal: 5, timeControl: '', arbiter: '', federation: 'SRI', fideRated: false };
+    return `<form class="tn-card" data-form="details">
+      <h3>${t ? 'Tournament details' : 'New tournament'}</h3>
+      <div class="tn-grid">
+        <label class="tn-field">Name<input class="tn-input" name="name" value="${esc(v.name)}" required placeholder="NCU Monthly Open"></label>
+        <label class="tn-field">City or venue<input class="tn-input" name="city" value="${esc(v.city)}" placeholder="Nintavur"></label>
+        <label class="tn-field">Start date<input class="tn-input" type="date" name="startDate" value="${esc(v.startDate)}"></label>
+        <label class="tn-field">End date<input class="tn-input" type="date" name="endDate" value="${esc(v.endDate)}"></label>
+        <label class="tn-field">Number of rounds<input class="tn-input" type="number" min="1" max="15" name="roundsTotal" value="${v.roundsTotal}"></label>
+        <label class="tn-field">Time control<input class="tn-input" name="timeControl" value="${esc(v.timeControl)}" placeholder="15 min + 5 sec"></label>
+        <label class="tn-field">Chief arbiter<input class="tn-input" name="arbiter" value="${esc(v.arbiter)}" placeholder="Surname, First name"></label>
+      </div>
+      <div class="tn-row" style="margin-top:14px">
+        <label class="tn-check"><input type="checkbox" name="fideRated" ${v.fideRated ? 'checked' : ''}> This event will be reported to FIDE through the federation</label>
+      </div>
+      <div class="tn-row" style="margin-top:14px">
+        <button class="tn-btn primary" type="submit" ${S.busy ? 'disabled' : ''}>${t ? 'Save details' : 'Create tournament'}</button>
+        ${t ? '' : '<button class="tn-btn" type="button" data-action="cancel-new">Cancel</button>'}
+      </div></form>`;
+  }
+
+  function nextStep() {
+    const { tournament: t, players, games } = S.data;
+    const roundGames = games.filter(g => g.round === t.currentRound);
+    const pending = roundGames.filter(g => !g.result).length;
+    let text = '', action = '', label = '';
+    if (t.status === 'finished') text = 'This tournament is finished. Download the FIDE file or share the results link.';
+    else if (players.length < 2) text = 'Step 1: add the players.';
+    else if (t.currentRound === 0) { text = 'Players are saved. Create the pairings for round 1.'; action = 'make-round'; label = 'Create round 1'; }
+    else if (pending > 0) text = `Round ${t.currentRound}: enter the results. ${pending} game${pending > 1 ? 's' : ''} still open.`;
+    else if (t.currentRound < t.roundsTotal) { text = `Round ${t.currentRound} is complete. Create round ${t.currentRound + 1}.`; action = 'make-round'; label = `Create round ${t.currentRound + 1}`; }
+    else { text = 'All rounds are complete. Finish the tournament to update NCU ratings.'; action = 'go-finish'; label = 'Go to finish'; }
+    return `<div class="tn-next"><p>${esc(text)}</p>${action ? `<button class="tn-btn" data-action="${action}" ${S.busy ? 'disabled' : ''}>${label}</button>` : ''}</div>`;
+  }
+
+  function playersTab() {
+    const { tournament: t } = S.data;
+    const locked = t.currentRound > 0;
+    const students = getStudents();
+    const taken = new Set(S.draft.map(p => p.studentId).filter(Boolean));
+    const options = students.filter(s => !taken.has(s.id))
+      .sort((a, b) => String(a.name).localeCompare(String(b.name)))
+      .map(s => `<option value="${esc(s.id)}">${esc(s.name)}${s.studentNo ? ` (${esc(s.studentNo)})` : ''}</option>`).join('');
+
+    const rows = S.draft.map((p, i) => `<tr>
+      <td class="num">${p.startNo || i + 1}</td>
+      <td class="${p.withdrawn ? 'tn-out' : ''}">${esc(p.name)} <span class="tn-rt">${p.studentId ? 'student' : 'tournament only'}</span></td>
+      <td class="num">${p.ratingBefore ?? 1200}</td>
+      <td>${esc(p.club || '')}</td>
+      <td class="num">${locked
+        ? `<button class="tn-btn" data-action="withdraw" data-id="${p.id}">${p.withdrawn ? 'Return' : 'Withdraw'}</button>`
+        : `<button class="tn-btn danger" data-action="remove-player" data-index="${i}">Remove</button>`}</td></tr>`).join('');
+
+    const adders = locked ? '' : `
+      <div class="tn-card"><h3>Add players</h3>
+        <div class="tn-row">
+          <select class="tn-input" id="tn-student" style="max-width:340px"><option value="">Choose an academy student</option>${options}</select>
+          <button class="tn-btn" data-action="add-student">Add student</button>
+        </div>
+        <form data-form="outsider" style="margin-top:16px">
+          <p class="tn-meta" style="margin:0 0 8px">Not a student? Add a player for this tournament only. They start at NCU rating 1200 and are not added to branches or students.</p>
+          <div class="tn-grid">
+            <label class="tn-field">Name<input class="tn-input" name="name" required></label>
+            <label class="tn-field">Club or school<input class="tn-input" name="club"></label>
+            <label class="tn-field">Gender<select class="tn-input" name="gender"><option value="">Not set</option><option value="male">Male</option><option value="female">Female</option></select></label>
+            <label class="tn-field">Birth date<input class="tn-input" type="date" name="birthDate"></label>
+            <label class="tn-field">FIDE ID (if any)<input class="tn-input" name="fideId"></label>
+            <label class="tn-field">FIDE rating (if any)<input class="tn-input" type="number" min="0" name="fideRating"></label>
+          </div>
+          <div style="margin-top:12px"><button class="tn-btn" type="submit">Add player</button></div>
+        </form></div>`;
+
+    return `${adders}
+      <div class="tn-card"><h3>Players (${S.draft.length})</h3>
+        ${rows ? `<div class="tn-tablewrap"><table class="tn-table"><thead><tr><th class="num">#</th><th>Player</th><th class="num">NCU rating</th><th>Club</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
+          : '<div class="tn-empty">No players yet.</div>'}
+        ${locked ? '' : `<div style="margin-top:14px"><button class="tn-btn primary" data-action="save-players" ${S.busy || S.draft.length < 2 ? 'disabled' : ''}>Save players</button></div>`}
+      </div>`;
+  }
+
+  function roundsTab() {
+    const { tournament: t, players, games } = S.data;
+    if (t.currentRound === 0) return '<div class="tn-empty">No rounds yet. Save the players, then create round 1.</div>';
+    const tabs = Array.from({ length: t.currentRound }, (_, i) => i + 1).map(r =>
+      `<button class="tn-btn ${r === S.round ? 'primary' : ''}" data-action="pick-round" data-round="${r}">Round ${r}</button>`).join('');
+    const canUndo = S.round === t.currentRound && t.status !== 'finished' &&
+      !games.some(g => g.round === S.round && g.result && g.result !== 'bye');
+    return `<div class="tn-card"><div class="tn-row" style="margin-bottom:14px">${tabs}</div>
+      ${boardsHtml(players, games, S.round, t.status !== 'finished')}
+      ${canUndo ? '<div style="margin-top:14px"><button class="tn-btn danger" data-action="undo-round">Delete this round and pair again</button></div>' : ''}</div>`;
+  }
+
+  function standingsTab() {
+    const { tournament: t, players, games } = S.data;
+    return `<div class="tn-card"><h3>Standings</h3>${standingsHtml(players, games, t.status === 'finished')}</div>`;
+  }
+
+  function finishTab() {
+    const { tournament: t, games } = S.data;
+    const open = games.filter(g => !g.result).length;
+    const finished = t.status === 'finished';
+    const link = publicLink(t.id);
+    return `
+      <div class="tn-card"><h3>Share the live results</h3>
+        <p class="tn-meta" style="margin-top:0">Anyone with this link can watch pairings, results and standings update live. No login needed.</p>
+        <div class="tn-row"><input class="tn-input" style="max-width:520px" readonly value="${esc(link)}" id="tn-link">
+        <button class="tn-btn" data-action="copy-link">Copy link</button></div></div>
+      <div class="tn-card"><h3>Finish and update NCU ratings</h3>
+        ${finished ? '<div class="tn-notice ok">Finished. NCU ratings were updated for the students in this tournament.</div>'
+          : `<p class="tn-meta" style="margin-top:0">${open > 0 ? `${open} game${open > 1 ? 's' : ''} still have no result.` : 'All games have results. Finishing locks the results and updates ratings. This cannot be undone.'}</p>
+          <button class="tn-btn primary" data-action="finish" ${S.busy || open > 0 || t.currentRound < 1 ? 'disabled' : ''}>Finish tournament</button>`}</div>
+      <div class="tn-card"><h3>FIDE results file (TRF)</h3>
+        <p class="tn-meta" style="margin-top:0">Give this file to the Sri Lanka Chess Federation rating officer. Only the federation can submit it to FIDE, and the event must be registered with FIDE before it starts. The file uses FIDE ratings and IDs, not NCU ratings.</p>
+        <button class="tn-btn" data-action="trf" ${S.data.games.length ? '' : 'disabled'}>Download TRF file</button></div>
+      <div class="tn-card"><h3>Delete tournament</h3>
+        <button class="tn-btn danger" data-action="delete">Delete this tournament</button></div>`;
+  }
+
+  function detailView() {
+    const { tournament: t } = S.data;
+    const tabs = [['players', 'Players'], ['rounds', 'Rounds'], ['standings', 'Standings'], ['finish', 'Finish and share'], ['details', 'Details']];
+    const body = { players: playersTab, rounds: roundsTab, standings: standingsTab, finish: finishTab, details: () => detailsForm(t) }[S.tab]();
+    return `
+      <div class="tn-head">
+        <div><button class="tn-btn" data-action="back">All tournaments</button></div>
+        <div class="tn-row">${statusPill(t)}</div>
+      </div>
+      <h1 class="tn-title">${esc(t.name)}</h1>
+      <p class="tn-sub">${tournamentMeta(t)}</p>
+      <div style="height:16px"></div>
+      ${nextStep()}
+      <div class="tn-steps" role="tablist">${tabs.map(([k, l]) =>
+        `<button role="tab" data-action="tab" data-tab="${k}" aria-current="${S.tab === k}">${l}</button>`).join('')}</div>
+      ${notice()}${body}`;
+  }
+
+  function draw() {
+    container.innerHTML = `<div class="tn-page">${S.screen === 'list' ? listView() : detailView()}</div>`;
+  }
+
+  /* ----------------------------- actions ----------------------------- */
+
+  const formData = form => Object.fromEntries(new FormData(form).entries());
+
+  container.addEventListener('submit', async e => {
+    const form = e.target.closest('form[data-form]');
+    if (!form) return;
+    e.preventDefault();
+    const kind = form.dataset.form;
+    const d = formData(form);
+
+    if (kind === 'details') {
+      await run(async () => {
+        const payload = { ...d, fideRated: form.elements.fideRated.checked, id: S.data?.tournament?.id };
+        const saved = await adminApi.save(payload);
+        S.editing = false;
+        if (S.screen === 'detail') { S.data = saved; say('Details saved.', 'ok'); } else { await open(saved.tournament.id); }
+      });
+    } else if (kind === 'outsider') {
+      S.draft.push({ id: `tmp-${Date.now()}`, name: d.name.trim(), studentId: '', club: d.club, gender: d.gender,
+        birthDate: d.birthDate, fideId: d.fideId, fideRating: Number(d.fideRating) || 0, ratingBefore: 1200 });
+      form.reset(); draw();
+    }
+  });
+
+  container.addEventListener('click', async e => {
+    const el = e.target.closest('[data-action]');
+    if (!el) return;
+    const a = el.dataset.action;
+    const t = S.data?.tournament;
+
+    switch (a) {
+      case 'new': S.editing = true; draw(); break;
+      case 'cancel-new': S.editing = false; draw(); break;
+      case 'open': open(el.dataset.id); break;
+      case 'back': S.screen = 'list'; S.data = null; say(null); loadList(); break;
+      case 'tab': S.tab = el.dataset.tab; say(null); draw(); break;
+      case 'pick-round': S.round = Number(el.dataset.round); draw(); break;
+      case 'go-finish': S.tab = 'finish'; draw(); break;
+      case 'copy-link':
+        try { await navigator.clipboard.writeText(publicLink(t.id)); say('Link copied.', 'ok'); }
+        catch { document.getElementById('tn-link')?.select(); say('Press Ctrl+C to copy the link.', 'warn'); }
+        draw(); break;
+
+      case 'add-student': {
+        const id = document.getElementById('tn-student')?.value;
+        const s = getStudents().find(x => x.id === id);
+        if (!s) break;
+        S.draft.push({ id: `tmp-${Date.now()}`, name: s.name, studentId: s.id, club: s.branchName || 'NCU',
+          gender: s.gender || '', birthDate: s.dob || '', fideId: s.fideId || '',
+          fideRating: Number(s.fideRating || s.classicalRating) || 0, ratingBefore: Number(s.rating) || 1200 });
+        draw(); break;
+      }
+      case 'remove-player': S.draft.splice(Number(el.dataset.index), 1); draw(); break;
+      case 'save-players':
+        run(async () => { setData(await adminApi.savePlayers(t.id, S.draft)); say('Players saved. Ratings were checked from the NCU rating list.', 'ok'); });
+        break;
+      case 'withdraw': {
+        const p = S.data.players.find(x => x.id === el.dataset.id);
+        run(async () => setData(await adminApi.withdraw(t.id, p.id, !p.withdrawn)));
+        break;
+      }
+
+      case 'make-round':
+        run(async () => {
+          const round = t.currentRound + 1;
+          const { pairings, warnings } = generateSwissRound(S.data.players, S.data.games, round);
+          if (!pairings.length) throw new Error(warnings[0] || 'Could not create pairings.');
+          setData(await adminApi.saveRound(t.id, round, pairings));
+          S.tab = 'rounds'; S.round = round;
+          if (warnings.length) say(warnings.join(' '), 'warn');
+        });
+        break;
+      case 'undo-round':
+        if (confirm(`Delete round ${S.round}? Pairings will be removed so you can create them again.`)) {
+          run(async () => { setData(await adminApi.removeRound(t.id, S.round)); S.round = Math.max(1, S.data.tournament.currentRound); });
+        }
+        break;
+      case 'result': {
+        const g = S.data.games.find(x => x.id === el.dataset.game);
+        const next = g.result === el.dataset.result ? '' : el.dataset.result;
+        run(async () => setData(await adminApi.setResult(t.id, g.id, next)));
+        break;
+      }
+      case 'finish':
+        if (confirm('Finish this tournament? Results are locked and NCU ratings are updated.')) {
+          run(async () => { setData(await adminApi.finish(t.id)); S.tab = 'standings'; say('Tournament finished. NCU ratings updated.', 'ok'); });
+        }
+        break;
+      case 'trf': {
+        const { text, warnings } = tournamentToTRF(S.data.tournament, S.data.players, S.data.games);
+        const file = `${S.data.tournament.name.replace(/[^\w-]+/g, '_')}.trf`;
+        downloadText(file, text);
+        say(warnings.length ? `File downloaded. Check before sending: ${warnings.slice(0, 3).join('; ')}${warnings.length > 3 ? '...' : ''}` : 'File downloaded.', warnings.length ? 'warn' : 'ok');
+        draw(); break;
+      }
+      case 'delete':
+        if (confirm('Delete this tournament and all its games? This cannot be undone.')) {
+          run(async () => { await adminApi.remove(t.id); S.screen = 'list'; S.data = null; await loadList(); });
+        }
+        break;
+    }
+  });
+
+  loadList();
+}

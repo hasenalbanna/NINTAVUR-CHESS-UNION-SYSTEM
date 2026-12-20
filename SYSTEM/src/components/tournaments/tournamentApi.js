@@ -1,0 +1,52 @@
+// Talks to the NCU Worker. Public calls need no login; admin calls send the saved login token.
+
+const API_BASE = String(
+  import.meta.env?.VITE_API_BASE_URL ||
+  import.meta.env?.VITE_CF_API_URL ||
+  import.meta.env?.VITE_API_URL ||
+  'https://nintavur-chess-union-api.nintavurchessunion.workers.dev'
+).replace(/\/$/, '');
+
+const token = () => {
+  try { return localStorage.getItem('ncu_cf_jwt') || sessionStorage.getItem('ncu_cf_jwt') || ''; }
+  catch { return ''; }
+};
+
+async function call(path, { method = 'GET', body, auth = true } = {}) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (auth && token()) headers.Authorization = `Bearer ${token()}`;
+  let res;
+  try {
+    res = await fetch(API_BASE + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  } catch {
+    throw new Error('Cannot reach the server. Check your internet and try again.');
+  }
+  let data = {};
+  try { data = await res.json(); } catch { /* empty body */ }
+  if (!res.ok) throw new Error(data.error || `Something went wrong (${res.status}).`);
+  return data;
+}
+
+export const publicApi = {
+  list: () => call('/api/public/tournaments', { auth: false }),
+  get: id => call(`/api/public/tournaments/${encodeURIComponent(id)}`, { auth: false }),
+  ratings: () => call('/api/public/ncu-ratings', { auth: false })
+};
+
+export const adminApi = {
+  list: () => call('/api/tournaments'),
+  get: id => call(`/api/tournaments/${id}`),
+  save: payload => call('/api/tournaments', { method: 'POST', body: payload }),
+  remove: id => call(`/api/tournaments/${id}`, { method: 'DELETE' }),
+  savePlayers: (id, players) => call(`/api/tournaments/${id}/players`, { method: 'PUT', body: { players } }),
+  withdraw: (id, playerId, withdrawn) =>
+    call(`/api/tournaments/${id}/players/${playerId}/withdraw`, { method: 'POST', body: { withdrawn } }),
+  saveRound: (id, round, pairings) =>
+    call(`/api/tournaments/${id}/rounds`, { method: 'POST', body: { round, pairings } }),
+  removeRound: (id, round) => call(`/api/tournaments/${id}/rounds/${round}`, { method: 'DELETE' }),
+  setResult: (id, gameId, result) =>
+    call(`/api/tournaments/${id}/games/${gameId}`, { method: 'POST', body: { result } }),
+  finish: id => call(`/api/tournaments/${id}/finish`, { method: 'POST' }),
+  ratings: () => call('/api/tournaments/ratings'),
+  adjustRating: payload => call('/api/tournaments/ratings/adjust', { method: 'POST', body: payload })
+};

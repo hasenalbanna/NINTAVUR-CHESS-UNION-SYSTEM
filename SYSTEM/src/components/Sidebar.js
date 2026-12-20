@@ -144,6 +144,14 @@ export const NAV_GROUPS = [
         }
       },
       {
+        id: 'tournament_hosting',
+        label: 'NCU Tournaments',
+        tooltip: 'NCU Tournaments — Live Swiss Hosting, Pairings & Player Ratings',
+        icon: 'trophy',
+        badgeText: 'LIVE',
+        badgeType: 'pos'
+      },
+      {
         id: 'certificates_studio',
         label: 'Certificates Studio',
         tooltip: 'Bulk Certificate Generator & Student Achievements Awards',
@@ -508,6 +516,14 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
                   label: 'Tournaments',
                   icon: 'trophy',
                   tooltip: 'Tournaments & Swiss Pairings'
+                },
+                {
+                  id: 'tournament_hosting',
+                  label: 'NCU Tournaments',
+                  icon: 'trophy',
+                  badgeText: 'LIVE',
+                  badgeType: 'pos',
+                  tooltip: 'NCU Tournaments — Live Swiss Hosting & Results'
                 },
                 {
                   id: 'feedback_chat',

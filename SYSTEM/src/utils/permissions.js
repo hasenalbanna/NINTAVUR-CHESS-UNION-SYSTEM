@@ -22,6 +22,7 @@ export const ALL_SYSTEM_PAGES = [
   { id: 'salary_calculator', label: 'Salary Calculator & Payroll' },
   { id: 'ncu_funds', label: 'NCU Funds (Coach Contributions & Vault)' },
   { id: 'tournaments', label: 'Tournaments & Pairings' },
+  { id: 'tournament_hosting', label: 'NCU Tournaments (Live Hosting & Ratings)' },
   { id: 'customers', label: 'Students & FIDE CRM' },
   { id: 'quotations', label: 'Quotations & Estimates' },
   { id: 'purchase_history', label: 'Sales & Invoices' },
@@ -87,7 +88,7 @@ export const ROLE_PRESETS = {
   },
   branch_admin: {
     label: 'Branch Admin (Assigned Branch Only)',
-    pages: ['coach_portal', 'ncu_funds', 'palace_3d', 'ncu_history', 'branches_coaches', 'customers', 'tournaments', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'],
+    pages: ['coach_portal', 'ncu_funds', 'palace_3d', 'ncu_history', 'branches_coaches', 'customers', 'tournaments', 'tournament_hosting', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'],
     actions: ['customers.manage', 'branches.manage', 'coaches.manage', 'tournaments.manage']
   },
   coach: {
@@ -194,7 +195,7 @@ export function getAllowedPages(user) {
     return ['public_explore', 'ncu_coaches', 'ncu_history', 'ncu_shopping'];
   }
   if (isBranchAdminRole(user)) {
-    return ['coach_portal', 'ncu_funds', 'palace_3d', 'ncu_history', 'branches_coaches', 'customers', 'tournaments', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];
+    return ['coach_portal', 'ncu_funds', 'palace_3d', 'ncu_history', 'branches_coaches', 'customers', 'tournaments', 'tournament_hosting', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];
   }
   const r = String(user.role || '').toLowerCase().trim();
   if (Array.isArray(user.allowedPages) && (user.allowedPages.length > 0 || user.explicitPermissions || r === 'custom')) {

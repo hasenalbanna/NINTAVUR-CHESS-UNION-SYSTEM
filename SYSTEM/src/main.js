@@ -154,6 +154,8 @@ const VIEW_LOADERS = {
   salary_calculator: () => import('./components/SalaryCalculatorView.js'),
   ncu_funds: () => import('./components/NcuFundsView.js'),
   tournaments: () => import('./components/TournamentsView.js'),
+  tournament_hosting: () => import('./components/tournaments/TournamentHostingView.js'),
+  public_live: () => import('./components/tournaments/PublicLiveTournamentView.js'),
   add_purchase: () => import('./components/AddPurchaseView.js'),
   inventory: () => import('./components/InventoryView.js'),
   customers: () => import('./components/CustomersView.js'),
@@ -188,6 +190,23 @@ function unmountDashboard3D() {
   if (typeof window !== 'undefined' && typeof window.__unmountDashboard3D === 'function') {
     try { window.__unmountDashboard3D(); } catch (_) {}
   }
+}
+
+let _liveTournamentTeardown = null;
+function unmountPublicLiveTournament() {
+  if (typeof _liveTournamentTeardown === 'function') {
+    try { _liveTournamentTeardown(); } catch (_) {}
+    _liveTournamentTeardown = null;
+  }
+}
+
+function getLiveTournamentParamFromHash() {
+  if (typeof window === 'undefined') return null;
+  const h = String(window.location.hash || '');
+  const m = h.match(/^#\/?live(?:\?(.*))?$/i);
+  if (!m) return null;
+  const params = new URLSearchParams(m[1] || '');
+  return { isLive: true, tournamentId: params.get('t') || '' };
 }
 
 let _preloadStarted = false;
@@ -242,6 +261,7 @@ const VALID_TABS = [
   'salary_calculator',
   'ncu_funds',
   'tournaments',
+  'tournament_hosting',
   'add_purchase',
   'inventory',
   'customers',
@@ -278,6 +298,7 @@ const PAGE_LABELS = {
   salary_calculator: 'Salary Calculator',
   ncu_funds: 'NCU Funds',
   tournaments: 'Tournaments & Pairings',
+  tournament_hosting: 'NCU Tournaments',
   customers: 'Students Directory',
   shop_pos: 'Fee Billing & POS',
   purchase_history: 'Sales & Invoices',
@@ -328,6 +349,8 @@ const TAB_ALIASES = {
   'funds': 'ncu_funds',
   'ncu_fund': 'ncu_funds',
   'donations': 'ncu_funds',
+  'ncu_tournaments': 'tournament_hosting',
+  'ncu-tournaments': 'tournament_hosting',
   'coaches': 'ncu_coaches',
   'faculty': 'ncu_coaches',
   'shopping': 'ncu_shopping',
@@ -496,6 +519,12 @@ async function initApp() {
     return !store.hasPermission || store.hasPermission(targetTab);
   };
   window.addEventListener('hashchange', () => {
+    const liveReq = getLiveTournamentParamFromHash();
+    if (liveReq?.isLive) {
+      renderShell(true);
+      return;
+    }
+    unmountPublicLiveTournament();
     const targetTab = getTabFromHash();
     if (!store.currentUser) {
       renderShell(true);
@@ -507,6 +536,12 @@ async function initApp() {
   });
 
   window.addEventListener('popstate', () => {
+    const liveReq = getLiveTournamentParamFromHash();
+    if (liveReq?.isLive) {
+      renderShell(true);
+      return;
+    }
+    unmountPublicLiveTournament();
     const targetTab = getTabFromHash();
     if (!store.currentUser) {
       renderShell(true);
@@ -691,6 +726,7 @@ function switchTab(newTab, options = {}, updateUrl = true) {
     return;
   }
   const normTab = normalizeTab(newTab) || newTab;
+  unmountPublicLiveTournament();
   if (activeTab === 'dashboard' && normTab !== 'dashboard') {
     unmountDashboard3D();
   }
@@ -1133,6 +1169,40 @@ function renderActiveView() {
       runViewMod('tournaments', m => m.renderTournamentsView(viewportContainer, tabOptions || {}));
       break;
 
+    case 'tournament_hosting': {
+      runViewMod('tournament_hosting', m => m.renderTournamentHostingView(viewportContainer, {
+        isAdmin: Boolean(store.isAdmin?.() && !store.isBranchAdmin?.()),
+        getStudents: () => {
+          const brMap = new Map((store.branches || []).map(b => [String(b?.id || ''), String(b?.name || '')]));
+          return (store.customers || [])
+            .filter(s => s && !s.deleted)
+            .map(s => ({
+              id: String(s.id || ''),
+              name: String(s.name || ''),
+              studentNo: String(s.studentNo || ''),
+              branchName: String(s.branchName || brMap.get(String(s.branchId || '')) || 'NCU'),
+              gender: String(s.gender || ''),
+              dob: String(s.dob || ''),
+              fideId: String(s.fideId || ''),
+              rating: Number(s.rating) || 1200,
+              fideRating: Number(s.fideRating) || 0,
+              classicalRating: Number(s.classicalRating) || 0
+            }));
+        },
+        onRatingUpdated: (res) => {
+          if (res?.studentId && Array.isArray(store.customers)) {
+            const stu = store.customers.find(x => x && String(x.id) === String(res.studentId));
+            if (stu && Number.isFinite(Number(res.rating))) {
+              stu.rating = Number(res.rating);
+              stu.updatedAt = res.updatedAt || new Date().toISOString();
+              store.notify?.();
+            }
+          }
+        }
+      }));
+      break;
+    }
+
     case 'add_purchase':
       runViewMod('add_purchase', m => m.renderAddPurchase(viewportContainer, store, () => switchTab('purchase_history')));
       break;
@@ -1253,6 +1323,54 @@ function renderShell(forceFullRebuild = false) {
         renderShell(true);
       });
     });
+    return;
+  }
+
+  const liveParam = getLiveTournamentParamFromHash();
+  if (liveParam?.isLive) {
+    unmountDashboard3D();
+    unmountPublicLiveTournament();
+    _lastPortalLinkState = '';
+    const renderLiveStandalone = () => {
+      const effectiveTheme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+      appRoot.innerHTML = `
+        <div style="min-height:100vh;background:var(--canvas);color:var(--text-primary);font-family:var(--font-sans);">
+          <div style="max-width:1040px;margin:0 auto;padding:16px 16px 0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <a href="#/public_explore" class="ui-btn ui-btn--secondary" style="text-decoration:none;">NCU Explorer</a>
+              ${store.currentUser ? `<a href="#/${getDefaultPageForUser(store.currentUser)}" id="live-back-app" class="ui-btn ui-btn--secondary" style="text-decoration:none;">Back to App</a>` : ''}
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button type="button" id="live-theme-btn" class="ui-btn ui-btn--secondary">${effectiveTheme === 'dark' ? 'Light Mode' : 'Dark Mode'}</button>
+              ${!store.currentUser ? `<a href="#/dashboard" id="live-signin-btn" class="ui-btn ui-btn--primary" style="text-decoration:none;">Member Sign-In</a>` : ''}
+            </div>
+          </div>
+          <div id="ncu-live-host"></div>
+        </div>
+      `;
+      appRoot.querySelector('#live-theme-btn')?.addEventListener('click', () => {
+        const cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        applyTheme(cur, { persist: true });
+        renderLiveStandalone();
+      });
+      appRoot.querySelector('#live-signin-btn')?.addEventListener('click', (e) => {
+        e.preventDefault();
+        unmountPublicLiveTournament();
+        window.location.hash = '#/dashboard';
+        renderShell(true);
+      });
+      appRoot.querySelector('#live-back-app')?.addEventListener('click', () => {
+        unmountPublicLiveTournament();
+      });
+      const host = appRoot.querySelector('#ncu-live-host');
+      if (host) {
+        getViewMod('public_live').then((m) => {
+          if (!host.isConnected) return;
+          _liveTournamentTeardown = m?.renderPublicLiveTournamentView?.(host, { tournamentId: liveParam.tournamentId }) || null;
+        });
+      }
+    };
+    renderLiveStandalone();
     return;
   }
 

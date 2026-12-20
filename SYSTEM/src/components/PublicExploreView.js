@@ -268,7 +268,13 @@ export function renderPublicExploreView(container, store, options = {}) {
               </span>
             </div>
           </div>
-          <input id="pub-trn-search" type="search" class="ui-input" value="${escapeHtml(trnSearchQuery)}" placeholder="Search tournament, branch or status..." style="max-width:300px;" />
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <a href="#/live" class="ui-btn ui-btn--primary" style="text-decoration:none;">
+              ${Icon('activity', { size: 15 })}
+              <span>Live Tournaments &amp; NCU Ratings</span>
+            </a>
+            <input id="pub-trn-search" type="search" class="ui-input" value="${escapeHtml(trnSearchQuery)}" placeholder="Search tournament, branch or status..." style="max-width:300px;" />
+          </div>
         </div>
 
         ${list.length === 0 ? `
