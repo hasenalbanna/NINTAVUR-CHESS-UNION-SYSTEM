@@ -16,6 +16,78 @@ import { getStudentFeeMonthEntries, getStudentMonthlyAttendanceData, formatYmLab
 import { computeCoachWalletLedger, getCoachDailyRateForBranch } from '../utils/coachPayrollEngine.js';
 import { renderInternationalEditorSectionHtml, bindInternationalEditor, renderContentCreatorEditorHtml } from '../utils/internationalFlags.js';
 
+const BRANCH_CARD_MESH_PRESETS = [
+  {
+    key: 'sapphire',
+    label: 'Royal Blue',
+    swatch: '#1D4ED8',
+    bg: 'linear-gradient(180deg, rgba(14,14,16,0.22) 0%, rgba(14,14,16,0.44) 100%), radial-gradient(circle at 18% 20%, #60A5FA 0%, transparent 56%), radial-gradient(circle at 82% 22%, #1D4ED8 0%, transparent 58%), radial-gradient(circle at 76% 85%, #1E3A8A 0%, transparent 62%), radial-gradient(circle at 20% 88%, #0F172A 0%, transparent 58%), #172554'
+  },
+  {
+    key: 'ember',
+    label: 'Warm Ember',
+    swatch: '#E8401F',
+    bg: 'linear-gradient(180deg, rgba(14,14,16,0.22) 0%, rgba(14,14,16,0.42) 100%), radial-gradient(circle at 18% 18%, #FF9A3D 0%, transparent 56%), radial-gradient(circle at 82% 24%, #3A0D0D 0%, transparent 58%), radial-gradient(circle at 75% 86%, #E8401F 0%, transparent 62%), radial-gradient(circle at 22% 88%, #B5171C 0%, transparent 60%), #7A1812'
+  },
+  {
+    key: 'emerald',
+    label: 'Emerald Pine',
+    swatch: '#2FAE7A',
+    bg: 'linear-gradient(180deg, rgba(14,14,16,0.24) 0%, rgba(14,14,16,0.44) 100%), radial-gradient(circle at 18% 20%, #4ADE80 0%, transparent 56%), radial-gradient(circle at 82% 22%, #2FAE7A 0%, transparent 58%), radial-gradient(circle at 76% 85%, #1C6B68 0%, transparent 62%), radial-gradient(circle at 20% 88%, #122B14 0%, transparent 58%), #143E2B'
+  },
+  {
+    key: 'violet',
+    label: 'Royal Violet',
+    swatch: '#7C3AED',
+    bg: 'linear-gradient(180deg, rgba(14,14,16,0.24) 0%, rgba(14,14,16,0.44) 100%), radial-gradient(circle at 18% 20%, #A78BFA 0%, transparent 56%), radial-gradient(circle at 82% 22%, #7C3AED 0%, transparent 58%), radial-gradient(circle at 76% 85%, #4C1D95 0%, transparent 62%), radial-gradient(circle at 20% 88%, #1E1B4B 0%, transparent 58%), #2E1065'
+  },
+  {
+    key: 'crimson',
+    label: 'Imperial Ruby',
+    swatch: '#DC2626',
+    bg: 'linear-gradient(180deg, rgba(14,14,16,0.24) 0%, rgba(14,14,16,0.44) 100%), radial-gradient(circle at 18% 20%, #FB7185 0%, transparent 56%), radial-gradient(circle at 82% 22%, #E11D48 0%, transparent 58%), radial-gradient(circle at 76% 85%, #881337 0%, transparent 62%), radial-gradient(circle at 20% 88%, #3B0712 0%, transparent 58%), #4C0519'
+  },
+  {
+    key: 'teal',
+    label: 'Ocean Teal',
+    swatch: '#0D9488',
+    bg: 'linear-gradient(180deg, rgba(14,14,16,0.24) 0%, rgba(14,14,16,0.44) 100%), radial-gradient(circle at 18% 20%, #2DD4BF 0%, transparent 56%), radial-gradient(circle at 82% 22%, #0F766E 0%, transparent 58%), radial-gradient(circle at 76% 85%, #115E59 0%, transparent 62%), radial-gradient(circle at 20% 88%, #042F2E 0%, transparent 58%), #134E4A'
+  },
+  {
+    key: 'amber',
+    label: 'Burnished Gold',
+    swatch: '#D97706',
+    bg: 'linear-gradient(180deg, rgba(14,14,16,0.26) 0%, rgba(14,14,16,0.46) 100%), radial-gradient(circle at 18% 20%, #FBBF24 0%, transparent 54%), radial-gradient(circle at 82% 22%, #B45309 0%, transparent 58%), radial-gradient(circle at 76% 85%, #78350F 0%, transparent 62%), radial-gradient(circle at 20% 88%, #271506 0%, transparent 58%), #451A03'
+  },
+  {
+    key: 'indigo',
+    label: 'Midnight Indigo',
+    swatch: '#4F46E5',
+    bg: 'linear-gradient(180deg, rgba(14,14,16,0.24) 0%, rgba(14,14,16,0.46) 100%), radial-gradient(circle at 18% 20%, #818CF8 0%, transparent 56%), radial-gradient(circle at 82% 22%, #4338CA 0%, transparent 58%), radial-gradient(circle at 76% 85%, #312E81 0%, transparent 62%), radial-gradient(circle at 20% 88%, #0F172A 0%, transparent 58%), #1E1B4B'
+  },
+  {
+    key: 'magenta',
+    label: 'Plum Berry',
+    swatch: '#C026D3',
+    bg: 'linear-gradient(180deg, rgba(14,14,16,0.24) 0%, rgba(14,14,16,0.44) 100%), radial-gradient(circle at 18% 20%, #E879F9 0%, transparent 56%), radial-gradient(circle at 82% 22%, #A21CAF 0%, transparent 58%), radial-gradient(circle at 76% 85%, #701A75 0%, transparent 62%), radial-gradient(circle at 20% 88%, #2E1065 0%, transparent 58%), #4A044E'
+  },
+  {
+    key: 'obsidian',
+    label: 'Slate Charcoal',
+    swatch: '#475569',
+    bg: 'linear-gradient(180deg, rgba(14,14,16,0.24) 0%, rgba(14,14,16,0.48) 100%), radial-gradient(circle at 18% 20%, #94A3B8 0%, transparent 54%), radial-gradient(circle at 82% 22%, #334155 0%, transparent 58%), radial-gradient(circle at 76% 85%, #1E293B 0%, transparent 62%), radial-gradient(circle at 20% 88%, #090D16 0%, transparent 58%), #0F172A'
+  }
+];
+
+function resolveBranchMeshPreset(branch, fallbackIdx = 0) {
+  const key = String(branch?.cardThemeKey || '').toLowerCase().trim();
+  if (key) {
+    const found = BRANCH_CARD_MESH_PRESETS.find(p => p.key === key);
+    if (found) return found;
+  }
+  return BRANCH_CARD_MESH_PRESETS[fallbackIdx % BRANCH_CARD_MESH_PRESETS.length];
+}
+
 let _branchMapTeardown = null;
 
 let activeSubTab = 'branches'; // 'branches' | 'attendance' | 'coaches'
@@ -1620,6 +1692,34 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                 <input type="checkbox" id="br-set-apply-fee-students" />
                 <span>Update all existing students in <strong>${escapeHtml(activeBranch.name)}</strong> to use this Default Monthly Fee (NCU CHILDS stay Free)</span>
               </label>
+
+              ${(() => {
+                const curPreset = resolveBranchMeshPreset(activeBranch, branches.findIndex(x => x.id === activeBranch.id));
+                return `
+                  <div style="margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+                      <div>
+                        <div style="font-size:13px;font-weight:800;color:var(--ds-text);">Branch Card Color Theme</div>
+                        <div class="ds-caption">Choose the blurred mesh gradient style shown on this branch's directory card (editable only here).</div>
+                      </div>
+                      <span class="ds-badge neutral" id="br-set-theme-badge">${escapeHtml(curPreset.label)}</span>
+                    </div>
+                    <input type="hidden" id="br-set-theme-key" value="${escapeHtml(curPreset.key)}" />
+                    <div id="br-set-card-theme-picker" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;">
+                      ${BRANCH_CARD_MESH_PRESETS.map(p => {
+                        const sel = p.key === curPreset.key;
+                        return `
+                          <button type="button" class="br-set-theme-opt" data-theme-key="${escapeHtml(p.key)}" data-theme-label="${escapeHtml(p.label)}" style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:12px;background:${p.bg};color:#ffffff;border:${sel ? '2px solid #ffffff' : '1px solid rgba(255,255,255,0.2)'};box-shadow:${sel ? '0 0 0 2px var(--action-bg,#111113)' : 'none'};cursor:pointer;font-size:12px;font-weight:700;text-align:left;min-height:42px;">
+                            <span style="width:12px;height:12px;border-radius:9999px;background:${p.swatch};border:1.5px solid rgba(255,255,255,0.85);flex-shrink:0;"></span>
+                            <span style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(p.label)}</span>
+                            ${sel ? '<span>✓</span>' : ''}
+                          </button>
+                        `;
+                      }).join('')}
+                    </div>
+                  </div>
+                `;
+              })()}
               <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px;padding-top:12px;border-top:1px solid var(--ds-border);">
                 <button type="button" id="br-set-save-btn" class="ds-btn ds-btn-primary">
                   ${Icon('check', { size: 15 })}<span>Save Branch Settings &amp; Recalculate Attendance</span>
@@ -1881,53 +1981,119 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           </div>
           ` : ''}
 
-          <!-- Neutral Tokenized Branches Directory Grid -->
-          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;">
+          <!-- Blurred-Mesh 5-Per-Row Branches Directory Grid -->
+          <style>
+            .ncu-br-cards-grid {
+              display: grid;
+              grid-template-columns: repeat(5, minmax(0, 1fr));
+              gap: 14px;
+              width: 100%;
+              box-sizing: border-box;
+            }
+            @media (max-width: 1279px) {
+              .ncu-br-cards-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+            }
+            @media (max-width: 900px) {
+              .ncu-br-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            }
+            @media (max-width: 580px) {
+              .ncu-br-cards-grid { grid-template-columns: minmax(0, 1fr); }
+            }
+            .ncu-br-mesh-card {
+              position: relative;
+              border-radius: 22px;
+              padding: 15px 14px;
+              color: #ffffff;
+              display: flex;
+              flex-direction: column;
+              justify-content: space-between;
+              gap: 12px;
+              min-width: 0;
+              cursor: pointer;
+              border: 1px solid rgba(255, 255, 255, 0.14);
+              overflow: hidden;
+              box-sizing: border-box;
+              transition: transform 160ms ease, border-color 160ms ease;
+            }
+            .ncu-br-mesh-card:hover {
+              transform: translateY(-2px);
+              border-color: rgba(255, 255, 255, 0.36);
+            }
+            .ncu-br-mesh-icon-btn {
+              width: 28px;
+              height: 28px;
+              border-radius: 9999px;
+              border: 1px solid rgba(255, 255, 255, 0.22);
+              background: rgba(14, 14, 16, 0.28);
+              color: #ffffff;
+              display: inline-flex;
+              align-items: center;
+              justify-content: center;
+              cursor: pointer;
+              flex-shrink: 0;
+              padding: 0;
+              transition: background 140ms ease;
+            }
+            .ncu-br-mesh-icon-btn:hover {
+              background: rgba(255, 255, 255, 0.22);
+            }
+            .ncu-br-mesh-icon-btn--del:hover {
+              background: rgba(220, 38, 38, 0.72);
+              border-color: rgba(254, 202, 202, 0.75);
+            }
+            .ncu-br-mesh-stat {
+              background: rgba(14, 14, 16, 0.26);
+              border: 1px solid rgba(255, 255, 255, 0.14);
+              border-radius: 12px;
+              padding: 7px 8px;
+              min-width: 0;
+            }
+          </style>
+          <div class="ncu-br-cards-grid">
             ${branches.map((b, idx) => {
-              const dotPalette = ['#2456c9', '#137a48', '#8a5a00', '#c02b22', '#7c3aed', '#0284c7', '#db2777', '#0f766e'];
-              const dotColor = dotPalette[idx % dotPalette.length];
+              const preset = resolveBranchMeshPreset(b, idx);
               const bStudents = students.filter(s => s.branchId === b.id || s.branchName === b.name);
-              const bCoaches = coaches.filter(c => c.branchId === b.id);
+              const bCoaches = getCoachesForBranch(coaches, b);
               const avgAtt = bStudents.length ? Math.round(bStudents.reduce((a, s) => a + (Number(s.attendancePct) || 0), 0) / bStudents.length) : 100;
               const isPinned = Number.isFinite(Number(b.locationLat)) && Number.isFinite(Number(b.locationLng)) && (Number(b.locationLat) !== 0 || Number(b.locationLng) !== 0);
               const cityLabel = isPinned
                 ? (b.city || b.address || 'Nintavur, Sri Lanka')
                 : 'Location not set';
               return `
-                <div class="ui-card br-card-clickable" data-id="${escapeHtml(b.id)}" style="padding:18px;display:flex;flex-direction:column;gap:14px;cursor:pointer;transition:border-color 160ms ease;" title="Click to open ${escapeHtml(b.name)}">
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                    <span style="display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--text-secondary);">
-                      <span style="width:10px;height:10px;border-radius:9999px;background:${dotColor};flex-shrink:0;"></span>
-                      <span>${escapeHtml(b.code || 'BR')} · ${avgAtt}% att</span>
+                <div class="ncu-br-mesh-card br-card-clickable" data-id="${escapeHtml(b.id)}" style="background:${preset.bg};" title="Click to open ${escapeHtml(b.name)}">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;">
+                    <span style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;color:rgba(255,255,255,0.88);padding:3px 8px;border-radius:9999px;background:rgba(14,14,16,0.28);border:1px solid rgba(255,255,255,0.18);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;">
+                      <span style="width:7px;height:7px;border-radius:9999px;background:${preset.swatch};flex-shrink:0;"></span>
+                      <span class="ui-num">${escapeHtml(b.code || 'BR')} · ${avgAtt}%</span>
                     </span>
-                    <div style="display:inline-flex;align-items:center;gap:6px;" onclick="event.stopPropagation()">
-                      <button type="button" class="ui-btn ui-btn--secondary ui-btn--icon br-add-stu-btn" data-id="${escapeHtml(b.id)}" title="Add student to branch" aria-label="Add student">${Icon('user-plus', { size: 15 })}</button>
-                      <button type="button" class="ui-btn ui-btn--secondary ui-btn--icon br-settings-btn" data-id="${escapeHtml(b.id)}" title="Branch settings" aria-label="Branch settings">${Icon('settings', { size: 15 })}</button>
-                      <button type="button" class="ui-btn ui-btn--secondary ui-btn--icon br-edit-btn" data-id="${escapeHtml(b.id)}" title="Edit branch" aria-label="Edit branch">${Icon('edit', { size: 15 })}</button>
-                      ${isSuperAdminUser ? `<button type="button" class="ui-btn ui-btn--secondary ui-btn--icon br-del-btn" data-id="${escapeHtml(b.id)}" title="Delete branch (Super Admin Only)" aria-label="Delete branch" style="color:var(--danger);">${Icon('trash', { size: 15 })}</button>` : ''}
+                    <div style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;" onclick="event.stopPropagation()">
+                      <button type="button" class="ncu-br-mesh-icon-btn br-add-stu-btn" data-id="${escapeHtml(b.id)}" title="Add student to branch" aria-label="Add student">${Icon('user-plus', { size: 13 })}</button>
+                      <button type="button" class="ncu-br-mesh-icon-btn br-settings-btn" data-id="${escapeHtml(b.id)}" title="Branch settings" aria-label="Branch settings">${Icon('settings', { size: 13 })}</button>
+                      <button type="button" class="ncu-br-mesh-icon-btn br-edit-btn" data-id="${escapeHtml(b.id)}" title="Edit branch" aria-label="Edit branch">${Icon('edit', { size: 13 })}</button>
+                      ${isSuperAdminUser ? `<button type="button" class="ncu-br-mesh-icon-btn ncu-br-mesh-icon-btn--del br-del-btn" data-id="${escapeHtml(b.id)}" title="Delete branch (Super Admin Only)" aria-label="Delete branch">${Icon('trash', { size: 13 })}</button>` : ''}
                     </div>
                   </div>
 
-                  <div>
-                    <h4 style="margin:0;font-size:18px;font-weight:600;color:var(--text-primary);line-height:1.25;">${escapeHtml(b.name)}</h4>
-                    <div style="display:flex;flex-direction:column;gap:4px;margin-top:6px;font-size:13px;color:var(--text-secondary);">
-                      <span style="display:inline-flex;align-items:center;gap:6px;">${Icon('map-pin', { size: 13 })}<span>${escapeHtml(cityLabel)}</span></span>
-                      <span style="display:inline-flex;align-items:center;gap:6px;">${Icon('award', { size: 13 })}<span>${escapeHtml(b.headCoachName || 'Head Coach')}</span></span>
+                  <div style="min-width:0;">
+                    <h4 style="margin:0;font-size:15.5px;font-weight:700;color:#ffffff;line-height:1.22;word-break:break-word;">${escapeHtml(b.name)}</h4>
+                    <div style="display:flex;flex-direction:column;gap:3px;margin-top:6px;font-size:12px;color:rgba(255,255,255,0.82);min-width:0;">
+                      <span style="display:inline-flex;align-items:center;gap:5px;min-width:0;"><span style="flex-shrink:0;">${Icon('map-pin', { size: 12 })}</span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(cityLabel)}</span></span>
+                      <span style="display:inline-flex;align-items:center;gap:5px;min-width:0;"><span style="flex-shrink:0;">${Icon('award', { size: 12 })}</span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(b.headCoachName || 'Head Coach')}</span></span>
                     </div>
                   </div>
 
-                  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding-top:12px;border-top:1px solid var(--border);">
-                    <div style="background:var(--surface-raised);border-radius:14px;padding:8px 10px;">
-                      <div style="font-size:13px;color:var(--text-secondary);">Students</div>
-                      <div class="ui-num" style="font-size:16px;font-weight:600;color:var(--text-primary);margin-top:2px;">${bStudents.length}/${b.capacity || 32}</div>
+                  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.2);">
+                    <div class="ncu-br-mesh-stat">
+                      <div style="font-size:10.5px;color:rgba(255,255,255,0.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Students</div>
+                      <div class="ui-num" style="font-size:13.5px;font-weight:700;color:#ffffff;margin-top:2px;">${bStudents.length}/${b.capacity || 32}</div>
                     </div>
-                    <div style="background:var(--surface-raised);border-radius:14px;padding:8px 10px;">
-                      <div style="font-size:13px;color:var(--text-secondary);">Coaches</div>
-                      <div class="ui-num" style="font-size:16px;font-weight:600;color:var(--text-primary);margin-top:2px;">${bCoaches.length}</div>
+                    <div class="ncu-br-mesh-stat">
+                      <div style="font-size:10.5px;color:rgba(255,255,255,0.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Coaches</div>
+                      <div class="ui-num" style="font-size:13.5px;font-weight:700;color:#ffffff;margin-top:2px;">${bCoaches.length}</div>
                     </div>
-                    <div style="background:var(--surface-raised);border-radius:14px;padding:8px 10px;">
-                      <div style="font-size:13px;color:var(--text-secondary);">Boards</div>
-                      <div class="ui-num" style="font-size:16px;font-weight:600;color:var(--text-primary);margin-top:2px;">${b.tablePairs || 6}</div>
+                    <div class="ncu-br-mesh-stat">
+                      <div style="font-size:10.5px;color:rgba(255,255,255,0.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Boards</div>
+                      <div class="ui-num" style="font-size:13.5px;font-weight:700;color:#ffffff;margin-top:2px;">${b.tablePairs || 6}</div>
                     </div>
                   </div>
                 </div>
@@ -3704,6 +3870,22 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       showToast(`Added ${formatYmLabel(ym)} target (${hrs} hrs) for ${activeBranch.name}. Attendance updated!`, 'success');
       renderBranchesCoachesView(container);
     });
+    container.querySelectorAll('.br-set-theme-opt').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.themeKey || 'sapphire';
+        const lbl = btn.dataset.themeLabel || key;
+        const hidden = container.querySelector('#br-set-theme-key');
+        const badge = container.querySelector('#br-set-theme-badge');
+        if (hidden) hidden.value = key;
+        if (badge) badge.textContent = lbl;
+        container.querySelectorAll('.br-set-theme-opt').forEach(opt => {
+          const isSel = opt.dataset.themeKey === key;
+          opt.style.border = isSel ? '2px solid #ffffff' : '1px solid rgba(255,255,255,0.2)';
+          opt.style.boxShadow = isSel ? '0 0 0 2px var(--action-bg,#111113)' : 'none';
+        });
+      });
+    });
+
     container.querySelector('#br-set-save-btn')?.addEventListener('click', () => {
       if (!activeBranch) return;
       const name = container.querySelector('#br-set-name')?.value?.trim() || activeBranch.name;
@@ -3713,6 +3895,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         const val = Number(inp.value);
         if (ym && /^\d{4}-\d{2}$/.test(ym) && val > 0) monthlyHoursTargets[ym] = val;
       });
+      const pickedThemeKey = container.querySelector('#br-set-theme-key')?.value || activeBranch.cardThemeKey || '';
+      const pickedPreset = BRANCH_CARD_MESH_PRESETS.find(p => p.key === pickedThemeKey);
       store.saveBranch({
         ...activeBranch,
         name,
@@ -3729,7 +3913,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         attendanceCalcMode: container.querySelector('#br-set-calc-mode')?.value || 'hours',
         defaultMonthlyTargetHours: Number(container.querySelector('#br-set-default-mo-hrs')?.value) || 0,
         defaultHoursPerDay: Math.max(0.5, Number(container.querySelector('#br-set-daily-hrs')?.value) || 2),
-        monthlyHoursTargets
+        monthlyHoursTargets,
+        ...(pickedPreset ? { cardThemeKey: pickedPreset.key, themeColor: pickedPreset.swatch } : {})
       });
       showToast(`Saved "${name}" settings & recalculated all students' attendance %!`, 'success');
       renderBranchesCoachesView(container);
@@ -3762,7 +3947,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       btn.disabled = true;
       try {
         const existingUser = (store.users || []).find(u => String(u.email || '').toLowerCase().trim() === email);
-        const branchAdminPages = ['coach_portal', 'dashboard', 'branches_coaches', 'customers', 'tournaments', 'feedback_chat', 'ncu_coaches', 'ncu_shopping'];
+        const branchAdminPages = ['coach_portal', 'ncu_funds', 'palace_3d', 'ncu_history', 'branches_coaches', 'customers', 'tournaments', 'feedback_chat', 'ncu_coaches', 'ncu_shopping'];
         const branchAdminActions = ['customers.manage', 'branches.manage', 'coaches.manage', 'tournaments.manage'];
         const linkedCoach = pickedCoachId
           ? (store.coaches || []).find(c => String(c.id) === String(pickedCoachId))

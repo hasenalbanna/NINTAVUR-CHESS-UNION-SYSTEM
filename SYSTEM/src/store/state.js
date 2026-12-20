@@ -5769,6 +5769,7 @@ class Store {
         defaultHoursPerDay: Number(branchData.defaultHoursPerDay ?? this.branches[idx].defaultHoursPerDay ?? 2) || 2,
         attendanceCalcMode: branchData.attendanceCalcMode || this.branches[idx].attendanceCalcMode || 'hours',
         monthlyHoursTargets: cleanMonthlyTargets,
+        cardThemeKey: branchData.cardThemeKey !== undefined ? String(branchData.cardThemeKey || '') : (this.branches[idx].cardThemeKey || ''),
         updatedAt: nowIso
       };
       this.branches[idx] = saved;
@@ -5816,6 +5817,7 @@ class Store {
         defaultHoursPerDay: Number(branchData.defaultHoursPerDay) || 2,
         attendanceCalcMode: branchData.attendanceCalcMode || 'hours',
         monthlyHoursTargets: (branchData.monthlyHoursTargets && typeof branchData.monthlyHoursTargets === 'object') ? branchData.monthlyHoursTargets : {},
+        cardThemeKey: String(branchData.cardThemeKey || ''),
         themeColor: branchData.themeColor || palette[this.branches.length % palette.length],
         status: branchData.status || 'Active',
         createdAt: nowIso,
@@ -6751,7 +6753,7 @@ class Store {
     const all = Array.isArray(this.notifications) ? this.notifications : [];
     const activeOnly = all.filter(n => n && n.active !== false && (n.title || n.message || n.imageUrl));
     const isStu = this.isStudent?.() || this.viewAsPreview?.mode === 'student';
-    const isCoa = this.isCoach?.() || this.viewAsPreview?.mode === 'coach';
+    const isCoa = this.isCoach?.() || this.isBranchAdmin?.() || this.viewAsPreview?.mode === 'coach';
     return activeOnly
       .filter(n => {
         const aud = n.audience || 'All';
@@ -6862,7 +6864,7 @@ class Store {
     const all = Array.isArray(this.goldenTickets) ? this.goldenTickets : [];
     const activeOnly = all.filter(t => t && t.active !== false);
     const isStu = Boolean(this.isStudent?.() || this.viewAsPreview?.mode === 'student');
-    const isCoa = Boolean(this.isCoach?.() || this.viewAsPreview?.mode === 'coach');
+    const isCoa = Boolean(this.isCoach?.() || this.isBranchAdmin?.() || this.viewAsPreview?.mode === 'coach');
     if (!isStu && !isCoa) {
       return [...activeOnly].sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
     }

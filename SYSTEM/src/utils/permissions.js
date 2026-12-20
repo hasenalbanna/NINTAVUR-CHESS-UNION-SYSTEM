@@ -87,7 +87,7 @@ export const ROLE_PRESETS = {
   },
   branch_admin: {
     label: 'Branch Admin (Assigned Branch Only)',
-    pages: ['coach_portal', 'branches_coaches', 'customers', 'tournaments', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'],
+    pages: ['coach_portal', 'ncu_funds', 'palace_3d', 'ncu_history', 'branches_coaches', 'customers', 'tournaments', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'],
     actions: ['customers.manage', 'branches.manage', 'coaches.manage', 'tournaments.manage']
   },
   coach: {

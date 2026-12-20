@@ -22,13 +22,19 @@ function computeStudentAlertNotifications(store) {
   const adminNotices = typeof store?.getActiveNotificationsForUser === 'function'
     ? store.getActiveNotificationsForUser()
     : [];
+  const goldenTickets = (store?.isBranchAdmin?.() && typeof store?.getActiveGoldenTicketsForUser === 'function')
+    ? store.getActiveGoldenTicketsForUser()
+    : [];
+  const photoReminder = store?.isBranchAdmin?.() ? getMissingPhotoReminder(store) : null;
   return {
     unpaidStudents,
     lowAttStudents,
     nameRequests,
     feedbackItems,
     adminNotices,
-    totalCount: adminNotices.length + unpaidStudents.length + lowAttStudents.length + nameRequests.length + feedbackItems.length
+    goldenTickets,
+    photoReminder,
+    totalCount: (photoReminder ? 1 : 0) + goldenTickets.length + adminNotices.length + unpaidStudents.length + lowAttStudents.length + nameRequests.length + feedbackItems.length
   };
 }
 
@@ -507,7 +513,7 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
             `;
           }
 
-          const { unpaidStudents, lowAttStudents, nameRequests, feedbackItems, adminNotices, totalCount } = computeStudentAlertNotifications(store);
+          const { unpaidStudents, lowAttStudents, nameRequests, feedbackItems, adminNotices, goldenTickets, photoReminder, totalCount } = computeStudentAlertNotifications(store);
           return `
             <div id="header-alerts-wrap" style="position: relative;">
               <button id="header-alerts-btn"
@@ -534,6 +540,37 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
                     No pending feedback, name requests, fee dues, or attendance alerts.
                   </div>
                 ` : `
+                  ${photoReminder ? `
+                    <div style="margin-top: 10px;">
+                      <button type="button" id="hdr-alert-upload-photo-btn" style="width:100%;text-align:left;padding:9px 10px;border-radius:10px;background:rgba(239,68,68,0.10);border:1px solid rgba(239,68,68,0.35);display:flex;align-items:center;gap:9px;cursor:pointer;">
+                        <span style="width:32px;height:32px;border-radius:9999px;background:#ef4444;color:#ffffff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${Icon('camera', { size: 14 })}</span>
+                        <div style="min-width:0;flex:1;">
+                          <div style="font-size:12px;font-weight:700;color:var(--ds-text);">${escapeHeaderHtml(photoReminder.title)}</div>
+                          <div style="font-size:11px;color:var(--ds-text-muted);">Upload your photo so your profile is complete</div>
+                        </div>
+                        <span style="font-size:10.5px;font-weight:700;color:#dc2626;flex-shrink:0;">Upload →</span>
+                      </button>
+                    </div>
+                  ` : ''}
+                  ${(goldenTickets || []).length > 0 ? `
+                    <div style="margin-top: 10px;">
+                      <div style="font-size: 10.5px; font-weight: 800; color: #d97706; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">
+                        Golden Tickets &amp; Offers (${goldenTickets.length})
+                      </div>
+                      <div style="display: flex; flex-direction: column; gap: 6px;">
+                        ${goldenTickets.slice(0, 5).map(t => `
+                          <button type="button" class="ncu-gt-bell-item" data-gt-id="${escapeHeaderHtml(t.id)}" style="width:100%;text-align:left;padding:8px 10px;border-radius:10px;background:rgba(245,158,11,0.12);border:1px solid rgba(217,119,6,0.38);display:flex;align-items:center;gap:9px;cursor:pointer;">
+                            <span style="width:32px;height:32px;border-radius:9999px;background:linear-gradient(135deg,#f59e0b,#b45309);color:#ffffff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${Icon('ticket', { size: 15 })}</span>
+                            <div style="min-width:0;flex:1;">
+                              <div style="font-size:12px;font-weight:700;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHeaderHtml(t.offerTitle || t.title || 'NCU Golden Ticket')}</div>
+                              <div style="font-size:11px;color:var(--ds-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHeaderHtml(resolveDisplayRecipientName(t, store))}${t.ticketCode ? ` · ${escapeHeaderHtml(t.ticketCode)}` : ''}</div>
+                            </div>
+                            <span style="font-size:10px;font-weight:700;color:#b45309;flex-shrink:0;">Download →</span>
+                          </button>
+                        `).join('')}
+                      </div>
+                    </div>
+                  ` : ''}
                   ${adminNotices.length > 0 ? `
                     <div style="margin-top: 10px;">
                       <div style="font-size: 10.5px; font-weight: 800; color: #b45309; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">

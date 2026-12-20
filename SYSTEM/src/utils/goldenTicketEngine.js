@@ -177,7 +177,7 @@ export async function downloadGoldenTicketPng(ticket, recipientNameOverride = ''
 export function resolveCurrentActorInfo(store) {
   const preview = store?.viewAsPreview || null;
   const isStu = Boolean(store?.isStudent?.() || preview?.mode === 'student');
-  const isCoa = Boolean(store?.isCoach?.() || preview?.mode === 'coach');
+  const isCoa = Boolean(store?.isCoach?.() || store?.isBranchAdmin?.() || preview?.mode === 'coach');
   const actor = isStu ? store?.getMyStudentProfile?.() : (isCoa ? store?.getMyCoachProfile?.() : null);
   return {
     isStu,

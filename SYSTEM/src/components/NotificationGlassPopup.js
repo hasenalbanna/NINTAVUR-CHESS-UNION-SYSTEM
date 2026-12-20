@@ -259,7 +259,7 @@ export function openNotificationGlassCard(notifListOrOne, { userEmail = '', mark
 export function getMissingPhotoReminder(store) {
   if (!store || store.viewAsPreview) return null;
   const isStu = Boolean(store.isStudent?.() || store.currentUser?.role === 'student');
-  const isCoa = Boolean(store.isCoach?.() || store.currentUser?.role === 'coach');
+  const isCoa = Boolean(store.isCoach?.() || store.isBranchAdmin?.() || store.currentUser?.role === 'coach');
   if (!isStu && !isCoa) return null;
   const actor = isStu ? store.getMyStudentProfile?.() : store.getMyCoachProfile?.();
   if (!actor) return null;
@@ -280,7 +280,7 @@ let _loginPopupShownForSession = '';
 export function maybeShowLoginNotificationPopup(store) {
   if (!store || typeof store.getActiveNotificationsForUser !== 'function') return;
   const isStu = Boolean(store.isStudent?.() || store.viewAsPreview?.mode === 'student');
-  const isCoa = Boolean(store.isCoach?.() || store.viewAsPreview?.mode === 'coach');
+  const isCoa = Boolean(store.isCoach?.() || store.isBranchAdmin?.() || store.viewAsPreview?.mode === 'coach');
   if (!isStu && !isCoa) return;
 
   const userEmail = String(store.currentUser?.email || store.currentUser?.id || 'member').toLowerCase().trim();

@@ -28,7 +28,7 @@ function resolveRequesterMeta(store) {
   const stu = preview?.mode === 'student' || store?.isStudent?.()
     ? store?.getMyStudentProfile?.()
     : null;
-  const coa = preview?.mode === 'coach' || store?.isCoach?.()
+  const coa = preview?.mode === 'coach' || store?.isCoach?.() || store?.isBranchAdmin?.()
     ? store?.getMyCoachProfile?.()
     : null;
 
@@ -230,7 +230,7 @@ export function renderNcuShoppingView(container, store) {
 
   const req = resolveRequesterMeta(store);
   const preview = store?.viewAsPreview || null;
-  const isMemberView = Boolean(store?.isStudent?.() || store?.isCoach?.() || preview?.mode === 'student' || preview?.mode === 'coach');
+  const isMemberView = Boolean(store?.isStudent?.() || store?.isCoach?.() || store?.isBranchAdmin?.() || preview?.mode === 'student' || preview?.mode === 'coach');
   const myTickets = (typeof store?.getActiveGoldenTicketsForUser === 'function' ? store.getActiveGoldenTicketsForUser() : [])
     .filter(t => t && t.active !== false && t.showInShop !== false);
   const allShopTickets = (Array.isArray(store?.goldenTickets) ? store.goldenTickets : [])
