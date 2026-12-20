@@ -2408,6 +2408,7 @@ html:not([data-theme="dark"]) body::before {
   opacity: 0.72;
 }
 
+html:not([data-theme="dark"]) #app,
 html:not([data-theme="dark"]) .erp-shell,
 html:not([data-theme="dark"]) .erp-main-wrapper,
 html:not([data-theme="dark"]) .erp-viewport,

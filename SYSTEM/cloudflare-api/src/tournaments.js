@@ -67,10 +67,15 @@ async function resolveStudentRating(env, studentId) {
   const saved = await env.DB.prepare('SELECT rating, games FROM tn_ratings WHERE student_id = ?').bind(studentId).first();
   if (saved) return { rating: saved.rating, games: saved.games };
   const rec = await env.DB
-    .prepare("SELECT data FROM records WHERE collection = 'customers' AND id = ? AND deleted = 0")
+    .prepare("SELECT collection, data FROM records WHERE collection IN ('customers', 'coaches') AND id = ? AND deleted = 0")
     .bind(studentId).first();
   let rating = INITIAL_RATING;
-  if (rec) { try { rating = int(JSON.parse(rec.data).rating, INITIAL_RATING) || INITIAL_RATING; } catch { /* keep 1200 */ } }
+  if (rec) {
+    try {
+      const d = JSON.parse(rec.data);
+      rating = int(rec.collection === 'coaches' ? (d.ncuRating ?? d.rating) : d.rating, INITIAL_RATING) || INITIAL_RATING;
+    } catch { /* keep 1200 */ }
+  }
   return { rating, games: 0 };
 }
 
@@ -161,15 +166,19 @@ export async function handleTournamentRoutes(ctx) {
 
   /* ---- ratings list & manual admin rating adjustment ---- */
   if (path === '/api/tournaments/ratings' && method === 'GET') {
-    const [{ results: ratingRows }, { results: stuRows }] = await Promise.all([
+    const [{ results: ratingRows }, { results: stuRows }, { results: coachRows }, { results: userRows }] = await Promise.all([
       env.DB.prepare('SELECT student_id, name, rating, games, updated_at FROM tn_ratings').all(),
-      env.DB.prepare("SELECT id, data, updated_at FROM records WHERE collection = 'customers' AND deleted = 0").all()
+      env.DB.prepare("SELECT id, data, updated_at FROM records WHERE collection = 'customers' AND deleted = 0").all(),
+      env.DB.prepare("SELECT id, data, updated_at FROM records WHERE collection = 'coaches' AND deleted = 0").all(),
+      env.DB.prepare('SELECT id, email, name, role, updated_at FROM users WHERE active = 1').all()
     ]);
     const byId = new Map();
+    const seenEmails = new Set();
     for (const r of ratingRows || []) {
       byId.set(String(r.student_id), {
         studentId: String(r.student_id),
         name: r.name,
+        memberType: 'Rated Player',
         studentNo: '',
         branchName: '',
         rating: int(r.rating, INITIAL_RATING),
@@ -182,8 +191,11 @@ export async function handleTournamentRoutes(ctx) {
         const d = JSON.parse(row.data);
         if (!d || d.deleted) continue;
         const sid = String(d.id || row.id);
+        const em = String(d.email || '').toLowerCase().trim();
+        if (em) seenEmails.add(em);
         const existing = byId.get(sid);
         if (existing) {
+          existing.memberType = 'Student';
           existing.studentNo = String(d.studentNo || '');
           existing.branchName = String(d.branchName || '');
           existing.name = String(d.name || existing.name || 'Student');
@@ -191,6 +203,7 @@ export async function handleTournamentRoutes(ctx) {
           byId.set(sid, {
             studentId: sid,
             name: String(d.name || 'Student'),
+            memberType: 'Student',
             studentNo: String(d.studentNo || ''),
             branchName: String(d.branchName || ''),
             rating: int(d.rating, INITIAL_RATING) || INITIAL_RATING,
@@ -199,6 +212,54 @@ export async function handleTournamentRoutes(ctx) {
           });
         }
       } catch (_) {}
+    }
+    for (const row of coachRows || []) {
+      try {
+        const d = JSON.parse(row.data);
+        if (!d || d.deleted) continue;
+        const cid = String(d.id || row.id);
+        const em = String(d.email || '').toLowerCase().trim();
+        if (em) seenEmails.add(em);
+        if (Array.isArray(d.accessEmails)) d.accessEmails.forEach(ae => { const s = String(ae || '').toLowerCase().trim(); if (s) seenEmails.add(s); });
+        const roleTag = /ceo/i.test(String(d.post || d.roleTitle || '')) ? 'CEO / Coach' : 'Coach';
+        const existing = byId.get(cid);
+        if (existing) {
+          existing.memberType = roleTag;
+          existing.studentNo = String(d.post || d.fideTitle || 'Coach');
+          existing.branchName = String(d.branchName || 'NCU');
+          existing.name = String(d.name || existing.name || 'Coach');
+        } else {
+          byId.set(cid, {
+            studentId: cid,
+            name: String(d.name || 'Coach'),
+            memberType: roleTag,
+            studentNo: String(d.post || d.fideTitle || 'Coach'),
+            branchName: String(d.branchName || 'NCU'),
+            rating: int(d.ncuRating ?? d.rating, INITIAL_RATING) || INITIAL_RATING,
+            games: 0,
+            updatedAt: row.updated_at || ''
+          });
+        }
+      } catch (_) {}
+    }
+    for (const u of userRows || []) {
+      const uidStr = String(u.id || '');
+      const em = String(u.email || '').toLowerCase().trim();
+      const roleStr = String(u.role || '').toLowerCase().trim();
+      if (roleStr === 'guest' || roleStr === 'viewer') continue;
+      if (byId.has(uidStr) || (em && seenEmails.has(em))) continue;
+      if (em) seenEmails.add(em);
+      const label = roleStr === 'admin' ? 'CEO / Admin' : (roleStr === 'coach' ? 'Coach' : roleStr === 'student' ? 'Student' : roleStr.toUpperCase());
+      byId.set(uidStr, {
+        studentId: uidStr,
+        name: String(u.name || u.email || 'Member'),
+        memberType: label,
+        studentNo: label,
+        branchName: 'Nintavur Chess Union HQ',
+        rating: INITIAL_RATING,
+        games: 0,
+        updatedAt: u.updated_at || ''
+      });
     }
     const list = [...byId.values()].sort((a, b) => (b.rating - a.rating) || a.name.localeCompare(b.name));
     return json({ ratings: list }, 200, headers);
@@ -213,30 +274,37 @@ export async function handleTournamentRoutes(ctx) {
     const tournamentId = clean(b.tournamentId, 80);
     const playerId = clean(b.playerId, 80);
     if (!studentId && !(tournamentId && playerId)) {
-      return json({ error: 'Select a student or tournament player to adjust.' }, 400, headers);
+      return json({ error: 'Select a player to adjust.' }, 400, headers);
     }
 
     const ts = nowIso();
     let curRating = INITIAL_RATING;
     let curGames = 0;
     let resolvedName = clean(b.name, 120) || 'Player';
-    let custData = null;
+    let memberRec = null;
+    let memberData = null;
 
     if (studentId) {
-      const saved = await env.DB.prepare('SELECT student_id, name, rating, games FROM tn_ratings WHERE student_id = ?').bind(studentId).first();
-      const custRow = await env.DB.prepare("SELECT data FROM records WHERE collection = 'customers' AND id = ? AND deleted = 0").bind(studentId).first();
-      if (custRow) {
+      const [saved, recRow, userRow] = await Promise.all([
+        env.DB.prepare('SELECT student_id, name, rating, games FROM tn_ratings WHERE student_id = ?').bind(studentId).first(),
+        env.DB.prepare("SELECT collection, data FROM records WHERE collection IN ('customers', 'coaches') AND id = ? AND deleted = 0").bind(studentId).first(),
+        env.DB.prepare('SELECT id, name FROM users WHERE id = ?').bind(studentId).first()
+      ]);
+      if (recRow) {
+        memberRec = recRow;
         try {
-          custData = JSON.parse(custRow.data);
-          if (custData?.name) resolvedName = clean(custData.name, 120);
+          memberData = JSON.parse(recRow.data);
+          if (memberData?.name) resolvedName = clean(memberData.name, 120);
         } catch (_) {}
+      } else if (userRow?.name) {
+        resolvedName = clean(userRow.name, 120);
       }
       if (saved) {
         curRating = int(saved.rating, INITIAL_RATING);
         curGames = int(saved.games, 0);
-        if (saved.name && !custData?.name) resolvedName = clean(saved.name, 120);
-      } else if (custData) {
-        curRating = int(custData.rating, INITIAL_RATING) || INITIAL_RATING;
+        if (saved.name && !memberData?.name) resolvedName = clean(saved.name, 120);
+      } else if (memberData) {
+        curRating = int(memberRec.collection === 'coaches' ? (memberData.ncuRating ?? memberData.rating) : memberData.rating, INITIAL_RATING) || INITIAL_RATING;
       }
     }
 
@@ -262,15 +330,19 @@ export async function handleTournamentRoutes(ctx) {
         'INSERT INTO tn_ratings (student_id, name, rating, games, updated_at) VALUES (?,?,?,?,?) ' +
         'ON CONFLICT(student_id) DO UPDATE SET name=excluded.name, rating=excluded.rating, updated_at=excluded.updated_at'
       ).bind(studentId, resolvedName, nextRating, curGames, ts));
-      if (custData) {
-        const nextCust = { ...custData, rating: nextRating, updatedAt: ts };
-        stmts.push(env.DB.prepare('UPDATE records SET data = ?, updated_at = ? WHERE collection = ? AND id = ?').bind(JSON.stringify(nextCust), ts, 'customers', studentId));
+      if (memberRec && memberData) {
+        // Update ONLY rating / ncuRating — leave every other profile detail untouched
+        const nextRec = memberRec.collection === 'coaches'
+          ? { ...memberData, ncuRating: nextRating, updatedAt: ts }
+          : { ...memberData, rating: nextRating, updatedAt: ts };
+        stmts.push(env.DB.prepare('UPDATE records SET data = ?, updated_at = ? WHERE collection = ? AND id = ?')
+          .bind(JSON.stringify(nextRec), ts, memberRec.collection, studentId));
       }
     }
     if (tnPlayer && tnTour) {
       if (tnTour.current_round === 0) {
         stmts.push(env.DB.prepare('UPDATE tn_players SET rating_before = ? WHERE id = ? AND tournament_id = ?').bind(nextRating, playerId, tournamentId));
-      } else if (tnTour.status === 'finished') {
+      } else {
         stmts.push(env.DB.prepare('UPDATE tn_players SET rating_after = ?, rating_change = ? WHERE id = ? AND tournament_id = ?')
           .bind(nextRating, nextRating - int(tnPlayer.rating_before, INITIAL_RATING), playerId, tournamentId));
       }
@@ -290,7 +362,7 @@ export async function handleTournamentRoutes(ctx) {
     }, 200, headers);
   }
 
-  const m = path.match(/^\/api\/tournaments\/([\w-]+)(?:\/(players|rounds|games|finish)(?:\/([\w-]+))?(?:\/(withdraw))?)?$/);
+  const m = path.match(/^\/api\/tournaments\/([\w-]+)(?:\/(players|rounds|games|finish)(?:\/([\w-]+))?(?:\/(withdraw|edit))?)?$/);
   if (!m) return null;
   const [, tid, part, sub, action] = m;
 
@@ -352,6 +424,50 @@ export async function handleTournamentRoutes(ctx) {
     const b = await readBody(request);
     await env.DB.prepare('UPDATE tn_players SET withdrawn = ? WHERE id = ? AND tournament_id = ?')
       .bind(b.withdrawn ? 1 : 0, sub, tid).run();
+    return json(await loadTournament(env, tid), 200, headers);
+  }
+
+  /* ---- tournament-only player edit (never modifies external Student / Coach profiles) ---- */
+  if (part === 'players' && sub && action === 'edit' && method === 'POST') {
+    const existingP = await env.DB.prepare('SELECT * FROM tn_players WHERE id = ? AND tournament_id = ?').bind(sub, tid).first();
+    if (!existingP) return json({ error: 'Tournament player not found.' }, 404, headers);
+    const b = await readBody(request);
+    const nextName = b.name !== undefined ? clean(b.name, 80) : existingP.name;
+    if (!nextName) return json({ error: 'Player name cannot be empty.' }, 400, headers);
+    const nextClub = b.club !== undefined ? clean(b.club, 80) : existingP.club;
+    const nextGender = b.gender !== undefined ? clean(b.gender, 10) : existingP.gender;
+    const nextBirth = b.birthDate !== undefined ? clean(b.birthDate, 10) : existingP.birth_date;
+    const nextFideId = b.fideId !== undefined ? clean(b.fideId, 11) : existingP.fide_id;
+    const nextFideRating = b.fideRating !== undefined ? Math.max(0, int(b.fideRating, 0)) : existingP.fide_rating;
+    const nextFideTitle = b.fideTitle !== undefined ? clean(b.fideTitle, 3) : existingP.fide_title;
+    const ts = nowIso();
+    await env.DB.batch([
+      env.DB.prepare('UPDATE tn_players SET name=?, club=?, gender=?, birth_date=?, fide_id=?, fide_rating=?, fide_title=? WHERE id=? AND tournament_id=?')
+        .bind(nextName, nextClub, nextGender, nextBirth, nextFideId, nextFideRating, nextFideTitle, sub, tid),
+      env.DB.prepare('UPDATE tn_tournaments SET updated_at = ? WHERE id = ?').bind(ts, tid)
+    ]);
+    return json(await loadTournament(env, tid), 200, headers);
+  }
+
+  /* ---- tournament-only player delete (never deletes or alters Student / Coach profiles) ---- */
+  if (part === 'players' && sub && !action && method === 'DELETE') {
+    if (t.status === 'finished' && user.role !== 'admin') {
+      return json({ error: 'Only an admin can remove a player from a finished tournament.' }, 403, headers);
+    }
+    const existingP = await env.DB.prepare('SELECT id FROM tn_players WHERE id = ? AND tournament_id = ?').bind(sub, tid).first();
+    if (!existingP) return json({ error: 'Tournament player not found.' }, 404, headers);
+    const ts = nowIso();
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM tn_games WHERE tournament_id = ? AND (white_id = ? OR black_id = ?)').bind(tid, sub, sub),
+      env.DB.prepare('DELETE FROM tn_players WHERE id = ? AND tournament_id = ?').bind(sub, tid),
+      env.DB.prepare('UPDATE tn_tournaments SET updated_at = ? WHERE id = ?').bind(ts, tid)
+    ]);
+    if (t.current_round === 0) {
+      const { results: rem } = await env.DB.prepare('SELECT id FROM tn_players WHERE tournament_id = ? ORDER BY start_no').bind(tid).all();
+      if (rem && rem.length) {
+        await env.DB.batch(rem.map((r, i) => env.DB.prepare('UPDATE tn_players SET start_no = ? WHERE id = ?').bind(i + 1, r.id)));
+      }
+    }
     return json(await loadTournament(env, tid), 200, headers);
   }
 
@@ -447,12 +563,15 @@ export async function handleTournamentRoutes(ctx) {
           'INSERT INTO tn_ratings (student_id, name, rating, games, updated_at) VALUES (?,?,?,?,?) ' +
           'ON CONFLICT(student_id) DO UPDATE SET name=excluded.name, rating=excluded.rating, games=tn_ratings.games + ?, updated_at=excluded.updated_at'
         ).bind(p.studentId, p.name, c.after, (p.gamesBefore || 0) + c.gamesAdded, ts, c.gamesAdded));
-        const custRec = await env.DB.prepare("SELECT data FROM records WHERE collection = 'customers' AND id = ? AND deleted = 0").bind(p.studentId).first();
-        if (custRec) {
+        const memberRec = await env.DB.prepare("SELECT collection, data FROM records WHERE collection IN ('customers', 'coaches') AND id = ? AND deleted = 0").bind(p.studentId).first();
+        if (memberRec) {
           try {
-            const cd = JSON.parse(custRec.data);
-            stmts.push(env.DB.prepare("UPDATE records SET data = ?, updated_at = ? WHERE collection = 'customers' AND id = ?")
-              .bind(JSON.stringify({ ...cd, rating: c.after, updatedAt: ts }), ts, p.studentId));
+            const md = JSON.parse(memberRec.data);
+            const updatedMember = memberRec.collection === 'coaches'
+              ? { ...md, ncuRating: c.after, updatedAt: ts }
+              : { ...md, rating: c.after, updatedAt: ts };
+            stmts.push(env.DB.prepare('UPDATE records SET data = ?, updated_at = ? WHERE collection = ? AND id = ?')
+              .bind(JSON.stringify(updatedMember), ts, memberRec.collection, p.studentId));
           } catch (_) {}
         }
       }

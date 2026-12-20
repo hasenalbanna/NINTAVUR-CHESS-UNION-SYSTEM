@@ -13,7 +13,7 @@ export function renderTournamentHostingView(container, options = {}) {
   const onRatingUpdated = typeof options.onRatingUpdated === 'function' ? options.onRatingUpdated : null;
   const S = {
     screen: 'list', homeTab: 'events', list: [], ratingsList: [], ratingQuery: '',
-    data: null, tab: 'players', round: 1,
+    data: null, tab: 'players', round: 1, editingPlayerId: null,
     draft: [], notice: null, busy: false, loading: true, ratingsLoading: false, editing: false
   };
 
@@ -76,31 +76,61 @@ export function renderTournamentHostingView(container, options = {}) {
     return S.notice ? `<div class="tn-notice ${S.notice.kind}" role="status">${esc(S.notice.text)}</div>` : '';
   }
 
+  function mergedRatingsList() {
+    const map = new Map();
+    for (const r of (S.ratingsList || [])) {
+      if (!r?.studentId) continue;
+      map.set(String(r.studentId), { ...r });
+    }
+    for (const m of (getStudents() || [])) {
+      const id = String(m?.id || '');
+      if (!id) continue;
+      const prev = map.get(id);
+      if (prev) {
+        if (!prev.studentNo && m.studentNo) prev.studentNo = m.studentNo;
+        if (!prev.branchName && m.branchName) prev.branchName = m.branchName;
+        if (!prev.memberType && m.memberType) prev.memberType = m.memberType;
+      } else {
+        map.set(id, {
+          studentId: id,
+          name: m.name || 'Member',
+          memberType: m.memberType || 'Member',
+          studentNo: m.studentNo || m.memberType || '',
+          branchName: m.branchName || 'NCU',
+          rating: Number(m.rating) || 1200,
+          games: 0,
+          updatedAt: ''
+        });
+      }
+    }
+    return [...map.values()].sort((a, b) => (Number(b.rating) - Number(a.rating)) || String(a.name || '').localeCompare(String(b.name || '')));
+  }
+
   function ratingsView() {
     const q = String(S.ratingQuery || '').trim().toLowerCase();
-    const list = (S.ratingsList || []).filter(r =>
-      !q || [r.name, r.studentNo, r.branchName].some(v => String(v || '').toLowerCase().includes(q))
+    const list = mergedRatingsList().filter(r =>
+      !q || [r.name, r.studentNo, r.branchName, r.memberType].some(v => String(v || '').toLowerCase().includes(q))
     );
     return `
       <div class="tn-card">
         <div class="tn-head" style="margin-bottom:14px;">
           <div>
             <h3 style="margin:0;">NCU Player Ratings (${list.length})</h3>
-            <p class="tn-meta" style="margin:4px 0 0;">Official club NCU ratings across all students.${canAdjustRatings ? ' As Admin, you can manually increase or set any player’s rating below.' : ' Only Super Admin can manually adjust player ratings.'}</p>
+            <p class="tn-meta" style="margin:4px 0 0;">Everyone in the system (Students, Coaches, CEO &amp; Staff).${canAdjustRatings ? ' Admin can manually increase or set any player’s rating here without affecting any other profile details.' : ' Only Admin can manually adjust player ratings.'}</p>
           </div>
           <div class="tn-row">
-            <input type="search" class="tn-input" id="tn-rating-search" value="${esc(S.ratingQuery)}" placeholder="Search player, ID, branch..." style="width:240px;" />
+            <input type="search" class="tn-input" id="tn-rating-search" value="${esc(S.ratingQuery)}" placeholder="Search player, coach, CEO, branch..." style="width:250px;" />
             <button type="button" class="tn-btn" data-action="refresh-ratings" ${S.ratingsLoading || S.busy ? 'disabled' : ''}>Refresh</button>
           </div>
         </div>
-        ${S.ratingsLoading ? '<div class="tn-empty">Loading player ratings...</div>' : list.length === 0 ? '<div class="tn-empty">No matching players found.</div>' : `
+        ${S.ratingsLoading && list.length === 0 ? '<div class="tn-empty">Loading player ratings...</div>' : list.length === 0 ? '<div class="tn-empty">No matching players found.</div>' : `
           <div class="tn-tablewrap">
             <table class="tn-table">
               <thead>
                 <tr>
                   <th class="num">#</th>
                   <th>Player</th>
-                  <th>Branch / ID</th>
+                  <th>Role / Branch</th>
                   <th class="num">Games</th>
                   <th class="num">NCU Rating</th>
                   ${canAdjustRatings ? '<th>Manual Rating Adjustment (Admin)</th>' : ''}
@@ -108,20 +138,20 @@ export function renderTournamentHostingView(container, options = {}) {
               </thead>
               <tbody>
                 ${list.map((r, i) => `
-                  <tr>
+                  <tr data-rating-row="${esc(r.studentId)}">
                     <td class="num">${i + 1}</td>
                     <td><strong>${esc(r.name)}</strong></td>
-                    <td><span class="tn-rt">${esc(r.studentNo || 'Student')}${r.branchName ? ` · ${esc(r.branchName)}` : ''}</span></td>
+                    <td><span class="tn-rt">${esc(r.memberType || 'Member')}${r.studentNo && r.studentNo !== r.memberType ? ` · ${esc(r.studentNo)}` : ''}${r.branchName ? ` · ${esc(r.branchName)}` : ''}</span></td>
                     <td class="num">${Number(r.games) || 0}</td>
                     <td class="num"><strong>${Number(r.rating) || 1200}</strong></td>
                     ${canAdjustRatings ? `
                       <td>
                         <div class="tn-row" style="gap:6px;flex-wrap:nowrap;">
-                          <button type="button" class="tn-btn" style="min-height:34px;padding:0 10px;font-size:12.5px;" data-action="boost-rating" data-sid="${esc(r.studentId)}" data-delta="10" ${S.busy ? 'disabled' : ''}>+10</button>
-                          <button type="button" class="tn-btn" style="min-height:34px;padding:0 10px;font-size:12.5px;" data-action="boost-rating" data-sid="${esc(r.studentId)}" data-delta="25" ${S.busy ? 'disabled' : ''}>+25</button>
-                          <button type="button" class="tn-btn" style="min-height:34px;padding:0 10px;font-size:12.5px;" data-action="boost-rating" data-sid="${esc(r.studentId)}" data-delta="50" ${S.busy ? 'disabled' : ''}>+50</button>
+                          <button type="button" class="tn-btn" style="min-height:34px;padding:0 10px;font-size:12.5px;" data-action="boost-rating" data-sid="${esc(r.studentId)}" data-name="${esc(r.name)}" data-delta="10" ${S.busy ? 'disabled' : ''}>+10</button>
+                          <button type="button" class="tn-btn" style="min-height:34px;padding:0 10px;font-size:12.5px;" data-action="boost-rating" data-sid="${esc(r.studentId)}" data-name="${esc(r.name)}" data-delta="25" ${S.busy ? 'disabled' : ''}>+25</button>
+                          <button type="button" class="tn-btn" style="min-height:34px;padding:0 10px;font-size:12.5px;" data-action="boost-rating" data-sid="${esc(r.studentId)}" data-name="${esc(r.name)}" data-delta="50" ${S.busy ? 'disabled' : ''}>+50</button>
                           <input type="number" min="100" max="3500" class="tn-input tn-rating-custom-inp" data-sid="${esc(r.studentId)}" value="${Number(r.rating) || 1200}" style="width:88px;min-height:34px;padding:0 8px;font-size:13px;" aria-label="Set exact rating for ${esc(r.name)}" />
-                          <button type="button" class="tn-btn primary" style="min-height:34px;padding:0 12px;font-size:12.5px;" data-action="set-rating" data-sid="${esc(r.studentId)}" ${S.busy ? 'disabled' : ''}>Set</button>
+                          <button type="button" class="tn-btn primary" style="min-height:34px;padding:0 12px;font-size:12.5px;" data-action="set-rating" data-sid="${esc(r.studentId)}" data-name="${esc(r.name)}" ${S.busy ? 'disabled' : ''}>Set</button>
                         </div>
                       </td>
                     ` : ''}
@@ -153,7 +183,7 @@ export function renderTournamentHostingView(container, options = {}) {
       </div>
       <div class="tn-steps" role="tablist">
         <button type="button" data-action="home-tab" data-tab="events" aria-current="${S.homeTab !== 'ratings'}">Tournaments (${S.list.length})</button>
-        <button type="button" data-action="home-tab" data-tab="ratings" aria-current="${S.homeTab === 'ratings'}">NCU Player Ratings${S.ratingsList.length ? ` (${S.ratingsList.length})` : ''}</button>
+        <button type="button" data-action="home-tab" data-tab="ratings" aria-current="${S.homeTab === 'ratings'}">NCU Player Ratings (${mergedRatingsList().length})</button>
       </div>
       ${notice()}
       ${S.homeTab === 'ratings' ? ratingsView() : `
@@ -203,37 +233,62 @@ export function renderTournamentHostingView(container, options = {}) {
   function playersTab() {
     const { tournament: t } = S.data;
     const locked = t.currentRound > 0;
-    const students = getStudents();
+    const members = getStudents();
     const taken = new Set(S.draft.map(p => p.studentId).filter(Boolean));
-    const options = students.filter(s => !taken.has(s.id))
-      .sort((a, b) => String(a.name).localeCompare(String(b.name)))
-      .map(s => `<option value="${esc(s.id)}">${esc(s.name)}${s.studentNo ? ` (${esc(s.studentNo)})` : ''}</option>`).join('');
+    const options = members.filter(s => !taken.has(s.id))
+      .sort((a, b) => String(a.memberType || '').localeCompare(String(b.memberType || '')) || String(a.name).localeCompare(String(b.name)))
+      .map(s => `<option value="${esc(s.id)}">${esc(s.name)} — [${esc(s.memberType || 'Member')}${s.branchName ? ` · ${esc(s.branchName)}` : ''}]</option>`).join('');
 
-    const rows = S.draft.map((p, i) => `<tr>
-      <td class="num">${p.startNo || i + 1}</td>
-      <td class="${p.withdrawn ? 'tn-out' : ''}">${esc(p.name)} <span class="tn-rt">${p.studentId ? 'student' : 'tournament only'}</span></td>
-      <td class="num">${p.ratingBefore ?? 1200}</td>
-      <td>${esc(p.club || '')}</td>
-      <td class="num">
-        <div class="tn-row" style="justify-content:flex-end;gap:6px;">
-          ${canAdjustRatings && !String(p.id || '').startsWith('tmp-') && (t.currentRound === 0 || t.status === 'finished') ? `
-            <button type="button" class="tn-btn" style="min-height:32px;padding:0 10px;font-size:12px;" data-action="boost-tp-rating" data-pid="${esc(p.id)}" data-sid="${esc(p.studentId || '')}" data-delta="10" ${S.busy ? 'disabled' : ''}>+10</button>
-            <button type="button" class="tn-btn" style="min-height:32px;padding:0 10px;font-size:12px;" data-action="edit-tp-rating" data-pid="${esc(p.id)}" data-sid="${esc(p.studentId || '')}" data-cur="${Number(p.ratingAfter ?? p.ratingBefore ?? 1200)}" data-name="${esc(p.name)}" ${S.busy ? 'disabled' : ''}>Adjust</button>
-          ` : ''}
-          ${locked
-            ? `<button class="tn-btn" data-action="withdraw" data-id="${p.id}">${p.withdrawn ? 'Return' : 'Withdraw'}</button>`
-            : `<button class="tn-btn danger" data-action="remove-player" data-index="${i}">Remove</button>`}
+    const editingPlayer = S.editingPlayerId ? S.draft.find(x => String(x.id) === String(S.editingPlayerId)) : null;
+
+    const rows = S.draft.map((p, i) => {
+      const displayRating = Number(p.ratingAfter ?? p.ratingBefore ?? 1200);
+      const isTmp = String(p.id || '').startsWith('tmp-');
+      const roleTag = p.studentId ? (members.find(m => String(m.id) === String(p.studentId))?.memberType || 'member') : 'tournament only';
+      return `<tr>
+        <td class="num">${p.startNo || i + 1}</td>
+        <td class="${p.withdrawn ? 'tn-out' : ''}"><strong>${esc(p.name)}</strong> <span class="tn-rt">${esc(roleTag)}${p.fideId ? ` · FIDE ${esc(p.fideId)}` : ''}</span></td>
+        <td class="num"><strong>${displayRating}</strong></td>
+        <td>${esc(p.club || '')}</td>
+        <td class="num">
+          <div class="tn-row" style="justify-content:flex-end;gap:6px;flex-wrap:nowrap;">
+            ${canAdjustRatings ? `
+              <button type="button" class="tn-btn" style="min-height:32px;padding:0 10px;font-size:12px;" data-action="boost-tp-rating" data-pid="${esc(p.id)}" data-index="${i}" data-sid="${esc(p.studentId || '')}" data-name="${esc(p.name)}" data-delta="10" ${S.busy ? 'disabled' : ''}>+10</button>
+              <button type="button" class="tn-btn" style="min-height:32px;padding:0 10px;font-size:12px;" data-action="boost-tp-rating" data-pid="${esc(p.id)}" data-index="${i}" data-sid="${esc(p.studentId || '')}" data-name="${esc(p.name)}" data-delta="25" ${S.busy ? 'disabled' : ''}>+25</button>
+              <button type="button" class="tn-btn" style="min-height:32px;padding:0 10px;font-size:12px;" data-action="edit-tp-rating" data-pid="${esc(p.id)}" data-index="${i}" data-sid="${esc(p.studentId || '')}" data-cur="${displayRating}" data-name="${esc(p.name)}" ${S.busy ? 'disabled' : ''}>Set</button>
+            ` : ''}
+            <button type="button" class="tn-btn" style="min-height:32px;padding:0 10px;font-size:12px;" data-action="edit-tp-info" data-pid="${esc(p.id)}" ${S.busy ? 'disabled' : ''}>Edit</button>
+            ${locked ? `<button type="button" class="tn-btn" style="min-height:32px;padding:0 10px;font-size:12px;" data-action="withdraw" data-id="${p.id}" ${S.busy ? 'disabled' : ''}>${p.withdrawn ? 'Return' : 'Withdraw'}</button>` : ''}
+            <button type="button" class="tn-btn danger" style="min-height:32px;padding:0 10px;font-size:12px;" data-action="${isTmp ? 'remove-player' : 'delete-tp-player'}" data-pid="${esc(p.id)}" data-name="${esc(p.name)}" data-index="${i}" ${S.busy ? 'disabled' : ''}>Delete</button>
+          </div>
+        </td></tr>`;
+    }).join('');
+
+    const editBox = editingPlayer ? `
+      <form class="tn-card" data-form="edit-player" data-pid="${esc(editingPlayer.id)}" style="border-color:var(--info,#2456c9);">
+        <h3>Edit Tournament Player (Tournament Copy Only)</h3>
+        <p class="tn-meta" style="margin:0 0 12px;">Changes here apply ONLY inside this tournament — they do not change any student or coach profile outside.</p>
+        <div class="tn-grid">
+          <label class="tn-field">Player Name<input class="tn-input" name="name" value="${esc(editingPlayer.name)}" required /></label>
+          <label class="tn-field">Club / Branch / School<input class="tn-input" name="club" value="${esc(editingPlayer.club || '')}" /></label>
+          <label class="tn-field">FIDE ID<input class="tn-input" name="fideId" value="${esc(editingPlayer.fideId || '')}" /></label>
+          <label class="tn-field">FIDE Rating<input class="tn-input" type="number" min="0" name="fideRating" value="${Number(editingPlayer.fideRating) || 0}" /></label>
         </div>
-      </td></tr>`).join('');
+        <div class="tn-row" style="margin-top:12px;">
+          <button type="submit" class="tn-btn primary" ${S.busy ? 'disabled' : ''}>Save Player Changes</button>
+          <button type="button" class="tn-btn" data-action="cancel-edit-tp">Cancel</button>
+        </div>
+      </form>
+    ` : '';
 
     const adders = locked ? '' : `
-      <div class="tn-card"><h3>Add players</h3>
+      <div class="tn-card"><h3>Add players (Students, Coaches, CEO &amp; Guests)</h3>
         <div class="tn-row">
-          <select class="tn-input" id="tn-student" style="max-width:340px"><option value="">Choose an academy student</option>${options}</select>
-          <button class="tn-btn" data-action="add-student">Add student</button>
+          <select class="tn-input" id="tn-student" style="max-width:420px"><option value="">Choose a Student, Coach, CEO or Staff member...</option>${options}</select>
+          <button class="tn-btn primary" type="button" data-action="add-student">Add to tournament</button>
         </div>
         <form data-form="outsider" style="margin-top:16px">
-          <p class="tn-meta" style="margin:0 0 8px">Not a student? Add a player for this tournament only. They start at NCU rating 1200 and are not added to branches or students.</p>
+          <p class="tn-meta" style="margin:0 0 8px">External / Visitor Player? Add a player for this tournament only. They start at NCU rating 1200 and are completely isolated from academy students &amp; coaches.</p>
           <div class="tn-grid">
             <label class="tn-field">Name<input class="tn-input" name="name" required></label>
             <label class="tn-field">Club or school<input class="tn-input" name="club"></label>
@@ -245,7 +300,7 @@ export function renderTournamentHostingView(container, options = {}) {
           <div style="margin-top:12px"><button class="tn-btn" type="submit">Add player</button></div>
         </form></div>`;
 
-    return `${adders}
+    return `${editBox}${adders}
       <div class="tn-card"><h3>Players (${S.draft.length})</h3>
         ${rows ? `<div class="tn-tablewrap"><table class="tn-table"><thead><tr><th class="num">#</th><th>Player</th><th class="num">NCU rating</th><th>Club</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
           : '<div class="tn-empty">No players yet.</div>'}
@@ -335,6 +390,32 @@ export function renderTournamentHostingView(container, options = {}) {
       S.draft.push({ id: `tmp-${Date.now()}`, name: d.name.trim(), studentId: '', club: d.club, gender: d.gender,
         birthDate: d.birthDate, fideId: d.fideId, fideRating: Number(d.fideRating) || 0, ratingBefore: 1200 });
       form.reset(); draw();
+    } else if (kind === 'edit-player') {
+      const pid = form.dataset.pid;
+      const isTmp = String(pid || '').startsWith('tmp-');
+      if (isTmp) {
+        const tp = S.draft.find(x => String(x.id) === String(pid));
+        if (tp) {
+          tp.name = d.name.trim();
+          tp.club = d.club.trim();
+          tp.fideId = d.fideId.trim();
+          tp.fideRating = Number(d.fideRating) || 0;
+        }
+        S.editingPlayerId = null;
+        say('Tournament player updated.', 'ok');
+        draw();
+      } else {
+        await run(async () => {
+          setData(await adminApi.editPlayer(S.data.tournament.id, pid, {
+            name: d.name.trim(),
+            club: d.club.trim(),
+            fideId: d.fideId.trim(),
+            fideRating: Number(d.fideRating) || 0
+          }));
+          S.editingPlayerId = null;
+          say('Tournament player details updated (tournament only).', 'ok');
+        });
+      }
     }
   });
 
@@ -368,29 +449,39 @@ export function renderTournamentHostingView(container, options = {}) {
         await loadRatings();
         break;
       case 'boost-rating':
-        await applyRatingChange({ studentId: el.dataset.sid, delta: Number(el.dataset.delta) || 10 });
+        await applyRatingChange({ studentId: el.dataset.sid, name: el.dataset.name, delta: Number(el.dataset.delta) || 10 });
         break;
       case 'set-rating': {
         const sid = el.dataset.sid;
-        const inp = container.querySelector(`.tn-rating-custom-inp[data-sid="${CSS.escape(sid)}"]`);
+        const row = el.closest('tr');
+        const inp = row?.querySelector('.tn-rating-custom-inp');
         const val = Number(inp?.value);
         if (!Number.isFinite(val) || val < 100 || val > 3500) {
           say('Enter a valid rating between 100 and 3500.', 'warn');
           draw();
           break;
         }
-        await applyRatingChange({ studentId: sid, newRating: val });
+        await applyRatingChange({ studentId: sid, name: el.dataset.name, newRating: val });
         break;
       }
-      case 'boost-tp-rating':
-        await applyRatingChange({
-          tournamentId: t?.id,
-          playerId: el.dataset.pid,
-          studentId: el.dataset.sid || undefined,
-          delta: Number(el.dataset.delta) || 10
-        });
+      case 'boost-tp-rating': {
+        const pid = el.dataset.pid;
+        const idx = Number(el.dataset.index);
+        const sid = el.dataset.sid || '';
+        const dVal = Number(el.dataset.delta) || 10;
+        if (String(pid).startsWith('tmp-')) {
+          if (S.draft[idx]) S.draft[idx].ratingBefore = Math.min(3500, Math.max(100, (Number(S.draft[idx].ratingBefore) || 1200) + dVal));
+          if (sid) await applyRatingChange({ studentId: sid, name: el.dataset.name, delta: dVal });
+          else { say(`Updated ${el.dataset.name || 'player'} draft rating (+${dVal}).`, 'ok'); draw(); }
+        } else {
+          await applyRatingChange({ tournamentId: t?.id, playerId: pid, studentId: sid || undefined, name: el.dataset.name, delta: dVal });
+        }
         break;
+      }
       case 'edit-tp-rating': {
+        const pid = el.dataset.pid;
+        const idx = Number(el.dataset.index);
+        const sid = el.dataset.sid || '';
         const cur = Number(el.dataset.cur) || 1200;
         const raw = prompt(`Set new NCU Rating for ${el.dataset.name || 'Player'} (current: ${cur}):`, String(cur));
         if (raw === null) break;
@@ -400,12 +491,31 @@ export function renderTournamentHostingView(container, options = {}) {
           draw();
           break;
         }
-        await applyRatingChange({
-          tournamentId: t?.id,
-          playerId: el.dataset.pid,
-          studentId: el.dataset.sid || undefined,
-          newRating: nextVal
-        });
+        if (String(pid).startsWith('tmp-')) {
+          if (S.draft[idx]) S.draft[idx].ratingBefore = Math.round(nextVal);
+          if (sid) await applyRatingChange({ studentId: sid, name: el.dataset.name, newRating: Math.round(nextVal) });
+          else { say(`Set ${el.dataset.name || 'player'} draft rating to ${Math.round(nextVal)}.`, 'ok'); draw(); }
+        } else {
+          await applyRatingChange({ tournamentId: t?.id, playerId: pid, studentId: sid || undefined, name: el.dataset.name, newRating: Math.round(nextVal) });
+        }
+        break;
+      }
+      case 'edit-tp-info':
+        S.editingPlayerId = el.dataset.pid || null;
+        draw();
+        break;
+      case 'cancel-edit-tp':
+        S.editingPlayerId = null;
+        draw();
+        break;
+      case 'delete-tp-player': {
+        const pName = el.dataset.name || 'this player';
+        if (confirm(`Delete "${pName}" from this tournament only?\n\nTheir student or coach profile outside this tournament will NOT be affected.`)) {
+          await run(async () => {
+            setData(await adminApi.deletePlayer(t.id, el.dataset.pid));
+            say(`Removed "${pName}" from this tournament only.`, 'ok');
+          });
+        }
         break;
       }
       case 'new': S.editing = true; draw(); break;

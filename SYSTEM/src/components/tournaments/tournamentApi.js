@@ -39,6 +39,10 @@ export const adminApi = {
   save: payload => call('/api/tournaments', { method: 'POST', body: payload }),
   remove: id => call(`/api/tournaments/${id}`, { method: 'DELETE' }),
   savePlayers: (id, players) => call(`/api/tournaments/${id}/players`, { method: 'PUT', body: { players } }),
+  editPlayer: (id, playerId, payload) =>
+    call(`/api/tournaments/${id}/players/${playerId}/edit`, { method: 'POST', body: payload }),
+  deletePlayer: (id, playerId) =>
+    call(`/api/tournaments/${id}/players/${playerId}`, { method: 'DELETE' }),
   withdraw: (id, playerId, withdrawn) =>
     call(`/api/tournaments/${id}/players/${playerId}/withdraw`, { method: 'POST', body: { withdrawn } }),
   saveRound: (id, round, pairings) =>

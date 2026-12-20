@@ -1174,11 +1174,17 @@ function renderActiveView() {
         isAdmin: Boolean(store.isAdmin?.() && !store.isBranchAdmin?.()),
         getStudents: () => {
           const brMap = new Map((store.branches || []).map(b => [String(b?.id || ''), String(b?.name || '')]));
-          return (store.customers || [])
-            .filter(s => s && !s.deleted)
-            .map(s => ({
-              id: String(s.id || ''),
+          const byId = new Map();
+          const seenEmails = new Set();
+          (store.customers || []).filter(s => s && !s.deleted).forEach(s => {
+            const id = String(s.id || '');
+            if (!id) return;
+            const em = String(s.email || '').toLowerCase().trim();
+            if (em) seenEmails.add(em);
+            byId.set(id, {
+              id,
               name: String(s.name || ''),
+              memberType: 'Student',
               studentNo: String(s.studentNo || ''),
               branchName: String(s.branchName || brMap.get(String(s.branchId || '')) || 'NCU'),
               gender: String(s.gender || ''),
@@ -1187,16 +1193,72 @@ function renderActiveView() {
               rating: Number(s.rating) || 1200,
               fideRating: Number(s.fideRating) || 0,
               classicalRating: Number(s.classicalRating) || 0
-            }));
+            });
+          });
+          (store.coaches || []).filter(c => c && !c.deleted).forEach(c => {
+            const id = String(c.id || '');
+            if (!id) return;
+            const em = String(c.email || '').toLowerCase().trim();
+            if (em) seenEmails.add(em);
+            if (Array.isArray(c.accessEmails)) c.accessEmails.forEach(ae => { const s = String(ae || '').toLowerCase().trim(); if (s) seenEmails.add(s); });
+            const roleLabel = /ceo/i.test(String(c.post || c.roleTitle || '')) ? 'CEO / Coach' : 'Coach';
+            byId.set(id, {
+              id,
+              name: String(c.name || ''),
+              memberType: roleLabel,
+              studentNo: String(c.post || c.fideTitle || 'Coach'),
+              branchName: String(c.branchName || brMap.get(String(c.branchId || '')) || 'Nintavur Chess Union'),
+              gender: String(c.gender || ''),
+              dob: c.birthYear ? `${c.birthYear}-01-01` : '',
+              fideId: String(c.fideId || ''),
+              rating: Number(c.ncuRating ?? c.rating) || 1200,
+              fideRating: Number(c.standardRating || c.fideRating) || 0,
+              classicalRating: Number(c.standardRating || c.fideRating) || 0
+            });
+          });
+          (store.users || []).filter(u => u && u.active !== false).forEach(u => {
+            const id = String(u.id || '');
+            const em = String(u.email || '').toLowerCase().trim();
+            const r = String(u.role || '').toLowerCase().trim();
+            if (!id || r === 'guest' || r === 'viewer' || byId.has(id) || (em && seenEmails.has(em))) return;
+            if (em) seenEmails.add(em);
+            const roleLabel = r === 'admin' ? 'CEO / Admin' : (r === 'coach' ? 'Coach' : r === 'student' ? 'Student' : r.toUpperCase());
+            byId.set(id, {
+              id,
+              name: String(u.name || u.email || 'Member'),
+              memberType: roleLabel,
+              studentNo: roleLabel,
+              branchName: 'Nintavur Chess Union HQ',
+              gender: '',
+              dob: '',
+              fideId: '',
+              rating: 1200,
+              fideRating: 0,
+              classicalRating: 0
+            });
+          });
+          return [...byId.values()];
         },
         onRatingUpdated: (res) => {
-          if (res?.studentId && Array.isArray(store.customers)) {
-            const stu = store.customers.find(x => x && String(x.id) === String(res.studentId));
-            if (stu && Number.isFinite(Number(res.rating))) {
-              stu.rating = Number(res.rating);
-              stu.updatedAt = res.updatedAt || new Date().toISOString();
-              store.notify?.();
+          if (res?.studentId && Number.isFinite(Number(res.rating))) {
+            let changed = false;
+            if (Array.isArray(store.customers)) {
+              const stu = store.customers.find(x => x && String(x.id) === String(res.studentId));
+              if (stu) {
+                stu.rating = Number(res.rating);
+                stu.updatedAt = res.updatedAt || new Date().toISOString();
+                changed = true;
+              }
             }
+            if (Array.isArray(store.coaches)) {
+              const coa = store.coaches.find(x => x && String(x.id) === String(res.studentId));
+              if (coa) {
+                coa.ncuRating = Number(res.rating);
+                coa.updatedAt = res.updatedAt || new Date().toISOString();
+                changed = true;
+              }
+            }
+            if (changed) store.notify?.();
           }
         }
       }));
@@ -1334,7 +1396,7 @@ function renderShell(forceFullRebuild = false) {
     const renderLiveStandalone = () => {
       const effectiveTheme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
       appRoot.innerHTML = `
-        <div style="min-height:100vh;background:var(--canvas);color:var(--text-primary);font-family:var(--font-sans);">
+        <div style="position:relative;z-index:1;min-height:100vh;background:var(--canvas);color:var(--text-primary);font-family:var(--font-sans);">
           <div style="max-width:1040px;margin:0 auto;padding:16px 16px 0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <a href="#/public_explore" class="ui-btn ui-btn--secondary" style="text-decoration:none;">NCU Explorer</a>

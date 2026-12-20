@@ -11,29 +11,58 @@ const REFRESH_MS = 10000;
  * Returns a cleanup function - call it when the user leaves the page.
  */
 export function renderPublicLiveTournamentView(container, options = {}) {
-  const S = { id: options.tournamentId || '', list: [], data: null, tab: 'standings', round: 0, error: '', updated: null, loading: true };
+  const S = { id: options.tournamentId || '', list: [], ratings: [], data: null, tab: 'standings', round: 0, error: '', updated: null, loading: true };
   let timer = null;
   let stopped = false;
+  let inFlight = false;
+  let lastFetchAt = 0;
+  let lastSig = '';
 
   const clock = d => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-  async function refresh() {
+  function computeSig() {
+    if (S.id) {
+      return `d|${S.id}|${S.tab}|${S.round}|${S.loading}|${S.error}|${S.data?.tournament?.updatedAt || ''}|${(S.data?.games || []).map(g => `${g.id}:${g.result}`).join(',')}|${(S.data?.players || []).map(p => `${p.id}:${p.ratingBefore}:${p.ratingAfter}:${p.withdrawn}`).join(',')}`;
+    }
+    if (S.tab === 'ratings') {
+      return `r|${S.loading}|${S.error}|${(S.ratings || []).map(r => `${r.studentId}:${r.rating}:${r.games}`).join(',')}`;
+    }
+    return `l|${S.loading}|${S.error}|${(S.list || []).map(t => `${t.id}:${t.status}:${t.currentRound}:${t.playerCount}:${t.updatedAt || ''}`).join(',')}`;
+  }
+
+  async function refresh(force = false) {
+    if (stopped || inFlight) return;
+    if (!force && Date.now() - lastFetchAt < 2500) return;
+    inFlight = true;
+    lastFetchAt = Date.now();
     try {
       if (S.id) {
         const data = await publicApi.get(S.id);
         const prevLatest = S.data?.tournament.currentRound || 0;
         S.data = data;
         const latest = data.tournament.currentRound;
-        if (!S.round || S.round === prevLatest) S.round = latest;      // follow the newest round unless the viewer picked an older one
+        if (!S.round || S.round === prevLatest) S.round = latest;
       } else if (S.tab === 'ratings') {
-        S.ratings = (await publicApi.ratings()).ratings;
+        S.ratings = (await publicApi.ratings()).ratings || [];
       } else {
-        S.list = (await publicApi.list()).tournaments;
+        S.list = (await publicApi.list()).tournaments || [];
       }
       S.error = ''; S.updated = new Date();
     } catch (e) { S.error = e.message; }
     S.loading = false;
-    if (!stopped) draw();
+    inFlight = false;
+    if (!stopped) {
+      const nextSig = computeSig();
+      if (nextSig !== lastSig) {
+        lastSig = nextSig;
+        draw();
+      } else {
+        const updEl = container.querySelector('.tn-updated');
+        if (updEl && S.data?.tournament && S.updated) {
+          updEl.textContent = `${S.data.tournament.status === 'live' ? 'Updates by itself every 10 seconds. ' : ''}Last updated ${clock(S.updated)}.`;
+        }
+      }
+    }
   }
 
   function listView() {
@@ -80,6 +109,7 @@ export function renderPublicLiveTournamentView(container, options = {}) {
   }
 
   function draw() {
+    lastSig = computeSig();
     container.innerHTML = `<div class="tn-page">${S.id ? detailView() : listView()}</div>`;
   }
 
@@ -87,23 +117,28 @@ export function renderPublicLiveTournamentView(container, options = {}) {
     const el = e.target.closest('[data-action]');
     if (!el) return;
     const a = el.dataset.action;
-    if (a === 'open') { S.id = el.dataset.id; S.data = null; S.round = 0; S.tab = 'standings'; S.loading = true; history.replaceState(null, '', `#/live?t=${S.id}`); draw(); refresh(); }
-    if (a === 'back') { S.id = ''; S.data = null; S.tab = 'events'; S.loading = true; history.replaceState(null, '', '#/live'); draw(); refresh(); }
-    if (a === 'tab') { S.tab = el.dataset.tab; if (!S.id) { S.loading = true; refresh(); } draw(); }
+    if (a === 'open') { S.id = el.dataset.id; S.data = null; S.round = 0; S.tab = 'standings'; S.loading = true; history.replaceState(null, '', `#/live?t=${S.id}`); draw(); refresh(true); }
+    if (a === 'back') { S.id = ''; S.data = null; S.tab = 'events'; S.loading = true; history.replaceState(null, '', '#/live'); draw(); refresh(true); }
+    if (a === 'tab') { S.tab = el.dataset.tab; if (!S.id) { S.loading = true; refresh(true); } draw(); }
     if (a === 'round') { S.round = Number(el.dataset.round); draw(); }
+  }
+
+  function onVisibilityChange() {
+    if (!document.hidden && !stopped) refresh(false);
   }
 
   function start() {
     clearInterval(timer);
-    timer = setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
+    timer = setInterval(() => { if (!document.hidden && !stopped) refresh(false); }, REFRESH_MS);
   }
 
   container.addEventListener('click', onClick);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && !stopped) refresh(); });
-  draw(); refresh(); start();
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  draw(); refresh(true); start();
 
   return function cleanup() {
     stopped = true; clearInterval(timer);
     container.removeEventListener('click', onClick);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
   };
 }
