@@ -165,10 +165,13 @@ export function openStudentExcelImportModal(store, { defaultBranchId = '', onImp
     ? String(defaultBranchId)
     : (allowedBranches[0]?.id || '');
 
+  const initBranch = allowedBranches.find(b => String(b.id) === String(targetBranchId));
   let parsedRows = [];
   let grantEmailAccess = true;
   let defaultBatch = 'Beginner / Foundation';
-  let defaultFee = 0;
+  let defaultFee = Number(initBranch?.defaultStudentFeeLkr) > 0 ? Number(initBranch.defaultStudentFeeLkr) : 4500;
+  let defaultFeeStatus = 'Due'; // 'Due' | 'Paid' | 'Free'
+  let saveBranchDefaultFee = true;
   let importing = false;
   let fileName = '';
 
@@ -207,10 +210,23 @@ export function openStudentExcelImportModal(store, { defaultBranchId = '', onImp
               <input id="exi-batch" class="ds-input" value="${escapeHtml(defaultBatch)}" placeholder="Beginner / Foundation" />
             </div>
             <div>
-              <label class="ds-caption" style="font-weight:800;display:block;margin-bottom:4px;">Default Monthly Fee (LKR)</label>
-              <input id="exi-fee" type="number" min="0" class="ds-input" value="${defaultFee}" />
+              <label class="ds-caption" style="font-weight:800;display:block;margin-bottom:4px;">Default Payment / Monthly Fee (LKR) *</label>
+              <input id="exi-fee" type="number" min="0" step="100" class="ds-input ds-num" value="${defaultFeeStatus === 'Free' ? 0 : defaultFee}" ${defaultFeeStatus === 'Free' ? 'disabled' : ''} placeholder="e.g. 1500 or 4500" />
+            </div>
+            <div>
+              <label class="ds-caption" style="font-weight:800;display:block;margin-bottom:4px;">Default Payment Status</label>
+              <select id="exi-fee-status" class="ds-select">
+                <option value="Due" ${defaultFeeStatus === 'Due' ? 'selected' : ''}>Due (Monthly Fee Pending)</option>
+                <option value="Paid" ${defaultFeeStatus === 'Paid' ? 'selected' : ''}>Paid (Mark Current Month Paid)</option>
+                <option value="Free" ${defaultFeeStatus === 'Free' ? 'selected' : ''}>NCU CHILDS (Free / Rs. 0)</option>
+              </select>
             </div>
           </div>
+
+          <label style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;background:var(--ds-surface-2,rgba(255,255,255,0.04));border:1px solid var(--ds-border);cursor:pointer;font-size:12.5px;font-weight:600;color:var(--ds-text);">
+            <input type="checkbox" id="exi-save-branch-fee" ${saveBranchDefaultFee ? 'checked' : ''} style="width:15px;height:15px;" />
+            <span>Save <strong>Rs. ${(defaultFeeStatus === 'Free' ? 0 : defaultFee).toLocaleString()}</strong> as the default Monthly Student Fee in <strong>${escapeHtml(curBranch?.name || 'this branch')}</strong> settings</span>
+          </label>
 
           <!-- Upload Dropzone & Template Download -->
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 16px;border-radius:14px;border:1.5px dashed rgba(16,185,129,0.55);background:rgba(16,185,129,0.07);">
@@ -260,7 +276,7 @@ export function openStudentExcelImportModal(store, { defaultBranchId = '', onImp
                       <td style="padding:6px 8px;">${escapeHtml(r.school || '—')}</td>
                       <td style="padding:6px 8px;white-space:nowrap;">${escapeHtml(r.dob || '—')}</td>
                       <td style="padding:6px 8px;">${escapeHtml(r.ageCategory)}</td>
-                      <td style="padding:6px 8px;text-align:right;">${r.monthlyFee || defaultFee}</td>
+                      <td style="padding:6px 8px;text-align:right;">${defaultFeeStatus === 'Free' ? 'NCU CHILDS' : (r.monthlyFee > 0 ? r.monthlyFee : defaultFee)}</td>
                     </tr>
                   `).join('')}
                 </tbody>
@@ -290,9 +306,16 @@ export function openStudentExcelImportModal(store, { defaultBranchId = '', onImp
 
     modal.querySelector('#exi-close').onclick = () => modal.remove();
     modal.querySelector('#exi-cancel').onclick = () => modal.remove();
-    modal.querySelector('#exi-branch')?.addEventListener('change', (e) => { targetBranchId = e.target.value; render(); });
+    modal.querySelector('#exi-branch')?.addEventListener('change', (e) => {
+      targetBranchId = e.target.value;
+      const bObj = allowedBranches.find(b => String(b.id) === String(targetBranchId));
+      if (bObj && Number(bObj.defaultStudentFeeLkr) > 0) defaultFee = Number(bObj.defaultStudentFeeLkr);
+      render();
+    });
     modal.querySelector('#exi-batch')?.addEventListener('change', (e) => { defaultBatch = e.target.value; render(); });
-    modal.querySelector('#exi-fee')?.addEventListener('change', (e) => { defaultFee = Number(e.target.value) || 0; render(); });
+    modal.querySelector('#exi-fee')?.addEventListener('change', (e) => { defaultFee = Math.max(0, Number(e.target.value) || 0); render(); });
+    modal.querySelector('#exi-fee-status')?.addEventListener('change', (e) => { defaultFeeStatus = e.target.value || 'Due'; render(); });
+    modal.querySelector('#exi-save-branch-fee')?.addEventListener('change', (e) => { saveBranchDefaultFee = e.target.checked; render(); });
     modal.querySelector('#exi-grant-email')?.addEventListener('change', (e) => { grantEmailAccess = e.target.checked; render(); });
 
     modal.querySelector('#exi-check-all')?.addEventListener('change', (e) => {
@@ -383,10 +406,19 @@ export function openStudentExcelImportModal(store, { defaultBranchId = '', onImp
       importing = true;
       render();
 
+      const appliedBranchFee = defaultFeeStatus === 'Free' ? 0 : Math.max(0, Number(defaultFee) || 0);
+      if (saveBranchDefaultFee && appliedBranchFee > 0 && typeof store.saveBranch === 'function') {
+        store.saveBranch({ ...br, defaultStudentFeeLkr: appliedBranchFee });
+      }
+
       let addedCount = 0;
       let emailsGranted = 0;
+      const curMonth = new Date().toISOString().slice(0, 7);
 
       for (const row of toImport) {
+        const stuFee = defaultFeeStatus === 'Free'
+          ? 0
+          : (row.monthlyFee > 0 ? row.monthlyFee : appliedBranchFee);
         const saved = store.saveStudent?.({
           name: row.name,
           email: row.email || '',
@@ -400,7 +432,8 @@ export function openStudentExcelImportModal(store, { defaultBranchId = '', onImp
           ageCategory: row.ageCategory || 'U12',
           batch: row.batch || defaultBatch || 'Beginner / Foundation',
           gender: row.gender || 'male',
-          monthlyFee: row.monthlyFee > 0 ? row.monthlyFee : defaultFee,
+          monthlyFee: stuFee,
+          feeStatus: defaultFeeStatus,
           fideId: row.fideId || '',
           rating: row.rating || 1200,
           branchId: br.id,
@@ -410,6 +443,16 @@ export function openStudentExcelImportModal(store, { defaultBranchId = '', onImp
 
         if (saved) {
           addedCount++;
+          if (defaultFeeStatus === 'Paid' && typeof store.setStudentMonthlyFeeStatus === 'function') {
+            try {
+              store.setStudentMonthlyFeeStatus(saved.id, 'Paid', {
+                month: curMonth,
+                amount: stuFee,
+                method: 'Cash',
+                note: `Excel Import (${br.name})`
+              });
+            } catch (_) {}
+          }
           if (grantEmailAccess && row.email && row.email.includes('@')) {
             try {
               await cloudflareUpsertUser({

@@ -19,8 +19,8 @@ import { renderInternationalEditorSectionHtml, bindInternationalEditor, renderCo
 let _branchMapTeardown = null;
 
 let activeSubTab = 'branches'; // 'branches' | 'attendance' | 'coaches'
-let activeBranchSection = 'attendance'; // 'attendance' | 'coaches' | 'payroll' | 'history' | 'prosuite'
-let attendanceStep = 'classes'; // 'classes' | 'students'
+let activeBranchSection = 'attendance'; // 'attendance' | 'classes' | 'coaches' | 'payroll' | 'history' | 'prosuite' | 'settings'
+let attendanceStep = 'students'; // 'classes' | 'students'
 let selectedBranchId = null;
 let selectedDate = new Date().toISOString().slice(0, 10);
 let selectedClassId = 'ALL';
@@ -147,7 +147,10 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
   if (tabOptions.branchId) selectedBranchId = tabOptions.branchId;
   if (tabOptions.date) selectedDate = tabOptions.date;
   if (tabOptions.classId !== undefined) selectedClassId = tabOptions.classId;
-  if (tabOptions.date || tabOptions.classId) attendanceStep = 'students';
+  if (tabOptions.date || tabOptions.classId) {
+    activeBranchSection = 'attendance';
+    attendanceStep = 'students';
+  }
 
   const branches = Array.isArray(store.branches) ? store.branches : [];
   const coaches = Array.isArray(store.coaches) ? store.coaches : [];
@@ -382,6 +385,25 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             color: #ffffff;
             stroke: #ffffff;
           }
+          .pk-branch-subtabs .pk-branch-subtab-btn[data-section="classes"] {
+            background: rgba(234, 179, 8, 0.16);
+            color: #a16207;
+            border-color: rgba(234, 179, 8, 0.36);
+          }
+          .pk-branch-subtabs .pk-branch-subtab-btn[data-section="classes"] svg {
+            color: #a16207;
+            stroke: #a16207;
+          }
+          .pk-branch-subtabs .pk-branch-subtab-btn[data-section="classes"].is-active {
+            background: linear-gradient(135deg, #facc15 0%, #eab308 100%);
+            color: #111113;
+            border-color: #ca8a04;
+            box-shadow: 0 4px 14px rgba(234, 179, 8, 0.32);
+          }
+          .pk-branch-subtabs .pk-branch-subtab-btn[data-section="classes"].is-active svg {
+            color: #111113;
+            stroke: #111113;
+          }
           .pk-branch-subtabs .pk-branch-subtab-btn[data-section="coaches"] {
             background: rgba(124, 58, 237, 0.12);
             color: #6d28d9;
@@ -444,6 +466,28 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           body.dark-theme .pk-branch-subtabs .pk-branch-subtab-btn[data-section="coaches"].is-active svg {
             color: #ffffff;
             stroke: #ffffff;
+          }
+          [data-theme="dark"] .pk-branch-subtabs .pk-branch-subtab-btn[data-section="classes"]:not(.is-active),
+          body.dark-theme .pk-branch-subtabs .pk-branch-subtab-btn[data-section="classes"]:not(.is-active) {
+            background: rgba(250, 204, 21, 0.16);
+            color: #fde047;
+            border-color: rgba(250, 204, 21, 0.36);
+          }
+          [data-theme="dark"] .pk-branch-subtabs .pk-branch-subtab-btn[data-section="classes"]:not(.is-active) svg,
+          body.dark-theme .pk-branch-subtabs .pk-branch-subtab-btn[data-section="classes"]:not(.is-active) svg {
+            color: #fde047;
+            stroke: #fde047;
+          }
+          [data-theme="dark"] .pk-branch-subtabs .pk-branch-subtab-btn[data-section="classes"].is-active,
+          body.dark-theme .pk-branch-subtabs .pk-branch-subtab-btn[data-section="classes"].is-active {
+            background: linear-gradient(135deg, #facc15 0%, #eab308 100%);
+            color: #111113;
+            border-color: #fde047;
+          }
+          [data-theme="dark"] .pk-branch-subtabs .pk-branch-subtab-btn[data-section="classes"].is-active svg,
+          body.dark-theme .pk-branch-subtabs .pk-branch-subtab-btn[data-section="classes"].is-active svg {
+            color: #111113;
+            stroke: #111113;
           }
           @media (max-width: 768px) {
             .pk-branch-subtabs {
@@ -810,7 +854,10 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         <!-- Selectable Category Tabs (renders only the active section below) -->
         <div class="pk-branch-subtabs" role="tablist" aria-label="Branch detail categories">
           <button type="button" role="tab" aria-selected="${activeBranchSection === 'attendance'}" class="pk-branch-subtab-btn ${activeBranchSection === 'attendance' ? 'is-active' : ''}" data-section="attendance">
-            ${Icon('users', { size: 13 })}<span>Students</span>
+            ${Icon('users', { size: 13 })}<span>Students (${branchStudents.length})</span>
+          </button>
+          <button type="button" role="tab" aria-selected="${activeBranchSection === 'classes'}" class="pk-branch-subtab-btn ${activeBranchSection === 'classes' ? 'is-active' : ''}" data-section="classes">
+            ${Icon('calendar', { size: 13 })}<span>Classes (${branchSchedules.length})</span>
           </button>
           <button type="button" role="tab" aria-selected="${activeBranchSection === 'coaches'}" class="pk-branch-subtab-btn ${activeBranchSection === 'coaches' ? 'is-active' : ''}" data-section="coaches">
             ${Icon('award', { size: 13 })}<span>Coaches (${getCoachesForBranch(coaches, activeBranch).length})</span>
@@ -833,22 +880,16 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           ` : ''}
         </div>
 
-        ${activeBranchSection === 'attendance' ? (attendanceStep === 'classes' ? `
-        <!-- STEP 1: SCHEDULED CLASSES TABLE (FROM ACADEMY CALENDAR) -->
+        ${activeBranchSection === 'classes' ? `
+        <!-- CLASSES TAB: SCHEDULED CLASSES TABLE (FROM ACADEMY CALENDAR) -->
         <div class="ds-card" style="padding:14px 16px;margin:0;">
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
             <div>
               <h3 class="ds-section-title" style="margin:0;">Scheduled Classes — ${escapeHtml(activeBranch?.name || 'Academy Branch')}</h3>
-              <div class="ds-caption">Classes created in the Academy Calendar. Click any class row to view its branch students and tick Present / Absent.</div>
+              <div class="ds-caption">Classes created in the Academy Calendar. Click any class row or Take Attendance to mark students Present / Absent.</div>
             </div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <button type="button" id="att-add-stu-classes-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="background:linear-gradient(135deg,#059669,#10b981);border:none;">
-                ${Icon('user-plus', { size: 13 })}<span>+ Add Student</span>
-              </button>
-              <button type="button" id="att-import-excel-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="border-color:rgba(16,185,129,0.45);color:#10b981;">
-                ${Icon('upload', { size: 13 })}<span>Import Excel</span>
-              </button>
-              <button type="button" id="att-create-class-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="background:linear-gradient(135deg,#2563eb,#1d4ed8);border:none;">
+              <button type="button" id="att-create-class-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="background:linear-gradient(135deg,#eab308,#ca8a04);color:#111113;border:none;font-weight:800;">
                 ${Icon('plus', { size: 13 })}<span>Create Class</span>
               </button>
               <button type="button" id="att-open-cal-from-classes" class="ds-btn ds-btn-secondary ds-btn-sm">
@@ -876,7 +917,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
 
           ${branchSchedules.length === 0 ? `
             <div style="padding:24px;text-align:center;color:var(--ds-text-muted);border:1px dashed var(--ds-border);border-radius:12px;">
-              No calendar classes scheduled for <b>${escapeHtml(activeBranch?.name || 'this branch')}</b> yet. Click <b>Schedule / Calendar</b> to create a class, or <b>Open All Students</b> to mark attendance directly.
+              No calendar classes scheduled for <b>${escapeHtml(activeBranch?.name || 'this branch')}</b> yet. Click <b>Create Class</b> or <b>Schedule / Calendar</b> to schedule a class.
             </div>
           ` : `
             <div class="ds-table-wrap" style="overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;">
@@ -939,26 +980,20 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                       </tr>
                     `;
                   }).join('')}
-                  <tr id="att-stu-search-empty" style="display:none;">
-                    <td colspan="4" style="text-align:center;padding:20px;color:var(--ds-text-muted);font-size:12.5px;">
-                      No matching players found. Try another name, letter, or contact number.
-                    </td>
-                  </tr>
                 </tbody>
               </table>
             </div>
           `}
         </div>
-        ` : `
-        <!-- SECTION 1 (FULL WIDTH): BRANCH STUDENTS ATTENDANCE & MONTHLY FEE TABLE -->
+        ` : ''}
+
+        ${activeBranchSection === 'attendance' ? `
+        <!-- STUDENTS TAB: DIRECT BRANCH STUDENTS ATTENDANCE & MONTHLY FEE TABLE -->
         <div class="ds-card" style="padding:14px 16px;margin:0;">
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-              <button type="button" id="att-back-to-classes" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:30px;padding:0 10px;white-space:nowrap;">
-                ${Icon('chevron-left', { size: 13 })}<span>Back to Classes</span>
-              </button>
               <div>
-                <h3 class="ds-section-title" style="margin:0;">${escapeHtml(activeBranch?.name || 'Academy Branch')}${activeSchedule ? ` — ${escapeHtml(activeSchedule.groupName)}` : ''} (${escapeHtml(selectedDate)})</h3>
+                <h3 class="ds-section-title" style="margin:0;">Students — ${escapeHtml(activeBranch?.name || 'Academy Branch')}${activeSchedule ? ` · ${escapeHtml(activeSchedule.groupName)}` : ''} (${escapeHtml(selectedDate)})</h3>
                 <div class="ds-caption">${(() => {
                   const brCoaches = getCoachesForBranch(coaches, activeBranch);
                   const names = brCoaches.map(c => (c.fideTitle && c.fideTitle !== 'None / Executive Official' ? `${c.fideTitle.split(' ')[0]} ${c.name}` : c.name)).join(', ');
@@ -968,6 +1003,15 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               </div>
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <button type="button" id="att-add-stu-classes-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="background:linear-gradient(135deg,#059669,#10b981);border:none;">
+                ${Icon('user-plus', { size: 13 })}<span>+ Add Student</span>
+              </button>
+              <button type="button" id="att-import-excel-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="border-color:rgba(16,185,129,0.45);color:#10b981;">
+                ${Icon('upload', { size: 13 })}<span>Import Excel</span>
+              </button>
+              <button type="button" id="att-back-to-classes" class="ds-btn ds-btn-secondary ds-btn-sm" style="border-color:rgba(234,179,8,0.5);color:#b45309;font-weight:700;">
+                ${Icon('calendar', { size: 13 })}<span>Classes (${branchSchedules.length})</span>
+              </button>
               ${isActiveSpecialClass ? `
                 <button type="button" id="att-edit-special-students-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="border-color:rgba(139,92,246,0.45);color:#7c3aed;font-weight:700;">
                   ${Icon('users', { size: 13 })}<span>Edit Special Class Students (${branchStudents.length})</span>
@@ -1201,7 +1245,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             </div>
           `}
         </div>
-        `) : ''}
+        ` : ''}
 
         ${activeBranchSection === 'coaches' ? (() => {
           const lockedIds = [];
@@ -1567,7 +1611,15 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                   <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Monthly Revenue Target (LKR)</label>
                   <input id="br-set-target" type="number" min="0" step="1000" class="ds-input ds-num" value="${Number(activeBranch.monthlyTarget) || 150000}" />
                 </div>
+                <div>
+                  <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Default Student Monthly Fee (LKR) *</label>
+                  <input id="br-set-student-fee" type="number" min="0" step="100" class="ds-input ds-num" value="${Number(activeBranch.defaultStudentFeeLkr ?? 4500)}" placeholder="e.g. 1500 or 4500" />
+                </div>
               </div>
+              <label style="display:inline-flex;align-items:center;gap:8px;margin-top:12px;padding:9px 12px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);cursor:pointer;font-size:12.5px;font-weight:600;color:var(--ds-text);">
+                <input type="checkbox" id="br-set-apply-fee-students" />
+                <span>Update all existing students in <strong>${escapeHtml(activeBranch.name)}</strong> to use this Default Monthly Fee (NCU CHILDS stay Free)</span>
+              </label>
               <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px;padding-top:12px;border-top:1px solid var(--ds-border);">
                 <button type="button" id="br-set-save-btn" class="ds-btn ds-btn-primary">
                   ${Icon('check', { size: 15 })}<span>Save Branch Settings &amp; Recalculate Attendance</span>
@@ -2151,7 +2203,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             </div>
             <div>
               <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Monthly Fee (LKR)</label>
-              <input id="br-stu-fee" type="number" value="4500" class="ds-input ds-num" />
+              <input id="br-stu-fee" type="number" value="${Number(br.defaultStudentFeeLkr) > 0 ? Number(br.defaultStudentFeeLkr) : 4500}" class="ds-input ds-num" />
             </div>
           </div>
           <div style="padding:8px 10px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
@@ -2618,15 +2670,16 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       selectedBranchCoachScheduleMap.__global = '';
       selectedClassId = 'ALL';
       branchStudentSearch = '';
-      attendanceStep = 'classes';
       renderBranchesCoachesView(container);
     });
     container.querySelector('#att-back-to-classes')?.addEventListener('click', () => {
+      activeBranchSection = 'classes';
       attendanceStep = 'classes';
       selectedClassId = 'ALL';
       renderBranchesCoachesView(container);
     });
     container.querySelector('#att-open-general-students')?.addEventListener('click', () => {
+      activeBranchSection = 'attendance';
       attendanceStep = 'students';
       selectedClassId = 'ALL';
       renderBranchesCoachesView(container);
@@ -2952,6 +3005,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         const cDate = el.dataset.classDate || selectedDate;
         selectedClassId = cId;
         selectedDate = cDate;
+        activeBranchSection = 'attendance';
         attendanceStep = 'students';
         renderBranchesCoachesView(container);
       });
@@ -3670,6 +3724,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         capacity: Number(container.querySelector('#br-set-cap')?.value) || 32,
         tablePairs: Number(container.querySelector('#br-set-pairs')?.value) || 6,
         monthlyTarget: Number(container.querySelector('#br-set-target')?.value) || 150000,
+        defaultStudentFeeLkr: Math.max(0, Number(container.querySelector('#br-set-student-fee')?.value ?? activeBranch.defaultStudentFeeLkr ?? 4500) || 0),
+        applyFeeToStudents: Boolean(container.querySelector('#br-set-apply-fee-students')?.checked),
         attendanceCalcMode: container.querySelector('#br-set-calc-mode')?.value || 'hours',
         defaultMonthlyTargetHours: Number(container.querySelector('#br-set-default-mo-hrs')?.value) || 0,
         defaultHoursPerDay: Math.max(0.5, Number(container.querySelector('#br-set-daily-hrs')?.value) || 2),
@@ -4362,7 +4418,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         selectedBranchId = el.dataset.id;
         selectedBranchCoachScheduleMap.__global = '';
         selectedClassId = 'ALL';
-        attendanceStep = 'classes';
+        activeBranchSection = 'attendance';
+        attendanceStep = 'students';
         activeSubTab = 'attendance';
         renderBranchesCoachesView(container);
       });
@@ -4635,7 +4692,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     container.querySelector('#coa-prof-go-sched')?.addEventListener('click', () => {
       const c = coaches.find(x => x.id === selectedCoachProfileId);
       if (c?.branchId) selectedBranchId = c.branchId;
-      activeBranchSection = 'attendance';
+      activeBranchSection = 'classes';
       attendanceStep = 'classes';
       activeSubTab = 'attendance';
       renderBranchesCoachesView(container);

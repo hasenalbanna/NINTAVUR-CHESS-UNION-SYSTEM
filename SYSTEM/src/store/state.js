@@ -4936,10 +4936,14 @@ class Store {
       portalAllowGoogle: studentData.portalAllowGoogle !== undefined ? Boolean(studentData.portalAllowGoogle) : undefined,
       address: String(studentData.address || '').trim(),
       school: String(studentData.school || '').trim(),
-      monthlyFee: Number(studentData.monthlyFee) || 4500,
+      monthlyFee: studentData.feeStatus === 'Free'
+        ? 0
+        : (Number(studentData.monthlyFee) > 0
+            ? Number(studentData.monthlyFee)
+            : (Number(branchObj?.defaultStudentFeeLkr) > 0 ? Number(branchObj.defaultStudentFeeLkr) : 4500)),
       hoursPerDay: (studentData.hoursPerDay !== undefined || studentData.dailyHours !== undefined)
-        ? (Math.max(0.5, Number(studentData.hoursPerDay ?? studentData.dailyHours) || 2))
-        : undefined,
+        ? (Math.max(0.5, Number(studentData.hoursPerDay ?? studentData.dailyHours) || Number(branchObj?.defaultHoursPerDay) || 2))
+        : (Number(branchObj?.defaultHoursPerDay) || undefined),
       feeStatus: studentData.feeStatus || 'Due',
       photoUrl: studentData.photoUrl !== undefined ? studentData.photoUrl : undefined,
       enrolledDate: studentData.enrolledDate ? String(studentData.enrolledDate).slice(0, 10) : undefined,
@@ -5760,6 +5764,7 @@ class Store {
         capacity: Number(branchData.capacity) || 32,
         tablePairs: Number(branchData.tablePairs) || 6,
         monthlyTarget: Number(branchData.monthlyTarget) || 150000,
+        defaultStudentFeeLkr: Math.max(0, Number(branchData.defaultStudentFeeLkr ?? this.branches[idx].defaultStudentFeeLkr ?? 4500) || 0),
         defaultMonthlyTargetHours: Number(branchData.defaultMonthlyTargetHours ?? this.branches[idx].defaultMonthlyTargetHours ?? 0) || 0,
         defaultHoursPerDay: Number(branchData.defaultHoursPerDay ?? this.branches[idx].defaultHoursPerDay ?? 2) || 2,
         attendanceCalcMode: branchData.attendanceCalcMode || this.branches[idx].attendanceCalcMode || 'hours',
@@ -5768,7 +5773,26 @@ class Store {
       };
       this.branches[idx] = saved;
       // Cascade branch name update to students & coaches
-      (this.customers || []).forEach(s => { if (s.branchId === saved.id) s.branchName = saved.name; });
+      const updatedStus = [];
+      (this.customers || []).forEach(s => {
+        if (!s) return;
+        const inBranch = s.branchId === saved.id || (!s.branchId && s.branchName && String(s.branchName).toLowerCase().trim() === String(saved.name || '').toLowerCase().trim());
+        if (!inBranch) return;
+        let touched = false;
+        if (s.branchName !== saved.name) {
+          s.branchName = saved.name;
+          touched = true;
+        }
+        if (branchData.applyFeeToStudents === true && s.feeStatus !== 'Free' && saved.defaultStudentFeeLkr > 0) {
+          s.monthlyFee = saved.defaultStudentFeeLkr;
+          s.updatedAt = nowIso;
+          touched = true;
+        }
+        if (touched) updatedStus.push(s);
+      });
+      if (updatedStus.length > 0 && branchData.applyFeeToStudents === true) {
+        this._pushCriticalD1Batch?.({ upserts: { customers: updatedStus, branches: [saved] } });
+      }
       (this.coaches || []).forEach(c => { if (c.branchId === saved.id) c.branchName = saved.name; });
     } else {
       this.recordSnapshot('Create Branch');
@@ -5787,6 +5811,7 @@ class Store {
         tablePairs: Number(branchData.tablePairs) || 6,
         schedule: branchData.schedule || 'Sat & Sun (8:30 AM – 12:30 PM)',
         monthlyTarget: Number(branchData.monthlyTarget) || 150000,
+        defaultStudentFeeLkr: Math.max(0, Number(branchData.defaultStudentFeeLkr ?? 4500) || 0),
         defaultMonthlyTargetHours: Number(branchData.defaultMonthlyTargetHours) || 0,
         defaultHoursPerDay: Number(branchData.defaultHoursPerDay) || 2,
         attendanceCalcMode: branchData.attendanceCalcMode || 'hours',
