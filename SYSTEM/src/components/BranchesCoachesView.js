@@ -2623,17 +2623,23 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       .filter(s => s && s.id && !studentBelongsToBranch(s, br))
       .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
     const getCandJoinDate = (s) => String(s.enrolledDate || s.createdAt || '').slice(0, 10);
-    const branchFilterCounts = new Map();
+    const branchIdCounts = new Map();
     const joinDateCounts = new Map();
+    let unassignedCount = 0;
     existingCandidates.forEach(s => {
-      const bLbl = String(s.branchName || 'Unassigned').trim() || 'Unassigned';
-      branchFilterCounts.set(bLbl, (branchFilterCounts.get(bLbl) || 0) + 1);
+      const bIds = getStudentBranchIds(s);
+      if (bIds.length === 0) unassignedCount++;
+      else bIds.forEach(bid => branchIdCounts.set(bid, (branchIdCounts.get(bid) || 0) + 1));
       const jd = getCandJoinDate(s);
       if (/^\d{4}-\d{2}-\d{2}$/.test(jd)) {
         joinDateCounts.set(jd, (joinDateCounts.get(jd) || 0) + 1);
       }
     });
-    const branchFilterOptions = Array.from(branchFilterCounts.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+    const branchFilterOptions = branches
+      .filter(b => b && String(b.id) !== brIdStr)
+      .map(b => [String(b.id), String(b.name || 'Branch'), branchIdCounts.get(String(b.id)) || 0])
+      .sort((a, b) => (b[2] - a[2]) || a[1].localeCompare(b[1]));
+    if (unassignedCount > 0) branchFilterOptions.push(['__UNASSIGNED__', 'Unassigned', unassignedCount]);
     const joinDateOptions = Array.from(joinDateCounts.entries()).sort((a, b) => b[0].localeCompare(a[0]));
     const initialTab = opts.initialTab === 'existing' ? 'existing' : 'create';
     const modal = document.createElement('div');
@@ -2671,7 +2677,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
             <select id="br-ex-stu-branch-filter" class="ds-select" aria-label="Filter previous students by branch" style="height:34px;font-size:12px;">
               <option value="ALL">All Branches (${existingCandidates.length})</option>
-              ${branchFilterOptions.map(([bLbl, cnt]) => `<option value="${escapeHtml(bLbl)}">${escapeHtml(bLbl)} (${cnt})</option>`).join('')}
+              ${branchFilterOptions.map(([bId, bLbl, cnt]) => `<option value="${escapeHtml(bId)}">${escapeHtml(bLbl)} (${cnt})</option>`).join('')}
             </select>
             <select id="br-ex-stu-date-filter" class="ds-select ds-num" aria-label="Filter previous students by joined date" style="height:34px;font-size:12px;">
               <option value="ALL">All Joined Dates</option>
@@ -2686,9 +2692,11 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             <div id="br-ex-stu-list" style="display:flex;flex-direction:column;gap:6px;max-height:290px;overflow-y:auto;">
               ${existingCandidates.map(s => {
                 const bLbl = String(s.branchName || 'Unassigned').trim() || 'Unassigned';
+                const bIds = getStudentBranchIds(s);
+                const bIdsToken = bIds.length > 0 ? bIds.join('|') : '__UNASSIGNED__';
                 const jd = getCandJoinDate(s);
                 return `
-                  <label class="br-ex-stu-row" data-branch="${escapeHtml(bLbl)}" data-joined="${escapeHtml(jd)}" data-search="${escapeHtml(`${s.name || ''} ${s.studentNo || ''} ${s.phone || ''} ${s.parentPhone || ''} ${bLbl} ${jd}`.toLowerCase())}" style="display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:12px;border:1px solid var(--ds-border);background:var(--ds-surface-2);cursor:pointer;">
+                  <label class="br-ex-stu-row" data-branch="${escapeHtml(bLbl)}" data-branch-ids="${escapeHtml(bIdsToken)}" data-joined="${escapeHtml(jd)}" data-search="${escapeHtml(`${s.name || ''} ${s.studentNo || ''} ${s.phone || ''} ${s.parentPhone || ''} ${bLbl} ${jd}`.toLowerCase())}" style="display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:12px;border:1px solid var(--ds-border);background:var(--ds-surface-2);cursor:pointer;">
                     <input type="checkbox" class="br-ex-stu-chk" value="${escapeHtml(s.id)}" style="width:16px;height:16px;flex-shrink:0;" />
                     <div style="min-width:0;flex:1;">
                       <div style="font-size:13px;font-weight:800;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.name || 'Student')}</div>
@@ -2821,7 +2829,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       let shown = 0;
       modal.querySelectorAll('.br-ex-stu-row').forEach(row => {
         const matchQ = !q || (row.dataset.search || '').includes(q);
-        const matchBr = brFilt === 'ALL' || (row.dataset.branch || '') === brFilt;
+        const rowBrIds = (row.dataset.branchIds || '').split('|');
+        const matchBr = brFilt === 'ALL' || rowBrIds.includes(brFilt);
         const matchDt = dtFilt === 'ALL' || (row.dataset.joined || '') === dtFilt;
         const show = matchQ && matchBr && matchDt;
         row.style.display = show ? 'flex' : 'none';
