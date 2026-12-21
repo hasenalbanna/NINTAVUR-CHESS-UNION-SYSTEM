@@ -13,6 +13,7 @@ import {
 } from '../utils/academyMetrics.js';
 import { openPortalEditProfileModal, openNameChangeRequestModal, getPortalHeroGradient } from '../utils/profileSelfService.js';
 import { computeStudentNcuRating, openNcuRatingModal } from '../utils/ncuRatingEngine.js';
+import { mountStudentSkillAnalytics, renderStudentSkillFooterBarHtml } from './StudentSkillAnalytics.js';
 import {
   PORTAL_ANALYTICS_STYLES,
   formatPureDate,
@@ -709,6 +710,9 @@ export function renderStudentPortalView(container, store, opts = {}) {
               <button type="button" class="ncu-pill-tab ${activeStudentPortalTab === 'tournaments' ? 'is-active' : ''}" data-sp-tab="tournaments">
                 ${Icon('trophy', { size: 14 })}<span>NCU Rating &amp; Tournaments (${ncuRatingData.tournamentsCount})</span>
               </button>
+              <button type="button" class="ncu-pill-tab ${activeStudentPortalTab === 'skills' ? 'is-active' : ''}" data-sp-tab="skills">
+                ${Icon('bar-chart-2', { size: 14 })}<span>Skills &amp; Level</span>
+              </button>
             </div>
           </div>
 
@@ -926,6 +930,12 @@ export function renderStudentPortalView(container, store, opts = {}) {
               `}
             </section>
           ` : ''}
+
+          ${activeStudentPortalTab === 'skills' ? `
+            <div id="sp-skills-host"></div>
+          ` : ''}
+
+          ${activeStudentPortalTab !== 'skills' ? renderStudentSkillFooterBarHtml(student) : ''}
         </div>
       `;
       tabsSlot.querySelector('#sp-open-rating-guide-btn')?.addEventListener('click', () => openNcuRatingModal(student, store));
@@ -935,6 +945,16 @@ export function renderStudentPortalView(container, store, opts = {}) {
           renderStudentPortalView(container, store, { immediate: true });
         });
       });
+      tabsSlot.querySelectorAll('.ncu-jump-skills-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeStudentPortalTab = 'skills';
+          renderStudentPortalView(container, store, { immediate: true });
+        });
+      });
+      const spSkillsHost = tabsSlot.querySelector('#sp-skills-host');
+      if (spSkillsHost) {
+        mountStudentSkillAnalytics(spSkillsHost, store, student, { forceReadOnly: true });
+      }
       tabsSlot.querySelector('#sp-tab-edit-btn')?.addEventListener('click', openStuEdit);
     }
   };

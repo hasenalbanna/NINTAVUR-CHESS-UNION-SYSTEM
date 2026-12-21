@@ -6,6 +6,7 @@ import { showToast, escapeHtml, formatCurrency, formatDate } from '../utils/help
 import { openInvoiceModal } from './InvoiceModal.js';
 import { openStudentExcelImportModal } from './StudentExcelImportModal.js';
 import { openMergeStudentsModal } from './MergeStudentsModal.js';
+import { mountStudentSkillAnalytics, renderStudentSkillFooterBarHtml } from './StudentSkillAnalytics.js';
 import { cloudflareFetchFidePlayer, isCloudflareConfigured } from '../store/cloudflareService.js';
 import { renderAdminNameRequestsBannerHtml, bindAdminNameRequestsHandlers, openProfilePhotoCropModal } from '../utils/profileSelfService.js';
 import { computeStudentNcuRating, openNcuRatingModal } from '../utils/ncuRatingEngine.js';
@@ -839,6 +840,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
               { id: 'overview', label: 'Overview', icon: 'layout-dashboard', count: 0 },
               ...(!isStudentReadOnlyMode ? [{ id: 'fees', label: 'Fees & Payments', icon: 'wallet', count: feeLedgerCount }] : []),
               { id: 'attendance', label: 'Attendance', icon: 'calendar-check', count: realTotalClasses },
+              { id: 'skills', label: 'Skills & Level', icon: 'bar-chart-2', count: 0 },
               { id: 'tournaments', label: 'Tournaments', icon: 'trophy', count: tournamentsPlayed.length },
               ...(!isStudentReadOnlyMode ? [
                 { id: 'contacts', label: 'Parents & Contacts', icon: 'phone', count: 0 },
@@ -1235,6 +1237,10 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
           </div>
         ` : ''}
 
+        ${activeProfileTab === 'skills' ? `
+          <div id="stu-prof-skills-host"></div>
+        ` : ''}
+
         ${activeProfileTab === 'notes' ? `
           <div class="sp-card">
             <div class="sp-card-header">
@@ -1249,6 +1255,8 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
             </div>
           </div>
         ` : ''}
+
+        ${activeProfileTab !== 'skills' ? renderStudentSkillFooterBarHtml(activeStudent) : ''}
 
         <!-- Mobile Sticky Bottom Action Bar -->
         ${!isStudentReadOnlyMode ? `
@@ -1330,6 +1338,18 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
         renderCustomersView(container, store, switchTab);
       });
     });
+    container.querySelectorAll('.ncu-jump-skills-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeProfileTab = 'skills';
+        renderCustomersView(container, store, switchTab);
+      });
+    });
+    const skillsHost = container.querySelector('#stu-prof-skills-host');
+    if (skillsHost) {
+      mountStudentSkillAnalytics(skillsHost, store, activeStudent, {
+        forceReadOnly: false
+      });
+    }
     container.querySelector('#stu-prof-edit')?.addEventListener('click', () => {
       if (!canManageStudents) return;
       const openDrawer = () => {

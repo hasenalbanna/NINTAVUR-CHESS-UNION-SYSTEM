@@ -13,6 +13,7 @@ import { analyzeAndRankCoaches, coachMatchesRecord, renderStarRatingHtml } from 
 import { renderInternationalFlagsBadgeHtml, renderChessCreatorBadgeHtml } from '../utils/internationalFlags.js';
 import { computeCoachWalletLedger, getCoachDailyRateForBranch } from '../utils/coachPayrollEngine.js';
 import { openChangePasswordModal } from './ChangePasswordModal.js';
+import { openStudentSkillsModal } from './StudentSkillAnalytics.js';
 import {
   PORTAL_ANALYTICS_STYLES,
   formatPureDate,
@@ -860,7 +861,10 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
           `}
         </div>
 
-        <div style="display:flex;justify-content:flex-end;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="cp-stu-skills-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="font-weight:700;">
+            ${Icon('bar-chart-2', { size: 14 })}<span>Skills &amp; Level Syllabus</span>
+          </button>
           <button type="button" id="cp-stu-att-done" class="ds-btn ds-btn-secondary ds-btn-sm">Close</button>
         </div>
       </div>
@@ -875,6 +879,10 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
     backdrop.addEventListener('click', (ev) => { if (ev.target === backdrop) close(); });
     backdrop.querySelector('#cp-stu-att-close')?.addEventListener('click', close);
     backdrop.querySelector('#cp-stu-att-done')?.addEventListener('click', close);
+    backdrop.querySelector('#cp-stu-skills-btn')?.addEventListener('click', () => {
+      close();
+      openStudentSkillsModal(store, st.id);
+    });
   };
 
   const hydrateBentoAndTiles = () => {

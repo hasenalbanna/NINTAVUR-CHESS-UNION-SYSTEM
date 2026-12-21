@@ -5374,6 +5374,48 @@ class Store {
     return merged;
   }
 
+  /**
+   * Update a student's chess curriculum skill checklist, level, or coach note.
+   * STRICT ROLE GUARD: Students, Viewers & Guests cannot modify their own skills.
+   */
+  updateStudentCurriculum(studentId, patch = {}) {
+    if (!this.currentUser) return null;
+    if (this.isViewer?.() || this.isStudent?.() || this.isGuest?.()) return null;
+    const role = String(this.currentUser.role || '').toLowerCase().trim();
+    const allowed = Boolean(
+      this.isCoach?.() ||
+      this.isBranchAdmin?.() ||
+      this.isSuperAdmin?.(this.currentUser.email) ||
+      ['admin', 'super_admin', 'master_owner', 'primary_owner', 'root', 'coach', 'branch_admin', 'staff'].includes(role)
+    );
+    if (!allowed) return null;
+
+    const idx = (this.customers || []).findIndex(c => c && String(c.id) === String(studentId));
+    if (idx < 0) return null;
+    const nowIso = new Date().toISOString();
+    const actorName = this.currentUser.name || this.currentUser.email || 'NCU Coach';
+    const prev = this.customers[idx];
+    const updated = {
+      ...prev,
+      skillChecklist: patch.skillChecklist && typeof patch.skillChecklist === 'object'
+        ? patch.skillChecklist
+        : (prev.skillChecklist || {}),
+      ...(patch.curriculumLevel !== undefined ? { curriculumLevel: String(patch.curriculumLevel || '') } : {}),
+      ...(patch.curriculumNote !== undefined ? { curriculumNote: String(patch.curriculumNote || '') } : {}),
+      curriculumUpdatedBy: actorName,
+      curriculumUpdatedAt: nowIso,
+      updatedAt: nowIso
+    };
+    this.customers[idx] = updated;
+    this._markOwnTimestamp?.(nowIso);
+    this.persist(true, `Skill Curriculum ${updated.name}`, true);
+    this._pushCriticalD1Batch?.({
+      upserts: [{ collection: 'customers', id: String(updated.id), data: updated, updatedAt: nowIso }]
+    });
+    this.notify();
+    return updated;
+  }
+
   ensureStudentMonthlyFeeHistory() {
     try {
       if (!Array.isArray(this.customers) || this.customers.length === 0) return;
