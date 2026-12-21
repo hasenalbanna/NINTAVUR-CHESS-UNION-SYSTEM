@@ -102,12 +102,13 @@ function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoach
     .sort((a, b) => `${a.date || ''} ${a.startTime || ''}`.localeCompare(`${b.date || ''} ${b.startTime || ''}`));
 
   const logBySchedId = new Map();
-  const logByDateBranchKey = new Map();
+  const unscheduledLogByDateBranchKey = new Map();
   myLogs.forEach(l => {
-    if (l.scheduleId && !logBySchedId.has(String(l.scheduleId))) logBySchedId.set(String(l.scheduleId), l);
-    if (l.date) {
+    if (l.scheduleId) {
+      if (!logBySchedId.has(String(l.scheduleId))) logBySchedId.set(String(l.scheduleId), l);
+    } else if (l.date) {
       const k = `${String(l.date).slice(0, 10)}__${String(l.branchId || '')}`;
-      if (!logByDateBranchKey.has(k)) logByDateBranchKey.set(k, l);
+      if (!unscheduledLogByDateBranchKey.has(k)) unscheduledLogByDateBranchKey.set(k, l);
     }
   });
 
@@ -116,7 +117,7 @@ function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoach
 
   mySchedules.forEach(cs => {
     if (!cs.date) return;
-    const matchedLog = (cs.id && logBySchedId.get(String(cs.id))) || logByDateBranchKey.get(`${cs.date}__${cs.branchId || ''}`) || null;
+    const matchedLog = (cs.id && logBySchedId.get(String(cs.id))) || unscheduledLogByDateBranchKey.get(`${cs.date}__${cs.branchId || ''}`) || null;
     if (cs.date > todayIso && !matchedLog) return;
     const k = `${cs.date}__${cs.branchId || ''}__${cs.id || cs.startTime || ''}`;
     if (seenKey.has(k)) return;
@@ -147,7 +148,7 @@ function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoach
     const dClean = String(sess.date).slice(0, 10);
     if (sess.scheduleId && rows.some(b => String(b.scheduleId) === String(sess.scheduleId))) return;
     if (rows.some(b => b.date === dClean && String(b.branchId || '') === String(sess.branchId || '') && (!sess.isSpecialClass && !b.isSpecialClass))) return;
-    const matchedLog = (sess.scheduleId && logBySchedId.get(String(sess.scheduleId))) || logByDateBranchKey.get(`${dClean}__${sess.branchId || ''}`) || null;
+    const matchedLog = (sess.scheduleId && logBySchedId.get(String(sess.scheduleId))) || unscheduledLogByDateBranchKey.get(`${dClean}__${sess.branchId || ''}`) || null;
     const timeFrom = matchedLog?.timeFrom || '09:00';
     const timeTo = matchedLog?.timeTo || '11:00';
     const status = matchedLog ? (matchedLog.status || 'Present') : 'Not Marked';

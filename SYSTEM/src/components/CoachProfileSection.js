@@ -968,7 +968,7 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
           No coaches assigned to this branch yet. Edit this branch to assign coaches.
         </div>
       ` : `
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px;width:100%;">
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:10px;width:100%;">
           ${coachRows.map(({ coach: c, matchedLog, isMarked, status }) => {
             const isPres = isMarked && status === 'Present';
             const isHalf = isMarked && status === 'Half Day';
@@ -976,45 +976,47 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
             const isAbs = isMarked && status === 'Absent';
             const isLockedBranchAdmin = lockedCoachIds.has(String(c.id || '')) || (c.email && lockedCoachEmails.has(String(c.email).toLowerCase().trim()));
             return `
-              <div class="br-coa-att-row" data-coach-id="${escapeHtml(c.id)}" style="padding:10px 12px;border-radius:12px;border:1px solid ${isPres ? 'rgba(16,185,129,0.45)' : isHalf ? 'rgba(245,158,11,0.48)' : isUnpaid ? 'rgba(109,40,217,0.44)' : isAbs ? 'rgba(239,68,68,0.42)' : 'var(--ds-border)'};background:${isPres ? 'rgba(16,185,129,0.06)' : isHalf ? 'rgba(245,158,11,0.07)' : isUnpaid ? 'rgba(109,40,217,0.06)' : isAbs ? 'rgba(239,68,68,0.05)' : 'var(--ds-surface-2)'};display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;">
-                <div style="display:flex;align-items:center;gap:9px;min-width:0;flex:1;">
-                  <div style="width:36px;height:36px;border-radius:10px;overflow:hidden;border:1.5px solid rgba(181,148,91,0.6);background:#111722;display:flex;align-items:center;justify-content:center;color:#e2c179;font-weight:900;font-size:12px;flex-shrink:0;">
-                    ${c.photoUrl ? `<img src="${escapeHtml(c.photoUrl)}" alt="${escapeHtml(c.name)}" style="width:100%;height:100%;object-fit:cover;" />` : escapeHtml(getCoachInitials(c.name))}
-                  </div>
-                  <div style="min-width:0;flex:1;">
-                    <div style="font-size:13px;font-weight:800;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.name)}</div>
-                    <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:2px;">
-                      <span style="font-size:10px;font-weight:800;padding:1px 7px;border-radius:999px;background:${isPres ? 'rgba(16,185,129,0.16)' : isHalf ? 'rgba(245,158,11,0.18)' : isUnpaid ? 'rgba(109,40,217,0.15)' : isAbs ? 'rgba(239,68,68,0.16)' : 'var(--ds-surface)'};color:${isPres ? '#059669' : isHalf ? '#d97706' : isUnpaid ? '#6d28d9' : isAbs ? '#dc2626' : 'var(--ds-text-muted)'};border:1px solid ${isPres ? 'rgba(16,185,129,0.4)' : isHalf ? 'rgba(245,158,11,0.45)' : isUnpaid ? 'rgba(109,40,217,0.42)' : isAbs ? 'rgba(239,68,68,0.4)' : 'var(--ds-border)'};">
-                        ${isPres ? 'Present' : isHalf ? 'Half Day (÷2)' : isUnpaid ? 'Unpaid · Rs. 0' : isAbs ? 'Absent' : 'Not Marked'}
-                      </span>
-                      <span class="ds-caption" style="font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.post || 'Coach')}</span>
+              <div class="br-coa-att-row" data-coach-id="${escapeHtml(c.id)}" style="padding:11px 13px;border-radius:14px;border:1px solid ${isPres ? 'rgba(16,185,129,0.45)' : isHalf ? 'rgba(245,158,11,0.48)' : isUnpaid ? 'rgba(109,40,217,0.44)' : isAbs ? 'rgba(239,68,68,0.42)' : 'var(--ds-border)'};background:${isPres ? 'rgba(16,185,129,0.06)' : isHalf ? 'rgba(245,158,11,0.07)' : isUnpaid ? 'rgba(109,40,217,0.06)' : isAbs ? 'rgba(239,68,68,0.05)' : 'var(--ds-surface-2)'};display:flex;flex-direction:column;gap:9px;min-width:0;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:9px;min-width:0;">
+                  <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+                    <div style="width:40px;height:40px;border-radius:11px;overflow:hidden;border:1.5px solid rgba(181,148,91,0.6);background:#111722;display:flex;align-items:center;justify-content:center;color:#e2c179;font-weight:900;font-size:13px;flex-shrink:0;">
+                      ${c.photoUrl ? `<img src="${escapeHtml(c.photoUrl)}" alt="${escapeHtml(c.name)}" style="width:100%;height:100%;object-fit:cover;" />` : escapeHtml(getCoachInitials(c.name))}
+                    </div>
+                    <div style="min-width:0;flex:1;">
+                      <div style="font-size:13.5px;font-weight:800;color:var(--ds-text);line-height:1.25;word-break:break-word;" title="${escapeHtml(c.name)}">${escapeHtml(c.name)}</div>
+                      <div class="ds-caption" style="font-size:11px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.post || 'Coach')}</div>
                     </div>
                   </div>
-                </div>
-                <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
-                  ${isLockedBranchAdmin ? `
-                    <span title="Only a Super Admin can mark a Branch Admin's attendance" style="display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:8px;font-size:10.5px;font-weight:700;background:rgba(100,116,139,0.12);border:1px solid var(--ds-border);color:var(--ds-text-muted);white-space:nowrap;">
-                      ${Icon('lock', { size: 11 })}<span>Super Admin Only</span>
-                    </span>
-                  ` : `
-                    <button type="button" class="br-coa-act-btn" data-coach-id="${escapeHtml(c.id)}" data-status="Present" data-log-id="${escapeHtml(matchedLog?.id || '')}" title="Mark Present (Full Day Salary)" aria-label="Mark ${escapeHtml(c.name)} Present" style="width:30px;height:30px;border-radius:9999px;font-size:11.5px;font-weight:800;cursor:pointer;border:1px solid ${isPres ? 'var(--success,#137a48)' : 'var(--border,#d0d2d7)'};background:${isPres ? 'var(--success,#137a48)' : 'var(--surface-raised,#f2f3f5)'};color:${isPres ? '#ffffff' : 'var(--text-primary,#0e0e10)'};transition:all 0.14s ease;">
-                      P
-                    </button>
-                    <button type="button" class="br-coa-act-btn" data-coach-id="${escapeHtml(c.id)}" data-status="Half Day" data-log-id="${escapeHtml(matchedLog?.id || '')}" title="Mark Half Day (50% Daily Salary ÷ 2)" aria-label="Mark ${escapeHtml(c.name)} Half Day" style="width:30px;height:30px;border-radius:9999px;font-size:11.5px;font-weight:800;cursor:pointer;border:1px solid ${isHalf ? 'var(--warning,#8a5a00)' : 'var(--border,#d0d2d7)'};background:${isHalf ? 'var(--warning,#8a5a00)' : 'var(--surface-raised,#f2f3f5)'};color:${isHalf ? '#ffffff' : 'var(--text-primary,#0e0e10)'};transition:all 0.14s ease;">
-                      H
-                    </button>
-                    <button type="button" class="br-coa-act-btn" data-coach-id="${escapeHtml(c.id)}" data-status="Present (Unpaid)" data-log-id="${escapeHtml(matchedLog?.id || '')}" title="Mark Present (Unpaid — Attended class, Rs. 0 Salary)" aria-label="Mark ${escapeHtml(c.name)} Present (Unpaid)" style="width:30px;height:30px;border-radius:9999px;font-size:11.5px;font-weight:800;cursor:pointer;border:1px solid ${isUnpaid ? '#6d28d9' : 'var(--border,#d0d2d7)'};background:${isUnpaid ? '#6d28d9' : 'var(--surface-raised,#f2f3f5)'};color:${isUnpaid ? '#ffffff' : 'var(--text-primary,#0e0e10)'};transition:all 0.14s ease;">
-                      U
-                    </button>
-                    <button type="button" class="br-coa-act-btn" data-coach-id="${escapeHtml(c.id)}" data-status="Absent" data-log-id="${escapeHtml(matchedLog?.id || '')}" title="Mark Absent" aria-label="Mark ${escapeHtml(c.name)} Absent" style="width:30px;height:30px;border-radius:9999px;font-size:11.5px;font-weight:800;cursor:pointer;border:1px solid ${isAbs ? 'var(--danger,#c02b22)' : 'var(--border,#d0d2d7)'};background:${isAbs ? 'var(--danger,#c02b22)' : 'var(--surface-raised,#f2f3f5)'};color:${isAbs ? '#ffffff' : 'var(--text-primary,#0e0e10)'};transition:all 0.14s ease;">
-                      A
-                    </button>
-                  `}
                   ${canOpenProfile ? `
-                    <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm br-coa-open-profile-btn" data-coach-id="${escapeHtml(c.id)}" title="Open Coach Profile" aria-label="Open ${escapeHtml(c.name)} Profile" style="width:30px;height:30px;padding:0;justify-content:center;">
-                      ${Icon('user', { size: 13 })}
+                    <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm br-coa-open-profile-btn" data-coach-id="${escapeHtml(c.id)}" title="Open Coach Profile" aria-label="Open ${escapeHtml(c.name)} Profile" style="width:32px;height:32px;padding:0;justify-content:center;flex-shrink:0;">
+                      ${Icon('user', { size: 14 })}
                     </button>
                   ` : ''}
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:8px;border-top:1px solid var(--ds-border);flex-wrap:wrap;">
+                  <span style="font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;white-space:nowrap;background:${isPres ? 'rgba(16,185,129,0.16)' : isHalf ? 'rgba(245,158,11,0.18)' : isUnpaid ? 'rgba(109,40,217,0.15)' : isAbs ? 'rgba(239,68,68,0.16)' : 'var(--ds-surface)'};color:${isPres ? '#059669' : isHalf ? '#d97706' : isUnpaid ? '#6d28d9' : isAbs ? '#dc2626' : 'var(--ds-text-muted)'};border:1px solid ${isPres ? 'rgba(16,185,129,0.4)' : isHalf ? 'rgba(245,158,11,0.45)' : isUnpaid ? 'rgba(109,40,217,0.42)' : isAbs ? 'rgba(239,68,68,0.4)' : 'var(--ds-border)'};">
+                    ${isPres ? 'Present' : isHalf ? 'Half Day (÷2)' : isUnpaid ? 'Unpaid · Rs. 0' : isAbs ? 'Absent' : 'Not Marked'}
+                  </span>
+                  <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+                    ${isLockedBranchAdmin ? `
+                      <span title="Only a Super Admin can mark a Branch Admin's attendance" style="display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:8px;font-size:10.5px;font-weight:700;background:rgba(100,116,139,0.12);border:1px solid var(--ds-border);color:var(--ds-text-muted);white-space:nowrap;">
+                        ${Icon('lock', { size: 11 })}<span>Super Admin Only</span>
+                      </span>
+                    ` : `
+                      <button type="button" class="br-coa-act-btn" data-coach-id="${escapeHtml(c.id)}" data-status="Present" data-log-id="${escapeHtml(matchedLog?.id || '')}" title="Mark Present (Full Day Salary)" aria-label="Mark ${escapeHtml(c.name)} Present" style="width:32px;height:32px;border-radius:9999px;font-size:12px;font-weight:800;cursor:pointer;border:1px solid ${isPres ? 'var(--success,#137a48)' : 'var(--border,#d0d2d7)'};background:${isPres ? 'var(--success,#137a48)' : 'var(--surface-raised,#f2f3f5)'};color:${isPres ? '#ffffff' : 'var(--text-primary,#0e0e10)'};transition:all 0.14s ease;">
+                        P
+                      </button>
+                      <button type="button" class="br-coa-act-btn" data-coach-id="${escapeHtml(c.id)}" data-status="Half Day" data-log-id="${escapeHtml(matchedLog?.id || '')}" title="Mark Half Day (50% Daily Salary ÷ 2)" aria-label="Mark ${escapeHtml(c.name)} Half Day" style="width:32px;height:32px;border-radius:9999px;font-size:12px;font-weight:800;cursor:pointer;border:1px solid ${isHalf ? 'var(--warning,#8a5a00)' : 'var(--border,#d0d2d7)'};background:${isHalf ? 'var(--warning,#8a5a00)' : 'var(--surface-raised,#f2f3f5)'};color:${isHalf ? '#ffffff' : 'var(--text-primary,#0e0e10)'};transition:all 0.14s ease;">
+                        H
+                      </button>
+                      <button type="button" class="br-coa-act-btn" data-coach-id="${escapeHtml(c.id)}" data-status="Present (Unpaid)" data-log-id="${escapeHtml(matchedLog?.id || '')}" title="Mark Present (Unpaid — Attended class, Rs. 0 Salary)" aria-label="Mark ${escapeHtml(c.name)} Present (Unpaid)" style="width:32px;height:32px;border-radius:9999px;font-size:12px;font-weight:800;cursor:pointer;border:1px solid ${isUnpaid ? '#6d28d9' : 'var(--border,#d0d2d7)'};background:${isUnpaid ? '#6d28d9' : 'var(--surface-raised,#f2f3f5)'};color:${isUnpaid ? '#ffffff' : 'var(--text-primary,#0e0e10)'};transition:all 0.14s ease;">
+                        U
+                      </button>
+                      <button type="button" class="br-coa-act-btn" data-coach-id="${escapeHtml(c.id)}" data-status="Absent" data-log-id="${escapeHtml(matchedLog?.id || '')}" title="Mark Absent" aria-label="Mark ${escapeHtml(c.name)} Absent" style="width:32px;height:32px;border-radius:9999px;font-size:12px;font-weight:800;cursor:pointer;border:1px solid ${isAbs ? 'var(--danger,#c02b22)' : 'var(--border,#d0d2d7)'};background:${isAbs ? 'var(--danger,#c02b22)' : 'var(--surface-raised,#f2f3f5)'};color:${isAbs ? '#ffffff' : 'var(--text-primary,#0e0e10)'};transition:all 0.14s ease;">
+                        A
+                      </button>
+                    `}
+                  </div>
                 </div>
               </div>
             `;
