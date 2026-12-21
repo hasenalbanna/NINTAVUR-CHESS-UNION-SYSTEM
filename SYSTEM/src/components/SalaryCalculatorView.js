@@ -182,6 +182,7 @@ export function renderSalaryCalculatorView(container, store) {
             <option value="ALL" ${earningsCategoryFilter === 'ALL' ? 'selected' : ''}>All Earnings</option>
             <option value="Class Attendance" ${earningsCategoryFilter === 'Class Attendance' ? 'selected' : ''}>Class Attendance (Full Day)</option>
             <option value="Half Day (50%)" ${earningsCategoryFilter === 'Half Day (50%)' ? 'selected' : ''}>Half Day (50%)</option>
+            <option value="Present (Unpaid)" ${earningsCategoryFilter === 'Present (Unpaid)' ? 'selected' : ''}>Present (Unpaid · Rs. 0)</option>
             <option value="Extra Money (+)" ${earningsCategoryFilter === 'Extra Money (+)' ? 'selected' : ''}>Extra Money (+)</option>
             <option value="Salary Deduction (-)" ${earningsCategoryFilter === 'Salary Deduction (-)' ? 'selected' : ''}>Salary Deduction (−)</option>
             <option value="Take Back Extra (-)" ${earningsCategoryFilter === 'Take Back Extra (-)' ? 'selected' : ''}>Take Back Extra (−)</option>

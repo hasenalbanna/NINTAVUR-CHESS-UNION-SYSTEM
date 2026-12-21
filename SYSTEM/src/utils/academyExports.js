@@ -317,11 +317,11 @@ export async function exportBranchMonthlyCoachAttendance(branch, allCoaches = []
     let hours = 0;
     let earned = 0;
     logs.forEach(l => {
-      if (l.status === 'Present') present += 1;
+      if (l.status === 'Present' || l.status === 'Present (Unpaid)') present += 1;
       else if (l.status === 'Half Day') halfDay += 1;
       else if (l.status === 'Absent') absent += 1;
-      hours += Number(l.hours) || (l.status === 'Half Day' ? 1 : l.status === 'Present' ? 2 : 0);
-      earned += Number(l.earnedAmountLkr) || 0;
+      hours += Number(l.hours) || (l.status === 'Half Day' ? 1 : (l.status === 'Present' || l.status === 'Present (Unpaid)') ? 2 : 0);
+      earned += l.status === 'Present (Unpaid)' ? 0 : (Number(l.earnedAmountLkr) || 0);
     });
     const equivDays = Math.round((present + halfDay * 0.5) * 10) / 10;
     const totalMarked = present + halfDay + absent;
@@ -447,14 +447,14 @@ export async function exportBranchMonthlyCoachAttendance(branch, allCoaches = []
         <tbody>
           ${branchMonthLogs.map(l => {
             const st = l.status || 'Present';
-            const stColor = st === 'Present' ? '#059669' : st === 'Half Day' ? '#d97706' : '#dc2626';
+            const stColor = st === 'Present' ? '#059669' : st === 'Half Day' ? '#d97706' : st === 'Present (Unpaid)' ? '#6d28d9' : '#dc2626';
             return `
               <tr>
                 <td style="white-space:nowrap;font-weight:700;">${escapeHtml(String(l.date || '').slice(0, 10))}</td>
                 <td style="font-weight:600;">${escapeHtml(l.coachName || 'Coach')}</td>
                 <td style="white-space:nowrap;">${escapeHtml(l.timeFrom || '—')}${l.timeTo ? ` – ${escapeHtml(l.timeTo)}` : ''}</td>
                 <td>${escapeHtml(l.teaches || l.topic || 'Chess Coaching')}</td>
-                <td style="text-align:center;">${Number(l.hours) || (st === 'Half Day' ? 1 : st === 'Present' ? 2 : 0)}h</td>
+                <td style="text-align:center;">${Number(l.hours) || (st === 'Half Day' ? 1 : (st === 'Present' || st === 'Present (Unpaid)') ? 2 : 0)}h</td>
                 <td style="text-align:right;font-weight:800;color:${stColor};">${escapeHtml(st)}</td>
               </tr>
             `;
@@ -508,10 +508,10 @@ export async function exportCoachFullReportPdf(coach, store) {
     if (!ym) return;
     if (!byMonth.has(ym)) byMonth.set(ym, { present: 0, half: 0, absent: 0, hours: 0 });
     const m = byMonth.get(ym);
-    if (l.status === 'Present') m.present += 1;
+    if (l.status === 'Present' || l.status === 'Present (Unpaid)') m.present += 1;
     else if (l.status === 'Half Day') m.half += 1;
     else m.absent += 1;
-    m.hours += Number(l.hours) || (l.status === 'Half Day' ? 1 : l.status === 'Present' ? 2 : 0);
+    m.hours += Number(l.hours) || (l.status === 'Half Day' ? 1 : (l.status === 'Present' || l.status === 'Present (Unpaid)') ? 2 : 0);
   });
   const monthEntries = Array.from(byMonth.entries()).sort((a, b) => b[0].localeCompare(a[0]));
 
@@ -602,7 +602,7 @@ export async function exportCoachFullReportPdf(coach, store) {
         <tbody>
           ${myLogs.slice(0, 60).map(l => {
             const st = l.status || 'Present';
-            const stCol = st === 'Present' ? '#059669' : st === 'Half Day' ? '#d97706' : '#dc2626';
+            const stCol = st === 'Present' ? '#059669' : st === 'Half Day' ? '#d97706' : st === 'Present (Unpaid)' ? '#6d28d9' : '#dc2626';
             return `<tr><td style="white-space:nowrap;font-weight:700;">${escapeHtml(String(l.date || '').slice(0, 10))}</td><td>${escapeHtml(l.branchName || branchLabel)}</td><td style="white-space:nowrap;">${escapeHtml(l.timeFrom || '—')}${l.timeTo ? `–${escapeHtml(l.timeTo)}` : ''}</td><td>${escapeHtml(l.teaches || l.topic || coach.specialization || 'Chess Coaching')}</td><td style="text-align:right;font-weight:800;color:${stCol};">${escapeHtml(st)}</td></tr>`;
           }).join('')}
         </tbody>

@@ -170,16 +170,16 @@ function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoach
   myLogs.forEach(l => {
     const dClean = String(l.date || '').slice(0, 10);
     if (!dClean) return;
-    const isAlreadyMarkedRow = (b) => b.status === 'Present' || b.status === 'Half Day' || b.status === 'Absent';
+    const isAlreadyMarkedRow = (b) => b.status === 'Present' || b.status === 'Half Day' || b.status === 'Present (Unpaid)' || b.status === 'Absent';
     if (l.scheduleId && rows.some(b => String(b.scheduleId) === String(l.scheduleId) && b.date === dClean && isAlreadyMarkedRow(b))) return;
     if (rows.some(b => b.date === dClean && String(b.branchId || '') === String(l.branchId || '') && isAlreadyMarkedRow(b))) return;
-    // Upgrade any matching 'Not Marked' placeholder row instead of hiding the Present/Half Day/Absent log
+    // Upgrade any matching 'Not Marked' placeholder row instead of hiding the Present/Half Day/Unpaid/Absent log
     const unmarkedIdx = rows.findIndex(b =>
       !isAlreadyMarkedRow(b) &&
       ((l.scheduleId && String(b.scheduleId) === String(l.scheduleId) && b.date === dClean) || (b.date === dClean && (!l.branchId || !b.branchId || String(b.branchId) === String(l.branchId))))
     );
     const status = l.status || 'Present';
-    const hrs = (status === 'Present' || status === 'Half Day')
+    const hrs = (status === 'Present' || status === 'Half Day' || status === 'Present (Unpaid)')
       ? (Number(l.hours) > 0 ? Number(l.hours) : (status === 'Half Day' ? Math.round(((computeDurationHours(l.timeFrom, l.timeTo) || 2) / 2) * 10) / 10 : (computeDurationHours(l.timeFrom, l.timeTo) || 2)))
       : 0;
     if (unmarkedIdx >= 0) {
@@ -291,7 +291,7 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
     : branchClassDays.filter(c => c.ym === selectedCoachMonthFilter);
 
   const branchTotalClasses = filteredClassDays.length;
-  const coachAttendedCount = filteredClassDays.reduce((sum, c) => sum + (c.status === 'Present' ? 1 : (c.status === 'Half Day' ? 0.5 : 0)), 0);
+  const coachAttendedCount = filteredClassDays.reduce((sum, c) => sum + ((c.status === 'Present' || c.status === 'Present (Unpaid)') ? 1 : (c.status === 'Half Day' ? 0.5 : 0)), 0);
   const coachAbsentCount = filteredClassDays.filter(c => c.status === 'Absent').length;
   const totalTeachingHours = Math.round(filteredClassDays.reduce((s, c) => s + (Number(c.hours) || 0), 0) * 10) / 10;
   const coachAttPct = branchTotalClasses > 0 ? Math.min(100, Math.round((coachAttendedCount / branchTotalClasses) * 100)) : 0;
@@ -1243,7 +1243,7 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
       const chLabel = chBranches.map(b => b.name).filter(Boolean).join(' · ') || ch.branchName || '';
       const days = buildCoachBranchClassDays(ch, allSchedules, allAttSessions, allCoachLogs, chBranches, chLabel, todayIso);
       const total = days.length;
-      const pres = days.reduce((s, d) => s + (d.status === 'Present' ? 1 : (d.status === 'Half Day' ? 0.5 : 0)), 0);
+      const pres = days.reduce((s, d) => s + ((d.status === 'Present' || d.status === 'Present (Unpaid)') ? 1 : (d.status === 'Half Day' ? 0.5 : 0)), 0);
       return {
         pct: total > 0 ? Math.round((pres / total) * 100) : 0,
         hrsPct: total > 0 ? Math.min(100, Math.round((days.reduce((s, d) => s + (Number(d.hours) || 0), 0) / Math.max(1, total * 2)) * 100)) : 0
@@ -1270,7 +1270,7 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
 
     const heatmapDays = new Map();
     branchClassDays.forEach(cls => {
-      const isPresent = cls.status === 'Present';
+      const isPresent = cls.status === 'Present' || cls.status === 'Present (Unpaid)';
       const isHalf = cls.status === 'Half Day';
       const statusKey = isPresent
         ? (cls.isSpecialClass ? 'special' : 'present')

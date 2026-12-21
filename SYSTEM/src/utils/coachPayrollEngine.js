@@ -195,15 +195,16 @@ export function computeCoachWalletLedger(
   const items = [];
   const seenAttKeys = new Set();
 
-  // 1. Attendance-based automatic daily salary entries (Present = 100%, Half Day = 50% ÷ 2)
+  // 1. Attendance-based automatic daily salary entries (Present = 100%, Half Day = 50% ÷ 2, Present (Unpaid) = Rs. 0)
   (Array.isArray(coachAttendanceLogs) ? coachAttendanceLogs : []).forEach(log => {
     if (!log) return;
     const logCid = String(log.coachId || '');
     const logNameLow = String(log.coachName || '').toLowerCase().trim();
     const matchesLog = (cid && logCid === cid) || (cNameLow && logNameLow && cNameLow === logNameLow);
     if (!matchesLog) return;
-    if (log.status !== 'Present' && log.status !== 'Half Day') return;
+    if (log.status !== 'Present' && log.status !== 'Half Day' && log.status !== 'Present (Unpaid)') return;
     const isHalfDay = log.status === 'Half Day';
+    const isUnpaid = log.status === 'Present (Unpaid)';
     const dateStr = String(log.date || '').slice(0, 10);
     if (!dateStr) return;
     const branchId = String(log.branchId || '');
@@ -214,17 +215,21 @@ export function computeCoachWalletLedger(
     const branchObj = branchById.get(branchId) || branchList.find(b => b && b.name === log.branchName) || null;
     const branchName = branchObj?.name || log.branchName || coach.branchName || 'Academy Branch';
     const explicitRateSet = log.dailyRateLkr !== undefined && log.dailyRateLkr !== null && log.dailyRateLkr !== '';
-    const baseRate = explicitRateSet && Number.isFinite(Number(log.dailyRateLkr)) && Number(log.dailyRateLkr) >= 0
-      ? Number(log.dailyRateLkr)
-      : getCoachDailyRateForBranch(branchObj, coach, dateStr.slice(0, 7));
-    const resolvedAmount = log.earnedAmountLkr !== undefined && log.earnedAmountLkr !== null && Number.isFinite(Number(log.earnedAmountLkr)) && (Number(log.earnedAmountLkr) > 0 || explicitRateSet)
-      ? Math.max(0, Number(log.earnedAmountLkr))
-      : (isHalfDay ? Math.round((baseRate / 2) * 100) / 100 : baseRate);
+    const baseRate = isUnpaid
+      ? 0
+      : (explicitRateSet && Number.isFinite(Number(log.dailyRateLkr)) && Number(log.dailyRateLkr) >= 0
+          ? Number(log.dailyRateLkr)
+          : getCoachDailyRateForBranch(branchObj, coach, dateStr.slice(0, 7)));
+    const resolvedAmount = isUnpaid
+      ? 0
+      : (log.earnedAmountLkr !== undefined && log.earnedAmountLkr !== null && Number.isFinite(Number(log.earnedAmountLkr)) && (Number(log.earnedAmountLkr) > 0 || explicitRateSet)
+          ? Math.max(0, Number(log.earnedAmountLkr))
+          : (isHalfDay ? Math.round((baseRate / 2) * 100) / 100 : baseRate));
 
     items.push({
       id: log.id || `att-${dedupKey}`,
       type: 'earning',
-      category: isHalfDay ? 'Half Day (50%)' : 'Class Attendance',
+      category: isUnpaid ? 'Present (Unpaid)' : (isHalfDay ? 'Half Day (50%)' : 'Class Attendance'),
       dayWeight: isHalfDay ? 0.5 : 1,
       date: dateStr,
       month: dateStr.slice(0, 7),
@@ -232,9 +237,11 @@ export function computeCoachWalletLedger(
       branchName,
       title: log.teaches || coach.specialization || 'Chess Coaching Class',
       timeRange: (log.timeFrom && log.timeTo) ? `${log.timeFrom} – ${log.timeTo}` : '',
-      method: isHalfDay ? `Half Day (Rs. ${baseRate.toLocaleString()} ÷ 2)` : `Per-Day Rate (Rs. ${baseRate.toLocaleString()})`,
-      status: isHalfDay ? 'Half Day' : 'Earned',
-      amount: Math.max(0, Number(resolvedAmount) || 0)
+      method: isUnpaid
+        ? 'Present — Unpaid (Rs. 0)'
+        : (isHalfDay ? `Half Day (Rs. ${baseRate.toLocaleString()} ÷ 2)` : `Per-Day Rate (Rs. ${baseRate.toLocaleString()})`),
+      status: isUnpaid ? 'Unpaid' : (isHalfDay ? 'Half Day' : 'Earned'),
+      amount: isUnpaid ? 0 : Math.max(0, Number(resolvedAmount) || 0)
     });
   });
 

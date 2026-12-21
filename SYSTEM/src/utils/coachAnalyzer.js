@@ -40,7 +40,7 @@ export function computeCoachStats(coach, coachAttendanceLogs = [], attendanceSes
     if (!coachMatchesRecord(l, c)) return;
     const dKey = String(l.date || '').slice(0, 10);
     if (!dKey) return;
-    if (l.status === 'Present' || l.status === 'Half Day') {
+    if (l.status === 'Present' || l.status === 'Half Day' || l.status === 'Present (Unpaid)') {
       const weight = l.status === 'Half Day' ? 0.5 : 1;
       presentDates.set(dKey, Math.max(presentDates.get(dKey) || 0, weight));
       presentSessions += weight;

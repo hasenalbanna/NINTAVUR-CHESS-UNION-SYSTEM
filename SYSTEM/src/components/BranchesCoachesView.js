@@ -3061,8 +3061,10 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           return;
         }
         try { if (saved._cloudSyncPromise) await saved._cloudSyncPromise; } catch (_) {}
-        const halfMsg = status === 'Half Day' ? ` — 50% Rate (Rs. ${Number(saved.earnedAmountLkr || 0).toLocaleString()})` : '';
-        showToast(`Marked ${cObj.name} ${status}${halfMsg} (${dateVal} · ${timeFrom}–${timeTo})`, status === 'Absent' ? 'info' : 'success');
+        const statusNote = status === 'Half Day'
+          ? ` — 50% Rate (Rs. ${Number(saved.earnedAmountLkr || 0).toLocaleString()})`
+          : (status === 'Present (Unpaid)' ? ' — Unpaid (Rs. 0 Salary)' : '');
+        showToast(`Marked ${cObj.name} ${status}${statusNote} (${dateVal} · ${timeFrom}–${timeTo})`, status === 'Absent' || status === 'Present (Unpaid)' ? 'info' : 'success');
         renderBranchesCoachesView(container);
       });
     });

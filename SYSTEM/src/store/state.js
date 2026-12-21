@@ -7144,6 +7144,7 @@ class Store {
       ? Number(entry.dailyRateLkr)
       : resolvedDailyRate;
     const isPresent = status === 'Present';
+    const isUnpaidPresent = status === 'Present (Unpaid)';
     const isHalfDay = status === 'Half Day';
     const halfHours = Math.round((computedHours / 2) * 10) / 10;
     const earnedLkr = isPresent ? finalDailyRate : (isHalfDay ? Math.round((finalDailyRate / 2) * 100) / 100 : 0);
@@ -7158,11 +7159,12 @@ class Store {
       date: dateStr,
       timeFrom,
       timeTo,
-      hours: isPresent ? (Number(entry.hours) > 0 ? Number(entry.hours) : computedHours) : (isHalfDay ? (Number(entry.hours) > 0 ? Number(entry.hours) : halfHours) : 0),
+      hours: (isPresent || isUnpaidPresent) ? (Number(entry.hours) > 0 ? Number(entry.hours) : computedHours) : (isHalfDay ? (Number(entry.hours) > 0 ? Number(entry.hours) : halfHours) : 0),
       teaches,
       status,
-      dailyRateLkr: finalDailyRate,
+      dailyRateLkr: isUnpaidPresent ? 0 : finalDailyRate,
       earnedAmountLkr: earnedLkr,
+      unpaidAttendance: isUnpaidPresent,
       notes: String(entry.notes || '').trim(),
       createdAt: existingIdx >= 0 ? (this.coachAttendanceLogs[existingIdx].createdAt || nowIso) : nowIso,
       updatedAt: nowIso

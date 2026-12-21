@@ -794,6 +794,7 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
             <div class="ncu-li-list">
               ${coachAttendanceLogs.map(l => {
                 const isPres = l.status === 'Present';
+                const isUnpaid = l.status === 'Present (Unpaid)';
                 const isHalf = l.status === 'Half Day';
                 return `
                   <div class="ncu-li-row" style="align-items:center;">
@@ -801,7 +802,7 @@ export function openCoachPublicProfileModal(coachIdOrObj, store, opts = {}) {
                       <div style="font-weight:700;font-size:13.5px;color:var(--fp-text);">${escapeHtml(l.teaches || l.topic || c.specialization || 'Chess Coaching Session')}</div>
                       <div style="font-size:12px;color:var(--fp-muted);margin-top:2px;">${escapeHtml(String(l.date || '').slice(0, 10))} · ${escapeHtml(l.branchName || branchName)}${(l.timeFrom || l.timeTo) ? ` · ${escapeHtml(l.timeFrom || '')}–${escapeHtml(l.timeTo || '')}` : ''}</div>
                     </div>
-                    <span style="padding:3px 10px;border-radius:9999px;font-size:11.5px;font-weight:700;flex-shrink:0;background:${isPres ? 'rgba(19,122,72,0.14)' : isHalf ? 'rgba(245,158,11,0.18)' : 'rgba(192,43,34,0.14)'};color:${isPres ? 'var(--success,#137a48)' : isHalf ? 'var(--warning,#8a5a00)' : 'var(--danger,#c02b22)'};">${escapeHtml(l.status || 'Present')}</span>
+                    <span style="padding:3px 10px;border-radius:9999px;font-size:11.5px;font-weight:700;flex-shrink:0;background:${isPres ? 'rgba(19,122,72,0.14)' : isUnpaid ? 'rgba(109,40,217,0.14)' : isHalf ? 'rgba(245,158,11,0.18)' : 'rgba(192,43,34,0.14)'};color:${isPres ? 'var(--success,#137a48)' : isUnpaid ? '#6d28d9' : isHalf ? 'var(--warning,#8a5a00)' : 'var(--danger,#c02b22)'};">${escapeHtml(isUnpaid ? 'Present · Unpaid' : (l.status || 'Present'))}</span>
                   </div>
                 `;
               }).join('')}
