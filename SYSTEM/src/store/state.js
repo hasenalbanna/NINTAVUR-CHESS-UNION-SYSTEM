@@ -7258,6 +7258,8 @@ class Store {
       branchId: String(ticketData.branchId || '').trim(),
       branchName: String(ticketData.branchName || '').trim(),
       ticketCode: String(ticketData.ticketCode || existing?.ticketCode || `NCU-GT-${new Date().getFullYear()}-${String(Math.floor(100 + Math.random() * 900))}`).trim(),
+      category: String(ticketData.category || existing?.category || 'Golden Ticket').trim().slice(0, 60),
+      giftTemplateId: String(ticketData.giftTemplateId || existing?.giftTemplateId || 'tpl-golden-ticket-2026').trim(),
       title: String(ticketData.title || 'NCU Golden Ticket').trim().slice(0, 140),
       offerTitle: String(ticketData.offerTitle || 'GOLDEN DISCOUNT — NCU New Edition Book').trim().slice(0, 160),
       offerDiscount: String(ticketData.offerDiscount || 'Special Golden Discount').trim().slice(0, 80),
@@ -7336,6 +7338,51 @@ class Store {
     this._persistTombstonesSync();
     this.goldenTickets = this.goldenTickets.filter(t => t && String(t.id) !== String(ticketId));
     this.persist(true, `Delete Golden Ticket: ${target.ticketCode || target.recipientName}`, true);
+    this.notify();
+    return true;
+  }
+
+  saveGiftTemplate(tplData = {}) {
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    if (!Array.isArray(this.settings.giftTemplates)) this.settings.giftTemplates = [];
+    const nowIso = new Date().toISOString();
+    const id = String(tplData.id || `gtpl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
+    const existingIdx = this.settings.giftTemplates.findIndex(t => t && String(t.id) === id);
+    const next = {
+      id,
+      name: String(tplData.name || 'New NCU Gift').trim().slice(0, 120),
+      category: String(tplData.category || 'Gift Voucher').trim().slice(0, 60),
+      offerTitle: String(tplData.offerTitle || tplData.name || 'Special NCU Gift').trim().slice(0, 160),
+      offerDiscount: String(tplData.offerDiscount || 'Special Gift / Offer').trim().slice(0, 80),
+      validUntil: String(tplData.validUntil || '').trim(),
+      linkedProductId: String(tplData.linkedProductId || '').trim(),
+      message: String(tplData.message || '').trim().slice(0, 1200),
+      templateUrl: String(tplData.templateUrl || '/assets/golden_ticket_2026.png').trim(),
+      holders: tplData.holders && typeof tplData.holders === 'object' ? tplData.holders : null,
+      showPopup: tplData.showPopup !== false,
+      showInShop: tplData.showInShop !== false,
+      createdAt: existingIdx >= 0 ? (this.settings.giftTemplates[existingIdx].createdAt || nowIso) : nowIso,
+      updatedAt: nowIso
+    };
+    if (existingIdx >= 0) this.settings.giftTemplates[existingIdx] = next;
+    else this.settings.giftTemplates.unshift(next);
+    this._markOwnTimestamp?.(nowIso);
+    this.logAuditAction('SAVE_GIFT_TEMPLATE', `Saved gift template '${next.name}' (${next.category})`, 'Gifts & Tickets Studio');
+    this.persist(true, `Save Gift Template: ${next.name}`, true);
+    this._pushCriticalD1Batch?.({ settings: { settings: this.settings } });
+    this.notify();
+    return next;
+  }
+
+  deleteGiftTemplate(tplId) {
+    if (!this.settings || !Array.isArray(this.settings.giftTemplates)) return false;
+    const prev = this.settings.giftTemplates.length;
+    this.settings.giftTemplates = this.settings.giftTemplates.filter(t => t && String(t.id) !== String(tplId));
+    if (this.settings.giftTemplates.length === prev) return false;
+    const nowIso = new Date().toISOString();
+    this._markOwnTimestamp?.(nowIso);
+    this.persist(true, `Delete Gift Template`, true);
+    this._pushCriticalD1Batch?.({ settings: { settings: this.settings } });
     this.notify();
     return true;
   }
