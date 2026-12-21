@@ -2579,6 +2579,19 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     const existingCandidates = allCustomers
       .filter(s => s && s.id && String(s.branchId || '') !== brIdStr && (!brNameLow || String(s.branchName || '').trim().toLowerCase() !== brNameLow))
       .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+    const getCandJoinDate = (s) => String(s.enrolledDate || s.createdAt || '').slice(0, 10);
+    const branchFilterCounts = new Map();
+    const joinDateCounts = new Map();
+    existingCandidates.forEach(s => {
+      const bLbl = String(s.branchName || 'Unassigned').trim() || 'Unassigned';
+      branchFilterCounts.set(bLbl, (branchFilterCounts.get(bLbl) || 0) + 1);
+      const jd = getCandJoinDate(s);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(jd)) {
+        joinDateCounts.set(jd, (joinDateCounts.get(jd) || 0) + 1);
+      }
+    });
+    const branchFilterOptions = Array.from(branchFilterCounts.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+    const joinDateOptions = Array.from(joinDateCounts.entries()).sort((a, b) => b[0].localeCompare(a[0]));
     const initialTab = opts.initialTab === 'existing' ? 'existing' : 'create';
     const modal = document.createElement('div');
     modal.id = 'NCU-add-branch-stu-modal';
@@ -2608,22 +2621,39 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             <button type="button" id="br-ex-stu-all" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:36px;">Select All</button>
             <button type="button" id="br-ex-stu-none" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:36px;">Clear</button>
           </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+            <select id="br-ex-stu-branch-filter" class="ds-select" aria-label="Filter previous students by branch" style="height:34px;font-size:12px;">
+              <option value="ALL">All Branches (${existingCandidates.length})</option>
+              ${branchFilterOptions.map(([bLbl, cnt]) => `<option value="${escapeHtml(bLbl)}">${escapeHtml(bLbl)} (${cnt})</option>`).join('')}
+            </select>
+            <select id="br-ex-stu-date-filter" class="ds-select ds-num" aria-label="Filter previous students by joined date" style="height:34px;font-size:12px;">
+              <option value="ALL">All Joined Dates</option>
+              ${joinDateOptions.map(([jd, cnt]) => `<option value="${escapeHtml(jd)}">Joined ${escapeHtml(jd)} (${cnt})</option>`).join('')}
+            </select>
+          </div>
           ${existingCandidates.length === 0 ? `
             <div style="padding:20px;text-align:center;color:var(--ds-text-muted);font-size:12.5px;border:1px dashed var(--ds-border);border-radius:12px;">
               No students from other branches are available to move right now. Switch to <b>+ New Student</b> to add one.
             </div>
           ` : `
-            <div id="br-ex-stu-list" style="display:flex;flex-direction:column;gap:6px;max-height:310px;overflow-y:auto;">
-              ${existingCandidates.map(s => `
-                <label class="br-ex-stu-row" data-search="${escapeHtml(`${s.name || ''} ${s.studentNo || ''} ${s.phone || ''} ${s.parentPhone || ''} ${s.branchName || ''}`.toLowerCase())}" style="display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:12px;border:1px solid var(--ds-border);background:var(--ds-surface-2);cursor:pointer;">
-                  <input type="checkbox" class="br-ex-stu-chk" value="${escapeHtml(s.id)}" style="width:16px;height:16px;flex-shrink:0;" />
-                  <div style="min-width:0;flex:1;">
-                    <div style="font-size:13px;font-weight:800;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.name || 'Student')}</div>
-                    <div class="ds-caption ds-num" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.studentNo || 'NCU')} · ${escapeHtml(s.phone || s.parentPhone || 'No phone')} · NCU ${Number(s.rating) || 1200}</div>
-                  </div>
-                  <span class="ds-badge neutral" style="font-size:10px;flex-shrink:0;">${escapeHtml(s.branchName || 'Unassigned')}</span>
-                </label>
-              `).join('')}
+            <div id="br-ex-stu-list" style="display:flex;flex-direction:column;gap:6px;max-height:290px;overflow-y:auto;">
+              ${existingCandidates.map(s => {
+                const bLbl = String(s.branchName || 'Unassigned').trim() || 'Unassigned';
+                const jd = getCandJoinDate(s);
+                return `
+                  <label class="br-ex-stu-row" data-branch="${escapeHtml(bLbl)}" data-joined="${escapeHtml(jd)}" data-search="${escapeHtml(`${s.name || ''} ${s.studentNo || ''} ${s.phone || ''} ${s.parentPhone || ''} ${bLbl} ${jd}`.toLowerCase())}" style="display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:12px;border:1px solid var(--ds-border);background:var(--ds-surface-2);cursor:pointer;">
+                    <input type="checkbox" class="br-ex-stu-chk" value="${escapeHtml(s.id)}" style="width:16px;height:16px;flex-shrink:0;" />
+                    <div style="min-width:0;flex:1;">
+                      <div style="font-size:13px;font-weight:800;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.name || 'Student')}</div>
+                      <div class="ds-caption ds-num" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.studentNo || 'NCU')} · ${escapeHtml(s.phone || s.parentPhone || 'No phone')} · NCU ${Number(s.rating) || 1200}${jd ? ` · Joined ${escapeHtml(jd)}` : ''}</div>
+                    </div>
+                    <span class="ds-badge neutral" style="font-size:10px;flex-shrink:0;">${escapeHtml(bLbl)}</span>
+                  </label>
+                `;
+              }).join('')}
+              <div id="br-ex-stu-empty" style="display:none;padding:18px;text-align:center;color:var(--ds-text-muted);font-size:12px;border:1px dashed var(--ds-border);border-radius:12px;">
+                No students match your search, branch, or joined date filter.
+              </div>
             </div>
           `}
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:8px;border-top:1px solid var(--ds-border);flex-wrap:wrap;">
@@ -2726,17 +2756,33 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
 
     const updateExStuCount = () => {
       const cnt = modal.querySelectorAll('.br-ex-stu-chk:checked').length;
+      const visibleCnt = Array.from(modal.querySelectorAll('.br-ex-stu-row')).filter(r => r.style.display !== 'none').length;
       const lbl = modal.querySelector('#br-ex-stu-count');
-      if (lbl) lbl.textContent = `${cnt} selected · Moves cleanly to ${br.name}`;
+      if (lbl) lbl.textContent = `${cnt} selected · Showing ${visibleCnt} of ${existingCandidates.length}`;
       const moveBtn = modal.querySelector('#br-ex-stu-transfer-btn');
       if (moveBtn) moveBtn.textContent = cnt > 0 ? `Move ${cnt} Student${cnt === 1 ? '' : 's'} to Branch` : 'Move Selected to Branch';
     };
-    modal.querySelector('#br-ex-stu-search')?.addEventListener('input', (e) => {
-      const q = String(e.target.value || '').trim().toLowerCase();
+    const applyExStuFilters = () => {
+      const q = String(modal.querySelector('#br-ex-stu-search')?.value || '').trim().toLowerCase();
+      const brFilt = modal.querySelector('#br-ex-stu-branch-filter')?.value || 'ALL';
+      const dtFilt = modal.querySelector('#br-ex-stu-date-filter')?.value || 'ALL';
+      let shown = 0;
       modal.querySelectorAll('.br-ex-stu-row').forEach(row => {
-        row.style.display = (!q || (row.dataset.search || '').includes(q)) ? 'flex' : 'none';
+        const matchQ = !q || (row.dataset.search || '').includes(q);
+        const matchBr = brFilt === 'ALL' || (row.dataset.branch || '') === brFilt;
+        const matchDt = dtFilt === 'ALL' || (row.dataset.joined || '') === dtFilt;
+        const show = matchQ && matchBr && matchDt;
+        row.style.display = show ? 'flex' : 'none';
+        if (show) shown++;
       });
-    });
+      const emptyEl = modal.querySelector('#br-ex-stu-empty');
+      if (emptyEl) emptyEl.style.display = shown === 0 ? 'block' : 'none';
+      updateExStuCount();
+    };
+    modal.querySelector('#br-ex-stu-search')?.addEventListener('input', applyExStuFilters);
+    modal.querySelector('#br-ex-stu-branch-filter')?.addEventListener('change', applyExStuFilters);
+    modal.querySelector('#br-ex-stu-date-filter')?.addEventListener('change', applyExStuFilters);
+    applyExStuFilters();
     modal.querySelectorAll('.br-ex-stu-chk').forEach(cb => cb.addEventListener('change', updateExStuCount));
     modal.querySelector('#br-ex-stu-all')?.addEventListener('click', () => {
       modal.querySelectorAll('.br-ex-stu-row').forEach(row => {
