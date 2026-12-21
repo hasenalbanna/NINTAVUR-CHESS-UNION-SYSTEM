@@ -2257,12 +2257,37 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               const cityLabel = isPinned
                 ? (b.city || b.address || 'Nintavur, Sri Lanka')
                 : 'Location not set';
+              const isDailyBr = b.paymentMode === 'daily';
+              let revEarned = 0;
+              let revDue = 0;
+              if (isDailyBr) {
+                bStudents.forEach(s => {
+                  const ds = getStudentDailyPaymentSummary(s, b, sessions, exportMonthYm);
+                  revEarned += Number(ds.totalPaid) || 0;
+                  revDue += Number(ds.totalDue) || 0;
+                });
+              } else {
+                const defaultMonthly = Number(b.defaultStudentFeeLkr ?? 4500) || 4500;
+                bStudents.forEach(s => {
+                  const feeSum = getStudentFeeMonthEntries(s);
+                  revEarned += Number(feeSum.totalPaidAmount) || 0;
+                  const stuFee = Number(s.monthlyFee) || defaultMonthly;
+                  revDue += (Number(feeSum.dueCount) || 0) * stuFee;
+                });
+              }
+              const fmtCardMoney = (val) => {
+                const n = Math.max(0, Math.round(Number(val) || 0));
+                if (n >= 1000000) return `Rs. ${(n / 1000000).toFixed(2)}M`;
+                return `Rs. ${n.toLocaleString()}`;
+              };
+              const earnedExact = `Rs. ${Math.round(revEarned).toLocaleString()}`;
+              const dueExact = `Rs. ${Math.round(revDue).toLocaleString()}`;
               return `
                 <div class="ncu-br-mesh-card br-card-clickable" data-id="${escapeHtml(b.id)}" style="background:${preset.bg};" title="Click to open ${escapeHtml(b.name)}">
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;">
                     <span style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;color:rgba(255,255,255,0.88);padding:3px 8px;border-radius:9999px;background:rgba(14,14,16,0.28);border:1px solid rgba(255,255,255,0.18);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;">
                       <span style="width:7px;height:7px;border-radius:9999px;background:${preset.swatch};flex-shrink:0;"></span>
-                      <span class="ui-num">${escapeHtml(b.code || 'BR')} · ${avgAtt}%</span>
+                      <span class="ui-num">${escapeHtml(b.code || 'BR')} · ${avgAtt}%${isDailyBr ? ' · Day' : ''}</span>
                     </span>
                     <div style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;" onclick="event.stopPropagation()">
                       <button type="button" class="ncu-br-mesh-icon-btn br-add-stu-btn" data-id="${escapeHtml(b.id)}" title="Add student to branch" aria-label="Add student">${Icon('user-plus', { size: 13 })}</button>
@@ -2280,18 +2305,30 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                     </div>
                   </div>
 
-                  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.2);">
-                    <div class="ncu-br-mesh-stat">
-                      <div style="font-size:10.5px;color:rgba(255,255,255,0.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Students</div>
-                      <div class="ui-num" style="font-size:13.5px;font-weight:700;color:#ffffff;margin-top:2px;">${bStudents.length}/${b.capacity || 32}</div>
+                  <div style="display:flex;flex-direction:column;gap:6px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.2);">
+                    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;">
+                      <div class="ncu-br-mesh-stat">
+                        <div style="font-size:10.5px;color:rgba(255,255,255,0.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Students</div>
+                        <div class="ui-num" style="font-size:13.5px;font-weight:700;color:#ffffff;margin-top:2px;">${bStudents.length}/${b.capacity || 32}</div>
+                      </div>
+                      <div class="ncu-br-mesh-stat">
+                        <div style="font-size:10.5px;color:rgba(255,255,255,0.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Coaches</div>
+                        <div class="ui-num" style="font-size:13.5px;font-weight:700;color:#ffffff;margin-top:2px;">${bCoaches.length}</div>
+                      </div>
+                      <div class="ncu-br-mesh-stat">
+                        <div style="font-size:10.5px;color:rgba(255,255,255,0.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Boards</div>
+                        <div class="ui-num" style="font-size:13.5px;font-weight:700;color:#ffffff;margin-top:2px;">${b.tablePairs || 6}</div>
+                      </div>
                     </div>
-                    <div class="ncu-br-mesh-stat">
-                      <div style="font-size:10.5px;color:rgba(255,255,255,0.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Coaches</div>
-                      <div class="ui-num" style="font-size:13.5px;font-weight:700;color:#ffffff;margin-top:2px;">${bCoaches.length}</div>
-                    </div>
-                    <div class="ncu-br-mesh-stat">
-                      <div style="font-size:10.5px;color:rgba(255,255,255,0.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Boards</div>
-                      <div class="ui-num" style="font-size:13.5px;font-weight:700;color:#ffffff;margin-top:2px;">${b.tablePairs || 6}</div>
+                    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;">
+                      <div class="ncu-br-mesh-stat" style="background:rgba(16,185,129,0.18);border-color:rgba(110,231,183,0.32);" title="Revenue earned from student ${isDailyBr ? 'day payments' : 'monthly fees'}: ${earnedExact}">
+                        <div style="font-size:10px;color:rgba(209,250,229,0.9);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Earned</div>
+                        <div class="ui-num" style="font-size:12.5px;font-weight:800;color:#a7f3d0;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${fmtCardMoney(revEarned)}</div>
+                      </div>
+                      <div class="ncu-br-mesh-stat" style="background:${revDue > 0 ? 'rgba(239,68,68,0.22)' : 'rgba(14,14,16,0.26)'};border-color:${revDue > 0 ? 'rgba(252,165,165,0.42)' : 'rgba(255,255,255,0.16)'};" title="Total pending due from student ${isDailyBr ? 'day payments' : 'monthly fees'}: ${dueExact}">
+                        <div style="font-size:10px;color:${revDue > 0 ? 'rgba(254,226,226,0.92)' : 'rgba(255,255,255,0.78)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Due</div>
+                        <div class="ui-num" style="font-size:12.5px;font-weight:800;color:${revDue > 0 ? '#fecaca' : '#a7f3d0'};margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${fmtCardMoney(revDue)}</div>
+                      </div>
                     </div>
                   </div>
                 </div>
