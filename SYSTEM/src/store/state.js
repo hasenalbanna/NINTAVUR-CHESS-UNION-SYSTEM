@@ -1505,7 +1505,7 @@ class Store {
     }
     if (cloudData.attendanceSessions !== undefined) {
       const mergedAtt = mergeById(this.attendanceSessions, cloudData.attendanceSessions, tombs, 'att');
-      if (mergedAtt.length > 0) this.attendanceSessions = mergedAtt;
+      this.attendanceSessions = mergedAtt;
     }
     if (cloudData.coachAttendanceLogs !== undefined) {
       const mergedCoachAtt = mergeById(this.coachAttendanceLogs || [], cloudData.coachAttendanceLogs, tombs, 'catt');
@@ -1534,8 +1534,20 @@ class Store {
     }
     if (cloudData.classSchedules !== undefined) {
       const mergedCls = mergeById(this.classSchedules, cloudData.classSchedules, tombs, 'cls');
-      if (mergedCls.length > 0) this.classSchedules = mergedCls;
+      this.classSchedules = mergedCls;
     }
+    try {
+      const curRole = String(this.currentUser?.role || '').toLowerCase().trim();
+      const canPurgeCloud = Boolean(
+        this.currentUser &&
+        !this.isViewer?.() &&
+        !this.isStudent?.() &&
+        !this.isCoach?.() &&
+        !this.isBranchAdmin?.() &&
+        (this.isSuperAdmin?.(this.currentUser.email) || ['admin', 'super_admin', 'master_owner', 'primary_owner', 'root'].includes(curRole))
+      );
+      this.purgeOrphanedDeletedClassRecords(canPurgeCloud);
+    } catch (_) {}
     try { this.ensureStudentMonthlyFeeHistory(); } catch (_) {}
     try { this.recalculateAllStudentAttendancePercentages(); } catch (_) {}
     if (cloudData.currentUser && this.currentUser) {
@@ -7247,27 +7259,138 @@ class Store {
     return obj;
   }
 
+  purgeOrphanedDeletedClassRecords(pushToCloud = true) {
+    const tombs = this.settings?.deletedIds && typeof this.settings.deletedIds === 'object' ? this.settings.deletedIds : {};
+    const deletedClsKeys = new Set();
+    Object.entries(tombs).forEach(([k, v]) => {
+      if (!k.startsWith('cls:')) return;
+      const parsed = parseTomb(v);
+      if (parsed && parsed.state === 'D') deletedClsKeys.add(k.slice(4));
+    });
+    if (deletedClsKeys.size === 0) return { removedSessions: 0, removedCoachLogs: 0 };
+
+    const nowIso = new Date().toISOString();
+    const removedAttIds = [];
+    if (Array.isArray(this.attendanceSessions)) {
+      this.attendanceSessions = this.attendanceSessions.filter(s => {
+        if (!s) return false;
+        const schedMatch = s.scheduleId && deletedClsKeys.has(tombKey(s.scheduleId));
+        const idMatch = s.id && String(s.id).startsWith('att-') && deletedClsKeys.has(tombKey(String(s.id).slice(4)));
+        if (schedMatch || idMatch) {
+          removedAttIds.push(String(s.id));
+          return false;
+        }
+        return true;
+      });
+    }
+
+    const removedCoachLogIds = [];
+    if (Array.isArray(this.coachAttendanceLogs)) {
+      this.coachAttendanceLogs = this.coachAttendanceLogs.filter(l => {
+        if (!l) return false;
+        if (l.scheduleId && deletedClsKeys.has(tombKey(l.scheduleId))) {
+          removedCoachLogIds.push(String(l.id));
+          return false;
+        }
+        return true;
+      });
+    }
+
+    if (removedAttIds.length === 0 && removedCoachLogIds.length === 0) {
+      return { removedSessions: 0, removedCoachLogs: 0 };
+    }
+
+    removedAttIds.forEach(aid => { tombs[`att:${tombKey(aid)}`] = `D|${nowIso}`; });
+    removedCoachLogIds.forEach(cid => { tombs[`catt:${tombKey(cid)}`] = `D|${nowIso}`; });
+    this._persistTombstonesSync();
+    this._markOwnTimestamp?.(nowIso);
+    this.recalculateAllStudentAttendancePercentages();
+
+    if (pushToCloud && !this.isViewer?.() && !this.isStudent?.() && !this.isCoach?.()) {
+      const deletes = [
+        ...removedAttIds.map(aid => ({ collection: 'attendanceSessions', id: aid })),
+        ...removedCoachLogIds.map(cid => ({ collection: 'coachAttendanceLogs', id: cid }))
+      ];
+      this.persist(true, `Clean orphaned records from deleted classes`, true);
+      this._pushCriticalD1Batch?.({ deletes, settings: { settings: this.settings } });
+    }
+    return { removedSessions: removedAttIds.length, removedCoachLogs: removedCoachLogIds.length };
+  }
+
   deleteClassSchedule(id) {
     const curRole = String(this.currentUser?.role || '').toLowerCase().trim();
     const isSuper = Boolean(!this.isViewer?.() && !this.isStudent?.() && !this.isCoach?.() && !this.isBranchAdmin?.() && this.currentUser && (this.isSuperAdmin?.(this.currentUser.email) || ['admin', 'super_admin', 'master_owner', 'primary_owner', 'root'].includes(curRole)));
     if (!isSuper) return false;
     if (!Array.isArray(this.classSchedules)) return false;
-    const prev = this.classSchedules.length;
-    this.classSchedules = this.classSchedules.filter(c => String(c.id) !== String(id));
-    if (this.classSchedules.length === prev) return false;
+    const targetCls = this.classSchedules.find(c => String(c.id) === String(id));
+    if (!targetCls) return false;
+
+    const targetIdStr = String(id);
+    this.classSchedules = this.classSchedules.filter(c => String(c.id) !== targetIdStr);
+
     const nowIso = new Date().toISOString();
     if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
     if (!this.settings.deletedIds) this.settings.deletedIds = {};
-    this.settings.deletedIds[`cls:${tombKey(id)}`] = `D|${nowIso}`;
+    this.settings.deletedIds[`cls:${tombKey(targetIdStr)}`] = `D|${nowIso}`;
+
+    // Cascade-delete linked student attendance sessions (including Day Payments)
+    const removedAttIds = [];
+    if (Array.isArray(this.attendanceSessions)) {
+      this.attendanceSessions = this.attendanceSessions.filter(s => {
+        if (!s) return false;
+        const linked = String(s.scheduleId || '') === targetIdStr || String(s.id || '') === `att-${targetIdStr}`;
+        if (linked) {
+          if (s.id) {
+            removedAttIds.push(String(s.id));
+            this.settings.deletedIds[`att:${tombKey(s.id)}`] = `D|${nowIso}`;
+          }
+          return false;
+        }
+        return true;
+      });
+    }
+
+    // Cascade-delete linked coach attendance logs (so coach attendance % & payroll salary drop immediately)
+    const removedCoachLogIds = [];
+    if (Array.isArray(this.coachAttendanceLogs)) {
+      this.coachAttendanceLogs = this.coachAttendanceLogs.filter(l => {
+        if (!l) return false;
+        const linked = String(l.scheduleId || '') === targetIdStr;
+        if (linked) {
+          if (l.id) {
+            removedCoachLogIds.push(String(l.id));
+            this.settings.deletedIds[`catt:${tombKey(l.id)}`] = `D|${nowIso}`;
+          }
+          return false;
+        }
+        return true;
+      });
+    }
+
     this._persistTombstonesSync();
     this._markOwnTimestamp?.(nowIso);
-    this.persist(true, `Delete Class Schedule ${id}`, true);
+    this.recalculateAllStudentAttendancePercentages();
+    this.logAuditAction(
+      'DELETE_CLASS_SCHEDULE',
+      `Deleted class "${targetCls.groupName || targetIdStr}" (${targetCls.date || ''}) + ${removedAttIds.length} student session(s) + ${removedCoachLogIds.length} coach log(s)`,
+      'Branches & Coaches'
+    );
+    this.persist(true, `Delete Class Schedule ${targetIdStr}`, true);
+    const deletes = [
+      { collection: 'classSchedules', id: targetIdStr },
+      ...removedAttIds.map(aid => ({ collection: 'attendanceSessions', id: aid })),
+      ...removedCoachLogIds.map(cid => ({ collection: 'coachAttendanceLogs', id: cid }))
+    ];
     this._pushCriticalD1Batch?.({
-      deletes: [{ collection: 'classSchedules', id: String(id) }],
+      deletes,
       settings: { settings: this.settings }
     });
     this.notify();
-    return true;
+    return {
+      ok: true,
+      removedSessions: removedAttIds.length,
+      removedCoachLogs: removedCoachLogIds.length
+    };
   }
 
   recalculateAllStudentAttendancePercentages() {

@@ -3531,11 +3531,21 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         const clsId = btn.dataset.classId;
         const cls = branchSchedules.find(x => String(x.id) === String(clsId)) || classSchedules.find(x => String(x.id) === String(clsId));
         if (!cls) return;
-        if (!confirm(`Delete scheduled class "${cls.groupName || 'Chess Class'}" on ${cls.date || 'this date'}?`)) return;
-        const ok = store.deleteClassSchedule(cls.id);
-        if (ok) {
+        const linkedAttCount = (Array.isArray(store.attendanceSessions) ? store.attendanceSessions : [])
+          .filter(s => s && (String(s.scheduleId || '') === String(cls.id) || String(s.id || '') === `att-${cls.id}`)).length;
+        const linkedCoachCount = (Array.isArray(store.coachAttendanceLogs) ? store.coachAttendanceLogs : [])
+          .filter(l => l && String(l.scheduleId || '') === String(cls.id)).length;
+        const extraMsg = (linkedAttCount > 0 || linkedCoachCount > 0)
+          ? `\n\nThis will also remove ${linkedAttCount} linked student attendance session(s) and ${linkedCoachCount} coach attendance log(s), and recalculate student attendance, Day Payments, and coach payroll.`
+          : '';
+        if (!confirm(`Delete scheduled class "${cls.groupName || 'Chess Class'}" on ${cls.date || 'this date'}?${extraMsg}`)) return;
+        const res = store.deleteClassSchedule(cls.id);
+        if (res) {
           if (selectedClassId === cls.id) selectedClassId = 'ALL';
-          showToast(`Deleted class "${cls.groupName || 'Chess Class'}".`, 'info');
+          const detail = (res.removedSessions || res.removedCoachLogs)
+            ? ` (removed ${res.removedSessions || 0} student session(s) & ${res.removedCoachLogs || 0} coach log(s))`
+            : '';
+          showToast(`Deleted class "${cls.groupName || 'Chess Class'}"${detail}.`, 'info');
           renderBranchesCoachesView(container);
         } else {
           showToast('Only Super Admin can delete scheduled classes.', 'error');
