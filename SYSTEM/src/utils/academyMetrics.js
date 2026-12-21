@@ -268,7 +268,7 @@ export function getStudentMonthlyAttendanceData(student, attendanceSessions = []
       const isSelected = eligibleIds.some(id => String(id) === String(student.id)) || recStatus !== null;
       if (!isSelected) return; // Special Class does NOT affect unselected students!
     } else {
-      if (!matchesStudentBranch(sess, student) && recStatus === null) return;
+      if (!matchesStudentBranch(sess, student)) return; // Do not pull old-branch regular sessions after transfer!
     }
 
     if (sess.scheduleId) coveredScheduleIds.add(String(sess.scheduleId));

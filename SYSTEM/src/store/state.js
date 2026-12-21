@@ -4982,14 +4982,19 @@ class Store {
       )
     );
     let saved = null;
+    let transferredFromBranchId = '';
     if (existingIdx >= 0) {
       this.recordSnapshot('Update Student');
       const prev = this.customers[existingIdx];
+      if (prev.branchId && String(prev.branchId) !== String(normalized.branchId || '')) {
+        transferredFromBranchId = String(prev.branchId);
+      }
       const safeId = cleanInputId || (prev.id && String(prev.id).trim()) || (`stu-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
       saved = {
         ...prev,
         ...normalized,
         id: safeId,
+        ...(transferredFromBranchId ? { previousBranchId: transferredFromBranchId, branchTransferredAt: nowIso } : {}),
         portalEnabled: normalized.portalEnabled !== undefined ? normalized.portalEnabled : (prev.portalEnabled !== false && Boolean(normalized.email || prev.email)),
         portalAllowGoogle: normalized.portalAllowGoogle !== undefined ? normalized.portalAllowGoogle : (prev.portalAllowGoogle !== false),
         hoursPerDay: normalized.hoursPerDay !== undefined ? normalized.hoursPerDay : (Number(prev.hoursPerDay ?? prev.dailyHours) > 0 ? Number(prev.hoursPerDay ?? prev.dailyHours) : 2),
@@ -5020,7 +5025,33 @@ class Store {
       this.customers.unshift(saved);
     }
 
+    // If transferred to a different branch, remove student from the OLD branch's regular class rosters
+    const modifiedOldSchedules = [];
+    if (transferredFromBranchId && Array.isArray(this.classSchedules)) {
+      const sidStr = String(saved.id);
+      this.classSchedules = this.classSchedules.map(cls => {
+        if (!cls || cls.isSpecialClass || cls.classType === 'special') return cls;
+        if (String(cls.branchId || '') !== transferredFromBranchId) return cls;
+        if (!Array.isArray(cls.studentIds) || !cls.studentIds.some(id => String(id) === sidStr)) return cls;
+        const nextCls = {
+          ...cls,
+          studentIds: cls.studentIds.filter(id => String(id) !== sidStr),
+          updatedAt: nowIso
+        };
+        modifiedOldSchedules.push(nextCls);
+        return nextCls;
+      });
+    }
+
     this.syncAllBranchStudentsToSchedules(saved.branchId);
+    if (transferredFromBranchId || modifiedOldSchedules.length > 0) {
+      this.recalculateAllStudentAttendancePercentages();
+      if (modifiedOldSchedules.length > 0) {
+        this._pushCriticalD1Batch?.({
+          upserts: modifiedOldSchedules.map(c => ({ collection: 'classSchedules', id: String(c.id), data: c, updatedAt: nowIso }))
+        });
+      }
+    }
     this.logAuditAction('SAVE_STUDENT', `Saved student '${saved.name}' (${saved.studentNo} • FIDE: ${saved.fideId || 'N/A'} • Branch: ${saved.branchName})`, 'Students & FIDE CRM');
     this.persist(true, `Save Student ${saved.name}`, true);
     this.notify();
@@ -5811,7 +5842,12 @@ class Store {
         if (touched) updatedStus.push(s);
       });
       if (updatedStus.length > 0 && (branchData.applyFeeToStudents === true || branchData.applyDayFeeToStudents === true)) {
-        this._pushCriticalD1Batch?.({ upserts: { customers: updatedStus, branches: [saved] } });
+        this._pushCriticalD1Batch?.({
+          upserts: [
+            { collection: 'branches', id: String(saved.id), data: saved, updatedAt: nowIso },
+            ...updatedStus.map(s => ({ collection: 'customers', id: String(s.id), data: s, updatedAt: nowIso }))
+          ]
+        });
       }
       (this.coaches || []).forEach(c => { if (c.branchId === saved.id) c.branchName = saved.name; });
     } else {
@@ -7256,7 +7292,9 @@ class Store {
     }
     this._markOwnTimestamp?.(nowIso);
     this.persist(true, `Class Schedule ${obj.groupName}`, true);
-    this._pushCriticalD1Batch?.({ upserts: { classSchedules: [obj] } });
+    this._pushCriticalD1Batch?.({
+      upserts: [{ collection: 'classSchedules', id: String(obj.id), data: obj, updatedAt: nowIso }]
+    });
     this.notify();
     return obj;
   }
