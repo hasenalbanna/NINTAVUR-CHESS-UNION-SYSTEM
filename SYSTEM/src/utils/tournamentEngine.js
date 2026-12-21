@@ -14,6 +14,50 @@ export const MIN_RATING = 100;
 
 export const RESULTS = ['1-0', '1/2-1/2', '0-1'];
 
+export const DEFAULT_AGE_CATEGORIES = ['U-08', 'U-10', 'U-12', 'U-14', 'U-16', 'U-18', 'Open'];
+
+export const AWARD_COLORS = [
+  { key: 'gold', label: 'Gold / Yellow', bg: '#fef08a', fg: '#713f12', border: '#eab308', pdfBg: [254, 240, 138], pdfFg: [113, 63, 18] },
+  { key: 'silver', label: 'Silver', bg: '#e2e8f0', fg: '#1e293b', border: '#94a3b8', pdfBg: [226, 232, 240], pdfFg: [30, 41, 59] },
+  { key: 'bronze', label: 'Bronze / Amber', bg: '#fed7aa', fg: '#7c2d12', border: '#f97316', pdfBg: [254, 215, 170], pdfFg: [124, 45, 18] },
+  { key: 'emerald', label: 'Green', bg: '#bbf7d0', fg: '#14532d', border: '#22c55e', pdfBg: [187, 247, 208], pdfFg: [20, 83, 45] },
+  { key: 'sky', label: 'Blue', bg: '#bae6fd', fg: '#0c4a6e', border: '#0ea5e9', pdfBg: [186, 230, 253], pdfFg: [12, 74, 110] },
+  { key: 'purple', label: 'Purple', bg: '#e9d5ff', fg: '#581c87', border: '#a855f7', pdfBg: [233, 213, 255], pdfFg: [88, 28, 135] }
+];
+
+export const DEFAULT_AWARDS = [
+  { id: 'aw-1', place: 1, label: '1st Place · Gold', color: 'gold', scope: 'auto', category: '' },
+  { id: 'aw-2', place: 2, label: '2nd Place · Silver', color: 'silver', scope: 'auto', category: '' },
+  { id: 'aw-3', place: 3, label: '3rd Place · Bronze', color: 'bronze', scope: 'auto', category: '' }
+];
+
+export function getAwardColorSpec(colorKey = 'gold') {
+  return AWARD_COLORS.find(c => c.key === colorKey) || AWARD_COLORS[0];
+}
+
+export function deriveAgeCategory(birthDate, refYear, availableCategories = DEFAULT_AGE_CATEGORIES) {
+  const cats = Array.isArray(availableCategories) && availableCategories.length ? availableCategories : DEFAULT_AGE_CATEGORIES;
+  const fallback = cats.find(c => /^open$/i.test(c)) || cats[cats.length - 1] || 'Open';
+  const raw = String(birthDate || '').trim();
+  const yrMatch = raw.match(/(\d{4})/);
+  if (!yrMatch) return fallback;
+  const birthYear = Number(yrMatch[1]);
+  const targetYear = Number(refYear) || new Date().getFullYear();
+  const age = targetYear - birthYear;
+  if (!Number.isFinite(age) || age < 0 || age > 110) return fallback;
+  const parsed = cats
+    .map(c => {
+      const m = String(c).match(/^u[- ]?(\d{1,2})/i);
+      return m ? { label: c, maxAge: Number(m[1]) } : null;
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.maxAge - b.maxAge);
+  for (const item of parsed) {
+    if (age <= item.maxAge) return item.label;
+  }
+  return fallback;
+}
+
 /* ------------------------------------------------------------------ */
 /* Basics                                                              */
 /* ------------------------------------------------------------------ */
@@ -41,28 +85,30 @@ export function expectedScore(ratingA, ratingB) {
 /* ------------------------------------------------------------------ */
 
 export function computeStandings(players, games) {
-  const info = new Map(players.map(p => [p.id, { player: p, points: 0, wins: 0, played: 0, opps: [] }]));
+  const info = new Map(players.map(p => [p.id, { player: p, points: 0, wins: 0, draws: 0, losses: 0, played: 0, byes: 0, opps: [] }]));
 
   for (const g of games) {
     if (!g.result) continue;
     const w = info.get(g.whiteId);
-    if (g.result === 'bye') { if (w) w.points += 1; continue; }
+    if (g.result === 'bye') { if (w) { w.points += 1; w.byes += 1; } continue; }
     const b = info.get(g.blackId);
     if (!w || !b) continue;
     const pw = pointsFor(g, 'w');
     const pb = pointsFor(g, 'b');
     w.points += pw; b.points += pb;
     w.played++; b.played++;
-    if (pw === 1) w.wins++;
-    if (pb === 1) b.wins++;
+    if (pw === 1) { w.wins++; b.losses++; }
+    else if (pb === 1) { b.wins++; w.losses++; }
+    else { w.draws++; b.draws++; }
     w.opps.push({ id: b.player.id, score: pw });
     b.opps.push({ id: w.player.id, score: pb });
   }
 
   const rows = [...info.values()];
   for (const r of rows) {
-    r.buchholz = r.opps.reduce((s, o) => s + info.get(o.id).points, 0);
-    r.sonneborn = r.opps.reduce((s, o) => s + o.score * info.get(o.id).points, 0);
+    r.buchholz = Math.round(r.opps.reduce((s, o) => s + (info.get(o.id)?.points || 0), 0) * 100) / 100;
+    r.sonneborn = Math.round(r.opps.reduce((s, o) => s + o.score * (info.get(o.id)?.points || 0), 0) * 100) / 100;
+    r.points = Math.round(r.points * 100) / 100;
   }
 
   rows.sort((a, b) =>
@@ -70,11 +116,179 @@ export function computeStandings(players, games) {
     (b.buchholz - a.buchholz) ||
     (b.sonneborn - a.sonneborn) ||
     (b.wins - a.wins) ||
-    ((b.player.rating || 0) - (a.player.rating || 0)) ||
+    ((b.player.rating || b.player.ratingBefore || 0) - (a.player.rating || a.player.ratingBefore || 0)) ||
     ((a.player.startNo || 0) - (b.player.startNo || 0))
   );
   rows.forEach((r, i) => { r.rank = i + 1; });
+
+  // Compute rank inside each age category as well
+  const catCounters = new Map();
+  for (const r of rows) {
+    const catKey = String(r.player.category || 'Open').trim() || 'Open';
+    const next = (catCounters.get(catKey) || 0) + 1;
+    catCounters.set(catKey, next);
+    r.catRank = next;
+  }
   return rows;
+}
+
+export function computeAwardWinners(standings, awardsConfig = DEFAULT_AWARDS, tournamentMode = 'open') {
+  const rules = Array.isArray(awardsConfig) && awardsConfig.length ? awardsConfig : DEFAULT_AWARDS;
+  const map = new Map();
+  const pushAward = (playerId, entry) => {
+    if (!map.has(playerId)) map.set(playerId, []);
+    map.get(playerId).push(entry);
+  };
+
+  for (const rule of rules) {
+    const place = Math.max(1, Number(rule?.place) || 1);
+    const label = String(rule?.label || `${place} Place`).trim();
+    const color = String(rule?.color || (place === 1 ? 'gold' : place === 2 ? 'silver' : place === 3 ? 'bronze' : 'sky'));
+    const spec = getAwardColorSpec(color);
+    const scope = rule?.scope === 'overall' || rule?.scope === 'category'
+      ? rule.scope
+      : (tournamentMode === 'category' ? 'category' : 'overall');
+    const targetCat = String(rule?.category || '').trim();
+
+    if (scope === 'overall') {
+      const winner = standings.find(r => r.rank === place && !r.player.withdrawn);
+      if (winner) {
+        pushAward(winner.player.id, { place, label, color, spec, scope: 'overall', category: 'Overall' });
+      }
+    } else {
+      const cats = targetCat
+        ? [targetCat]
+        : [...new Set(standings.map(r => String(r.player.category || 'Open').trim() || 'Open'))];
+      for (const cat of cats) {
+        const catRows = standings.filter(r => (String(r.player.category || 'Open').trim() || 'Open') === cat && !r.player.withdrawn);
+        const winner = catRows[place - 1];
+        if (winner) {
+          pushAward(winner.player.id, { place, label, color, spec, scope: 'category', category: cat });
+        }
+      }
+    }
+  }
+  return map;
+}
+
+export function generateCategorySwissRound(players, games, roundNo, categories = []) {
+  const groups = new Map();
+  const orderedCats = Array.isArray(categories) ? categories.map(c => String(c || '').trim()).filter(Boolean) : [];
+  for (const c of orderedCats) groups.set(c, []);
+  for (const p of players) {
+    const key = String(p.category || orderedCats[0] || 'Open').trim() || 'Open';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(p);
+  }
+
+  let boardNo = 1;
+  const allPairings = [];
+  const allWarnings = [];
+  const catRanges = [];
+
+  for (const [catName, catPlayers] of groups.entries()) {
+    const activeCount = catPlayers.filter(p => !p.withdrawn).length;
+    if (activeCount === 0) continue;
+    if (activeCount === 1) {
+      const solo = catPlayers.find(p => !p.withdrawn);
+      if (solo) {
+        allPairings.push({ round: roundNo, board: boardNo, category: catName, whiteId: solo.id, blackId: null, result: 'bye' });
+        catRanges.push({ category: catName, boardFrom: boardNo, boardTo: boardNo });
+        allWarnings.push(`${catName}: only 1 active player (${solo.name}) — awarded a bye.`);
+        boardNo += 1;
+      }
+      continue;
+    }
+    const catIds = new Set(catPlayers.map(p => p.id));
+    const catGames = games.filter(g => catIds.has(g.whiteId) && (!g.blackId || catIds.has(g.blackId)));
+    const { pairings, warnings } = generateSwissRound(catPlayers, catGames, roundNo);
+    const startBoard = boardNo;
+    for (const pr of pairings) {
+      allPairings.push({ ...pr, board: boardNo++, category: catName });
+    }
+    if (pairings.length > 0) {
+      catRanges.push({ category: catName, boardFrom: startBoard, boardTo: boardNo - 1 });
+    }
+    warnings.forEach(w => allWarnings.push(`${catName}: ${w}`));
+  }
+  return { pairings: allPairings, warnings: allWarnings, catRanges };
+}
+
+/* ------------------------------------------------------------------ */
+/* Smart Duplicate Detection across NCU Students, Coaches, CEO & Staff */
+/* ------------------------------------------------------------------ */
+
+export function normalizeMatchName(name = '') {
+  return String(name || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function normalizeMatchPhone(phone = '') {
+  const digits = String(phone || '').replace(/\D/g, '');
+  return digits.length >= 9 ? digits.slice(-9) : digits;
+}
+
+export function findDuplicateCandidates(candidate, members = [], limit = 5) {
+  if (!candidate || !Array.isArray(members) || !members.length) return [];
+  const cName = normalizeMatchName(candidate.name);
+  const cTokens = new Set(cName.split(' ').filter(t => t.length >= 2));
+  const cEmail = String(candidate.email || '').toLowerCase().trim();
+  const cPhone = normalizeMatchPhone(candidate.phone || candidate.contact || '');
+  const cFide = String(candidate.fideId || '').replace(/\D/g, '');
+  const cSid = String(candidate.studentId || '');
+
+  const scored = [];
+  for (const m of members) {
+    if (!m?.id) continue;
+    if (cSid && String(m.id) === cSid) continue;
+    let score = 0;
+    const reasons = [];
+
+    const mFide = String(m.fideId || '').replace(/\D/g, '');
+    if (cFide && mFide && cFide === mFide) {
+      score += 100;
+      reasons.push('Same FIDE ID');
+    }
+    const mEmail = String(m.email || '').toLowerCase().trim();
+    if (cEmail && mEmail && cEmail === mEmail) {
+      score += 90;
+      reasons.push('Same Email');
+    }
+    const mPhone = normalizeMatchPhone(m.phone || m.whatsappPhone || '');
+    if (cPhone && cPhone.length >= 7 && mPhone && cPhone === mPhone) {
+      score += 85;
+      reasons.push('Same Phone');
+    }
+    const mName = normalizeMatchName(m.name);
+    if (cName && mName) {
+      if (cName === mName) {
+        score += 80;
+        reasons.push('Exact Name');
+      } else if (mName.includes(cName) || cName.includes(mName)) {
+        if (Math.min(cName.length, mName.length) >= 4) {
+          score += 55;
+          reasons.push('Similar Name');
+        }
+      } else if (cTokens.size > 0) {
+        const mTokens = new Set(mName.split(' ').filter(t => t.length >= 2));
+        let overlap = 0;
+        for (const t of cTokens) if (mTokens.has(t)) overlap++;
+        const ratio = overlap / Math.max(cTokens.size, mTokens.size, 1);
+        if (overlap >= 2 || (overlap === 1 && ratio >= 0.5)) {
+          score += Math.round(30 + ratio * 35);
+          reasons.push('Matching Name Words');
+        }
+      }
+    }
+    if (score >= 45) {
+      scored.push({ member: m, score, reasons });
+    }
+  }
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, limit);
 }
 
 /* ------------------------------------------------------------------ */

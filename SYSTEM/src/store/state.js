@@ -5765,6 +5765,8 @@ class Store {
         tablePairs: Number(branchData.tablePairs) || 6,
         monthlyTarget: Number(branchData.monthlyTarget) || 150000,
         defaultStudentFeeLkr: Math.max(0, Number(branchData.defaultStudentFeeLkr ?? this.branches[idx].defaultStudentFeeLkr ?? 4500) || 0),
+        paymentMode: (branchData.paymentMode ?? this.branches[idx].paymentMode) === 'daily' ? 'daily' : 'monthly',
+        defaultDayFeeLkr: Math.max(0, Number(branchData.defaultDayFeeLkr ?? this.branches[idx].defaultDayFeeLkr ?? 0) || 0),
         defaultMonthlyTargetHours: Number(branchData.defaultMonthlyTargetHours ?? this.branches[idx].defaultMonthlyTargetHours ?? 0) || 0,
         defaultHoursPerDay: Number(branchData.defaultHoursPerDay ?? this.branches[idx].defaultHoursPerDay ?? 2) || 2,
         attendanceCalcMode: branchData.attendanceCalcMode || this.branches[idx].attendanceCalcMode || 'hours',
@@ -5789,9 +5791,14 @@ class Store {
           s.updatedAt = nowIso;
           touched = true;
         }
+        if (branchData.applyDayFeeToStudents === true && s.feeStatus !== 'Free' && saved.defaultDayFeeLkr >= 0) {
+          s.dailyFee = saved.defaultDayFeeLkr;
+          s.updatedAt = nowIso;
+          touched = true;
+        }
         if (touched) updatedStus.push(s);
       });
-      if (updatedStus.length > 0 && branchData.applyFeeToStudents === true) {
+      if (updatedStus.length > 0 && (branchData.applyFeeToStudents === true || branchData.applyDayFeeToStudents === true)) {
         this._pushCriticalD1Batch?.({ upserts: { customers: updatedStus, branches: [saved] } });
       }
       (this.coaches || []).forEach(c => { if (c.branchId === saved.id) c.branchName = saved.name; });
@@ -5813,6 +5820,8 @@ class Store {
         schedule: branchData.schedule || 'Sat & Sun (8:30 AM – 12:30 PM)',
         monthlyTarget: Number(branchData.monthlyTarget) || 150000,
         defaultStudentFeeLkr: Math.max(0, Number(branchData.defaultStudentFeeLkr ?? 4500) || 0),
+        paymentMode: branchData.paymentMode === 'daily' ? 'daily' : 'monthly',
+        defaultDayFeeLkr: Math.max(0, Number(branchData.defaultDayFeeLkr ?? 0) || 0),
         defaultMonthlyTargetHours: Number(branchData.defaultMonthlyTargetHours) || 0,
         defaultHoursPerDay: Number(branchData.defaultHoursPerDay) || 2,
         attendanceCalcMode: branchData.attendanceCalcMode || 'hours',
@@ -6935,6 +6944,49 @@ class Store {
       ...(prevSession?.studentHours || {}),
       ...(sessionInput.studentHours || {})
     };
+    const isDailyBranch = branchObj?.paymentMode === 'daily';
+    const resolvedDayFeeRate = sessionInput.dayFeeRate !== undefined
+      ? Math.max(0, Number(sessionInput.dayFeeRate) || 0)
+      : (prevSession?.dayFeeRate !== undefined
+          ? Math.max(0, Number(prevSession.dayFeeRate) || 0)
+          : Math.max(0, Number(branchObj?.defaultDayFeeLkr) || 0));
+    const dailyPaymentStatus = {
+      ...(prevSession?.dailyPaymentStatus && typeof prevSession.dailyPaymentStatus === 'object' ? prevSession.dailyPaymentStatus : {})
+    };
+    if (sessionInput.dailyPaymentStatus && typeof sessionInput.dailyPaymentStatus === 'object') {
+      Object.entries(sessionInput.dailyPaymentStatus).forEach(([sid, entry]) => {
+        if (entry && typeof entry === 'object') {
+          dailyPaymentStatus[sid] = {
+            ...(dailyPaymentStatus[sid] || {}),
+            ...entry,
+            amount: Math.max(0, Number(entry.amount ?? dailyPaymentStatus[sid]?.amount ?? resolvedDayFeeRate) || 0)
+          };
+        }
+      });
+    }
+    if (isDailyBranch) {
+      Object.entries(records).forEach(([sid, status]) => {
+        if (status === 'Present' || status === 'Late') {
+          const stuObj = (this.customers || []).find(c => c.id === sid);
+          const isFree = stuObj?.feeStatus === 'Free';
+          const stuRate = isFree
+            ? 0
+            : (stuObj && stuObj.dailyFee !== undefined && stuObj.dailyFee !== null && stuObj.dailyFee !== ''
+                ? Math.max(0, Number(stuObj.dailyFee) || 0)
+                : resolvedDayFeeRate);
+          if (!dailyPaymentStatus[sid]) {
+            dailyPaymentStatus[sid] = {
+              status: isFree ? 'Free' : 'Due',
+              amount: stuRate
+            };
+          } else if (isFree) {
+            dailyPaymentStatus[sid] = { ...dailyPaymentStatus[sid], status: 'Free', amount: 0 };
+          } else if (sessionInput.forceDayFeeRate && dailyPaymentStatus[sid].status !== 'Paid') {
+            dailyPaymentStatus[sid] = { ...dailyPaymentStatus[sid], amount: stuRate };
+          }
+        }
+      });
+    }
     const eligibleStudentIds = isSpecialClass
       ? Array.from(new Set([...(Array.isArray(sessionInput.eligibleStudentIds) ? sessionInput.eligibleStudentIds : []), ...Object.keys(records)]))
       : undefined;
@@ -6959,6 +7011,8 @@ class Store {
       topic: sessionInput.topic || prevSession?.topic || 'Classical Chess Strategy & Tactical Combinations',
       records,
       studentHours,
+      ...(isDailyBranch || prevSession?.dayFeeRate !== undefined ? { dayFeeRate: resolvedDayFeeRate } : {}),
+      ...(Object.keys(dailyPaymentStatus).length > 0 ? { dailyPaymentStatus } : {}),
       presentCount,
       absentCount,
       lateCount,
@@ -6977,6 +7031,46 @@ class Store {
     this.persist(true, `Attendance ${branchName} ${dateStr}`, true);
     this.notify();
     return sessionObj;
+  }
+
+  toggleStudentDailyPayment(sessionIdOrKey, studentId, nextStatus, amount, method = 'Cash') {
+    if (!Array.isArray(this.attendanceSessions)) return null;
+    const nowIso = new Date().toISOString();
+    const idx = this.attendanceSessions.findIndex(s => s && s.id === sessionIdOrKey);
+    if (idx < 0) return null;
+    const sess = this.attendanceSessions[idx];
+    const stuObj = (this.customers || []).find(c => c.id === studentId);
+    const branchObj = (this.branches || []).find(b => b.id === sess.branchId);
+    const isFree = stuObj?.feeStatus === 'Free';
+    const baseRate = isFree
+      ? 0
+      : (amount !== undefined && amount !== null
+          ? Math.max(0, Number(amount) || 0)
+          : (sess.dailyPaymentStatus?.[studentId]?.amount !== undefined
+              ? Math.max(0, Number(sess.dailyPaymentStatus[studentId].amount) || 0)
+              : (stuObj && stuObj.dailyFee !== undefined && stuObj.dailyFee !== null && stuObj.dailyFee !== ''
+                  ? Math.max(0, Number(stuObj.dailyFee) || 0)
+                  : Math.max(0, Number(sess.dayFeeRate ?? branchObj?.defaultDayFeeLkr) || 0))));
+    const finalStatus = isFree ? 'Free' : (nextStatus === 'Paid' ? 'Paid' : 'Due');
+    const updatedMap = {
+      ...(sess.dailyPaymentStatus && typeof sess.dailyPaymentStatus === 'object' ? sess.dailyPaymentStatus : {}),
+      [studentId]: {
+        status: finalStatus,
+        amount: baseRate,
+        method: finalStatus === 'Paid' ? (method || 'Cash') : '',
+        paidAt: finalStatus === 'Paid' ? nowIso : ''
+      }
+    };
+    const updated = { ...sess, dailyPaymentStatus: updatedMap, updatedAt: nowIso };
+    this.attendanceSessions[idx] = updated;
+    this.logAuditAction(
+      'DAY_PAYMENT_UPDATE',
+      `${stuObj?.name || studentId} day payment marked ${finalStatus} (Rs. ${baseRate}) for ${sess.branchName} on ${sess.date}`,
+      'Attendance'
+    );
+    this.persist(true, `Day Payment ${sess.branchName} ${sess.date}`, true);
+    this.notify();
+    return updated;
   }
 
   _isTargetCoachABranchAdmin(coachId, coachObj = null) {

@@ -1,24 +1,86 @@
 import './tournament-hosting.css';
 import { adminApi } from './tournamentApi.js';
-import { esc, statusPill, tournamentMeta, boardsHtml, standingsHtml, downloadText } from './tournamentParts.js';
-import { generateSwissRound, tournamentToTRF } from '../../utils/tournamentEngine.js';
+import { esc, statusPill, tournamentMeta, boardsHtml, standingsHtml, arbitersStripHtml, downloadText } from './tournamentParts.js';
+import {
+  generateSwissRound,
+  generateCategorySwissRound,
+  computeStandings,
+  computeAwardWinners,
+  deriveAgeCategory,
+  findDuplicateCandidates,
+  tournamentToTRF,
+  DEFAULT_AGE_CATEGORIES,
+  DEFAULT_AWARDS,
+  AWARD_COLORS,
+  getAwardColorSpec
+} from '../../utils/tournamentEngine.js';
+import { parseTournamentPlayersFile, downloadTournamentPlayerTemplate } from '../../utils/tournamentExcelImport.js';
+import { exportStandingsPdf, exportRoundPairingsPdf, exportPlayersRosterPdf } from '../../utils/tournamentPdfExport.js';
 
 /**
- * Admin screen for hosting NCU Tournaments & managing NCU Player Ratings.
+ * Full-featured NCU Tournament Hosting Console.
  *   renderTournamentHostingView(container, { getStudents, isAdmin, onRatingUpdated })
  */
 export function renderTournamentHostingView(container, options = {}) {
   const getStudents = options.getStudents || (() => []);
   const canAdjustRatings = Boolean(options.isAdmin);
   const onRatingUpdated = typeof options.onRatingUpdated === 'function' ? options.onRatingUpdated : null;
+
   const S = {
-    screen: 'list', homeTab: 'events', list: [], ratingsList: [], ratingQuery: '',
-    data: null, tab: 'players', round: 1, editingPlayerId: null,
-    draft: [], notice: null, busy: false, loading: true, ratingsLoading: false, editing: false
+    screen: 'list',
+    homeTab: 'events',
+    list: [],
+    ratingsList: [],
+    ratingQuery: '',
+    data: null,
+    tab: 'players',
+    round: 1,
+    catFilter: 'ALL',
+    awardsFilter: 'ALL',
+    roundCatFilter: 'ALL',
+    editingPlayerId: null,
+    mergePlayerId: null,
+    mergeSearch: '',
+    excelPreview: null,
+    draftCats: [...DEFAULT_AGE_CATEGORIES],
+    draftArbiters: [],
+    draftAwards: [],
+    draft: [],
+    notice: null,
+    busy: false,
+    loading: true,
+    ratingsLoading: false,
+    editing: false,
+    newMode: 'open',
+    newCats: [...DEFAULT_AGE_CATEGORIES]
   };
 
   const say = (text, kind = 'error') => { S.notice = text ? { text, kind } : null; };
   const publicLink = id => `${location.origin}${location.pathname}#/live?t=${id}`;
+
+  const getTourYear = (t) => {
+    const m = String(t?.startDate || '').match(/(\d{4})/);
+    return m ? Number(m[1]) : new Date().getFullYear();
+  };
+
+  const getTourCategories = (t) => {
+    const list = Array.isArray(t?.categories) && t.categories.length ? t.categories : DEFAULT_AGE_CATEGORIES;
+    if (t?.tournamentMode !== 'category') {
+      const fromPlayers = [...new Set((S.data?.players || []).map(p => p.category || 'Open').filter(Boolean))];
+      return fromPlayers.length ? fromPlayers : ['Open'];
+    }
+    return [...new Set([...list, ...(S.data?.players || []).map(p => p.category).filter(Boolean)])];
+  };
+
+  const getTourAwards = (t) => (Array.isArray(t?.awards) && t.awards.length ? t.awards : DEFAULT_AWARDS);
+
+  function syncDraftMetaFromData() {
+    const t = S.data?.tournament;
+    if (!t) return;
+    S.draftCats = Array.isArray(t.categories) && t.categories.length ? [...t.categories] : [...DEFAULT_AGE_CATEGORIES];
+    S.draftArbiters = Array.isArray(t.arbiters) ? t.arbiters.map(a => ({ ...a })) : [];
+    S.draftAwards = Array.isArray(t.awards) && t.awards.length ? t.awards.map(a => ({ ...a })) : DEFAULT_AWARDS.map(a => ({ ...a }));
+  }
 
   async function run(fn) {
     S.busy = true; say(null); draw();
@@ -28,7 +90,7 @@ export function renderTournamentHostingView(container, options = {}) {
 
   async function loadList() {
     S.loading = true; draw();
-    try { S.list = (await adminApi.list()).tournaments; } catch (e) { say(e.message); }
+    try { S.list = (await adminApi.list()).tournaments || []; } catch (e) { say(e.message); }
     S.loading = false; draw();
   }
 
@@ -65,12 +127,21 @@ export function renderTournamentHostingView(container, options = {}) {
       S.draft = S.data.players.map(p => ({ ...p }));
       S.round = Math.max(1, S.data.tournament.currentRound);
       S.tab = S.data.tournament.currentRound > 0 ? 'rounds' : 'players';
+      S.catFilter = 'ALL';
+      S.awardsFilter = 'ALL';
+      S.roundCatFilter = 'ALL';
+      S.excelPreview = null;
+      S.editingPlayerId = null;
+      S.mergePlayerId = null;
+      syncDraftMetaFromData();
     });
   }
 
-  const setData = d => { S.data = d; S.draft = d.players.map(p => ({ ...p })); };
-
-  /* ------------------------------ views ------------------------------ */
+  const setData = d => {
+    S.data = d;
+    S.draft = d.players.map(p => ({ ...p }));
+    syncDraftMetaFromData();
+  };
 
   function notice() {
     return S.notice ? `<div class="tn-notice ${S.notice.kind}" role="status">${esc(S.notice.text)}</div>` : '';
@@ -116,10 +187,10 @@ export function renderTournamentHostingView(container, options = {}) {
         <div class="tn-head" style="margin-bottom:14px;">
           <div>
             <h3 style="margin:0;">NCU Player Ratings (${list.length})</h3>
-            <p class="tn-meta" style="margin:4px 0 0;">Everyone in the system (Students, Coaches, CEO &amp; Staff).${canAdjustRatings ? ' Admin can manually increase or set any player’s rating here without affecting any other profile details.' : ' Only Admin can manually adjust player ratings.'}</p>
+            <p class="tn-meta" style="margin:4px 0 0;">Everyone in the system (Students, Coaches, CEO &amp; Staff).${canAdjustRatings ? ' Admin can manually increase or set any player’s rating without affecting any other profile details.' : ' Only Admin can manually adjust player ratings.'}</p>
           </div>
           <div class="tn-row">
-            <input type="search" class="tn-input" id="tn-rating-search" value="${esc(S.ratingQuery)}" placeholder="Search player, coach, CEO, branch..." style="width:250px;" />
+            <input type="search" class="tn-input" id="tn-rating-search" value="${esc(S.ratingQuery)}" placeholder="Search player, coach, CEO, branch..." style="width:240px;" />
             <button type="button" class="tn-btn" data-action="refresh-ratings" ${S.ratingsLoading || S.busy ? 'disabled' : ''}>Refresh</button>
           </div>
         </div>
@@ -146,12 +217,12 @@ export function renderTournamentHostingView(container, options = {}) {
                     <td class="num"><strong>${Number(r.rating) || 1200}</strong></td>
                     ${canAdjustRatings ? `
                       <td>
-                        <div class="tn-row" style="gap:6px;flex-wrap:nowrap;">
-                          <button type="button" class="tn-btn" style="min-height:34px;padding:0 10px;font-size:12.5px;" data-action="boost-rating" data-sid="${esc(r.studentId)}" data-name="${esc(r.name)}" data-delta="10" ${S.busy ? 'disabled' : ''}>+10</button>
-                          <button type="button" class="tn-btn" style="min-height:34px;padding:0 10px;font-size:12.5px;" data-action="boost-rating" data-sid="${esc(r.studentId)}" data-name="${esc(r.name)}" data-delta="25" ${S.busy ? 'disabled' : ''}>+25</button>
-                          <button type="button" class="tn-btn" style="min-height:34px;padding:0 10px;font-size:12.5px;" data-action="boost-rating" data-sid="${esc(r.studentId)}" data-name="${esc(r.name)}" data-delta="50" ${S.busy ? 'disabled' : ''}>+50</button>
-                          <input type="number" min="100" max="3500" class="tn-input tn-rating-custom-inp" data-sid="${esc(r.studentId)}" value="${Number(r.rating) || 1200}" style="width:88px;min-height:34px;padding:0 8px;font-size:13px;" aria-label="Set exact rating for ${esc(r.name)}" />
-                          <button type="button" class="tn-btn primary" style="min-height:34px;padding:0 12px;font-size:12.5px;" data-action="set-rating" data-sid="${esc(r.studentId)}" data-name="${esc(r.name)}" ${S.busy ? 'disabled' : ''}>Set</button>
+                        <div class="tn-row" style="gap:5px;flex-wrap:nowrap;">
+                          <button type="button" class="tn-btn sm" data-action="boost-rating" data-sid="${esc(r.studentId)}" data-name="${esc(r.name)}" data-delta="10" ${S.busy ? 'disabled' : ''}>+10</button>
+                          <button type="button" class="tn-btn sm" data-action="boost-rating" data-sid="${esc(r.studentId)}" data-name="${esc(r.name)}" data-delta="25" ${S.busy ? 'disabled' : ''}>+25</button>
+                          <button type="button" class="tn-btn sm" data-action="boost-rating" data-sid="${esc(r.studentId)}" data-name="${esc(r.name)}" data-delta="50" ${S.busy ? 'disabled' : ''}>+50</button>
+                          <input type="number" min="100" max="3500" class="tn-input tn-rating-custom-inp" data-sid="${esc(r.studentId)}" value="${Number(r.rating) || 1200}" style="width:78px;min-height:30px;padding:0 7px;font-size:12.5px;" />
+                          <button type="button" class="tn-btn primary sm" data-action="set-rating" data-sid="${esc(r.studentId)}" data-name="${esc(r.name)}" ${S.busy ? 'disabled' : ''}>Set</button>
                         </div>
                       </td>
                     ` : ''}
@@ -168,16 +239,25 @@ export function renderTournamentHostingView(container, options = {}) {
   function listView() {
     const cards = S.list.map(t => `
       <button class="tn-item" data-action="open" data-id="${t.id}">
-        <div class="tn-row" style="justify-content:space-between"><strong>${esc(t.name)}</strong>${statusPill(t)}</div>
+        <div class="tn-row" style="justify-content:space-between;width:100%;">
+          <strong>${esc(t.name)}</strong>
+          ${statusPill(t)}
+        </div>
         <span class="tn-meta">${tournamentMeta(t) || 'No dates yet'}</span>
-        <span class="tn-meta">${t.playerCount} players \u00b7 round ${t.currentRound} of ${t.roundsTotal}</span>
+        <span class="tn-meta">${t.playerCount} players · round ${t.currentRound} of ${t.roundsTotal}${t.isPublic === false ? ' · Hidden' : ' · Public'}</span>
       </button>`).join('');
     return `
       <div class="tn-head">
-        <div><h1 class="tn-title">NCU Tournaments</h1>
-        <p class="tn-sub">Host a tournament, enter results round by round, and share live results. Players earn NCU ratings automatically${canAdjustRatings ? ' or via Admin rating adjustments' : ''}.</p></div>
+        <div>
+          <h1 class="tn-title">NCU Tournaments</h1>
+          <p class="tn-sub">Host Open or Age-Category tournaments with Swiss pairings, arbiters, medals, A4 FIDE PDFs, Excel import, duplicate merging &amp; backups.</p>
+        </div>
         <div class="tn-row">
-          <a class="tn-btn" href="#/live" style="display:inline-flex;align-items:center;text-decoration:none;">Live Results Page</a>
+          <a class="tn-btn" href="#/live">Public Live Page</a>
+          <label class="tn-btn" style="cursor:pointer;">
+            Restore Backup (.json)
+            <input type="file" accept=".json,application/json" id="tn-restore-list-file" style="display:none;" />
+          </label>
           <button class="tn-btn primary" data-action="new">New tournament</button>
         </div>
       </div>
@@ -195,23 +275,38 @@ export function renderTournamentHostingView(container, options = {}) {
   }
 
   function detailsForm(t) {
-    const v = t || { name: '', city: '', startDate: '', endDate: '', roundsTotal: 5, timeControl: '', arbiter: '', federation: 'SRI', fideRated: false };
+    const mode = t ? (t.tournamentMode || 'open') : S.newMode;
+    const cats = t ? (Array.isArray(t.categories) && t.categories.length ? t.categories : DEFAULT_AGE_CATEGORIES) : S.newCats;
+    const v = t || { name: '', venue: '', city: 'Nintavur', startDate: '', endDate: '', roundsTotal: 5, timeControl: '', arbiter: '', federation: 'SRI', fideRated: false, isPublic: true };
     return `<form class="tn-card" data-form="details">
-      <h3>${t ? 'Tournament details' : 'New tournament'}</h3>
+      <h3>${t ? 'Tournament Settings & Categories' : 'New Tournament'}</h3>
       <div class="tn-grid">
-        <label class="tn-field">Name<input class="tn-input" name="name" value="${esc(v.name)}" required placeholder="NCU Monthly Open"></label>
-        <label class="tn-field">City or venue<input class="tn-input" name="city" value="${esc(v.city)}" placeholder="Nintavur"></label>
-        <label class="tn-field">Start date<input class="tn-input" type="date" name="startDate" value="${esc(v.startDate)}"></label>
-        <label class="tn-field">End date<input class="tn-input" type="date" name="endDate" value="${esc(v.endDate)}"></label>
-        <label class="tn-field">Number of rounds<input class="tn-input" type="number" min="1" max="15" name="roundsTotal" value="${v.roundsTotal}"></label>
-        <label class="tn-field">Time control<input class="tn-input" name="timeControl" value="${esc(v.timeControl)}" placeholder="15 min + 5 sec"></label>
-        <label class="tn-field">Chief arbiter<input class="tn-input" name="arbiter" value="${esc(v.arbiter)}" placeholder="Surname, First name"></label>
+        <label class="tn-field">Tournament Name<input class="tn-input" name="name" value="${esc(v.name)}" required placeholder="NCU Open Chess Championship"></label>
+        <label class="tn-field">Tournament Type
+          <select class="tn-input" name="tournamentMode" id="tn-mode-select">
+            <option value="open" ${mode !== 'category' ? 'selected' : ''}>Open Tournament (Everyone Together)</option>
+            <option value="category" ${mode === 'category' ? 'selected' : ''}>Age Category Tournament (Separate Pairings)</option>
+          </select>
+        </label>
+        <label class="tn-field">Venue / Hall<input class="tn-input" name="venue" value="${esc(v.venue)}" placeholder="NCU Main Hall"></label>
+        <label class="tn-field">City<input class="tn-input" name="city" value="${esc(v.city)}" placeholder="Nintavur"></label>
+        <label class="tn-field">Start Date<input class="tn-input" type="date" name="startDate" value="${esc(v.startDate)}"></label>
+        <label class="tn-field">End Date<input class="tn-input" type="date" name="endDate" value="${esc(v.endDate)}"></label>
+        <label class="tn-field">Rounds<input class="tn-input" type="number" min="1" max="15" name="roundsTotal" value="${v.roundsTotal}"></label>
+        <label class="tn-field">Time Control<input class="tn-input" name="timeControl" value="${esc(v.timeControl)}" placeholder="15 min + 5 sec"></label>
+        <label class="tn-field">Chief Arbiter<input class="tn-input" name="arbiter" value="${esc(v.arbiter)}" placeholder="Name, Title"></label>
+      </div>
+      <div style="margin-top:12px;">
+        <label class="tn-field">Age Categories (comma-separated, used for pairing &amp; standings columns)
+          <input class="tn-input" name="categoriesText" value="${esc(cats.join(', '))}" placeholder="U-08, U-10, U-12, U-14, U-16, U-18, Open">
+        </label>
+      </div>
+      <div class="tn-row" style="margin-top:12px;gap:16px;">
+        <label class="tn-check"><input type="checkbox" name="isPublic" ${v.isPublic !== false ? 'checked' : ''}> Show on Public Live Link (<code>#/live</code>)</label>
+        <label class="tn-check"><input type="checkbox" name="fideRated" ${v.fideRated ? 'checked' : ''}> FIDE-Rated Event (TRF Export)</label>
       </div>
       <div class="tn-row" style="margin-top:14px">
-        <label class="tn-check"><input type="checkbox" name="fideRated" ${v.fideRated ? 'checked' : ''}> This event will be reported to FIDE through the federation</label>
-      </div>
-      <div class="tn-row" style="margin-top:14px">
-        <button class="tn-btn primary" type="submit" ${S.busy ? 'disabled' : ''}>${t ? 'Save details' : 'Create tournament'}</button>
+        <button class="tn-btn primary" type="submit" ${S.busy ? 'disabled' : ''}>${t ? 'Save Settings' : 'Create Tournament'}</button>
         ${t ? '' : '<button class="tn-btn" type="button" data-action="cancel-new">Cancel</button>'}
       </div></form>`;
   }
@@ -221,12 +316,12 @@ export function renderTournamentHostingView(container, options = {}) {
     const roundGames = games.filter(g => g.round === t.currentRound);
     const pending = roundGames.filter(g => !g.result).length;
     let text = '', action = '', label = '';
-    if (t.status === 'finished') text = 'This tournament is finished. Download the FIDE file or share the results link.';
-    else if (players.length < 2) text = 'Step 1: add the players.';
-    else if (t.currentRound === 0) { text = 'Players are saved. Create the pairings for round 1.'; action = 'make-round'; label = 'Create round 1'; }
-    else if (pending > 0) text = `Round ${t.currentRound}: enter the results. ${pending} game${pending > 1 ? 's' : ''} still open.`;
-    else if (t.currentRound < t.roundsTotal) { text = `Round ${t.currentRound} is complete. Create round ${t.currentRound + 1}.`; action = 'make-round'; label = `Create round ${t.currentRound + 1}`; }
-    else { text = 'All rounds are complete. Finish the tournament to update NCU ratings.'; action = 'go-finish'; label = 'Go to finish'; }
+    if (t.status === 'finished') text = 'Tournament finished. Export FIDE-style A4 PDFs, check Awards, or download a JSON backup.';
+    else if (players.length < 2) text = 'Step 1: Add players (Dropdown, Excel/CSV import, Comma-separated names, or External form).';
+    else if (t.currentRound === 0) { text = `Players saved (${players.length}). Create ${t.tournamentMode === 'category' ? 'category-wise ' : ''}pairings for Round 1.`; action = 'make-round'; label = 'Create Round 1'; }
+    else if (pending > 0) text = `Round ${t.currentRound}: enter results (${pending} game${pending > 1 ? 's' : ''} open).`;
+    else if (t.currentRound < t.roundsTotal) { text = `Round ${t.currentRound} complete! Ready to create Round ${t.currentRound + 1}.`; action = 'make-round'; label = `Create Round ${t.currentRound + 1}`; }
+    else { text = 'All rounds complete. Review Standings & Awards, download Backup, or Finish to lock NCU ratings.'; action = 'go-finish'; label = 'Backup & Finish'; }
     return `<div class="tn-next"><p>${esc(text)}</p>${action ? `<button class="tn-btn" data-action="${action}" ${S.busy ? 'disabled' : ''}>${label}</button>` : ''}</div>`;
   }
 
@@ -234,43 +329,96 @@ export function renderTournamentHostingView(container, options = {}) {
     const { tournament: t } = S.data;
     const locked = t.currentRound > 0;
     const members = getStudents();
+    const cats = getTourCategories(t);
     const taken = new Set(S.draft.map(p => p.studentId).filter(Boolean));
     const options = members.filter(s => !taken.has(s.id))
       .sort((a, b) => String(a.memberType || '').localeCompare(String(b.memberType || '')) || String(a.name).localeCompare(String(b.name)))
-      .map(s => `<option value="${esc(s.id)}">${esc(s.name)} — [${esc(s.memberType || 'Member')}${s.branchName ? ` · ${esc(s.branchName)}` : ''}]</option>`).join('');
+      .map(s => `<option value="${esc(s.id)}">${esc(s.name)} — [${esc(s.memberType || 'Member')}${s.branchName ? ` · ${s.branchName}` : ''}]</option>`).join('');
+
+    // Auto-detect unlinked draft/saved players that match an existing NCU member
+    const dupFlags = S.draft
+      .filter(p => !p.studentId)
+      .map(p => ({ player: p, matches: findDuplicateCandidates(p, members, 2) }))
+      .filter(x => x.matches.length > 0 && !taken.has(x.matches[0].member.id));
 
     const editingPlayer = S.editingPlayerId ? S.draft.find(x => String(x.id) === String(S.editingPlayerId)) : null;
 
-    const rows = S.draft.map((p, i) => {
-      const displayRating = Number(p.ratingAfter ?? p.ratingBefore ?? 1200);
-      const isTmp = String(p.id || '').startsWith('tmp-');
-      const roleTag = p.studentId ? (members.find(m => String(m.id) === String(p.studentId))?.memberType || 'member') : 'tournament only';
-      return `<tr>
-        <td class="num">${p.startNo || i + 1}</td>
-        <td class="${p.withdrawn ? 'tn-out' : ''}"><strong>${esc(p.name)}</strong> <span class="tn-rt">${esc(roleTag)}${p.fideId ? ` · FIDE ${esc(p.fideId)}` : ''}</span></td>
-        <td class="num"><strong>${displayRating}</strong></td>
-        <td>${esc(p.club || '')}</td>
-        <td class="num">
-          <div class="tn-row" style="justify-content:flex-end;gap:6px;flex-wrap:nowrap;">
-            ${canAdjustRatings ? `
-              <button type="button" class="tn-btn" style="min-height:32px;padding:0 10px;font-size:12px;" data-action="boost-tp-rating" data-pid="${esc(p.id)}" data-index="${i}" data-sid="${esc(p.studentId || '')}" data-name="${esc(p.name)}" data-delta="10" ${S.busy ? 'disabled' : ''}>+10</button>
-              <button type="button" class="tn-btn" style="min-height:32px;padding:0 10px;font-size:12px;" data-action="boost-tp-rating" data-pid="${esc(p.id)}" data-index="${i}" data-sid="${esc(p.studentId || '')}" data-name="${esc(p.name)}" data-delta="25" ${S.busy ? 'disabled' : ''}>+25</button>
-              <button type="button" class="tn-btn" style="min-height:32px;padding:0 10px;font-size:12px;" data-action="edit-tp-rating" data-pid="${esc(p.id)}" data-index="${i}" data-sid="${esc(p.studentId || '')}" data-cur="${displayRating}" data-name="${esc(p.name)}" ${S.busy ? 'disabled' : ''}>Set</button>
-            ` : ''}
-            <button type="button" class="tn-btn" style="min-height:32px;padding:0 10px;font-size:12px;" data-action="edit-tp-info" data-pid="${esc(p.id)}" ${S.busy ? 'disabled' : ''}>Edit</button>
-            ${locked ? `<button type="button" class="tn-btn" style="min-height:32px;padding:0 10px;font-size:12px;" data-action="withdraw" data-id="${p.id}" ${S.busy ? 'disabled' : ''}>${p.withdrawn ? 'Return' : 'Withdraw'}</button>` : ''}
-            <button type="button" class="tn-btn danger" style="min-height:32px;padding:0 10px;font-size:12px;" data-action="${isTmp ? 'remove-player' : 'delete-tp-player'}" data-pid="${esc(p.id)}" data-name="${esc(p.name)}" data-index="${i}" ${S.busy ? 'disabled' : ''}>Delete</button>
+    const dupBanner = dupFlags.length > 0 ? `
+      <div class="tn-dup-banner">
+        <div class="tn-row" style="justify-content:space-between;">
+          <strong>Possible Existing NCU Members Detected (${dupFlags.length})</strong>
+          <span class="tn-meta">Merge so their NCU rating &amp; profile link safely without creating duplicates!</span>
+        </div>
+        ${dupFlags.slice(0, 6).map(({ player, matches }) => {
+          const top = matches[0];
+          return `<div class="tn-row" style="justify-content:space-between;background:var(--input,#fff);padding:7px 10px;border-radius:10px;border:1px solid var(--border);">
+            <span style="font-size:0.84rem;"><strong>${esc(player.name)}</strong> looks like <strong>${esc(top.member.name)}</strong> (${esc(top.member.memberType || 'Member')} · ${esc(top.member.branchName || 'NCU')} · Rtg ${top.member.rating || 1200}) <span class="tn-rt">[${esc(top.reasons.join(', '))}]</span></span>
+            <button type="button" class="tn-btn primary sm" data-action="open-merge" data-pid="${esc(player.id)}">Review &amp; Merge</button>
+          </div>`;
+        }).join('')}
+      </div>
+    ` : '';
+
+    const excelPreviewHtml = S.excelPreview ? `
+      <div class="tn-card tn-card--accent">
+        <div class="tn-row" style="justify-content:space-between;margin-bottom:8px;">
+          <h3 style="margin:0;">Excel Import Preview (${S.excelPreview.length} Players)</h3>
+          <div class="tn-row">
+            <button type="button" class="tn-btn primary sm" data-action="confirm-excel">Add All ${S.excelPreview.length} Players</button>
+            <button type="button" class="tn-btn sm" data-action="cancel-excel">Cancel</button>
           </div>
-        </td></tr>`;
-    }).join('');
+        </div>
+        <p class="tn-meta" style="margin:0 0 8px;">Matches with existing NCU members can be linked directly before adding.</p>
+        <div class="tn-tablewrap">
+          <table class="tn-table">
+            <thead><tr><th>Name</th><th>DOB</th><th>Cat.</th><th>Contact / Email</th><th>FIDE ID</th><th>Existing NCU Match?</th></tr></thead>
+            <tbody>
+              ${S.excelPreview.map((r, i) => `
+                <tr>
+                  <td><strong>${esc(r.name)}</strong></td>
+                  <td>${esc(r.birthDate || '—')}</td>
+                  <td><span class="tn-cat-chip">${esc(r.category || 'Open')}</span></td>
+                  <td>${esc([r.phone, r.email].filter(Boolean).join(' · ') || '—')}</td>
+                  <td>${esc(r.fideId || '—')}</td>
+                  <td>
+                    ${r.duplicateMatches?.length ? `
+                      <select class="tn-input" style="min-height:30px;padding:0 6px;font-size:0.78rem;" data-excel-match="${i}">
+                        <option value="">Keep as Tournament-Only</option>
+                        ${r.duplicateMatches.map(dm => `<option value="${esc(dm.member.id)}" ${r.selectedMatchId === dm.member.id ? 'selected' : ''}>Merge → ${esc(dm.member.name)} (${esc(dm.reasons.join(', '))})</option>`).join('')}
+                      </select>
+                    ` : '<span class="tn-rt">New player</span>'}
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    ` : '';
 
     const editBox = editingPlayer ? `
-      <form class="tn-card" data-form="edit-player" data-pid="${esc(editingPlayer.id)}" style="border-color:var(--info,#2456c9);">
+      <form class="tn-card tn-card--accent" data-form="edit-player" data-pid="${esc(editingPlayer.id)}">
         <h3>Edit Tournament Player (Tournament Copy Only)</h3>
-        <p class="tn-meta" style="margin:0 0 12px;">Changes here apply ONLY inside this tournament — they do not change any student or coach profile outside.</p>
+        <p class="tn-meta" style="margin:0 0 10px;">Changes apply ONLY inside this tournament — external student/coach profiles stay untouched.</p>
         <div class="tn-grid">
           <label class="tn-field">Player Name<input class="tn-input" name="name" value="${esc(editingPlayer.name)}" required /></label>
+          <label class="tn-field">Age Category
+            <select class="tn-input" name="category">
+              ${cats.map(c => `<option value="${esc(c)}" ${(editingPlayer.category || 'Open') === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+              ${editingPlayer.category && !cats.includes(editingPlayer.category) ? `<option value="${esc(editingPlayer.category)}" selected>${esc(editingPlayer.category)}</option>` : ''}
+            </select>
+          </label>
           <label class="tn-field">Club / Branch / School<input class="tn-input" name="club" value="${esc(editingPlayer.club || '')}" /></label>
+          <label class="tn-field">Date of Birth<input class="tn-input" type="date" name="birthDate" value="${esc(editingPlayer.birthDate || '')}" /></label>
+          <label class="tn-field">Gender
+            <select class="tn-input" name="gender">
+              <option value="" ${!editingPlayer.gender ? 'selected' : ''}>Not set</option>
+              <option value="male" ${editingPlayer.gender === 'male' ? 'selected' : ''}>Male</option>
+              <option value="female" ${editingPlayer.gender === 'female' ? 'selected' : ''}>Female</option>
+            </select>
+          </label>
+          <label class="tn-field">Contact Number<input class="tn-input" name="phone" value="${esc(editingPlayer.phone || '')}" /></label>
+          <label class="tn-field">Email<input class="tn-input" type="email" name="email" value="${esc(editingPlayer.email || '')}" /></label>
           <label class="tn-field">FIDE ID<input class="tn-input" name="fideId" value="${esc(editingPlayer.fideId || '')}" /></label>
           <label class="tn-field">FIDE Rating<input class="tn-input" type="number" min="0" name="fideRating" value="${Number(editingPlayer.fideRating) || 0}" /></label>
         </div>
@@ -281,94 +429,477 @@ export function renderTournamentHostingView(container, options = {}) {
       </form>
     ` : '';
 
-    const adders = locked ? '' : `
-      <div class="tn-card"><h3>Add players (Students, Coaches, CEO &amp; Guests)</h3>
-        <div class="tn-row">
-          <select class="tn-input" id="tn-student" style="max-width:420px"><option value="">Choose a Student, Coach, CEO or Staff member...</option>${options}</select>
-          <button class="tn-btn primary" type="button" data-action="add-student">Add to tournament</button>
-        </div>
-        <form data-form="outsider" style="margin-top:16px">
-          <p class="tn-meta" style="margin:0 0 8px">External / Visitor Player? Add a player for this tournament only. They start at NCU rating 1200 and are completely isolated from academy students &amp; coaches.</p>
-          <div class="tn-grid">
-            <label class="tn-field">Name<input class="tn-input" name="name" required></label>
-            <label class="tn-field">Club or school<input class="tn-input" name="club"></label>
-            <label class="tn-field">Gender<select class="tn-input" name="gender"><option value="">Not set</option><option value="male">Male</option><option value="female">Female</option></select></label>
-            <label class="tn-field">Birth date<input class="tn-input" type="date" name="birthDate"></label>
-            <label class="tn-field">FIDE ID (if any)<input class="tn-input" name="fideId"></label>
-            <label class="tn-field">FIDE rating (if any)<input class="tn-input" type="number" min="0" name="fideRating"></label>
+    const rows = S.draft.map((p, i) => {
+      const displayRating = Number(p.ratingAfter ?? p.ratingBefore ?? 1200);
+      const isTmp = String(p.id || '').startsWith('tmp-');
+      const roleTag = p.studentId ? (members.find(m => String(m.id) === String(p.studentId))?.memberType || 'NCU Member') : 'Guest';
+      return `<tr>
+        <td class="num">${p.startNo || i + 1}</td>
+        <td class="${p.withdrawn ? 'tn-out' : ''}">
+          <strong>${esc(p.name)}</strong>
+          <div class="tn-rt">${esc(roleTag)}${p.club ? ` · ${esc(p.club)}` : ''}${p.fideId ? ` · FIDE ${esc(p.fideId)}` : ''}</div>
+        </td>
+        <td><span class="tn-cat-chip">${esc(p.category || 'Open')}</span></td>
+        <td><span class="tn-rt">${esc(p.birthDate || '—')}${p.phone ? ` · ${esc(p.phone)}` : ''}</span></td>
+        <td class="num"><strong>${displayRating}</strong></td>
+        <td class="num">
+          <div class="tn-row" style="justify-content:flex-end;gap:4px;flex-wrap:nowrap;">
+            ${canAdjustRatings ? `
+              <button type="button" class="tn-btn sm" data-action="boost-tp-rating" data-pid="${esc(p.id)}" data-index="${i}" data-sid="${esc(p.studentId || '')}" data-name="${esc(p.name)}" data-delta="10" ${S.busy ? 'disabled' : ''}>+10</button>
+              <button type="button" class="tn-btn sm" data-action="boost-tp-rating" data-pid="${esc(p.id)}" data-index="${i}" data-sid="${esc(p.studentId || '')}" data-name="${esc(p.name)}" data-delta="25" ${S.busy ? 'disabled' : ''}>+25</button>
+              <button type="button" class="tn-btn sm" data-action="edit-tp-rating" data-pid="${esc(p.id)}" data-index="${i}" data-sid="${esc(p.studentId || '')}" data-cur="${displayRating}" data-name="${esc(p.name)}" ${S.busy ? 'disabled' : ''}>Set</button>
+            ` : ''}
+            ${!p.studentId ? `<button type="button" class="tn-btn sm" data-action="open-merge" data-pid="${esc(p.id)}" title="Find & link to existing NCU Student/Coach">Merge</button>` : ''}
+            <button type="button" class="tn-btn sm" data-action="edit-tp-info" data-pid="${esc(p.id)}">Edit</button>
+            ${locked ? `<button type="button" class="tn-btn sm" data-action="withdraw" data-id="${p.id}">${p.withdrawn ? 'Return' : 'Withdraw'}</button>` : ''}
+            <button type="button" class="tn-btn danger sm" data-action="${isTmp ? 'remove-player' : 'delete-tp-player'}" data-pid="${esc(p.id)}" data-name="${esc(p.name)}" data-index="${i}">Delete</button>
           </div>
-          <div style="margin-top:12px"><button class="tn-btn" type="submit">Add player</button></div>
-        </form></div>`;
+        </td>
+      </tr>`;
+    }).join('');
 
-    return `${editBox}${adders}
-      <div class="tn-card"><h3>Players (${S.draft.length})</h3>
-        ${rows ? `<div class="tn-tablewrap"><table class="tn-table"><thead><tr><th class="num">#</th><th>Player</th><th class="num">NCU rating</th><th>Club</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
+    const adders = locked ? '' : `
+      <div class="tn-card">
+        <h3>Add Players (Students, Coaches, CEO, Excel or Comma-Separated)</h3>
+        <div class="tn-row" style="margin-bottom:12px;">
+          <select class="tn-input" id="tn-student" style="max-width:380px;"><option value="">Choose an NCU Student, Coach, CEO or Staff...</option>${options}</select>
+          <button class="tn-btn primary" type="button" data-action="add-student">Add Member</button>
+          <label class="tn-btn" style="cursor:pointer;">
+            Import Excel / CSV
+            <input type="file" accept=".xlsx,.xls,.csv" id="tn-excel-file" style="display:none;" />
+          </label>
+          <button class="tn-btn" type="button" data-action="download-template">Excel Template</button>
+        </div>
+
+        <div style="padding:12px;border-radius:14px;background:var(--surface-raised,#f2f3f5);border:1px solid var(--border);margin-bottom:12px;">
+          <label class="tn-field">Quick Bulk Add (separate names with commas or new lines — edit details anytime)
+            <textarea class="tn-input" id="tn-bulk-names" placeholder="Example: Mohamed Ali, Sarah Khan, Nimal Perera, Kamal Silva"></textarea>
+          </label>
+          <div class="tn-row" style="margin-top:8px;">
+            <select class="tn-input" id="tn-bulk-cat" style="width:auto;min-height:34px;">
+              ${cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
+            </select>
+            <button type="button" class="tn-btn primary sm" data-action="add-bulk-names">Add Comma-Separated Names</button>
+          </div>
+        </div>
+
+        <form data-form="outsider">
+          <p class="tn-meta" style="margin:0 0 8px;">Add Individual External / Guest Player (isolated from academy students &amp; coaches):</p>
+          <div class="tn-grid">
+            <label class="tn-field">Name<input class="tn-input" name="name" required placeholder="Full Name"></label>
+            <label class="tn-field">Category
+              <select class="tn-input" name="category">
+                ${cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
+              </select>
+            </label>
+            <label class="tn-field">Birth Date (DOB)<input class="tn-input" type="date" name="birthDate"></label>
+            <label class="tn-field">Contact Number<input class="tn-input" name="phone" placeholder="0771234567"></label>
+            <label class="tn-field">Email<input class="tn-input" type="email" name="email" placeholder="email@example.com"></label>
+            <label class="tn-field">Club / School<input class="tn-input" name="club" placeholder="School or Club"></label>
+            <label class="tn-field">Gender<select class="tn-input" name="gender"><option value="">Not set</option><option value="male">Male</option><option value="female">Female</option></select></label>
+            <label class="tn-field">FIDE ID (if any)<input class="tn-input" name="fideId" placeholder="Optional"></label>
+            <label class="tn-field">FIDE Rating<input class="tn-input" type="number" min="0" name="fideRating" placeholder="0"></label>
+          </div>
+          <div class="tn-row" style="margin-top:10px;"><button class="tn-btn" type="submit">Add Player</button></div>
+        </form>
+      </div>`;
+
+    return `${dupBanner}${excelPreviewHtml}${editBox}${adders}
+      <div class="tn-card">
+        <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
+          <h3 style="margin:0;">Players (${S.draft.length})</h3>
+          <div class="tn-row">
+            ${S.draft.length ? `<button type="button" class="tn-btn sm" data-action="pdf-players">Export Players PDF (A4)</button>` : ''}
+            ${!locked ? `<button class="tn-btn primary sm" data-action="save-players" ${S.busy || S.draft.length < 2 ? 'disabled' : ''}>Save Players to Cloud</button>` : ''}
+          </div>
+        </div>
+        ${rows ? `<div class="tn-tablewrap"><table class="tn-table"><thead><tr><th class="num">#</th><th>Player</th><th>Category</th><th>DOB / Contact</th><th class="num">NCU Rtg</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
           : '<div class="tn-empty">No players yet.</div>'}
-        ${locked ? '' : `<div style="margin-top:14px"><button class="tn-btn primary" data-action="save-players" ${S.busy || S.draft.length < 2 ? 'disabled' : ''}>Save players</button></div>`}
       </div>`;
   }
 
   function roundsTab() {
     const { tournament: t, players, games } = S.data;
-    if (t.currentRound === 0) return '<div class="tn-empty">No rounds yet. Save the players, then create round 1.</div>';
+    if (t.currentRound === 0) return '<div class="tn-empty">No rounds yet. Save players, then click <strong>Create Round 1</strong> above.</div>';
+    const cats = getTourCategories(t);
     const tabs = Array.from({ length: t.currentRound }, (_, i) => i + 1).map(r =>
-      `<button class="tn-btn ${r === S.round ? 'primary' : ''}" data-action="pick-round" data-round="${r}">Round ${r}</button>`).join('');
+      `<button type="button" class="tn-btn sm ${r === S.round ? 'primary' : ''}" data-action="pick-round" data-round="${r}">Round ${r}</button>`).join('');
+    const catFilters = t.tournamentMode === 'category' || cats.length > 1 ? `
+      <div class="tn-filter-bar">
+        <button type="button" class="tn-filter-chip ${S.roundCatFilter === 'ALL' ? 'is-active' : ''}" data-action="round-cat" data-cat="ALL">All Categories</button>
+        ${cats.map(c => `<button type="button" class="tn-filter-chip ${S.roundCatFilter === c ? 'is-active' : ''}" data-action="round-cat" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}
+      </div>
+    ` : '';
     const canUndo = S.round === t.currentRound && t.status !== 'finished' &&
       !games.some(g => g.round === S.round && g.result && g.result !== 'bye');
-    return `<div class="tn-card"><div class="tn-row" style="margin-bottom:14px">${tabs}</div>
-      ${boardsHtml(players, games, S.round, t.status !== 'finished')}
-      ${canUndo ? '<div style="margin-top:14px"><button class="tn-btn danger" data-action="undo-round">Delete this round and pair again</button></div>' : ''}</div>`;
+    return `
+      ${arbitersStripHtml(t)}
+      <div class="tn-card">
+        <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
+          <div class="tn-row">${tabs}</div>
+          <button type="button" class="tn-btn sm" data-action="pdf-round">Export Round ${S.round} PDF (A4)</button>
+        </div>
+        ${catFilters}
+        ${boardsHtml(players, games, S.round, t.status !== 'finished', { tournament: t, categoryFilter: S.roundCatFilter })}
+        ${canUndo ? '<div style="margin-top:12px"><button type="button" class="tn-btn danger sm" data-action="undo-round">Delete this round and pair again</button></div>' : ''}
+      </div>`;
   }
 
   function standingsTab() {
     const { tournament: t, players, games } = S.data;
-    return `<div class="tn-card"><h3>Standings</h3>${standingsHtml(players, games, t.status === 'finished')}</div>`;
+    const cats = getTourCategories(t);
+    return `
+      <div class="tn-card">
+        <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
+          <h3 style="margin:0;">${t.status === 'finished' ? 'Final Standings' : 'Live Standings'}</h3>
+          <div class="tn-row">
+            <button type="button" class="tn-btn sm" data-action="pdf-standings">Standings PDF (A4)</button>
+            <button type="button" class="tn-btn sm" data-action="pdf-awards">Awards PDF (A4)</button>
+            <button type="button" class="tn-btn sm" data-action="pdf-standings-contacts">PDF w/ Contacts</button>
+          </div>
+        </div>
+        <div class="tn-filter-bar">
+          <button type="button" class="tn-filter-chip ${S.catFilter === 'ALL' ? 'is-active' : ''}" data-action="cat-filter" data-cat="ALL">All Categories</button>
+          ${cats.map(c => `<button type="button" class="tn-filter-chip ${S.catFilter === c ? 'is-active' : ''}" data-action="cat-filter" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}
+        </div>
+        <div class="tn-filter-bar">
+          <button type="button" class="tn-filter-chip ${S.awardsFilter === 'ALL' ? 'is-active' : ''}" data-action="awards-filter" data-val="ALL">All Players</button>
+          <button type="button" class="tn-filter-chip is-gold ${S.awardsFilter === 'TOP3' ? 'is-active' : ''}" data-action="awards-filter" data-val="TOP3">Top 1–3 Medal Winners</button>
+          <button type="button" class="tn-filter-chip is-gold ${S.awardsFilter === '1' ? 'is-active' : ''}" data-action="awards-filter" data-val="1">1st Place (Gold)</button>
+          <button type="button" class="tn-filter-chip ${S.awardsFilter === '2' ? 'is-active' : ''}" data-action="awards-filter" data-val="2">2nd Place (Silver)</button>
+          <button type="button" class="tn-filter-chip ${S.awardsFilter === '3' ? 'is-active' : ''}" data-action="awards-filter" data-val="3">3rd Place (Bronze)</button>
+        </div>
+        ${standingsHtml(players, games, t.status === 'finished', { tournament: t, categoryFilter: S.catFilter, awardsFilter: S.awardsFilter })}
+      </div>`;
+  }
+
+  function awardsTab() {
+    const { tournament: t, players, games } = S.data;
+    const cats = getTourCategories(t);
+    const allStandings = computeStandings(players, games);
+    const awardsMap = computeAwardWinners(allStandings, S.draftAwards, t.tournamentMode);
+    const winners = allStandings.filter(r => (awardsMap.get(r.player.id) || []).length > 0);
+    return `
+      <div class="tn-card">
+        <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
+          <div>
+            <h3 style="margin:0;">Awards, Medals &amp; Highlight Colors</h3>
+            <p class="tn-meta" style="margin:3px 0 0;">Configure prize places &amp; colors. Winners are automatically highlighted in Standings, Public Live page &amp; A4 PDFs.</p>
+          </div>
+          <div class="tn-row">
+            <button type="button" class="tn-btn sm" data-action="add-award">+ Add Award</button>
+            <button type="button" class="tn-btn primary sm" data-action="save-awards" ${S.busy ? 'disabled' : ''}>Save Awards</button>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${S.draftAwards.map((aw, i) => `
+            <div class="tn-row" style="padding:8px 10px;border-radius:12px;background:var(--surface-raised);border:1px solid var(--border);">
+              <input type="number" min="1" max="50" class="tn-input" style="width:66px;min-height:34px;" value="${Number(aw.place) || 1}" data-aw-field="place" data-aw-idx="${i}" title="Place" />
+              <input type="text" class="tn-input" style="flex:1;min-width:140px;min-height:34px;" value="${esc(aw.label || '')}" data-aw-field="label" data-aw-idx="${i}" placeholder="e.g., 1st Place · Gold Trophy" />
+              <select class="tn-input" style="width:auto;min-height:34px;" data-aw-field="color" data-aw-idx="${i}">
+                ${AWARD_COLORS.map(c => `<option value="${c.key}" ${aw.color === c.key ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}
+              </select>
+              <select class="tn-input" style="width:auto;min-height:34px;" data-aw-field="scope" data-aw-idx="${i}">
+                <option value="auto" ${(!aw.scope || aw.scope === 'auto') ? 'selected' : ''}>Auto (${t.tournamentMode === 'category' ? 'Per Category' : 'Overall'})</option>
+                <option value="overall" ${aw.scope === 'overall' ? 'selected' : ''}>Overall Only</option>
+                <option value="category" ${aw.scope === 'category' ? 'selected' : ''}>Per Category</option>
+              </select>
+              <select class="tn-input" style="width:auto;min-height:34px;" data-aw-field="category" data-aw-idx="${i}">
+                <option value="">All Categories</option>
+                ${cats.map(c => `<option value="${esc(c)}" ${aw.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+              </select>
+              <button type="button" class="tn-btn danger sm" data-action="del-award" data-idx="${i}">Remove</button>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="tn-card">
+        <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
+          <h3 style="margin:0;">Current Award Winners (${winners.length})</h3>
+          <button type="button" class="tn-btn sm" data-action="pdf-awards">Print Prize List PDF (A4)</button>
+        </div>
+        ${standingsHtml(players, games, t.status === 'finished', { tournament: { ...t, awards: S.draftAwards }, awardsFilter: 'TOP3' })}
+      </div>
+    `;
+  }
+
+  function arbitersTab() {
+    const { tournament: t } = S.data;
+    const cats = getTourCategories(t);
+    return `
+      <div class="tn-card">
+        <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
+          <div>
+            <h3 style="margin:0;">Arbiters &amp; Board Range Assignments</h3>
+            <p class="tn-meta" style="margin:3px 0 0;">Assign Chief, Sector, or Category Arbiters with exact board ranges (e.g., Boards 1–10 for U-10). Shown on Pairings, Public Live page &amp; A4 PDFs.</p>
+          </div>
+          <div class="tn-row">
+            <button type="button" class="tn-btn sm" data-action="add-arbiter">+ Add Arbiter</button>
+            <button type="button" class="tn-btn primary sm" data-action="save-arbiters" ${S.busy ? 'disabled' : ''}>Save Arbiters</button>
+          </div>
+        </div>
+        ${S.draftArbiters.length === 0 ? '<div class="tn-empty">No arbiters assigned yet. Click <strong>+ Add Arbiter</strong> to assign board ranges or categories.</div>' : `
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${S.draftArbiters.map((a, i) => `
+              <div class="tn-row" style="padding:8px 10px;border-radius:12px;background:var(--surface-raised);border:1px solid var(--border);">
+                <input type="text" class="tn-input" style="flex:1;min-width:150px;min-height:34px;" value="${esc(a.name || '')}" data-arb-field="name" data-arb-idx="${i}" placeholder="Arbiter Name" />
+                <select class="tn-input" style="width:auto;min-height:34px;" data-arb-field="title" data-arb-idx="${i}">
+                  ${['', 'IA', 'FA', 'NA', 'Arbiter'].map(ti => `<option value="${ti}" ${a.title === ti ? 'selected' : ''}>${ti || 'No Title'}</option>`).join('')}
+                </select>
+                <select class="tn-input" style="width:auto;min-height:34px;" data-arb-field="role" data-arb-idx="${i}">
+                  ${['Chief Arbiter', 'Deputy Chief Arbiter', 'Sector Arbiter', 'Category Arbiter', 'Assistant Arbiter'].map(ro => `<option value="${ro}" ${a.role === ro ? 'selected' : ''}>${ro}</option>`).join('')}
+                </select>
+                <select class="tn-input" style="width:auto;min-height:34px;" data-arb-field="category" data-arb-idx="${i}">
+                  <option value="">All / Open</option>
+                  ${cats.map(c => `<option value="${esc(c)}" ${a.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+                </select>
+                <input type="number" min="1" class="tn-input" style="width:82px;min-height:34px;" value="${esc(a.boardFrom || '')}" data-arb-field="boardFrom" data-arb-idx="${i}" placeholder="Board From" />
+                <input type="number" min="1" class="tn-input" style="width:82px;min-height:34px;" value="${esc(a.boardTo || '')}" data-arb-field="boardTo" data-arb-idx="${i}" placeholder="Board To" />
+                <button type="button" class="tn-btn danger sm" data-action="del-arbiter" data-idx="${i}">Remove</button>
+              </div>
+            `).join('')}
+          </div>
+        `}
+      </div>
+    `;
   }
 
   function finishTab() {
     const { tournament: t, games } = S.data;
-    const open = games.filter(g => !g.result).length;
+    const openGames = games.filter(g => !g.result).length;
     const finished = t.status === 'finished';
     const link = publicLink(t.id);
     return `
-      <div class="tn-card"><h3>Share the live results</h3>
-        <p class="tn-meta" style="margin-top:0">Anyone with this link can watch pairings, results and standings update live. No login needed.</p>
-        <div class="tn-row"><input class="tn-input" style="max-width:520px" readonly value="${esc(link)}" id="tn-link">
-        <button class="tn-btn" data-action="copy-link">Copy link</button></div></div>
-      <div class="tn-card"><h3>Finish and update NCU ratings</h3>
-        ${finished ? '<div class="tn-notice ok">Finished. NCU ratings were updated for the students in this tournament.</div>'
-          : `<p class="tn-meta" style="margin-top:0">${open > 0 ? `${open} game${open > 1 ? 's' : ''} still have no result.` : 'All games have results. Finishing locks the results and updates ratings. This cannot be undone.'}</p>
-          <button class="tn-btn primary" data-action="finish" ${S.busy || open > 0 || t.currentRound < 1 ? 'disabled' : ''}>Finish tournament</button>`}</div>
-      <div class="tn-card"><h3>FIDE results file (TRF)</h3>
-        <p class="tn-meta" style="margin-top:0">Give this file to the Sri Lanka Chess Federation rating officer. Only the federation can submit it to FIDE, and the event must be registered with FIDE before it starts. The file uses FIDE ratings and IDs, not NCU ratings.</p>
-        <button class="tn-btn" data-action="trf" ${S.data.games.length ? '' : 'disabled'}>Download TRF file</button></div>
-      <div class="tn-card"><h3>Delete tournament</h3>
-        <button class="tn-btn danger" data-action="delete">Delete this tournament</button></div>`;
+      <div class="tn-card">
+        <h3>Public Live Results Link</h3>
+        <p class="tn-meta" style="margin-top:0;">${t.isPublic !== false ? 'This tournament is LIVE on the public link! Anyone worldwide can view pairings, standings &amp; awards without login.' : 'Currently hidden from the public link. Enable "Show on Public Live Link" in Details.'}</p>
+        <div class="tn-row">
+          <input class="tn-input" style="max-width:500px" readonly value="${esc(link)}" id="tn-link">
+          <button type="button" class="tn-btn" data-action="copy-link">Copy Link</button>
+          <a class="tn-btn primary" href="${esc(link)}">Open Public View</a>
+        </div>
+      </div>
+
+      <div class="tn-card">
+        <h3>Tournament Backup &amp; Safety (Local JSON + Cloud D1)</h3>
+        <p class="tn-meta" style="margin-top:0;">Download a complete backup of this tournament (metadata, categories, arbiters, awards, every player &amp; contact, every round &amp; result). Upload anytime to restore safely.</p>
+        <div class="tn-row">
+          <button type="button" class="tn-btn primary" data-action="download-backup">Download Tournament Backup (.json)</button>
+          <label class="tn-btn" style="cursor:pointer;">
+            Upload &amp; Restore Over This Tournament
+            <input type="file" accept=".json,application/json" id="tn-restore-overwrite-file" style="display:none;" />
+          </label>
+          <label class="tn-btn" style="cursor:pointer;">
+            Restore Backup as New Copy
+            <input type="file" accept=".json,application/json" id="tn-restore-copy-file" style="display:none;" />
+          </label>
+        </div>
+      </div>
+
+      <div class="tn-card">
+        <h3>Official A4 PDF Reports (FIDE Style)</h3>
+        <div class="tn-row">
+          <button type="button" class="tn-btn" data-action="pdf-standings">Final Standings PDF</button>
+          <button type="button" class="tn-btn" data-action="pdf-awards">Awards &amp; Medals PDF</button>
+          <button type="button" class="tn-btn" data-action="pdf-round" ${t.currentRound < 1 ? 'disabled' : ''}>Current Round Pairings PDF</button>
+          <button type="button" class="tn-btn" data-action="pdf-players">Players &amp; Contacts PDF</button>
+          <button type="button" class="tn-btn" data-action="trf" ${S.data.games.length ? '' : 'disabled'}>Download TRF16 (FIDE)</button>
+        </div>
+      </div>
+
+      <div class="tn-card">
+        <h3>Finish &amp; Update NCU Ratings</h3>
+        ${finished ? '<div class="tn-notice ok">Finished! Results are locked and NCU ratings were updated for linked Students &amp; Coaches.</div>'
+          : `<p class="tn-meta" style="margin-top:0">${openGames > 0 ? `${openGames} game${openGames > 1 ? 's' : ''} still need a result.` : 'All games have results. Finishing locks the results and updates NCU ratings.'}</p>
+          <button type="button" class="tn-btn primary" data-action="finish" ${S.busy || openGames > 0 || t.currentRound < 1 ? 'disabled' : ''}>Finish Tournament</button>`}
+      </div>
+
+      <div class="tn-card">
+        <h3>Delete Tournament</h3>
+        <p class="tn-meta" style="margin-top:0;">Download a JSON backup above before deleting if you want to keep a permanent copy.</p>
+        <button type="button" class="tn-btn danger" data-action="delete">Delete This Tournament</button>
+      </div>`;
+  }
+
+  function mergeModalHtml() {
+    if (!S.mergePlayerId) return '';
+    const p = S.draft.find(x => String(x.id) === String(S.mergePlayerId));
+    if (!p) return '';
+    const members = getStudents();
+    const q = S.mergeSearch.trim().toLowerCase();
+    const autoMatches = findDuplicateCandidates(p, members, 6);
+    const autoIds = new Set(autoMatches.map(m => m.member.id));
+    const extraMatches = q
+      ? members.filter(m => !autoIds.has(m.id) && [m.name, m.email, m.phone, m.studentNo, m.fideId, m.branchName].some(v => String(v || '').toLowerCase().includes(q))).slice(0, 12)
+      : members.filter(m => !autoIds.has(m.id)).slice(0, 8);
+
+    return `
+      <div class="tn-modal-backdrop" id="tn-merge-backdrop">
+        <div class="tn-modal" role="dialog" aria-modal="true" aria-label="Merge Tournament Player">
+          <div class="tn-row" style="justify-content:space-between;">
+            <h3 style="margin:0;">Merge "${esc(p.name)}" with NCU Member</h3>
+            <button type="button" class="tn-btn sm" data-action="close-merge">Close</button>
+          </div>
+          <p class="tn-meta" style="margin:0;">Linking connects this tournament player safely to an existing Student, Coach, CEO, or Staff record — keeping ALL tournament games/results intact and never changing external profiles.</p>
+          <input type="search" class="tn-input" id="tn-merge-search" value="${esc(S.mergeSearch)}" placeholder="Search by name, phone, email, FIDE ID, or branch..." />
+          ${autoMatches.length ? `<div class="tn-meta" style="font-weight:700;">Recommended Matches</div>` : ''}
+          ${autoMatches.map(({ member, reasons }) => `
+            <div class="tn-row" style="justify-content:space-between;padding:9px 11px;border-radius:12px;background:var(--input);border:1.5px solid #eab308;">
+              <div>
+                <strong>${esc(member.name)}</strong> <span class="tn-cat-chip">${esc(member.memberType || 'Member')}</span>
+                <div class="tn-rt">${esc(member.branchName || 'NCU')} · Rtg ${member.rating || 1200}${member.fideId ? ` · FIDE ${esc(member.fideId)}` : ''} · <strong>${esc(reasons.join(', '))}</strong></div>
+              </div>
+              <button type="button" class="tn-btn primary sm" data-action="do-merge" data-pid="${esc(p.id)}" data-mid="${esc(member.id)}">Merge Here</button>
+            </div>
+          `).join('')}
+          ${extraMatches.length ? `<div class="tn-meta" style="font-weight:700;margin-top:4px;">All NCU Members</div>` : ''}
+          ${extraMatches.map(member => `
+            <div class="tn-row" style="justify-content:space-between;padding:8px 11px;border-radius:12px;background:var(--input);border:1px solid var(--border);">
+              <div>
+                <strong>${esc(member.name)}</strong> <span class="tn-cat-chip">${esc(member.memberType || 'Member')}</span>
+                <div class="tn-rt">${esc(member.branchName || 'NCU')} · Rtg ${member.rating || 1200}${member.phone ? ` · ${esc(member.phone)}` : ''}</div>
+              </div>
+              <button type="button" class="tn-btn sm" data-action="do-merge" data-pid="${esc(p.id)}" data-mid="${esc(member.id)}">Link &amp; Merge</button>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
   }
 
   function detailView() {
     const { tournament: t } = S.data;
-    const tabs = [['players', 'Players'], ['rounds', 'Rounds'], ['standings', 'Standings'], ['finish', 'Finish and share'], ['details', 'Details']];
-    const body = { players: playersTab, rounds: roundsTab, standings: standingsTab, finish: finishTab, details: () => detailsForm(t) }[S.tab]();
+    const tabs = [
+      ['players', `Players (${S.draft.length})`],
+      ['rounds', `Pairings (${t.currentRound}/${t.roundsTotal})`],
+      ['standings', 'Standings'],
+      ['awards', 'Awards'],
+      ['arbiters', 'Arbiters'],
+      ['finish', 'Backup & Export'],
+      ['details', 'Details']
+    ];
+    const body = { players: playersTab, rounds: roundsTab, standings: standingsTab, awards: awardsTab, arbiters: arbitersTab, finish: finishTab, details: () => detailsForm(t) }[S.tab]();
     return `
       <div class="tn-head">
-        <div><button class="tn-btn" data-action="back">All tournaments</button></div>
-        <div class="tn-row">${statusPill(t)}</div>
+        <div class="tn-row">
+          <button type="button" class="tn-btn" data-action="back">← All Tournaments</button>
+          ${statusPill(t)}
+          ${t.isPublic !== false ? `<a class="tn-btn sm" href="${esc(publicLink(t.id))}">Live Link ↗</a>` : '<span class="tn-pill">Private</span>'}
+        </div>
+        <button type="button" class="tn-btn sm" data-action="download-backup">Quick Backup (.json)</button>
       </div>
       <h1 class="tn-title">${esc(t.name)}</h1>
       <p class="tn-sub">${tournamentMeta(t)}</p>
-      <div style="height:16px"></div>
+      <div style="height:12px"></div>
       ${nextStep()}
       <div class="tn-steps" role="tablist">${tabs.map(([k, l]) =>
-        `<button role="tab" data-action="tab" data-tab="${k}" aria-current="${S.tab === k}">${l}</button>`).join('')}</div>
-      ${notice()}${body}`;
+        `<button type="button" role="tab" data-action="tab" data-tab="${k}" aria-current="${S.tab === k}">${esc(l)}</button>`).join('')}</div>
+      ${notice()}${body}${mergeModalHtml()}`;
   }
 
   function draw() {
     container.innerHTML = `<div class="tn-page">${S.screen === 'list' ? listView() : detailView()}</div>`;
   }
 
-  /* ----------------------------- actions ----------------------------- */
+  /* ----------------------------- file handlers ----------------------------- */
+  async function handleRestoreFile(file, mode, targetId = '') {
+    if (!file) return;
+    try {
+      const txt = await file.text();
+      const json = JSON.parse(txt);
+      const tName = json?.tournament?.name || 'Tournament';
+      const pCount = Array.isArray(json?.players) ? json.players.length : 0;
+      const gCount = Array.isArray(json?.games) ? json.games.length : 0;
+      const msg = mode === 'overwrite'
+        ? `Restore "${tName}" (${pCount} players, ${gCount} games) OVER this current tournament? Current data here will be replaced.`
+        : `Restore "${tName}" (${pCount} players, ${gCount} games) as a new tournament copy?`;
+      if (!confirm(msg)) return;
+      await run(async () => {
+        const res = await adminApi.restore({ ...json, mode, targetId });
+        if (res?.restored?.tournament?.id) {
+          S.data = res.restored;
+          S.draft = S.data.players.map(p => ({ ...p }));
+          S.screen = 'detail';
+          S.tab = 'players';
+          syncDraftMetaFromData();
+          say('Tournament backup restored successfully!', 'ok');
+        }
+      });
+    } catch (err) {
+      say(`Invalid backup file: ${err?.message || 'Could not parse JSON.'}`);
+      draw();
+    }
+  }
+
+  container.addEventListener('change', async e => {
+    if (e.target?.id === 'tn-excel-file') {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        const parsed = await parseTournamentPlayersFile(file, {
+          tournamentYear: getTourYear(S.data?.tournament),
+          categories: getTourCategories(S.data?.tournament),
+          mode: S.data?.tournament?.tournamentMode || 'open',
+          existingMembers: getStudents()
+        });
+        if (!parsed.length) {
+          say('No valid player rows found in that Excel/CSV file. Check the Name column.', 'warn');
+        } else {
+          S.excelPreview = parsed;
+          say(`Loaded ${parsed.length} players from ${file.name}. Review duplicates and click "Add All".`, 'ok');
+        }
+      } catch (err) {
+        say(`Could not read Excel file: ${err.message}`);
+      }
+      draw();
+    } else if (e.target?.dataset?.excelMatch !== undefined) {
+      const idx = Number(e.target.dataset.excelMatch);
+      if (S.excelPreview?.[idx]) S.excelPreview[idx].selectedMatchId = e.target.value || '';
+    } else if (e.target?.id === 'tn-restore-list-file') {
+      const f = e.target.files?.[0]; e.target.value = '';
+      await handleRestoreFile(f, 'new');
+    } else if (e.target?.id === 'tn-restore-copy-file') {
+      const f = e.target.files?.[0]; e.target.value = '';
+      await handleRestoreFile(f, 'new');
+    } else if (e.target?.id === 'tn-restore-overwrite-file') {
+      const f = e.target.files?.[0]; e.target.value = '';
+      await handleRestoreFile(f, 'overwrite', S.data?.tournament?.id);
+    } else if (e.target?.dataset?.awField) {
+      const idx = Number(e.target.dataset.awIdx);
+      const fld = e.target.dataset.awField;
+      if (S.draftAwards[idx]) S.draftAwards[idx][fld] = fld === 'place' ? (Number(e.target.value) || 1) : e.target.value;
+    } else if (e.target?.dataset?.arbField) {
+      const idx = Number(e.target.dataset.arbIdx);
+      const fld = e.target.dataset.arbField;
+      if (S.draftArbiters[idx]) S.draftArbiters[idx][fld] = e.target.value;
+    }
+  });
+
+  container.addEventListener('input', e => {
+    if (e.target?.id === 'tn-rating-search') {
+      S.ratingQuery = e.target.value || '';
+      const pos = e.target.selectionStart;
+      draw();
+      const inp = document.getElementById('tn-rating-search');
+      if (inp) { inp.focus(); if (typeof pos === 'number') inp.setSelectionRange(pos, pos); }
+    } else if (e.target?.id === 'tn-merge-search') {
+      S.mergeSearch = e.target.value || '';
+      const pos = e.target.selectionStart;
+      draw();
+      const inp = document.getElementById('tn-merge-search');
+      if (inp) { inp.focus(); if (typeof pos === 'number') inp.setSelectionRange(pos, pos); }
+    } else if (e.target?.dataset?.awField) {
+      const idx = Number(e.target.dataset.awIdx);
+      const fld = e.target.dataset.awField;
+      if (S.draftAwards[idx]) S.draftAwards[idx][fld] = fld === 'place' ? (Number(e.target.value) || 1) : e.target.value;
+    } else if (e.target?.dataset?.arbField) {
+      const idx = Number(e.target.dataset.arbIdx);
+      const fld = e.target.dataset.arbField;
+      if (S.draftArbiters[idx]) S.draftArbiters[idx][fld] = e.target.value;
+    }
+  });
 
   const formData = form => Object.fromEntries(new FormData(form).entries());
 
@@ -381,15 +912,42 @@ export function renderTournamentHostingView(container, options = {}) {
 
     if (kind === 'details') {
       await run(async () => {
-        const payload = { ...d, fideRated: form.elements.fideRated.checked, id: S.data?.tournament?.id };
+        const categories = String(d.categoriesText || '')
+          .split(',')
+          .map(s => s.trim())
+          .filter(Boolean);
+        const payload = {
+          ...d,
+          categories: categories.length ? categories : DEFAULT_AGE_CATEGORIES,
+          tournamentMode: d.tournamentMode === 'category' ? 'category' : 'open',
+          fideRated: Boolean(form.elements.fideRated?.checked),
+          isPublic: Boolean(form.elements.isPublic?.checked),
+          id: S.data?.tournament?.id
+        };
         const saved = await adminApi.save(payload);
         S.editing = false;
-        if (S.screen === 'detail') { S.data = saved; say('Details saved.', 'ok'); } else { await open(saved.tournament.id); }
+        if (S.screen === 'detail') { setData(saved); say('Tournament settings saved.', 'ok'); }
+        else { await open(saved.tournament.id); }
       });
     } else if (kind === 'outsider') {
-      S.draft.push({ id: `tmp-${Date.now()}`, name: d.name.trim(), studentId: '', club: d.club, gender: d.gender,
-        birthDate: d.birthDate, fideId: d.fideId, fideRating: Number(d.fideRating) || 0, ratingBefore: 1200 });
-      form.reset(); draw();
+      const t = S.data?.tournament;
+      const autoCat = d.category || (t?.tournamentMode === 'category' ? deriveAgeCategory(d.birthDate, getTourYear(t), getTourCategories(t)) : 'Open');
+      S.draft.push({
+        id: `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: d.name.trim(),
+        studentId: '',
+        category: autoCat,
+        phone: (d.phone || '').trim(),
+        email: (d.email || '').trim().toLowerCase(),
+        club: (d.club || '').trim(),
+        gender: d.gender || '',
+        birthDate: d.birthDate || '',
+        fideId: (d.fideId || '').trim(),
+        fideRating: Number(d.fideRating) || 0,
+        ratingBefore: 1200
+      });
+      form.reset();
+      draw();
     } else if (kind === 'edit-player') {
       const pid = form.dataset.pid;
       const isTmp = String(pid || '').startsWith('tmp-');
@@ -397,8 +955,13 @@ export function renderTournamentHostingView(container, options = {}) {
         const tp = S.draft.find(x => String(x.id) === String(pid));
         if (tp) {
           tp.name = d.name.trim();
+          tp.category = d.category || 'Open';
           tp.club = d.club.trim();
-          tp.fideId = d.fideId.trim();
+          tp.birthDate = d.birthDate || '';
+          tp.gender = d.gender || '';
+          tp.phone = (d.phone || '').trim();
+          tp.email = (d.email || '').trim().toLowerCase();
+          tp.fideId = (d.fideId || '').trim();
           tp.fideRating = Number(d.fideRating) || 0;
         }
         S.editingPlayerId = null;
@@ -408,8 +971,13 @@ export function renderTournamentHostingView(container, options = {}) {
         await run(async () => {
           setData(await adminApi.editPlayer(S.data.tournament.id, pid, {
             name: d.name.trim(),
+            category: d.category || 'Open',
             club: d.club.trim(),
-            fideId: d.fideId.trim(),
+            birthDate: d.birthDate || '',
+            gender: d.gender || '',
+            phone: (d.phone || '').trim(),
+            email: (d.email || '').trim().toLowerCase(),
+            fideId: (d.fideId || '').trim(),
             fideRating: Number(d.fideRating) || 0
           }));
           S.editingPlayerId = null;
@@ -419,20 +987,8 @@ export function renderTournamentHostingView(container, options = {}) {
     }
   });
 
-  container.addEventListener('input', (e) => {
-    if (e.target?.id === 'tn-rating-search') {
-      S.ratingQuery = e.target.value || '';
-      const pos = e.target.selectionStart;
-      draw();
-      const inp = document.getElementById('tn-rating-search');
-      if (inp) {
-        inp.focus();
-        if (typeof pos === 'number') inp.setSelectionRange(pos, pos);
-      }
-    }
-  });
-
   container.addEventListener('click', async e => {
+    if (e.target?.id === 'tn-merge-backdrop') { S.mergePlayerId = null; draw(); return; }
     const el = e.target.closest('[data-action]');
     if (!el) return;
     const a = el.dataset.action;
@@ -445,30 +1001,16 @@ export function renderTournamentHostingView(container, options = {}) {
         if (S.homeTab === 'ratings' && S.ratingsList.length === 0) await loadRatings();
         else draw();
         break;
-      case 'refresh-ratings':
-        await loadRatings();
-        break;
-      case 'boost-rating':
-        await applyRatingChange({ studentId: el.dataset.sid, name: el.dataset.name, delta: Number(el.dataset.delta) || 10 });
-        break;
+      case 'refresh-ratings': await loadRatings(); break;
+      case 'boost-rating': await applyRatingChange({ studentId: el.dataset.sid, name: el.dataset.name, delta: Number(el.dataset.delta) || 10 }); break;
       case 'set-rating': {
-        const sid = el.dataset.sid;
-        const row = el.closest('tr');
-        const inp = row?.querySelector('.tn-rating-custom-inp');
-        const val = Number(inp?.value);
-        if (!Number.isFinite(val) || val < 100 || val > 3500) {
-          say('Enter a valid rating between 100 and 3500.', 'warn');
-          draw();
-          break;
-        }
-        await applyRatingChange({ studentId: sid, name: el.dataset.name, newRating: val });
+        const val = Number(el.closest('tr')?.querySelector('.tn-rating-custom-inp')?.value);
+        if (!Number.isFinite(val) || val < 100 || val > 3500) { say('Enter a valid rating between 100 and 3500.', 'warn'); draw(); break; }
+        await applyRatingChange({ studentId: el.dataset.sid, name: el.dataset.name, newRating: val });
         break;
       }
       case 'boost-tp-rating': {
-        const pid = el.dataset.pid;
-        const idx = Number(el.dataset.index);
-        const sid = el.dataset.sid || '';
-        const dVal = Number(el.dataset.delta) || 10;
+        const pid = el.dataset.pid, idx = Number(el.dataset.index), sid = el.dataset.sid || '', dVal = Number(el.dataset.delta) || 10;
         if (String(pid).startsWith('tmp-')) {
           if (S.draft[idx]) S.draft[idx].ratingBefore = Math.min(3500, Math.max(100, (Number(S.draft[idx].ratingBefore) || 1200) + dVal));
           if (sid) await applyRatingChange({ studentId: sid, name: el.dataset.name, delta: dVal });
@@ -479,18 +1021,11 @@ export function renderTournamentHostingView(container, options = {}) {
         break;
       }
       case 'edit-tp-rating': {
-        const pid = el.dataset.pid;
-        const idx = Number(el.dataset.index);
-        const sid = el.dataset.sid || '';
-        const cur = Number(el.dataset.cur) || 1200;
+        const pid = el.dataset.pid, idx = Number(el.dataset.index), sid = el.dataset.sid || '', cur = Number(el.dataset.cur) || 1200;
         const raw = prompt(`Set new NCU Rating for ${el.dataset.name || 'Player'} (current: ${cur}):`, String(cur));
         if (raw === null) break;
         const nextVal = Number(raw);
-        if (!Number.isFinite(nextVal) || nextVal < 100 || nextVal > 3500) {
-          say('Enter a valid rating between 100 and 3500.', 'warn');
-          draw();
-          break;
-        }
+        if (!Number.isFinite(nextVal) || nextVal < 100 || nextVal > 3500) { say('Enter a valid rating between 100 and 3500.', 'warn'); draw(); break; }
         if (String(pid).startsWith('tmp-')) {
           if (S.draft[idx]) S.draft[idx].ratingBefore = Math.round(nextVal);
           if (sid) await applyRatingChange({ studentId: sid, name: el.dataset.name, newRating: Math.round(nextVal) });
@@ -500,22 +1035,111 @@ export function renderTournamentHostingView(container, options = {}) {
         }
         break;
       }
-      case 'edit-tp-info':
-        S.editingPlayerId = el.dataset.pid || null;
-        draw();
+      case 'edit-tp-info': S.editingPlayerId = el.dataset.pid || null; draw(); break;
+      case 'cancel-edit-tp': S.editingPlayerId = null; draw(); break;
+      case 'open-merge': S.mergePlayerId = el.dataset.pid || null; S.mergeSearch = ''; draw(); break;
+      case 'close-merge': S.mergePlayerId = null; draw(); break;
+      case 'do-merge': {
+        const pid = el.dataset.pid, mid = el.dataset.mid;
+        const member = getStudents().find(x => String(x.id) === String(mid));
+        if (!member) break;
+        const isTmp = String(pid).startsWith('tmp-');
+        if (isTmp) {
+          const p = S.draft.find(x => String(x.id) === String(pid));
+          if (p) {
+            p.studentId = member.id;
+            p.club = member.branchName || p.club || 'NCU';
+            p.ratingBefore = Number(member.rating) || 1200;
+            p.fideId = member.fideId || p.fideId || '';
+            p.fideRating = Number(member.fideRating) || p.fideRating || 0;
+            p.birthDate = member.dob || p.birthDate || '';
+            p.gender = member.gender || p.gender || '';
+            p.phone = member.phone || p.phone || '';
+            p.email = member.email || p.email || '';
+          }
+          S.mergePlayerId = null;
+          say(`Merged with "${member.name}" (${member.memberType || 'NCU Member'}). Click Save Players to commit.`, 'ok');
+          draw();
+        } else {
+          await run(async () => {
+            setData(await adminApi.mergePlayer(t.id, pid, {
+              memberId: member.id,
+              memberName: member.name,
+              club: member.branchName || '',
+              fideId: member.fideId || '',
+              fideRating: member.fideRating || 0,
+              gender: member.gender || '',
+              birthDate: member.dob || '',
+              phone: member.phone || '',
+              email: member.email || ''
+            }));
+            S.mergePlayerId = null;
+            say(`Safely merged with "${member.name}"! All games & tournament history kept intact.`, 'ok');
+          });
+        }
         break;
-      case 'cancel-edit-tp':
-        S.editingPlayerId = null;
-        draw();
-        break;
+      }
       case 'delete-tp-player': {
         const pName = el.dataset.name || 'this player';
-        if (confirm(`Delete "${pName}" from this tournament only?\n\nTheir student or coach profile outside this tournament will NOT be affected.`)) {
+        if (confirm(`Delete "${pName}" from this tournament only?\n\nExternal Student / Coach profiles will NOT be affected.`)) {
           await run(async () => {
             setData(await adminApi.deletePlayer(t.id, el.dataset.pid));
             say(`Removed "${pName}" from this tournament only.`, 'ok');
           });
         }
+        break;
+      }
+      case 'download-template': downloadTournamentPlayerTemplate(); break;
+      case 'cancel-excel': S.excelPreview = null; draw(); break;
+      case 'confirm-excel': {
+        const members = getStudents();
+        let added = 0;
+        for (const r of (S.excelPreview || [])) {
+          const matched = r.selectedMatchId ? members.find(m => String(m.id) === String(r.selectedMatchId)) : null;
+          S.draft.push({
+            id: `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            name: r.name,
+            studentId: matched ? matched.id : '',
+            category: r.category || 'Open',
+            phone: r.phone || matched?.phone || '',
+            email: r.email || matched?.email || '',
+            club: r.club || matched?.branchName || '',
+            gender: r.gender || matched?.gender || '',
+            birthDate: r.birthDate || matched?.dob || '',
+            fideId: r.fideId || matched?.fideId || '',
+            fideRating: Number(r.fideRating || matched?.fideRating) || 0,
+            ratingBefore: matched ? (Number(matched.rating) || 1200) : 1200
+          });
+          added++;
+        }
+        S.excelPreview = null;
+        say(`Added ${added} players from Excel! Click "Save Players to Cloud" to persist.`, 'ok');
+        draw();
+        break;
+      }
+      case 'add-bulk-names': {
+        const raw = document.getElementById('tn-bulk-names')?.value || '';
+        const cat = document.getElementById('tn-bulk-cat')?.value || 'Open';
+        const names = raw.split(/[,\n;]+/).map(s => s.trim()).filter(Boolean);
+        if (!names.length) { say('Type one or more names separated by commas.', 'warn'); draw(); break; }
+        names.forEach(nm => {
+          S.draft.push({
+            id: `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            name: nm,
+            studentId: '',
+            category: cat,
+            phone: '',
+            email: '',
+            club: '',
+            gender: '',
+            birthDate: '',
+            fideId: '',
+            fideRating: 0,
+            ratingBefore: 1200
+          });
+        });
+        say(`Added ${names.length} players! Edit details or Merge duplicates anytime, then click "Save Players to Cloud".`, 'ok');
+        draw();
         break;
       }
       case 'new': S.editing = true; draw(); break;
@@ -524,43 +1148,59 @@ export function renderTournamentHostingView(container, options = {}) {
       case 'back': S.screen = 'list'; S.data = null; say(null); loadList(); break;
       case 'tab': S.tab = el.dataset.tab; say(null); draw(); break;
       case 'pick-round': S.round = Number(el.dataset.round); draw(); break;
+      case 'round-cat': S.roundCatFilter = el.dataset.cat || 'ALL'; draw(); break;
+      case 'cat-filter': S.catFilter = el.dataset.cat || 'ALL'; draw(); break;
+      case 'awards-filter': S.awardsFilter = el.dataset.val || 'ALL'; draw(); break;
       case 'go-finish': S.tab = 'finish'; draw(); break;
       case 'copy-link':
-        try { await navigator.clipboard.writeText(publicLink(t.id)); say('Link copied.', 'ok'); }
+        try { await navigator.clipboard.writeText(publicLink(t.id)); say('Public link copied!', 'ok'); }
         catch { document.getElementById('tn-link')?.select(); say('Press Ctrl+C to copy the link.', 'warn'); }
         draw(); break;
-
       case 'add-student': {
         const id = document.getElementById('tn-student')?.value;
         const s = getStudents().find(x => x.id === id);
         if (!s) break;
-        S.draft.push({ id: `tmp-${Date.now()}`, name: s.name, studentId: s.id, club: s.branchName || 'NCU',
-          gender: s.gender || '', birthDate: s.dob || '', fideId: s.fideId || '',
-          fideRating: Number(s.fideRating || s.classicalRating) || 0, ratingBefore: Number(s.rating) || 1200 });
+        const autoCat = t?.tournamentMode === 'category' ? deriveAgeCategory(s.dob, getTourYear(t), getTourCategories(t)) : 'Open';
+        S.draft.push({
+          id: `tmp-${Date.now()}`,
+          name: s.name,
+          studentId: s.id,
+          category: autoCat,
+          phone: s.phone || '',
+          email: s.email || '',
+          club: s.branchName || 'NCU',
+          gender: s.gender || '',
+          birthDate: s.dob || '',
+          fideId: s.fideId || '',
+          fideRating: Number(s.fideRating || s.classicalRating) || 0,
+          ratingBefore: Number(s.rating) || 1200
+        });
         draw(); break;
       }
       case 'remove-player': S.draft.splice(Number(el.dataset.index), 1); draw(); break;
       case 'save-players':
-        run(async () => { setData(await adminApi.savePlayers(t.id, S.draft)); say('Players saved. Ratings were checked from the NCU rating list.', 'ok'); });
+        run(async () => { setData(await adminApi.savePlayers(t.id, S.draft)); say('Players saved to Cloud D1!', 'ok'); });
         break;
       case 'withdraw': {
         const p = S.data.players.find(x => x.id === el.dataset.id);
         run(async () => setData(await adminApi.withdraw(t.id, p.id, !p.withdrawn)));
         break;
       }
-
       case 'make-round':
         run(async () => {
           const round = t.currentRound + 1;
-          const { pairings, warnings } = generateSwissRound(S.data.players, S.data.games, round);
-          if (!pairings.length) throw new Error(warnings[0] || 'Could not create pairings.');
-          setData(await adminApi.saveRound(t.id, round, pairings));
+          const res = t.tournamentMode === 'category'
+            ? generateCategorySwissRound(S.data.players, S.data.games, round, getTourCategories(t))
+            : generateSwissRound(S.data.players, S.data.games, round);
+          if (!res.pairings.length) throw new Error(res.warnings[0] || 'Could not create pairings.');
+          setData(await adminApi.saveRound(t.id, round, res.pairings));
           S.tab = 'rounds'; S.round = round;
-          if (warnings.length) say(warnings.join(' '), 'warn');
+          if (res.warnings?.length) say(res.warnings.join(' '), 'warn');
+          else say(`Round ${round} pairings created!`, 'ok');
         });
         break;
       case 'undo-round':
-        if (confirm(`Delete round ${S.round}? Pairings will be removed so you can create them again.`)) {
+        if (confirm(`Delete round ${S.round}? Pairings will be removed so you can pair again.`)) {
           run(async () => { setData(await adminApi.removeRound(t.id, S.round)); S.round = Math.max(1, S.data.tournament.currentRound); });
         }
         break;
@@ -570,20 +1210,61 @@ export function renderTournamentHostingView(container, options = {}) {
         run(async () => setData(await adminApi.setResult(t.id, g.id, next)));
         break;
       }
+      case 'add-award':
+        S.draftAwards.push({ id: `aw-${Date.now()}`, place: S.draftAwards.length + 1, label: `${S.draftAwards.length + 1} Place`, color: 'gold', scope: 'auto', category: '' });
+        draw(); break;
+      case 'del-award':
+        S.draftAwards.splice(Number(el.dataset.idx), 1);
+        draw(); break;
+      case 'save-awards':
+        run(async () => { setData(await adminApi.save({ id: t.id, name: t.name, awards: S.draftAwards })); say('Awards saved!', 'ok'); });
+        break;
+      case 'add-arbiter':
+        S.draftArbiters.push({ name: '', title: 'FA', role: 'Sector Arbiter', category: '', boardFrom: '', boardTo: '' });
+        draw(); break;
+      case 'del-arbiter':
+        S.draftArbiters.splice(Number(el.dataset.idx), 1);
+        draw(); break;
+      case 'save-arbiters':
+        run(async () => { setData(await adminApi.save({ id: t.id, name: t.name, arbiters: S.draftArbiters.filter(a => a.name.trim()) })); say('Arbiters saved!', 'ok'); });
+        break;
+      case 'pdf-standings':
+        exportStandingsPdf(t, S.data.players, S.data.games, { categoryFilter: S.catFilter });
+        break;
+      case 'pdf-awards':
+        exportStandingsPdf(t, S.data.players, S.data.games, { categoryFilter: S.catFilter, awardsOnly: true });
+        break;
+      case 'pdf-standings-contacts':
+        exportStandingsPdf(t, S.data.players, S.data.games, { categoryFilter: S.catFilter, includeContacts: true });
+        break;
+      case 'pdf-round':
+        exportRoundPairingsPdf(t, S.data.players, S.data.games, S.round, S.roundCatFilter);
+        break;
+      case 'pdf-players':
+        exportPlayersRosterPdf(t, S.draft);
+        break;
+      case 'download-backup':
+        await run(async () => {
+          const snap = await adminApi.backup(t.id);
+          const safe = String(t.name || 'NCU_Tournament').replace(/[^\w-]+/g, '_');
+          downloadText(`${safe}_BACKUP_${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(snap, null, 2), 'application/json');
+          say('Full tournament backup downloaded!', 'ok');
+        });
+        break;
       case 'finish':
         if (confirm('Finish this tournament? Results are locked and NCU ratings are updated.')) {
-          run(async () => { setData(await adminApi.finish(t.id)); S.tab = 'standings'; say('Tournament finished. NCU ratings updated.', 'ok'); });
+          run(async () => { setData(await adminApi.finish(t.id)); S.tab = 'standings'; say('Tournament finished! NCU ratings updated.', 'ok'); });
         }
         break;
       case 'trf': {
-        const { text, warnings } = tournamentToTRF(S.data.tournament, S.data.players, S.data.games);
-        const file = `${S.data.tournament.name.replace(/[^\w-]+/g, '_')}.trf`;
+        const { text, warnings } = tournamentToTRF(t, S.data.players, S.data.games);
+        const file = `${String(t.name || 'NCU').replace(/[^\w-]+/g, '_')}.trf`;
         downloadText(file, text);
-        say(warnings.length ? `File downloaded. Check before sending: ${warnings.slice(0, 3).join('; ')}${warnings.length > 3 ? '...' : ''}` : 'File downloaded.', warnings.length ? 'warn' : 'ok');
+        say(warnings.length ? `TRF downloaded. Check: ${warnings.slice(0, 3).join('; ')}` : 'TRF file downloaded.', warnings.length ? 'warn' : 'ok');
         draw(); break;
       }
       case 'delete':
-        if (confirm('Delete this tournament and all its games? This cannot be undone.')) {
+        if (confirm('Delete this tournament and all its games? This cannot be undone (unless you saved a backup).')) {
           run(async () => { await adminApi.remove(t.id); S.screen = 'list'; S.data = null; await loadList(); });
         }
         break;

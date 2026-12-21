@@ -41,6 +41,8 @@ export const adminApi = {
   savePlayers: (id, players) => call(`/api/tournaments/${id}/players`, { method: 'PUT', body: { players } }),
   editPlayer: (id, playerId, payload) =>
     call(`/api/tournaments/${id}/players/${playerId}/edit`, { method: 'POST', body: payload }),
+  mergePlayer: (id, playerId, payload) =>
+    call(`/api/tournaments/${id}/players/${playerId}/merge`, { method: 'POST', body: payload }),
   deletePlayer: (id, playerId) =>
     call(`/api/tournaments/${id}/players/${playerId}`, { method: 'DELETE' }),
   withdraw: (id, playerId, withdrawn) =>
@@ -51,6 +53,8 @@ export const adminApi = {
   setResult: (id, gameId, result) =>
     call(`/api/tournaments/${id}/games/${gameId}`, { method: 'POST', body: { result } }),
   finish: id => call(`/api/tournaments/${id}/finish`, { method: 'POST' }),
+  backup: id => call(`/api/tournaments/${id}/backup`),
+  restore: payload => call('/api/tournaments/restore', { method: 'POST', body: payload }),
   ratings: () => call('/api/tournaments/ratings'),
   adjustRating: payload => call('/api/tournaments/ratings/adjust', { method: 'POST', body: payload })
 };

@@ -1,17 +1,30 @@
 import './tournament-hosting.css';
 import { publicApi } from './tournamentApi.js';
-import { esc, statusPill, tournamentMeta, boardsHtml, standingsHtml } from './tournamentParts.js';
+import { esc, statusPill, tournamentMeta, boardsHtml, standingsHtml, arbitersStripHtml } from './tournamentParts.js';
+import { exportStandingsPdf, exportRoundPairingsPdf } from '../../utils/tournamentPdfExport.js';
 
 const REFRESH_MS = 10000;
 
 /**
- * Public live results. No login.
- *   renderPublicLiveTournamentView(container, { tournamentId })
- * Link format: #/live?t=<tournamentId>   (without t= it shows the list)
- * Returns a cleanup function - call it when the user leaves the page.
+ * Public live results page (#/live). No login required.
+ * Shows all published tournaments (including Upcoming), FIDE single-view pairings table,
+ * Age Category filters, Gold/Silver/Bronze medal highlights, Arbiters, and A4 PDF Export.
  */
 export function renderPublicLiveTournamentView(container, options = {}) {
-  const S = { id: options.tournamentId || '', list: [], ratings: [], data: null, tab: 'standings', round: 0, error: '', updated: null, loading: true };
+  const S = {
+    id: options.tournamentId || '',
+    list: [],
+    ratings: [],
+    data: null,
+    tab: 'standings',
+    round: 0,
+    catFilter: 'ALL',
+    awardsFilter: 'ALL',
+    roundCatFilter: 'ALL',
+    error: '',
+    updated: null,
+    loading: true
+  };
   let timer = null;
   let stopped = false;
   let inFlight = false;
@@ -20,9 +33,15 @@ export function renderPublicLiveTournamentView(container, options = {}) {
 
   const clock = d => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
+  function getCats(t, players) {
+    const cList = Array.isArray(t?.categories) ? t.categories : [];
+    const fromP = (players || []).map(p => p.category || 'Open').filter(Boolean);
+    return [...new Set([...cList, ...fromP])];
+  }
+
   function computeSig() {
     if (S.id) {
-      return `d|${S.id}|${S.tab}|${S.round}|${S.loading}|${S.error}|${S.data?.tournament?.updatedAt || ''}|${(S.data?.games || []).map(g => `${g.id}:${g.result}`).join(',')}|${(S.data?.players || []).map(p => `${p.id}:${p.ratingBefore}:${p.ratingAfter}:${p.withdrawn}`).join(',')}`;
+      return `d|${S.id}|${S.tab}|${S.round}|${S.catFilter}|${S.awardsFilter}|${S.roundCatFilter}|${S.loading}|${S.error}|${S.data?.tournament?.updatedAt || ''}|${(S.data?.games || []).map(g => `${g.id}:${g.result}`).join(',')}|${(S.data?.players || []).map(p => `${p.id}:${p.ratingBefore}:${p.ratingAfter}:${p.withdrawn}`).join(',')}`;
     }
     if (S.tab === 'ratings') {
       return `r|${S.loading}|${S.error}|${(S.ratings || []).map(r => `${r.studentId}:${r.rating}:${r.games}`).join(',')}`;
@@ -59,7 +78,7 @@ export function renderPublicLiveTournamentView(container, options = {}) {
       } else {
         const updEl = container.querySelector('.tn-updated');
         if (updEl && S.data?.tournament && S.updated) {
-          updEl.textContent = `${S.data.tournament.status === 'live' ? 'Updates by itself every 10 seconds. ' : ''}Last updated ${clock(S.updated)}.`;
+          updEl.textContent = `${S.data.tournament.status === 'live' ? 'Updates every 10 seconds. ' : ''}Last updated ${clock(S.updated)}.`;
         }
       }
     }
@@ -69,43 +88,76 @@ export function renderPublicLiveTournamentView(container, options = {}) {
     const tabs = `<div class="tn-steps"><button data-action="tab" data-tab="events" aria-current="${S.tab !== 'ratings'}">Tournaments</button>
       <button data-action="tab" data-tab="ratings" aria-current="${S.tab === 'ratings'}">NCU rating list</button></div>`;
     if (S.tab === 'ratings') {
-      const rows = (S.ratings || []).map((r, i) => `<tr><td class="num">${i + 1}</td><td>${esc(r.name)}</td><td class="num">${r.rating}</td><td class="num">${r.games}</td></tr>`).join('');
-      return `${head('NCU rating list', 'Ratings earned in tournaments hosted by Nintavur Chess Union.')}${tabs}${err()}
+      const rows = (S.ratings || []).map((r, i) => `<tr><td class="num">${i + 1}</td><td><strong>${esc(r.name)}</strong></td><td class="num"><strong>${r.rating}</strong></td><td class="num">${r.games}</td></tr>`).join('');
+      return `${head('NCU Rating List', 'Official club ratings earned in tournaments hosted by Nintavur Chess Union.')}${tabs}${err()}
         ${rows ? `<div class="tn-card"><div class="tn-tablewrap"><table class="tn-table"><thead><tr><th class="num">#</th><th>Player</th><th class="num">Rating</th><th class="num">Games</th></tr></thead><tbody>${rows}</tbody></table></div></div>`
-          : (S.loading ? '<div class="tn-empty">Loading...</div>' : '<div class="tn-empty">No ratings yet. They appear after the first finished tournament.</div>')}`;
+          : (S.loading ? '<div class="tn-empty">Loading...</div>' : '<div class="tn-empty">No ratings yet. They appear after the first tournament update.</div>')}`;
     }
     const cards = S.list.map(t => `<button class="tn-item" data-action="open" data-id="${t.id}">
-      <div class="tn-row" style="justify-content:space-between"><strong>${esc(t.name)}</strong>${statusPill(t)}</div>
+      <div class="tn-row" style="justify-content:space-between;width:100%;"><strong>${esc(t.name)}</strong>${statusPill(t)}</div>
       <span class="tn-meta">${tournamentMeta(t)}</span>
-      <span class="tn-meta">${t.playerCount} players \u00b7 round ${t.currentRound} of ${t.roundsTotal}</span></button>`).join('');
-    return `${head('Tournaments', 'Follow pairings, results and standings as they happen.')}${tabs}${err()}
-      ${cards ? `<div class="tn-list">${cards}</div>` : (S.loading ? '<div class="tn-empty">Loading...</div>' : '<div class="tn-empty">No tournaments to show yet.</div>')}`;
+      <span class="tn-meta">${t.playerCount} players · round ${t.currentRound} of ${t.roundsTotal}</span></button>`).join('');
+    return `${head('NCU Tournaments', 'Follow live pairings, results, age-category standings & medal winners.')}${tabs}${err()}
+      ${cards ? `<div class="tn-list">${cards}</div>` : (S.loading ? '<div class="tn-empty">Loading...</div>' : '<div class="tn-empty">No tournaments published yet.</div>')}`;
   }
 
   const head = (title, sub) => `<div class="tn-head"><div><h1 class="tn-title">${esc(title)}</h1><p class="tn-sub">${esc(sub)}</p></div></div>`;
-  const err = () => S.error ? `<div class="tn-notice error" role="alert">${esc(S.error)} We will keep trying.</div>` : '';
+  const err = () => S.error ? `<div class="tn-notice error" role="alert">${esc(S.error)} Retrying automatically...</div>` : '';
 
   function detailView() {
     if (!S.data) return `${head('Tournament', '')}${err()}<div class="tn-empty">${S.loading ? 'Loading...' : 'Tournament not found.'}</div>
       <p><button class="tn-btn" data-action="back">All tournaments</button></p>`;
     const { tournament: t, players, games } = S.data;
     const rounds = Array.from({ length: t.currentRound }, (_, i) => i + 1);
+    const cats = getCats(t, players);
     const finished = t.status === 'finished';
+
     const body = S.tab === 'boards'
-      ? `<div class="tn-card"><div class="tn-row" style="margin-bottom:14px">${rounds.map(r =>
-        `<button class="tn-btn ${r === S.round ? 'primary' : ''}" data-action="round" data-round="${r}">Round ${r}</button>`).join('') || '<span class="tn-meta">Pairings appear when round 1 starts.</span>'}</div>
-        ${rounds.length ? boardsHtml(players, games, S.round, false) : ''}</div>`
-      : `<div class="tn-card"><h3>Standings${t.currentRound ? ` after round ${t.currentRound}` : ''}</h3>${standingsHtml(players, games, finished)}</div>`;
+      ? `<div class="tn-card">
+          <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
+            <div class="tn-row">${rounds.map(r =>
+              `<button class="tn-btn sm ${r === S.round ? 'primary' : ''}" data-action="round" data-round="${r}">Round ${r}</button>`).join('') || '<span class="tn-meta">Pairings appear when Round 1 starts.</span>'}</div>
+            ${rounds.length ? `<button type="button" class="tn-btn sm" data-action="pdf-round">Export Round ${S.round} PDF (A4)</button>` : ''}
+          </div>
+          ${cats.length > 1 ? `<div class="tn-filter-bar">
+            <button type="button" class="tn-filter-chip ${S.roundCatFilter === 'ALL' ? 'is-active' : ''}" data-action="round-cat" data-cat="ALL">All Categories</button>
+            ${cats.map(c => `<button type="button" class="tn-filter-chip ${S.roundCatFilter === c ? 'is-active' : ''}" data-action="round-cat" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}
+          </div>` : ''}
+          ${rounds.length ? boardsHtml(players, games, S.round, false, { tournament: t, categoryFilter: S.roundCatFilter }) : ''}
+        </div>`
+      : `<div class="tn-card">
+          <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
+            <h3 style="margin:0;">${finished ? 'Final Standings' : `Standings${t.currentRound ? ` after Round ${t.currentRound}` : ''}`}</h3>
+            <div class="tn-row">
+              <button type="button" class="tn-btn sm" data-action="pdf-standings">Standings PDF (A4)</button>
+              <button type="button" class="tn-btn sm" data-action="pdf-awards">Awards PDF (A4)</button>
+            </div>
+          </div>
+          ${cats.length > 1 ? `<div class="tn-filter-bar">
+            <button type="button" class="tn-filter-chip ${S.catFilter === 'ALL' ? 'is-active' : ''}" data-action="cat-filter" data-cat="ALL">All Categories</button>
+            ${cats.map(c => `<button type="button" class="tn-filter-chip ${S.catFilter === c ? 'is-active' : ''}" data-action="cat-filter" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}
+          </div>` : ''}
+          <div class="tn-filter-bar">
+            <button type="button" class="tn-filter-chip ${S.awardsFilter === 'ALL' ? 'is-active' : ''}" data-action="awards-filter" data-val="ALL">All Players</button>
+            <button type="button" class="tn-filter-chip is-gold ${S.awardsFilter === 'TOP3' ? 'is-active' : ''}" data-action="awards-filter" data-val="TOP3">Top 1–3 Medal Winners</button>
+            <button type="button" class="tn-filter-chip is-gold ${S.awardsFilter === '1' ? 'is-active' : ''}" data-action="awards-filter" data-val="1">1st Gold</button>
+            <button type="button" class="tn-filter-chip ${S.awardsFilter === '2' ? 'is-active' : ''}" data-action="awards-filter" data-val="2">2nd Silver</button>
+            <button type="button" class="tn-filter-chip ${S.awardsFilter === '3' ? 'is-active' : ''}" data-action="awards-filter" data-val="3">3rd Bronze</button>
+          </div>
+          ${standingsHtml(players, games, finished, { tournament: t, categoryFilter: S.catFilter, awardsFilter: S.awardsFilter })}
+        </div>`;
+
     return `
-      <div class="tn-head"><button class="tn-btn" data-action="back">All tournaments</button>${statusPill(t)}</div>
+      <div class="tn-head"><button class="tn-btn" data-action="back">← All Tournaments</button>${statusPill(t)}</div>
       <h1 class="tn-title">${esc(t.name)}</h1>
-      <p class="tn-sub">${tournamentMeta(t)} \u00b7 ${players.length} players \u00b7 round ${t.currentRound} of ${t.roundsTotal}</p>
-      <div style="height:16px"></div>
+      <p class="tn-sub">${tournamentMeta(t)} · ${players.length} players · round ${t.currentRound} of ${t.roundsTotal}</p>
+      <div style="height:10px"></div>
+      ${arbitersStripHtml(t)}
       <div class="tn-steps">
         <button data-action="tab" data-tab="standings" aria-current="${S.tab !== 'boards'}">Standings</button>
-        <button data-action="tab" data-tab="boards" aria-current="${S.tab === 'boards'}">Pairings and results</button></div>
+        <button data-action="tab" data-tab="boards" aria-current="${S.tab === 'boards'}">Pairings &amp; Results</button></div>
       ${err()}${body}
-      <p class="tn-updated">${t.status === 'live' ? 'Updates by itself every 10 seconds. ' : ''}${S.updated ? `Last updated ${clock(S.updated)}.` : ''}</p>`;
+      <p class="tn-updated">${t.status === 'live' ? 'Updates every 10 seconds. ' : ''}${S.updated ? `Last updated ${clock(S.updated)}.` : ''}</p>`;
   }
 
   function draw() {
@@ -117,10 +169,16 @@ export function renderPublicLiveTournamentView(container, options = {}) {
     const el = e.target.closest('[data-action]');
     if (!el) return;
     const a = el.dataset.action;
-    if (a === 'open') { S.id = el.dataset.id; S.data = null; S.round = 0; S.tab = 'standings'; S.loading = true; history.replaceState(null, '', `#/live?t=${S.id}`); draw(); refresh(true); }
+    if (a === 'open') { S.id = el.dataset.id; S.data = null; S.round = 0; S.tab = 'standings'; S.catFilter = 'ALL'; S.awardsFilter = 'ALL'; S.roundCatFilter = 'ALL'; S.loading = true; history.replaceState(null, '', `#/live?t=${S.id}`); draw(); refresh(true); }
     if (a === 'back') { S.id = ''; S.data = null; S.tab = 'events'; S.loading = true; history.replaceState(null, '', '#/live'); draw(); refresh(true); }
     if (a === 'tab') { S.tab = el.dataset.tab; if (!S.id) { S.loading = true; refresh(true); } draw(); }
     if (a === 'round') { S.round = Number(el.dataset.round); draw(); }
+    if (a === 'cat-filter') { S.catFilter = el.dataset.cat || 'ALL'; draw(); }
+    if (a === 'round-cat') { S.roundCatFilter = el.dataset.cat || 'ALL'; draw(); }
+    if (a === 'awards-filter') { S.awardsFilter = el.dataset.val || 'ALL'; draw(); }
+    if (a === 'pdf-standings' && S.data) exportStandingsPdf(S.data.tournament, S.data.players, S.data.games, { categoryFilter: S.catFilter });
+    if (a === 'pdf-awards' && S.data) exportStandingsPdf(S.data.tournament, S.data.players, S.data.games, { categoryFilter: S.catFilter, awardsOnly: true });
+    if (a === 'pdf-round' && S.data) exportRoundPairingsPdf(S.data.tournament, S.data.players, S.data.games, S.round, S.roundCatFilter);
   }
 
   function onVisibilityChange() {

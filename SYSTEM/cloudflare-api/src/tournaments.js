@@ -19,23 +19,40 @@ const int = (v, d = 0) => { const n = Math.round(Number(v)); return Number.isFin
 
 /* ---------- row mappers (database -> what the screens use) ---------- */
 
+const safeJsonArray = (raw, fallback = []) => {
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    return Array.isArray(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+};
+
 const toTournament = r => ({
   id: r.id, name: r.name, venue: r.venue, city: r.city, federation: r.federation,
   startDate: r.start_date, endDate: r.end_date, roundsTotal: r.rounds_total,
   currentRound: r.current_round, timeControl: r.time_control, arbiter: r.arbiter,
-  fideRated: !!r.fide_rated, status: r.status, updatedAt: r.updated_at
+  fideRated: !!r.fide_rated, status: r.status,
+  tournamentMode: r.tournament_mode === 'category' ? 'category' : 'open',
+  categories: safeJsonArray(r.categories_json, []),
+  arbiters: safeJsonArray(r.arbiters_json, []),
+  awards: safeJsonArray(r.awards_json, []),
+  isPublic: r.is_public === undefined || r.is_public === null ? true : !!r.is_public,
+  updatedAt: r.updated_at
 });
 
 const toPlayer = (r, isPublic = false) => {
   const p = {
     id: r.id, startNo: r.start_no, name: r.name, club: r.club,
+    category: r.category || 'Open',
+    fideId: r.fide_id || '', fideRating: r.fide_rating || 0, fideTitle: r.fide_title || '',
     isStudent: !!r.student_id, rating: r.rating_before, ratingBefore: r.rating_before,
     ratingAfter: r.rating_after, ratingChange: r.rating_change, withdrawn: !!r.withdrawn
   };
   if (!isPublic) {
     Object.assign(p, {
       studentId: r.student_id, gender: r.gender, birthDate: r.birth_date,
-      fideId: r.fide_id, fideRating: r.fide_rating, fideTitle: r.fide_title,
+      phone: r.phone || '', email: r.email || '',
       gamesBefore: r.games_before
     });
   }
@@ -43,8 +60,8 @@ const toPlayer = (r, isPublic = false) => {
 };
 
 const toGame = r => ({
-  id: r.id, round: r.round, board: r.board, whiteId: r.white_id,
-  blackId: r.black_id || null, result: r.result || ''
+  id: r.id, round: r.round, board: r.board, category: r.category || '',
+  whiteId: r.white_id, blackId: r.black_id || null, result: r.result || ''
 });
 
 async function readBody(request) {
@@ -53,7 +70,7 @@ async function readBody(request) {
 
 async function loadTournament(env, id, publicOnly = false) {
   const t = await env.DB.prepare('SELECT * FROM tn_tournaments WHERE id = ?').bind(id).first();
-  if (!t || (publicOnly && t.status === 'draft')) return null;
+  if (!t || (publicOnly && (t.is_public === 0 || t.is_public === false))) return null;
   const players = await env.DB.prepare('SELECT * FROM tn_players WHERE tournament_id = ? ORDER BY start_no').bind(id).all();
   const games = await env.DB.prepare('SELECT * FROM tn_games WHERE tournament_id = ? ORDER BY round, board').bind(id).all();
   return {
@@ -92,7 +109,7 @@ export async function handlePublicTournamentRoutes(ctx) {
   if (path === '/api/public/tournaments') {
     const { results } = await env.DB.prepare(
       "SELECT t.*, (SELECT COUNT(*) FROM tn_players p WHERE p.tournament_id = t.id) AS player_count " +
-      "FROM tn_tournaments t WHERE t.status != 'draft' ORDER BY t.start_date DESC, t.created_at DESC LIMIT 50"
+      "FROM tn_tournaments t WHERE COALESCE(t.is_public, 1) != 0 ORDER BY t.start_date DESC, t.created_at DESC LIMIT 80"
     ).all();
     return json({
       tournaments: (results || []).map(r => ({ ...toTournament(r), playerCount: r.player_count }))
@@ -146,18 +163,65 @@ export async function handleTournamentRoutes(ctx) {
       if (!name) return json({ error: 'Please enter a tournament name.' }, 400, headers);
       const rounds = Math.min(15, Math.max(1, int(b.roundsTotal, 5)));
       const id = b.id ? clean(b.id, 60) : uid();
-      const existing = b.id ? await env.DB.prepare('SELECT id FROM tn_tournaments WHERE id = ?').bind(id).first() : null;
+      const existing = b.id ? await env.DB.prepare('SELECT * FROM tn_tournaments WHERE id = ?').bind(id).first() : null;
       const ts = nowIso();
+      const tMode = b.tournamentMode !== undefined ? (b.tournamentMode === 'category' ? 'category' : 'open') : (existing?.tournament_mode || 'open');
+      const catsJson = JSON.stringify(
+        Array.isArray(b.categories)
+          ? b.categories.map(c => clean(c, 32)).filter(Boolean).slice(0, 24)
+          : safeJsonArray(existing?.categories_json, [])
+      );
+      const arbsJson = JSON.stringify(
+        Array.isArray(b.arbiters)
+          ? b.arbiters.slice(0, 40).map(a => ({
+              name: clean(a?.name, 80),
+              title: clean(a?.title, 20),
+              role: clean(a?.role, 40),
+              category: clean(a?.category, 32),
+              boardFrom: int(a?.boardFrom, 0) || '',
+              boardTo: int(a?.boardTo, 0) || ''
+            })).filter(a => a.name)
+          : safeJsonArray(existing?.arbiters_json, [])
+      );
+      const awardsJson = JSON.stringify(
+        Array.isArray(b.awards)
+          ? b.awards.slice(0, 40).map(a => ({
+              id: clean(a?.id, 40) || uid(),
+              place: Math.max(1, int(a?.place, 1)),
+              label: clean(a?.label, 60) || 'Winner',
+              color: clean(a?.color, 20) || 'gold',
+              scope: a?.scope === 'overall' || a?.scope === 'category' ? a.scope : 'auto',
+              category: clean(a?.category, 32)
+            }))
+          : safeJsonArray(existing?.awards_json, [])
+      );
+      const isPub = b.isPublic === undefined ? (existing ? (existing.is_public === 0 ? 0 : 1) : 1) : (b.isPublic ? 1 : 0);
+
       if (existing) {
         await env.DB.prepare(
-          'UPDATE tn_tournaments SET name=?, venue=?, city=?, federation=?, start_date=?, end_date=?, rounds_total=?, time_control=?, arbiter=?, fide_rated=?, updated_at=? WHERE id=?'
-        ).bind(name, clean(b.venue), clean(b.city), clean(b.federation, 3) || 'SRI', clean(b.startDate, 10), clean(b.endDate, 10),
-          rounds, clean(b.timeControl, 60), clean(b.arbiter, 100), b.fideRated ? 1 : 0, ts, id).run();
+          'UPDATE tn_tournaments SET name=?, venue=?, city=?, federation=?, start_date=?, end_date=?, rounds_total=?, time_control=?, arbiter=?, fide_rated=?, tournament_mode=?, categories_json=?, arbiters_json=?, awards_json=?, is_public=?, updated_at=? WHERE id=?'
+        ).bind(
+          b.name !== undefined ? name : existing.name,
+          b.venue !== undefined ? clean(b.venue) : existing.venue,
+          b.city !== undefined ? clean(b.city) : existing.city,
+          b.federation !== undefined ? (clean(b.federation, 3) || 'SRI') : existing.federation,
+          b.startDate !== undefined ? clean(b.startDate, 10) : existing.start_date,
+          b.endDate !== undefined ? clean(b.endDate, 10) : existing.end_date,
+          b.roundsTotal !== undefined ? rounds : existing.rounds_total,
+          b.timeControl !== undefined ? clean(b.timeControl, 60) : existing.time_control,
+          b.arbiter !== undefined ? clean(b.arbiter, 100) : existing.arbiter,
+          b.fideRated !== undefined ? (b.fideRated ? 1 : 0) : existing.fide_rated,
+          tMode, catsJson, arbsJson, awardsJson, isPub, ts, id
+        ).run();
       } else {
         await env.DB.prepare(
-          "INSERT INTO tn_tournaments (id, name, venue, city, federation, start_date, end_date, rounds_total, current_round, time_control, arbiter, fide_rated, status, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,0,?,?,?, 'draft', ?, ?, ?)"
-        ).bind(id, name, clean(b.venue), clean(b.city), clean(b.federation, 3) || 'SRI', clean(b.startDate, 10), clean(b.endDate, 10),
-          rounds, clean(b.timeControl, 60), clean(b.arbiter, 100), b.fideRated ? 1 : 0, String(user.id || ''), ts, ts).run();
+          "INSERT INTO tn_tournaments (id, name, venue, city, federation, start_date, end_date, rounds_total, current_round, time_control, arbiter, fide_rated, status, tournament_mode, categories_json, arbiters_json, awards_json, is_public, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,0,?,?,?, 'draft', ?,?,?,?,?, ?, ?, ?)"
+        ).bind(
+          id, name, clean(b.venue), clean(b.city), clean(b.federation, 3) || 'SRI',
+          clean(b.startDate, 10), clean(b.endDate, 10), rounds, clean(b.timeControl, 60),
+          clean(b.arbiter, 100), b.fideRated ? 1 : 0, tMode, catsJson, arbsJson, awardsJson, isPub,
+          String(user.id || ''), ts, ts
+        ).run();
       }
       return json(await loadTournament(env, id), 200, headers);
     }
@@ -362,7 +426,90 @@ export async function handleTournamentRoutes(ctx) {
     }, 200, headers);
   }
 
-  const m = path.match(/^\/api\/tournaments\/([\w-]+)(?:\/(players|rounds|games|finish)(?:\/([\w-]+))?(?:\/(withdraw|edit))?)?$/);
+  /* ---- restore a tournament backup JSON (as new copy OR overwrite targetId) ---- */
+  if (path === '/api/tournaments/restore' && method === 'POST') {
+    const b = await readBody(request);
+    const bt = b.tournament;
+    const bPlayers = Array.isArray(b.players) ? b.players.slice(0, 400) : [];
+    const bGames = Array.isArray(b.games) ? b.games.slice(0, 4000) : [];
+    if (!bt || !bt.name) {
+      return json({ error: 'Invalid backup file: missing tournament details.' }, 400, headers);
+    }
+    const mode = b.mode === 'overwrite' && b.targetId ? 'overwrite' : 'new';
+    const ts = nowIso();
+    const tidNew = mode === 'overwrite' ? clean(b.targetId, 60) : uid();
+    const pIdMap = new Map();
+    const playersToInsert = bPlayers.map((p, idx) => {
+      const oldId = String(p.id || `old-${idx}`);
+      const nextPid = mode === 'overwrite' ? oldId : uid();
+      pIdMap.set(oldId, nextPid);
+      return {
+        id: nextPid,
+        startNo: int(p.startNo, idx + 1) || idx + 1,
+        name: clean(p.name, 80) || 'Player',
+        studentId: clean(p.studentId, 80),
+        club: clean(p.club, 80),
+        gender: clean(p.gender, 10),
+        birthDate: clean(p.birthDate, 10),
+        category: clean(p.category, 32) || 'Open',
+        phone: clean(p.phone, 40),
+        email: clean(p.email, 120),
+        fideId: clean(p.fideId, 12),
+        fideRating: Math.max(0, int(p.fideRating, 0)),
+        fideTitle: clean(p.fideTitle, 3),
+        ratingBefore: int(p.ratingBefore ?? p.rating, INITIAL_RATING) || INITIAL_RATING,
+        gamesBefore: int(p.gamesBefore, 0),
+        ratingAfter: p.ratingAfter === null || p.ratingAfter === undefined ? null : int(p.ratingAfter, INITIAL_RATING),
+        ratingChange: p.ratingChange === null || p.ratingChange === undefined ? null : int(p.ratingChange, 0),
+        withdrawn: p.withdrawn ? 1 : 0
+      };
+    });
+
+    const stmts = [];
+    if (mode === 'overwrite') {
+      stmts.push(env.DB.prepare('DELETE FROM tn_games WHERE tournament_id = ?').bind(tidNew));
+      stmts.push(env.DB.prepare('DELETE FROM tn_players WHERE tournament_id = ?').bind(tidNew));
+      stmts.push(env.DB.prepare('DELETE FROM tn_tournaments WHERE id = ?').bind(tidNew));
+    }
+    stmts.push(env.DB.prepare(
+      'INSERT INTO tn_tournaments (id, name, venue, city, federation, start_date, end_date, rounds_total, current_round, time_control, arbiter, fide_rated, status, tournament_mode, categories_json, arbiters_json, awards_json, is_public, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+    ).bind(
+      tidNew,
+      mode === 'new' && b.appendCopyLabel !== false ? `${clean(bt.name, 100)} (Restored)` : clean(bt.name, 120),
+      clean(bt.venue), clean(bt.city), clean(bt.federation, 3) || 'SRI',
+      clean(bt.startDate, 10), clean(bt.endDate, 10),
+      Math.min(15, Math.max(1, int(bt.roundsTotal, 5))),
+      Math.max(0, int(bt.currentRound, 0)),
+      clean(bt.timeControl, 60), clean(bt.arbiter, 100), bt.fideRated ? 1 : 0,
+      ['draft', 'live', 'finished'].includes(bt.status) ? bt.status : 'draft',
+      bt.tournamentMode === 'category' ? 'category' : 'open',
+      JSON.stringify(Array.isArray(bt.categories) ? bt.categories : []),
+      JSON.stringify(Array.isArray(bt.arbiters) ? bt.arbiters : []),
+      JSON.stringify(Array.isArray(bt.awards) ? bt.awards : []),
+      bt.isPublic === false ? 0 : 1,
+      String(user.id || ''), ts, ts
+    ));
+    for (const p of playersToInsert) {
+      stmts.push(env.DB.prepare(
+        'INSERT INTO tn_players (id, tournament_id, start_no, name, student_id, club, gender, birth_date, category, phone, email, fide_id, fide_rating, fide_title, rating_before, games_before, rating_after, rating_change, withdrawn) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+      ).bind(p.id, tidNew, p.startNo, p.name, p.studentId, p.club, p.gender, p.birthDate, p.category, p.phone, p.email, p.fideId, p.fideRating, p.fideTitle, p.ratingBefore, p.gamesBefore, p.ratingAfter, p.ratingChange, p.withdrawn));
+    }
+    for (const g of bGames) {
+      const wId = pIdMap.get(String(g.whiteId || ''));
+      if (!wId) continue;
+      const bId = g.blackId ? (pIdMap.get(String(g.blackId)) || '') : '';
+      stmts.push(env.DB.prepare(
+        'INSERT INTO tn_games (id, tournament_id, round, board, category, white_id, black_id, result, updated_at) VALUES (?,?,?,?,?,?,?,?,?)'
+      ).bind(mode === 'overwrite' ? (clean(g.id, 60) || uid()) : uid(), tidNew, Math.max(1, int(g.round, 1)), Math.max(1, int(g.board, 1)), clean(g.category, 32), wId, bId, clean(g.result, 12), ts));
+    }
+    // D1 batch limit safety: execute in chunks of 100
+    for (let i = 0; i < stmts.length; i += 100) {
+      await env.DB.batch(stmts.slice(i, i + 100));
+    }
+    return json({ ok: true, restored: await loadTournament(env, tidNew) }, 200, headers);
+  }
+
+  const m = path.match(/^\/api\/tournaments\/([\w-]+)(?:\/(players|rounds|games|finish|backup)(?:\/([\w-]+))?(?:\/(withdraw|edit|merge))?)?$/);
   if (!m) return null;
   const [, tid, part, sub, action] = m;
 
@@ -386,11 +533,22 @@ export async function handleTournamentRoutes(ctx) {
     return null;
   }
 
+  /* ---- full tournament backup JSON download ---- */
+  if (part === 'backup' && method === 'GET') {
+    const full = await loadTournament(env, tid, false);
+    return json({
+      backupVersion: 2,
+      exportedAt: nowIso(),
+      exportedBy: user.name || user.email || 'Admin',
+      ...full
+    }, 200, headers);
+  }
+
   /* ---- players ---- */
   if (part === 'players' && !sub && method === 'PUT') {
-    if (t.current_round > 0) return json({ error: 'Round 1 has started. Players can only be withdrawn now.' }, 409, headers);
+    if (t.current_round > 0) return json({ error: 'Round 1 has started. Players can only be withdrawn, edited, or merged now.' }, 409, headers);
     const b = await readBody(request);
-    const input = Array.isArray(b.players) ? b.players.slice(0, 300) : [];
+    const input = Array.isArray(b.players) ? b.players.slice(0, 400) : [];
     if (input.length < 2) return json({ error: 'Add at least 2 players.' }, 400, headers);
 
     const rows = [];
@@ -401,22 +559,28 @@ export async function handleTournamentRoutes(ctx) {
       const studentId = clean(p.studentId, 80);
       if (studentId && seenStudents.has(studentId)) return json({ error: `${name} is added twice.` }, 400, headers);
       if (studentId) seenStudents.add(studentId);
-      let rating = INITIAL_RATING, games = 0;
+      let rating = int(p.ratingBefore ?? p.rating, INITIAL_RATING) || INITIAL_RATING;
+      let games = int(p.gamesBefore, 0);
       if (studentId) ({ rating, games } = await resolveStudentRating(env, studentId));
       rows.push({
-        id: uid(), name, studentId, rating, games,
+        id: clean(p.id && !String(p.id).startsWith('tmp-') ? p.id : '', 60) || uid(),
+        name, studentId, rating, games,
         club: clean(p.club, 80), gender: clean(p.gender, 10), birthDate: clean(p.birthDate, 10),
-        fideId: clean(p.fideId, 11), fideRating: Math.max(0, int(p.fideRating)), fideTitle: clean(p.fideTitle, 3)
+        category: clean(p.category, 32) || 'Open',
+        phone: clean(p.phone, 40), email: clean(p.email, 120),
+        fideId: clean(p.fideId, 12), fideRating: Math.max(0, int(p.fideRating)), fideTitle: clean(p.fideTitle, 3)
       });
     }
     rows.sort((a, b) => (b.rating - a.rating) || a.name.localeCompare(b.name));
 
     const stmts = [env.DB.prepare('DELETE FROM tn_players WHERE tournament_id = ?').bind(tid)];
     rows.forEach((r, i) => stmts.push(env.DB.prepare(
-      'INSERT INTO tn_players (id, tournament_id, start_no, name, student_id, club, gender, birth_date, fide_id, fide_rating, fide_title, rating_before, games_before, withdrawn) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0)'
-    ).bind(r.id, tid, i + 1, r.name, r.studentId, r.club, r.gender, r.birthDate, r.fideId, r.fideRating, r.fideTitle, r.rating, r.games)));
+      'INSERT INTO tn_players (id, tournament_id, start_no, name, student_id, club, gender, birth_date, category, phone, email, fide_id, fide_rating, fide_title, rating_before, games_before, withdrawn) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)'
+    ).bind(r.id, tid, i + 1, r.name, r.studentId, r.club, r.gender, r.birthDate, r.category, r.phone, r.email, r.fideId, r.fideRating, r.fideTitle, r.rating, r.games)));
     stmts.push(env.DB.prepare('UPDATE tn_tournaments SET updated_at = ? WHERE id = ?').bind(nowIso(), tid));
-    await env.DB.batch(stmts);
+    for (let i = 0; i < stmts.length; i += 100) {
+      await env.DB.batch(stmts.slice(i, i + 100));
+    }
     return json(await loadTournament(env, tid), 200, headers);
   }
 
@@ -437,13 +601,57 @@ export async function handleTournamentRoutes(ctx) {
     const nextClub = b.club !== undefined ? clean(b.club, 80) : existingP.club;
     const nextGender = b.gender !== undefined ? clean(b.gender, 10) : existingP.gender;
     const nextBirth = b.birthDate !== undefined ? clean(b.birthDate, 10) : existingP.birth_date;
-    const nextFideId = b.fideId !== undefined ? clean(b.fideId, 11) : existingP.fide_id;
+    const nextCat = b.category !== undefined ? (clean(b.category, 32) || 'Open') : (existingP.category || 'Open');
+    const nextPhone = b.phone !== undefined ? clean(b.phone, 40) : (existingP.phone || '');
+    const nextEmail = b.email !== undefined ? clean(b.email, 120) : (existingP.email || '');
+    const nextFideId = b.fideId !== undefined ? clean(b.fideId, 12) : existingP.fide_id;
     const nextFideRating = b.fideRating !== undefined ? Math.max(0, int(b.fideRating, 0)) : existingP.fide_rating;
     const nextFideTitle = b.fideTitle !== undefined ? clean(b.fideTitle, 3) : existingP.fide_title;
     const ts = nowIso();
     await env.DB.batch([
-      env.DB.prepare('UPDATE tn_players SET name=?, club=?, gender=?, birth_date=?, fide_id=?, fide_rating=?, fide_title=? WHERE id=? AND tournament_id=?')
-        .bind(nextName, nextClub, nextGender, nextBirth, nextFideId, nextFideRating, nextFideTitle, sub, tid),
+      env.DB.prepare('UPDATE tn_players SET name=?, club=?, gender=?, birth_date=?, category=?, phone=?, email=?, fide_id=?, fide_rating=?, fide_title=? WHERE id=? AND tournament_id=?')
+        .bind(nextName, nextClub, nextGender, nextBirth, nextCat, nextPhone, nextEmail, nextFideId, nextFideRating, nextFideTitle, sub, tid),
+      env.DB.prepare('UPDATE tn_tournaments SET updated_at = ? WHERE id = ?').bind(ts, tid)
+    ]);
+    return json(await loadTournament(env, tid), 200, headers);
+  }
+
+  /* ---- safely merge / link a tournament player with an existing NCU Student/Coach/User ---- */
+  if (part === 'players' && sub && action === 'merge' && method === 'POST') {
+    const existingP = await env.DB.prepare('SELECT * FROM tn_players WHERE id = ? AND tournament_id = ?').bind(sub, tid).first();
+    if (!existingP) return json({ error: 'Tournament player not found.' }, 404, headers);
+    const b = await readBody(request);
+    const targetMemberId = clean(b.memberId || b.studentId, 80);
+    if (!targetMemberId) return json({ error: 'Select an NCU member to merge with.' }, 400, headers);
+
+    // Check if another player in THIS tournament is already linked to that member
+    const dupRow = await env.DB.prepare('SELECT id, name FROM tn_players WHERE tournament_id = ? AND student_id = ? AND id != ?')
+      .bind(tid, targetMemberId, sub).first();
+    if (dupRow) {
+      return json({ error: `Cannot merge: "${dupRow.name}" in this tournament is already linked to this NCU member. Remove or merge the duplicate first.` }, 409, headers);
+    }
+
+    const { rating, games } = await resolveStudentRating(env, targetMemberId);
+    const nextName = b.useMemberName && b.memberName ? clean(b.memberName, 80) : existingP.name;
+    const nextClub = clean(b.club, 80) || existingP.club;
+    const nextFideId = clean(b.fideId, 12) || existingP.fide_id;
+    const nextFideRating = Math.max(0, int(b.fideRating, 0)) || existingP.fide_rating;
+    const nextGender = clean(b.gender, 10) || existingP.gender;
+    const nextBirth = clean(b.birthDate, 10) || existingP.birth_date;
+    const nextPhone = clean(b.phone, 40) || existingP.phone || '';
+    const nextEmail = clean(b.email, 120) || existingP.email || '';
+    const ts = nowIso();
+
+    const updateRating = t.current_round === 0;
+    await env.DB.batch([
+      env.DB.prepare(
+        'UPDATE tn_players SET student_id=?, name=?, club=?, gender=?, birth_date=?, phone=?, email=?, fide_id=?, fide_rating=?, rating_before=?, games_before=? WHERE id=? AND tournament_id=?'
+      ).bind(
+        targetMemberId, nextName, nextClub, nextGender, nextBirth, nextPhone, nextEmail, nextFideId, nextFideRating,
+        updateRating ? rating : existingP.rating_before,
+        updateRating ? games : existingP.games_before,
+        sub, tid
+      ),
       env.DB.prepare('UPDATE tn_tournaments SET updated_at = ? WHERE id = ?').bind(ts, tid)
     ]);
     return json(await loadTournament(env, tid), 200, headers);
@@ -501,10 +709,12 @@ export async function handleTournamentRoutes(ctx) {
 
     const ts = nowIso();
     const stmts = pairings.map((p, i) => env.DB.prepare(
-      'INSERT INTO tn_games (id, tournament_id, round, board, white_id, black_id, result, updated_at) VALUES (?,?,?,?,?,?,?,?)'
-    ).bind(uid(), tid, round, int(p.board, i + 1), p.whiteId, p.blackId || '', p.blackId ? '' : 'bye', ts));
+      'INSERT INTO tn_games (id, tournament_id, round, board, category, white_id, black_id, result, updated_at) VALUES (?,?,?,?,?,?,?,?,?)'
+    ).bind(uid(), tid, round, int(p.board, i + 1), clean(p.category, 32), p.whiteId, p.blackId || '', p.blackId ? '' : 'bye', ts));
     stmts.push(env.DB.prepare("UPDATE tn_tournaments SET current_round = ?, status = 'live', updated_at = ? WHERE id = ?").bind(round, ts, tid));
-    await env.DB.batch(stmts);
+    for (let i = 0; i < stmts.length; i += 100) {
+      await env.DB.batch(stmts.slice(i, i + 100));
+    }
     return json(await loadTournament(env, tid), 200, headers);
   }
 

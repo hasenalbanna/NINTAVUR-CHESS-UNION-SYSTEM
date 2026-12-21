@@ -199,6 +199,62 @@ function countUnpaidMonths(stu) {
   return getStudentFeeMonthEntries(stu).dueCount;
 }
 
+function getStudentDailyRateForBranch(stu, branch, sessionDayRate) {
+  if (!stu) return Math.max(0, Number(sessionDayRate ?? branch?.defaultDayFeeLkr) || 0);
+  if (stu.feeStatus === 'Free') return 0;
+  if (stu.dailyFee !== undefined && stu.dailyFee !== null && stu.dailyFee !== '') {
+    return Math.max(0, Number(stu.dailyFee) || 0);
+  }
+  return Math.max(0, Number(sessionDayRate ?? branch?.defaultDayFeeLkr) || 0);
+}
+
+function getStudentDailyPaymentSummary(stu, branch, sessions, monthYm) {
+  const entries = [];
+  if (!stu || !branch) {
+    return { entries, monthDays: 0, monthTotal: 0, monthPaid: 0, monthDue: 0, monthDueDays: 0, totalDays: 0, totalAmount: 0, totalPaid: 0, totalDue: 0, dueDays: 0 };
+  }
+  const isFree = stu.feeStatus === 'Free';
+  (Array.isArray(sessions) ? sessions : []).forEach(s => {
+    if (!s || s.branchId !== branch.id) return;
+    const rec = s.records?.[stu.id];
+    if (rec !== 'Present' && rec !== 'Late') return;
+    const savedEntry = s.dailyPaymentStatus?.[stu.id];
+    const amt = isFree
+      ? 0
+      : (savedEntry && savedEntry.amount !== undefined
+          ? Math.max(0, Number(savedEntry.amount) || 0)
+          : getStudentDailyRateForBranch(stu, branch, s.dayFeeRate));
+    const status = isFree ? 'Free' : (savedEntry?.status === 'Paid' ? 'Paid' : 'Due');
+    entries.push({
+      sessionId: s.id,
+      date: s.date || '',
+      topic: s.topic || '',
+      status,
+      amount: amt,
+      paidAt: savedEntry?.paidAt || '',
+      method: savedEntry?.method || ''
+    });
+  });
+  entries.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  const ym = monthYm || new Date().toISOString().slice(0, 7);
+  const monthEntries = entries.filter(e => String(e.date || '').startsWith(ym));
+  const sum = (arr, fn) => arr.reduce((acc, x) => acc + fn(x), 0);
+  return {
+    entries,
+    monthEntries,
+    monthDays: monthEntries.length,
+    monthTotal: sum(monthEntries, e => e.amount),
+    monthPaid: sum(monthEntries, e => (e.status === 'Paid' ? e.amount : 0)),
+    monthDue: sum(monthEntries, e => (e.status === 'Due' ? e.amount : 0)),
+    monthDueDays: monthEntries.filter(e => e.status === 'Due' && e.amount > 0).length,
+    totalDays: entries.length,
+    totalAmount: sum(entries, e => e.amount),
+    totalPaid: sum(entries, e => (e.status === 'Paid' ? e.amount : 0)),
+    totalDue: sum(entries, e => (e.status === 'Due' ? e.amount : 0)),
+    dueDays: entries.filter(e => e.status === 'Due' && e.amount > 0).length
+  };
+}
+
 export function renderBranchesCoachesView(container, tabOptions = {}) {
   if (tabOptions.subTab) activeSubTab = tabOptions.subTab;
   if (tabOptions.openAddCoach) {
@@ -296,6 +352,44 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
 
   const presentCount = Object.values(attMap).filter(v => v === 'Present' || v === 'Late').length;
   const absentCount = Object.values(attMap).filter(v => v === 'Absent').length;
+  const isDailyPaymentBranch = activeBranch?.paymentMode === 'daily';
+  const activeSessionDayRate = existingSession?.dayFeeRate !== undefined
+    ? Math.max(0, Number(existingSession.dayFeeRate) || 0)
+    : Math.max(0, Number(activeBranch?.defaultDayFeeLkr) || 0);
+  const studentDailyPayMap = new Map(
+    isDailyPaymentBranch
+      ? branchStudents.map(s => [s.id, getStudentDailyPaymentSummary(s, activeBranch, sessions, exportMonthYm)])
+      : []
+  );
+  const todayDayStats = isDailyPaymentBranch
+    ? branchStudents.reduce((acc, stu) => {
+        const st = attMap[stu.id] || '';
+        if (st === 'Present' || st === 'Late') {
+          acc.present += 1;
+          const isFree = stu.feeStatus === 'Free';
+          const savedEntry = existingSession?.dailyPaymentStatus?.[stu.id];
+          const amt = isFree ? 0 : (savedEntry?.amount !== undefined ? Math.max(0, Number(savedEntry.amount) || 0) : getStudentDailyRateForBranch(stu, activeBranch, activeSessionDayRate));
+          const pStatus = isFree ? 'Free' : (savedEntry?.status === 'Paid' ? 'Paid' : 'Due');
+          acc.expected += amt;
+          if (pStatus === 'Paid') acc.collected += amt;
+          else if (pStatus === 'Due' && amt > 0) { acc.due += amt; acc.dueCount += 1; }
+        }
+        return acc;
+      }, { present: 0, expected: 0, collected: 0, due: 0, dueCount: 0 })
+    : null;
+  const monthDayStats = isDailyPaymentBranch
+    ? branchStudents.reduce((acc, stu) => {
+        const dSum = studentDailyPayMap.get(stu.id);
+        if (dSum) {
+          acc.days += dSum.monthDays;
+          acc.total += dSum.monthTotal;
+          acc.paid += dSum.monthPaid;
+          acc.due += dSum.monthDue;
+          acc.dueDays += dSum.monthDueDays;
+        }
+        return acc;
+      }, { days: 0, total: 0, paid: 0, due: 0, dueDays: 0 })
+    : null;
   const studentAttMetricsMap = new Map(
     branchStudents.map(s => [s.id, getStudentMonthlyAttendanceData(s, sessions, classSchedules, new Date(), branches)])
   );
@@ -893,20 +987,33 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               </div>
 
               <div class="ds-stat-card">
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-                  <div class="ds-stat-label" style="white-space:nowrap;">Monthly Fees</div>
-                  ${dueStudents.length > 0 ? `
-                    <button type="button" id="att-remind-fee-due-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:22px;padding:0 7px;font-size:10px;border-color:var(--ds-warning-border);color:var(--ds-warning);font-weight:700;white-space:nowrap;">
-                      ${Icon('bell', { size: 11 })}<span>Remind (${dueStudents.length})</span>
-                    </button>
-                  ` : `<span style="font-size:10.5px;font-weight:700;color:#10b981;">All Settled</span>`}
-                </div>
-                <div class="ds-stat-val ds-num" style="color:${dueStudents.length > 0 ? '#f59e0b' : '#10b981'};">
-                  ${paidStuCount} Paid <span style="font-size:12px;font-weight:600;color:var(--ds-text-muted);">· ${dueStudents.length} Due</span>
-                </div>
-                <div style="font-size:10.5px;color:${totalUnpaidMonths > 0 ? '#ef4444' : '#10b981'};font-weight:600;margin-top:2px;">
-                  ${totalUnpaidMonths} unpaid ${totalUnpaidMonths === 1 ? 'month' : 'months'} · ${freeCount} free${frozenStuCount > 0 ? ` · ${frozenStuCount} frozen` : ''}
-                </div>
+                ${isDailyPaymentBranch ? `
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                    <div class="ds-stat-label" style="white-space:nowrap;">Day Payments (Rs. ${activeSessionDayRate.toLocaleString()}/d)</div>
+                    ${todayDayStats.dueCount > 0 ? `<span style="font-size:10px;font-weight:800;padding:1px 7px;border-radius:999px;background:rgba(239,68,68,0.14);color:#dc2626;">${todayDayStats.dueCount} Due</span>` : `<span style="font-size:10.5px;font-weight:700;color:#10b981;">Today Settled</span>`}
+                  </div>
+                  <div class="ds-stat-val ds-num" style="color:${todayDayStats.due > 0 ? '#f59e0b' : '#10b981'};">
+                    Rs. ${todayDayStats.collected.toLocaleString()} <span style="font-size:11.5px;font-weight:600;color:var(--ds-text-muted);">/ ${todayDayStats.expected.toLocaleString()}</span>
+                  </div>
+                  <div class="ds-num" style="font-size:10.5px;color:${monthDayStats.due > 0 ? '#dc2626' : '#059669'};font-weight:600;margin-top:2px;">
+                    ${escapeHtml(formatYmLabel(exportMonthYm))}: Rs. ${monthDayStats.paid.toLocaleString()} paid · Rs. ${monthDayStats.due.toLocaleString()} due (${monthDayStats.days}d)
+                  </div>
+                ` : `
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                    <div class="ds-stat-label" style="white-space:nowrap;">Monthly Fees</div>
+                    ${dueStudents.length > 0 ? `
+                      <button type="button" id="att-remind-fee-due-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:22px;padding:0 7px;font-size:10px;border-color:var(--ds-warning-border);color:var(--ds-warning);font-weight:700;white-space:nowrap;">
+                        ${Icon('bell', { size: 11 })}<span>Remind (${dueStudents.length})</span>
+                      </button>
+                    ` : `<span style="font-size:10.5px;font-weight:700;color:#10b981;">All Settled</span>`}
+                  </div>
+                  <div class="ds-stat-val ds-num" style="color:${dueStudents.length > 0 ? '#f59e0b' : '#10b981'};">
+                    ${paidStuCount} Paid <span style="font-size:12px;font-weight:600;color:var(--ds-text-muted);">· ${dueStudents.length} Due</span>
+                  </div>
+                  <div style="font-size:10.5px;color:${totalUnpaidMonths > 0 ? '#ef4444' : '#10b981'};font-weight:600;margin-top:2px;">
+                    ${totalUnpaidMonths} unpaid ${totalUnpaidMonths === 1 ? 'month' : 'months'} · ${freeCount} free${frozenStuCount > 0 ? ` · ${frozenStuCount} frozen` : ''}
+                  </div>
+                `}
               </div>
 
               ${!isBranchAdminUser ? `
@@ -1116,6 +1223,33 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             </div>
           </div>
 
+          ${isDailyPaymentBranch ? `
+            <!-- Day Payment Summary & Session Rate Bar -->
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;padding:10px 12px;border-radius:12px;background:linear-gradient(135deg, rgba(16,185,129,0.08), rgba(14,165,233,0.06));border:1px solid rgba(16,185,129,0.28);">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:#059669;color:#ffffff;font-size:10.5px;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;">
+                  ${Icon('wallet', { size: 11 })}<span>Day Payment Mode</span>
+                </span>
+                <div style="display:inline-flex;align-items:center;gap:5px;">
+                  <label for="att-day-fee-input" class="ds-caption" style="font-weight:700;color:var(--ds-text);">Day Fee (Rs.):</label>
+                  <input type="number" id="att-day-fee-input" min="0" step="50" class="ds-input ds-num" value="${activeSessionDayRate}" style="width:92px;height:30px;font-size:12px;font-weight:700;padding:0 8px;" />
+                  <button type="button" id="att-day-fee-apply-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:30px;padding:0 10px;font-size:11.5px;font-weight:700;">Apply</button>
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11.5px;">
+                <span class="ds-num" style="color:var(--ds-text);"><strong>Today:</strong> ${todayDayStats.present}P · Expected <b>Rs. ${todayDayStats.expected.toLocaleString()}</b></span>
+                <span class="ds-num" style="color:#059669;font-weight:700;">Collected: Rs. ${todayDayStats.collected.toLocaleString()}</span>
+                <span class="ds-num" style="color:${todayDayStats.due > 0 ? '#dc2626' : '#059669'};font-weight:700;">Due: Rs. ${todayDayStats.due.toLocaleString()}</span>
+                <span class="ds-num" style="padding:3px 9px;border-radius:999px;background:var(--ds-surface);border:1px solid var(--ds-border);font-weight:700;color:var(--ds-text);">${escapeHtml(formatYmLabel(exportMonthYm))}: Rs. ${monthDayStats.total.toLocaleString()} (${monthDayStats.days}d · Due Rs. ${monthDayStats.due.toLocaleString()})</span>
+                ${todayDayStats.dueCount > 0 ? `
+                  <button type="button" id="att-day-pay-all-present-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="height:30px;padding:0 11px;font-size:11.5px;background:#059669;border:none;">
+                    ${Icon('check', { size: 12 })}<span>Mark Present Paid (${todayDayStats.dueCount})</span>
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+          ` : ''}
+
           ${branchStudents.length === 0 ? `
             <div style="padding:20px;text-align:center;color:var(--ds-text-muted);border:1px dashed var(--ds-border);border-radius:12px;display:flex;flex-direction:column;align-items:center;gap:10px;">
               <div>No students assigned to this branch or class group yet.</div>
@@ -1163,7 +1297,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                   <tr>
                     <th># · Student</th>
                     <th><span class="att-lbl-full">Status (P / A)</span><span class="att-lbl-short">P / A</span></th>
-                    <th><span class="att-lbl-full">Monthly Fee</span><span class="att-lbl-short">Fee</span></th>
+                    <th><span class="att-lbl-full">${isDailyPaymentBranch ? `Day Payment (Rs. ${activeSessionDayRate.toLocaleString()}/d)` : 'Monthly Fee'}</span><span class="att-lbl-short">${isDailyPaymentBranch ? 'Day Fee' : 'Fee'}</span></th>
                     <th><span class="att-lbl-full">Actions</span><span class="att-lbl-short">Act</span></th>
                   </tr>
                 </thead>
@@ -1209,14 +1343,28 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                     const isFeeDue = feeStateStr === 'Due';
                     const unpaidMos = feeSummaryObj.dueCount;
                     const feeAmt = Number(stu.monthlyFee) || 4500;
-                    const effectiveMoney = (isFeeFree || isFeeFrozen) ? 0 : feeAmt;
+                    const dailySum = isDailyPaymentBranch ? studentDailyPayMap.get(stu.id) : null;
+                    const stuDayRate = isDailyPaymentBranch ? getStudentDailyRateForBranch(stu, activeBranch, activeSessionDayRate) : 0;
+                    const savedDayEntry = isDailyPaymentBranch ? existingSession?.dailyPaymentStatus?.[stu.id] : null;
+                    const todayDayAmt = isDailyPaymentBranch
+                      ? (stu.feeStatus === 'Free' ? 0 : (savedDayEntry?.amount !== undefined ? Math.max(0, Number(savedDayEntry.amount) || 0) : stuDayRate))
+                      : 0;
+                    const todayDayStatus = isDailyPaymentBranch
+                      ? (stu.feeStatus === 'Free' ? 'Free' : (savedDayEntry?.status === 'Paid' ? 'Paid' : 'Due'))
+                      : '';
+                    const rowFilterFeeStatus = isDailyPaymentBranch
+                      ? (stu.feeStatus === 'Free' ? 'Free' : (isPresent ? (todayDayStatus === 'Paid' ? 'Paid' : 'Due') : (dailySum?.monthDue > 0 ? 'Due' : 'Paid')))
+                      : feeStateStr;
+                    const effectiveMoney = isDailyPaymentBranch
+                      ? (dailySum?.monthTotal || 0)
+                      : ((isFeeFree || isFeeFrozen) ? 0 : feeAmt);
                     const lifecycle = stu.status || 'Active';
                     const enrolledDt = (stu.enrolledDate || stu.createdAt || '').slice(0, 10);
                     const initials = (stu.name || 'S').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
                     const searchHaystack = `${stu.name || ''} ${stu.studentNo || ''} ${stu.phone || ''} ${stu.parentPhone || ''} ${stu.whatsappPhone || ''} ${stu.parentName || ''} ${stu.fideId || ''}`.toLowerCase();
                     const searchDigits = `${stu.phone || ''}${stu.parentPhone || ''}${stu.whatsappPhone || ''}${stu.studentNo || ''}`.replace(/\D/g, '');
                     return `
-                      <tr class="att-seat-card" data-student-id="${escapeHtml(stu.id)}" data-stu-name="${escapeHtml(String(stu.name || '').toLowerCase())}" data-fee-status="${feeStateStr}" data-fee-amount="${effectiveMoney}" data-search-text="${escapeHtml(searchHaystack)}" data-search-digits="${escapeHtml(searchDigits)}">
+                      <tr class="att-seat-card" data-student-id="${escapeHtml(stu.id)}" data-stu-name="${escapeHtml(String(stu.name || '').toLowerCase())}" data-fee-status="${rowFilterFeeStatus}" data-fee-amount="${effectiveMoney}" data-search-text="${escapeHtml(searchHaystack)}" data-search-digits="${escapeHtml(searchDigits)}">
                         <td>
                           <div class="att-stu-row-inner" style="display:flex;align-items:center;gap:7px;min-width:0;">
                             <span class="ds-num att-stu-num" style="font-weight:700;color:var(--ds-text-muted);min-width:14px;">${idx + 1}.</span>
@@ -1260,6 +1408,35 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                           </div>
                         </td>
                         <td>
+                          ${isDailyPaymentBranch ? `
+                            <div class="att-fee-cell-inner" style="display:flex;flex-direction:column;gap:4px;align-items:flex-start;">
+                              <div style="display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap;">
+                                ${isPresent ? (
+                                  stu.feeStatus === 'Free'
+                                    ? `<span style="padding:3px 9px;border-radius:99px;font-size:10.5px;font-weight:700;border:1px solid #8b5cf6;background:rgba(139,92,246,0.14);color:#7c3aed;white-space:nowrap;">NCU CHILDS</span><span class="ds-num" style="font-size:10.5px;font-weight:700;color:#7c3aed;">Rs. 0</span>`
+                                    : `<button type="button" class="att-day-pay-toggle-btn" data-stu="${escapeHtml(stu.id)}" data-amount="${todayDayAmt}" data-next="${todayDayStatus === 'Paid' ? 'Due' : 'Paid'}" title="${todayDayStatus === 'Paid' ? 'Marked Paid for today — click to mark Due' : `Click to mark today's fee (Rs. ${todayDayAmt.toLocaleString()}) Paid`}" style="padding:3px 9px;border-radius:99px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid ${todayDayStatus === 'Paid' ? '#10b981' : '#ef4444'};background:${todayDayStatus === 'Paid' ? '#10b981' : 'rgba(239,68,68,0.12)'};color:${todayDayStatus === 'Paid' ? '#ffffff' : '#dc2626'};white-space:nowrap;display:inline-flex;align-items:center;gap:4px;">
+                                        ${todayDayStatus === 'Paid' ? `${Icon('check', { size: 11 })}<span>Paid Today</span>` : `<span class="att-lbl-full">Due · Pay Day</span><span class="att-lbl-short">Due</span>`}
+                                      </button>
+                                      <span class="ds-num" style="font-size:10.5px;font-weight:700;color:${todayDayStatus === 'Paid' ? '#059669' : '#dc2626'};white-space:nowrap;">Rs. ${todayDayAmt.toLocaleString()}</span>`
+                                ) : `
+                                  <span style="padding:2px 8px;border-radius:99px;font-size:10.5px;font-weight:600;background:var(--ds-surface-2);color:var(--ds-text-muted);border:1px solid var(--ds-border);white-space:nowrap;">${isAbsent ? 'Absent · Rs. 0' : `Rate Rs. ${stuDayRate.toLocaleString()}/d`}</span>
+                                `}
+                                <button type="button" class="att-day-pay-history-btn ds-btn ds-btn-secondary ds-btn-sm" data-stu="${escapeHtml(stu.id)}" title="View daily attendance & payment ledger" style="padding:3px 7px;height:24px;font-size:10.5px;">
+                                  ${Icon('history', { size: 11 })}<span class="att-lbl-full">Days (${dailySum?.totalDays || 0})</span>
+                                </button>
+                              </div>
+                              <div class="ds-num att-fee-extra" style="display:flex;gap:6px;flex-wrap:wrap;font-size:10px;font-weight:700;">
+                                <span style="color:var(--ds-text-muted);">${escapeHtml(formatYmLabel(exportMonthYm).slice(0, 3))}: ${dailySum?.monthDays || 0}d · Total Rs. ${(dailySum?.monthTotal || 0).toLocaleString()}</span>
+                                <span style="color:#059669;">Paid Rs. ${(dailySum?.monthPaid || 0).toLocaleString()}</span>
+                                ${(dailySum?.monthDue || 0) > 0
+                                  ? `<span style="color:#dc2626;">Due Rs. ${(dailySum?.monthDue || 0).toLocaleString()}</span>`
+                                  : `<span style="color:#059669;">Settled</span>`}
+                              </div>
+                              ${(dailySum?.totalDue || 0) > (dailySum?.monthDue || 0) ? `
+                                <span class="ds-num att-fee-extra" style="font-size:9.5px;font-weight:700;color:#dc2626;">All-time due: Rs. ${(dailySum.totalDue).toLocaleString()} (${dailySum.dueDays} ${dailySum.dueDays === 1 ? 'day' : 'days'})</span>
+                              ` : ''}
+                            </div>
+                          ` : `
                           <div class="att-fee-cell-inner" style="display:flex;flex-direction:column;gap:3px;align-items:flex-start;">
                             <div style="display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap;">
                               <button type="button" class="att-fee-toggle-btn" data-stu="${escapeHtml(stu.id)}" title="${isFeeFree ? 'Marked NCU CHILDS — Click to edit' : isFeeFrozen ? 'Frozen (Ice — Absent month) — Click to unfreeze or edit' : isFeeDue ? `Monthly fee Rs. ${feeAmt.toLocaleString()} Due — Click to enter payment details & generate invoice` : `Paid${stu.lastFeePaidDate ? ' on ' + new Date(stu.lastFeePaidDate).toLocaleString() : ''} — Click to view details or edit`}" style="padding:3px 9px;border-radius:99px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid ${isFeeFree ? '#8b5cf6' : isFeeFrozen ? '#38bdf8' : isFeeDue ? '#ef4444' : '#10b981'};background:${isFeeFree ? 'rgba(139,92,246,0.14)' : isFeeFrozen ? 'linear-gradient(135deg, rgba(14,116,144,0.22), rgba(56,189,248,0.16))' : isFeeDue ? 'rgba(239,68,68,0.12)' : '#10b981'};color:${isFeeFree ? '#7c3aed' : isFeeFrozen ? '#0284c7' : isFeeDue ? '#dc2626' : '#ffffff'};white-space:nowrap;display:inline-flex;align-items:center;gap:4px;">
@@ -1288,6 +1465,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                               </span>
                             ` : ''}
                           </div>
+                          `}
                         </td>
                         <td>
                           <div class="att-act-wrap" style="display:inline-flex;gap:4px;align-items:center;">
@@ -1687,11 +1865,31 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                   <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Default Student Monthly Fee (LKR) *</label>
                   <input id="br-set-student-fee" type="number" min="0" step="100" class="ds-input ds-num" value="${Number(activeBranch.defaultStudentFeeLkr ?? 4500)}" placeholder="e.g. 1500 or 4500" />
                 </div>
+                <div>
+                  <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Branch Payment Mode *</label>
+                  <select id="br-set-payment-mode" class="ds-select">
+                    <option value="monthly" ${activeBranch.paymentMode !== 'daily' ? 'selected' : ''}>Monthly Fee (Fixed per month)</option>
+                    <option value="daily" ${activeBranch.paymentMode === 'daily' ? 'selected' : ''}>Day Payment (Per attended day)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Default Day Payment Fee (LKR)</label>
+                  <input id="br-set-day-fee" type="number" min="0" step="50" class="ds-input ds-num" value="${Number(activeBranch.defaultDayFeeLkr ?? 0)}" placeholder="e.g. 500 or 1000" />
+                </div>
               </div>
-              <label style="display:inline-flex;align-items:center;gap:8px;margin-top:12px;padding:9px 12px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);cursor:pointer;font-size:12.5px;font-weight:600;color:var(--ds-text);">
-                <input type="checkbox" id="br-set-apply-fee-students" />
-                <span>Update all existing students in <strong>${escapeHtml(activeBranch.name)}</strong> to use this Default Monthly Fee (NCU CHILDS stay Free)</span>
-              </label>
+              <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">
+                <div id="br-set-day-mode-hint" style="display:${activeBranch.paymentMode === 'daily' ? 'block' : 'none'};padding:9px 12px;border-radius:10px;background:rgba(16,185,129,0.09);border:1px solid rgba(16,185,129,0.3);font-size:12px;color:#047857;font-weight:600;">
+                  Day Payment Mode active: students are charged per attended class day. Admins can adjust each day's rate, mark Paid/Due daily, and see cumulative totals per student &amp; month.
+                </div>
+                <label style="display:inline-flex;align-items:center;gap:8px;padding:9px 12px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);cursor:pointer;font-size:12.5px;font-weight:600;color:var(--ds-text);">
+                  <input type="checkbox" id="br-set-apply-fee-students" />
+                  <span>Update all existing students in <strong>${escapeHtml(activeBranch.name)}</strong> to use this Default Monthly Fee (NCU CHILDS stay Free)</span>
+                </label>
+                <label style="display:inline-flex;align-items:center;gap:8px;padding:9px 12px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);cursor:pointer;font-size:12.5px;font-weight:600;color:var(--ds-text);">
+                  <input type="checkbox" id="br-set-apply-day-fee-students" />
+                  <span>Update all existing students in <strong>${escapeHtml(activeBranch.name)}</strong> to use this Default Day Payment Fee (NCU CHILDS stay Free)</span>
+                </label>
+              </div>
 
               ${(() => {
                 const curPreset = resolveBranchMeshPreset(activeBranch, branches.findIndex(x => x.id === activeBranch.id));
@@ -3615,7 +3813,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         coachName: activeSchedule?.coachName || activeBranch.headCoachName,
         topic: container.querySelector('#att-topic-input')?.value || activeSchedule?.groupName || 'Chess Training Session',
         records: markedRecords,
-        studentHours
+        studentHours,
+        ...(isDailyPaymentBranch ? { dayFeeRate: Math.max(0, Number(container.querySelector('#att-day-fee-input')?.value ?? activeSessionDayRate) || 0) } : {})
       });
       if (notifyMsg) showToast(notifyMsg, 'success');
     };
@@ -3655,6 +3854,9 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       if (shouldSave) {
         const hrs = Number(stuObj?.hoursPerDay ?? stuObj?.dailyHours) || 2;
         persistAttendanceNow(`${stuObj?.name || 'Student'} marked ${st}${st === 'Present' ? ` (${hrs}h)` : ''} for ${selectedDate}.`);
+        if (isDailyPaymentBranch) {
+          renderBranchesCoachesView(container);
+        }
       }
     };
 
@@ -3886,6 +4088,11 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       });
     });
 
+    container.querySelector('#br-set-payment-mode')?.addEventListener('change', (ev) => {
+      const hint = container.querySelector('#br-set-day-mode-hint');
+      if (hint) hint.style.display = ev.target.value === 'daily' ? 'block' : 'none';
+    });
+
     container.querySelector('#br-set-save-btn')?.addEventListener('click', () => {
       if (!activeBranch) return;
       const name = container.querySelector('#br-set-name')?.value?.trim() || activeBranch.name;
@@ -3897,6 +4104,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       });
       const pickedThemeKey = container.querySelector('#br-set-theme-key')?.value || activeBranch.cardThemeKey || '';
       const pickedPreset = BRANCH_CARD_MESH_PRESETS.find(p => p.key === pickedThemeKey);
+      const paymentMode = container.querySelector('#br-set-payment-mode')?.value === 'daily' ? 'daily' : 'monthly';
+      const defaultDayFeeLkr = Math.max(0, Number(container.querySelector('#br-set-day-fee')?.value ?? activeBranch.defaultDayFeeLkr ?? 0) || 0);
       store.saveBranch({
         ...activeBranch,
         name,
@@ -3909,14 +4118,17 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         tablePairs: Number(container.querySelector('#br-set-pairs')?.value) || 6,
         monthlyTarget: Number(container.querySelector('#br-set-target')?.value) || 150000,
         defaultStudentFeeLkr: Math.max(0, Number(container.querySelector('#br-set-student-fee')?.value ?? activeBranch.defaultStudentFeeLkr ?? 4500) || 0),
+        paymentMode,
+        defaultDayFeeLkr,
         applyFeeToStudents: Boolean(container.querySelector('#br-set-apply-fee-students')?.checked),
+        applyDayFeeToStudents: Boolean(container.querySelector('#br-set-apply-day-fee-students')?.checked),
         attendanceCalcMode: container.querySelector('#br-set-calc-mode')?.value || 'hours',
         defaultMonthlyTargetHours: Number(container.querySelector('#br-set-default-mo-hrs')?.value) || 0,
         defaultHoursPerDay: Math.max(0.5, Number(container.querySelector('#br-set-daily-hrs')?.value) || 2),
         monthlyHoursTargets,
         ...(pickedPreset ? { cardThemeKey: pickedPreset.key, themeColor: pickedPreset.swatch } : {})
       });
-      showToast(`Saved "${name}" settings & recalculated all students' attendance %!`, 'success');
+      showToast(`Saved "${name}" settings (${paymentMode === 'daily' ? `Day Payment · Rs. ${defaultDayFeeLkr.toLocaleString()}/day` : 'Monthly Fee'})!`, 'success');
       renderBranchesCoachesView(container);
     });
 
@@ -4223,6 +4435,187 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       });
     });
 
+    // Day Payment Mode handlers
+    container.querySelector('#att-day-fee-apply-btn')?.addEventListener('click', () => {
+      if (!activeBranch) return;
+      const newRate = Math.max(0, Number(container.querySelector('#att-day-fee-input')?.value) || 0);
+      store.saveAttendanceSession({
+        date: selectedDate,
+        branchId: activeBranch.id,
+        branchName: activeBranch.name,
+        scheduleId: activeSchedule?.id || '',
+        isSpecialClass: isActiveSpecialClass,
+        eligibleStudentIds: isActiveSpecialClass ? branchStudents.map(s => s.id) : undefined,
+        coachName: activeSchedule?.coachName || activeBranch.headCoachName,
+        topic: container.querySelector('#att-topic-input')?.value || activeSchedule?.groupName || 'Chess Training Session',
+        records: attMap,
+        dayFeeRate: newRate,
+        forceDayFeeRate: true
+      });
+      showToast(`Updated day payment rate for ${selectedDate} to Rs. ${newRate.toLocaleString()}/day (unpaid rows recalculated).`, 'success');
+      renderBranchesCoachesView(container);
+    });
+
+    container.querySelector('#att-day-pay-all-present-btn')?.addEventListener('click', () => {
+      if (!activeBranch) return;
+      const sess = existingSession || store.saveAttendanceSession({
+        date: selectedDate,
+        branchId: activeBranch.id,
+        branchName: activeBranch.name,
+        scheduleId: activeSchedule?.id || '',
+        isSpecialClass: isActiveSpecialClass,
+        eligibleStudentIds: isActiveSpecialClass ? branchStudents.map(s => s.id) : undefined,
+        coachName: activeSchedule?.coachName || activeBranch.headCoachName,
+        topic: container.querySelector('#att-topic-input')?.value || activeSchedule?.groupName || 'Chess Training Session',
+        records: attMap,
+        dayFeeRate: Math.max(0, Number(container.querySelector('#att-day-fee-input')?.value ?? activeSessionDayRate) || 0)
+      });
+      const rateNow = Math.max(0, Number(container.querySelector('#att-day-fee-input')?.value ?? activeSessionDayRate) || 0);
+      const nowIso = new Date().toISOString();
+      const patch = {};
+      let count = 0;
+      branchStudents.forEach(s => {
+        const st = attMap[s.id] || '';
+        if ((st === 'Present' || st === 'Late') && s.feeStatus !== 'Free') {
+          const prev = sess?.dailyPaymentStatus?.[s.id];
+          if (prev?.status !== 'Paid') {
+            const amt = prev?.amount !== undefined ? Math.max(0, Number(prev.amount) || 0) : getStudentDailyRateForBranch(s, activeBranch, rateNow);
+            patch[s.id] = { status: 'Paid', amount: amt, method: 'Cash', paidAt: nowIso };
+            count++;
+          }
+        }
+      });
+      if (count === 0) return showToast('All present students are already marked Paid for today.', 'info');
+      store.saveAttendanceSession({
+        date: selectedDate,
+        branchId: activeBranch.id,
+        branchName: activeBranch.name,
+        scheduleId: activeSchedule?.id || '',
+        isSpecialClass: isActiveSpecialClass,
+        eligibleStudentIds: isActiveSpecialClass ? branchStudents.map(s => s.id) : undefined,
+        coachName: activeSchedule?.coachName || activeBranch.headCoachName,
+        topic: container.querySelector('#att-topic-input')?.value || activeSchedule?.groupName || 'Chess Training Session',
+        records: attMap,
+        dayFeeRate: rateNow,
+        dailyPaymentStatus: patch
+      });
+      showToast(`Marked ${count} present ${count === 1 ? 'student' : 'students'} Paid for ${selectedDate}!`, 'success');
+      renderBranchesCoachesView(container);
+    });
+
+    container.querySelectorAll('.att-day-pay-toggle-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!activeBranch) return;
+        const stuId = btn.dataset.stu;
+        const nextStatus = btn.dataset.next === 'Paid' ? 'Paid' : 'Due';
+        const amt = Math.max(0, Number(btn.dataset.amount) || 0);
+        const stu = students.find(s => s.id === stuId);
+        let sess = existingSession;
+        if (!sess) {
+          sess = store.saveAttendanceSession({
+            date: selectedDate,
+            branchId: activeBranch.id,
+            branchName: activeBranch.name,
+            scheduleId: activeSchedule?.id || '',
+            isSpecialClass: isActiveSpecialClass,
+            eligibleStudentIds: isActiveSpecialClass ? branchStudents.map(s => s.id) : undefined,
+            coachName: activeSchedule?.coachName || activeBranch.headCoachName,
+            topic: container.querySelector('#att-topic-input')?.value || activeSchedule?.groupName || 'Chess Training Session',
+            records: attMap,
+            dayFeeRate: Math.max(0, Number(container.querySelector('#att-day-fee-input')?.value ?? activeSessionDayRate) || 0)
+          });
+        }
+        if (sess && store.toggleStudentDailyPayment?.(sess.id, stuId, nextStatus, amt, 'Cash')) {
+          showToast(`${stu?.name || 'Student'} marked ${nextStatus} (Rs. ${amt.toLocaleString()}) for ${selectedDate}.`, nextStatus === 'Paid' ? 'success' : 'info');
+          renderBranchesCoachesView(container);
+        }
+      });
+    });
+
+    const openDayPaymentHistoryModal = (stu) => {
+      if (!stu || !activeBranch) return;
+      document.getElementById('NCU-day-pay-history-modal')?.remove();
+      const renderModal = () => {
+        const curSessions = Array.isArray(store.attendanceSessions) ? store.attendanceSessions : [];
+        const sum = getStudentDailyPaymentSummary(stu, activeBranch, curSessions, exportMonthYm);
+        let modal = document.getElementById('NCU-day-pay-history-modal');
+        if (!modal) {
+          modal = document.createElement('div');
+          modal.id = 'NCU-day-pay-history-modal';
+          modal.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,0.65);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;';
+          document.body.appendChild(modal);
+        }
+        modal.innerHTML = `
+          <div class="ds-card" style="max-width:620px;width:100%;max-height:85vh;display:flex;flex-direction:column;overflow:hidden;padding:0;">
+            <div style="padding:16px 20px;border-bottom:1px solid var(--ds-border);display:flex;align-items:center;justify-content:space-between;gap:10px;">
+              <div>
+                <h3 style="margin:0;font-size:16px;font-weight:800;">Day Payment Ledger — ${escapeHtml(stu.name)}</h3>
+                <div class="ds-caption">${escapeHtml(activeBranch.name)} · Default rate: Rs. ${getStudentDailyRateForBranch(stu, activeBranch, activeSessionDayRate).toLocaleString()}/day</div>
+              </div>
+              <button type="button" id="dph-close" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('x', { size: 15 })}</button>
+            </div>
+            <div style="padding:12px 20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;border-bottom:1px solid var(--ds-border);background:var(--ds-surface-2);">
+              <div><div class="ds-caption">Total Days</div><div class="ds-num" style="font-size:17px;font-weight:800;">${sum.totalDays}</div></div>
+              <div><div class="ds-caption">Total Amount</div><div class="ds-num" style="font-size:17px;font-weight:800;">Rs. ${sum.totalAmount.toLocaleString()}</div></div>
+              <div><div class="ds-caption">Total Paid</div><div class="ds-num" style="font-size:17px;font-weight:800;color:#059669;">Rs. ${sum.totalPaid.toLocaleString()}</div></div>
+              <div><div class="ds-caption">Total Due</div><div class="ds-num" style="font-size:17px;font-weight:800;color:${sum.totalDue > 0 ? '#dc2626' : '#059669'};">Rs. ${sum.totalDue.toLocaleString()}</div></div>
+            </div>
+            <div style="padding:12px 20px;overflow:auto;display:flex;flex-direction:column;gap:8px;flex:1;">
+              ${sum.entries.length === 0 ? `<div class="ds-caption" style="text-align:center;padding:24px;">No attended days recorded for this student yet.</div>` : sum.entries.map(e => `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:12px;border:1px solid var(--ds-border);background:var(--ds-surface-2);flex-wrap:wrap;">
+                  <div style="min-width:150px;">
+                    <div class="ds-num" style="font-weight:800;font-size:13px;">${escapeHtml(e.date)}</div>
+                    <div class="ds-caption">${escapeHtml(e.topic || 'Chess Class')}${e.paidAt ? ` · Paid ${new Date(e.paidAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}` : ''}</div>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <span class="ds-num" style="font-weight:800;font-size:13px;">Rs. ${e.amount.toLocaleString()}</span>
+                    ${e.status === 'Free'
+                      ? `<span style="padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(139,92,246,0.14);color:#7c3aed;">NCU CHILDS</span>`
+                      : `<button type="button" class="dph-toggle-btn ds-btn ds-btn-sm" data-session-id="${escapeHtml(e.sessionId)}" data-amount="${e.amount}" data-next="${e.status === 'Paid' ? 'Due' : 'Paid'}" style="height:28px;padding:0 11px;border-radius:999px;font-weight:700;font-size:11px;border:1px solid ${e.status === 'Paid' ? '#10b981' : '#ef4444'};background:${e.status === 'Paid' ? '#10b981' : 'rgba(239,68,68,0.12)'};color:${e.status === 'Paid' ? '#ffffff' : '#dc2626'};">
+                          ${e.status === 'Paid' ? 'Paid ✓' : 'Due · Mark Paid'}
+                        </button>`}
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+            <div style="padding:12px 20px;border-top:1px solid var(--ds-border);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button type="button" id="dph-mark-all-paid" class="ds-btn ds-btn-primary ds-btn-sm" ${sum.dueDays === 0 ? 'disabled' : ''} style="background:#059669;border:none;">
+                ${Icon('check', { size: 13 })}<span>Mark All Due Days Paid (${sum.dueDays})</span>
+              </button>
+              <button type="button" id="dph-done" class="ds-btn ds-btn-secondary ds-btn-sm">Close</button>
+            </div>
+          </div>
+        `;
+        const close = () => { modal.remove(); renderBranchesCoachesView(container); };
+        modal.querySelector('#dph-close').onclick = close;
+        modal.querySelector('#dph-done').onclick = close;
+        modal.onclick = (ev) => { if (ev.target === modal) close(); };
+        modal.querySelectorAll('.dph-toggle-btn').forEach(b => {
+          b.onclick = () => {
+            store.toggleStudentDailyPayment?.(b.dataset.sessionId, stu.id, b.dataset.next, Number(b.dataset.amount) || 0, 'Cash');
+            renderModal();
+          };
+        });
+        modal.querySelector('#dph-mark-all-paid')?.addEventListener('click', () => {
+          sum.entries.filter(e => e.status === 'Due' && e.amount > 0).forEach(e => {
+            store.toggleStudentDailyPayment?.(e.sessionId, stu.id, 'Paid', e.amount, 'Cash');
+          });
+          showToast(`Marked all ${sum.dueDays} due days Paid for ${stu.name}!`, 'success');
+          renderModal();
+        });
+      };
+      renderModal();
+    };
+
+    container.querySelectorAll('.att-day-pay-history-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const stu = students.find(s => s.id === btn.dataset.stu);
+        if (stu) openDayPaymentHistoryModal(stu);
+      });
+    });
+
     container.querySelectorAll('.att-fee-print-btn').forEach(btn => {
       btn.addEventListener('click', async () => {
         const stu = students.find(s => s.id === btn.dataset.stu);
@@ -4378,7 +4771,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         coachName: activeSchedule?.coachName || activeBranch?.headCoachName,
         topic: container.querySelector('#att-topic-input')?.value || '',
         records: attMap,
-        studentHours
+        studentHours,
+        ...(isDailyPaymentBranch ? { dayFeeRate: Math.max(0, Number(container.querySelector('#att-day-fee-input')?.value ?? activeSessionDayRate) || 0) } : {})
       });
       showToast(`Marked all ${branchStudents.length} students Present for ${selectedDate}!`, 'success');
       renderBranchesCoachesView(container);
@@ -4411,7 +4805,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         coachName: activeSchedule?.coachName || activeBranch.headCoachName,
         topic: container.querySelector('#att-topic-input')?.value || 'Chess Training Session',
         records: cleanRecords,
-        studentHours
+        studentHours,
+        ...(isDailyPaymentBranch ? { dayFeeRate: Math.max(0, Number(container.querySelector('#att-day-fee-input')?.value ?? activeSessionDayRate) || 0) } : {})
       });
       showToast(`Attendance saved for ${activeBranch.name} (${selectedDate})! Student attendance % updated.`, 'success');
       renderBranchesCoachesView(container);
