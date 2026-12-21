@@ -209,7 +209,17 @@ function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoach
     });
   });
 
-  return rows.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  // Deduplicate identical schedule/session rows on same date + branch + topic + startTime (keep marked over Not Marked)
+  const dedupedMap = new Map();
+  const statusRank = (s) => (s === 'Present' || s === 'Half Day' || s === 'Present (Unpaid)' || s === 'Absent') ? 2 : 1;
+  rows.forEach(r => {
+    const key = `${r.date}|${String(r.branchId || r.branchName || '').toLowerCase()}|${String(r.title || '').toLowerCase().trim()}|${String(r.timeFrom || '').trim()}`;
+    const prev = dedupedMap.get(key);
+    if (!prev || statusRank(r.status) > statusRank(prev.status)) {
+      dedupedMap.set(key, r);
+    }
+  });
+  return Array.from(dedupedMap.values()).sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
 
 export function renderCoachPortalView(container, store, switchTab = null, opts = {}) {
