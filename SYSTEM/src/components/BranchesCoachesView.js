@@ -1185,6 +1185,9 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               <button type="button" id="att-add-stu-classes-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="background:linear-gradient(135deg,#059669,#10b981);border:none;">
                 ${Icon('user-plus', { size: 13 })}<span>+ Add Student</span>
               </button>
+              <button type="button" id="att-add-existing-stu-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="border-color:rgba(37,99,235,0.45);color:#2563eb;font-weight:700;">
+                ${Icon('users', { size: 13 })}<span>Add Previous Students</span>
+              </button>
               <button type="button" id="att-import-excel-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="border-color:rgba(16,185,129,0.45);color:#10b981;">
                 ${Icon('upload', { size: 13 })}<span>Import Excel</span>
               </button>
@@ -1253,9 +1256,17 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           ${branchStudents.length === 0 ? `
             <div style="padding:20px;text-align:center;color:var(--ds-text-muted);border:1px dashed var(--ds-border);border-radius:12px;display:flex;flex-direction:column;align-items:center;gap:10px;">
               <div>No students assigned to this branch or class group yet.</div>
-              <button type="button" id="att-add-stu-empty-btn" class="ds-btn ds-btn-primary ds-btn-sm">
-                ${Icon('user-plus', { size: 13 })}<span>+ Add Student to ${escapeHtml(activeBranch?.name || 'Branch')}</span>
-              </button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
+                <button type="button" id="att-add-stu-empty-btn" class="ds-btn ds-btn-primary ds-btn-sm">
+                  ${Icon('user-plus', { size: 13 })}<span>+ Add New Student</span>
+                </button>
+                <button type="button" id="att-add-existing-stu-empty-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="border-color:rgba(37,99,235,0.45);color:#2563eb;font-weight:700;">
+                  ${Icon('users', { size: 13 })}<span>Add Previous Students</span>
+                </button>
+                <button type="button" id="att-assign-existing-coa-empty-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="border-color:rgba(124,58,237,0.45);color:#7c3aed;font-weight:700;">
+                  ${Icon('award', { size: 13 })}<span>Assign Available Coaches</span>
+                </button>
+              </div>
             </div>
           ` : `
             <!-- Player Search & Fee/Money Sort Toolbar -->
@@ -2555,26 +2566,76 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
   container.querySelector('#bc-tab-branches')?.addEventListener('click', () => { if (isBranchAdminUser && branches.length <= 1) return; activeSubTab = 'branches'; renderBranchesCoachesView(container); });
   container.querySelector('#bc-tab-coaches')?.addEventListener('click', () => { if (isBranchAdminUser) return; activeSubTab = 'coaches'; selectedCoachProfileId = null; renderBranchesCoachesView(container); });
 
-  const openAddStudentToBranchModal = (targetBranch) => {
+  const openAddStudentToBranchModal = (targetBranch, opts = {}) => {
     const br = targetBranch || activeBranch || branches[0];
     if (!br) {
       showToast('Create a branch first before adding students.', 'warning');
       return;
     }
     document.getElementById('NCU-add-branch-stu-modal')?.remove();
+    const brIdStr = String(br.id || '');
+    const brNameLow = String(br.name || '').trim().toLowerCase();
+    const allCustomers = Array.isArray(store.customers) ? store.customers : [];
+    const existingCandidates = allCustomers
+      .filter(s => s && s.id && String(s.branchId || '') !== brIdStr && (!brNameLow || String(s.branchName || '').trim().toLowerCase() !== brNameLow))
+      .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+    const initialTab = opts.initialTab === 'existing' ? 'existing' : 'create';
     const modal = document.createElement('div');
     modal.id = 'NCU-add-branch-stu-modal';
-    modal.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,0.68);display:flex;align-items:center;justify-content:center;padding:14px;';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,0.68);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:14px;';
     modal.innerHTML = `
-      <div class="ds-card" style="max-width:520px;width:100%;max-height:90vh;overflow-y:auto;padding:18px 20px;border-radius:16px;border:1px solid var(--ds-border);box-shadow:0 24px 60px rgba(0,0,0,0.45);">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--ds-border);">
+      <div class="ds-card" style="max-width:560px;width:100%;max-height:90vh;overflow-y:auto;padding:18px 20px;border-radius:16px;border:1px solid var(--ds-border);box-shadow:0 24px 60px rgba(0,0,0,0.45);display:flex;flex-direction:column;gap:12px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--ds-border);">
           <div>
             <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);">Add Student to ${escapeHtml(br.name)}</h3>
-            <p style="font-size:11.5px;color:var(--ds-text-muted);margin:3px 0 0;">Enrolls student globally in this branch, all scheduled classes, the 3D Branch Wall, and optionally enables Student Portal login.</p>
+            <p style="font-size:11.5px;color:var(--ds-text-muted);margin:3px 0 0;">Create a new student OR move previously registered students into this branch cleanly.</p>
           </div>
           <button type="button" id="br-stu-close" class="ds-btn ds-btn-secondary ds-btn-sm" aria-label="Close modal">${Icon('x', { size: 15 })}</button>
         </div>
-        <form id="br-stu-form" style="display:flex;flex-direction:column;gap:10px;">
+
+        <div style="display:flex;gap:6px;padding:4px;border-radius:12px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
+          <button type="button" class="br-stu-tab ds-btn ds-btn-sm" data-tab="create" style="flex:1;justify-content:center;font-weight:700;background:${initialTab === 'create' ? 'var(--ds-surface)' : 'transparent'};color:${initialTab === 'create' ? 'var(--ds-text)' : 'var(--ds-text-muted)'};border-color:${initialTab === 'create' ? 'var(--ds-border)' : 'transparent'};">
+            + New Student
+          </button>
+          <button type="button" class="br-stu-tab ds-btn ds-btn-sm" data-tab="existing" style="flex:1;justify-content:center;font-weight:700;background:${initialTab === 'existing' ? 'var(--ds-surface)' : 'transparent'};color:${initialTab === 'existing' ? 'var(--ds-text)' : 'var(--ds-text-muted)'};border-color:${initialTab === 'existing' ? 'var(--ds-border)' : 'transparent'};">
+            Previous Students (${existingCandidates.length})
+          </button>
+        </div>
+
+        <div id="br-stu-panel-existing" style="display:${initialTab === 'existing' ? 'flex' : 'none'};flex-direction:column;gap:10px;">
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <input type="text" id="br-ex-stu-search" class="ds-input" placeholder="Search by name, phone, student ID, or old branch..." style="flex:1;min-width:180px;height:36px;font-size:12.5px;" />
+            <button type="button" id="br-ex-stu-all" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:36px;">Select All</button>
+            <button type="button" id="br-ex-stu-none" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:36px;">Clear</button>
+          </div>
+          ${existingCandidates.length === 0 ? `
+            <div style="padding:20px;text-align:center;color:var(--ds-text-muted);font-size:12.5px;border:1px dashed var(--ds-border);border-radius:12px;">
+              No students from other branches are available to move right now. Switch to <b>+ New Student</b> to add one.
+            </div>
+          ` : `
+            <div id="br-ex-stu-list" style="display:flex;flex-direction:column;gap:6px;max-height:310px;overflow-y:auto;">
+              ${existingCandidates.map(s => `
+                <label class="br-ex-stu-row" data-search="${escapeHtml(`${s.name || ''} ${s.studentNo || ''} ${s.phone || ''} ${s.parentPhone || ''} ${s.branchName || ''}`.toLowerCase())}" style="display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:12px;border:1px solid var(--ds-border);background:var(--ds-surface-2);cursor:pointer;">
+                  <input type="checkbox" class="br-ex-stu-chk" value="${escapeHtml(s.id)}" style="width:16px;height:16px;flex-shrink:0;" />
+                  <div style="min-width:0;flex:1;">
+                    <div style="font-size:13px;font-weight:800;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.name || 'Student')}</div>
+                    <div class="ds-caption ds-num" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.studentNo || 'NCU')} · ${escapeHtml(s.phone || s.parentPhone || 'No phone')} · NCU ${Number(s.rating) || 1200}</div>
+                  </div>
+                  <span class="ds-badge neutral" style="font-size:10px;flex-shrink:0;">${escapeHtml(s.branchName || 'Unassigned')}</span>
+                </label>
+              `).join('')}
+            </div>
+          `}
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:8px;border-top:1px solid var(--ds-border);flex-wrap:wrap;">
+            <span id="br-ex-stu-count" class="ds-caption" style="font-weight:700;">0 selected · Moves cleanly to ${escapeHtml(br.name)}</span>
+            <div style="display:flex;gap:8px;">
+              <button type="button" id="br-ex-stu-cancel" class="ds-btn ds-btn-secondary ds-btn-sm">Cancel</button>
+              <button type="button" id="br-ex-stu-transfer-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="font-weight:800;" ${existingCandidates.length === 0 ? 'disabled' : ''}>Move Selected to Branch</button>
+            </div>
+          </div>
+        </div>
+
+        <form id="br-stu-form" style="display:${initialTab === 'create' ? 'flex' : 'none'};flex-direction:column;gap:10px;">
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
             <div>
               <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Student Full Name *</label>
@@ -2646,7 +2707,73 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     const closeModal = () => modal.remove();
     modal.querySelector('#br-stu-close')?.addEventListener('click', closeModal);
     modal.querySelector('#br-stu-cancel')?.addEventListener('click', closeModal);
+    modal.querySelector('#br-ex-stu-cancel')?.addEventListener('click', closeModal);
     bindSafeBackdropClose(modal, closeModal);
+
+    modal.querySelectorAll('.br-stu-tab').forEach(tabBtn => {
+      tabBtn.addEventListener('click', () => {
+        const isExisting = tabBtn.dataset.tab === 'existing';
+        modal.querySelector('#br-stu-panel-existing').style.display = isExisting ? 'flex' : 'none';
+        modal.querySelector('#br-stu-form').style.display = isExisting ? 'none' : 'flex';
+        modal.querySelectorAll('.br-stu-tab').forEach(b => {
+          const act = b === tabBtn;
+          b.style.background = act ? 'var(--ds-surface)' : 'transparent';
+          b.style.color = act ? 'var(--ds-text)' : 'var(--ds-text-muted)';
+          b.style.borderColor = act ? 'var(--ds-border)' : 'transparent';
+        });
+      });
+    });
+
+    const updateExStuCount = () => {
+      const cnt = modal.querySelectorAll('.br-ex-stu-chk:checked').length;
+      const lbl = modal.querySelector('#br-ex-stu-count');
+      if (lbl) lbl.textContent = `${cnt} selected · Moves cleanly to ${br.name}`;
+      const moveBtn = modal.querySelector('#br-ex-stu-transfer-btn');
+      if (moveBtn) moveBtn.textContent = cnt > 0 ? `Move ${cnt} Student${cnt === 1 ? '' : 's'} to Branch` : 'Move Selected to Branch';
+    };
+    modal.querySelector('#br-ex-stu-search')?.addEventListener('input', (e) => {
+      const q = String(e.target.value || '').trim().toLowerCase();
+      modal.querySelectorAll('.br-ex-stu-row').forEach(row => {
+        row.style.display = (!q || (row.dataset.search || '').includes(q)) ? 'flex' : 'none';
+      });
+    });
+    modal.querySelectorAll('.br-ex-stu-chk').forEach(cb => cb.addEventListener('change', updateExStuCount));
+    modal.querySelector('#br-ex-stu-all')?.addEventListener('click', () => {
+      modal.querySelectorAll('.br-ex-stu-row').forEach(row => {
+        if (row.style.display !== 'none') {
+          const cb = row.querySelector('.br-ex-stu-chk');
+          if (cb) cb.checked = true;
+        }
+      });
+      updateExStuCount();
+    });
+    modal.querySelector('#br-ex-stu-none')?.addEventListener('click', () => {
+      modal.querySelectorAll('.br-ex-stu-chk').forEach(cb => { cb.checked = false; });
+      updateExStuCount();
+    });
+    modal.querySelector('#br-ex-stu-transfer-btn')?.addEventListener('click', () => {
+      const selectedIds = Array.from(modal.querySelectorAll('.br-ex-stu-chk:checked')).map(cb => cb.value);
+      if (selectedIds.length === 0) {
+        return showToast('Select at least one previous student to move.', 'warning');
+      }
+      let moved = 0;
+      selectedIds.forEach(sid => {
+        const sObj = (store.customers || []).find(x => String(x.id) === String(sid));
+        if (sObj && String(sObj.branchId || '') !== brIdStr) {
+          store.saveStudent({ ...sObj, branchId: br.id, branchName: br.name });
+          moved++;
+        }
+      });
+      if (moved > 0) {
+        store.syncAllBranchCoachesToStudents?.(br.id);
+        store.syncAllBranchStudentsToSchedules?.(br.id);
+        store.recalculateAllStudentAttendancePercentages?.();
+      }
+      closeModal();
+      selectedBranchId = br.id;
+      showToast(`Moved ${moved} previous student${moved === 1 ? '' : 's'} into ${br.name} (attendance scoped to new branch)!`, 'success');
+      renderBranchesCoachesView(container);
+    });
 
     const prevValInp = modal.querySelector('#br-stu-prev-val');
     const prevListEl = modal.querySelector('#br-stu-prev-list');
@@ -2758,6 +2885,252 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     });
   };
 
+  const openAssignCoachToBranchModal = (targetBranch) => {
+    const br = targetBranch || activeBranch || branches[0];
+    if (!br) return;
+    document.getElementById('br-assign-coach-modal')?.remove();
+    const curCoaches = Array.isArray(store.coaches) ? store.coaches : [];
+    const assignedInBranch = new Set(getCoachesForBranch(curCoaches, br).map(c => String(c.id)));
+    const availableNcuCoaches = curCoaches.filter(c => c && !assignedInBranch.has(String(c.id)));
+    const modal = document.createElement('div');
+    modal.id = 'br-assign-coach-modal';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,0.68);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:14px;';
+    modal.innerHTML = `
+      <div class="ds-card" role="dialog" aria-modal="true" aria-label="Add or Assign Coach to Branch" style="width:100%;max-width:540px;max-height:90vh;overflow-y:auto;padding:18px 20px;border-radius:18px;box-shadow:0 24px 64px rgba(0,0,0,0.35);display:flex;flex-direction:column;gap:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--ds-border);">
+          <div>
+            <h3 style="margin:0;font-size:15.5px;font-weight:800;color:var(--ds-text);">Add / Assign Coach — ${escapeHtml(br.name)}</h3>
+            <div class="ds-caption" style="margin-top:2px;">Assign previously available NCU coaches (multi-select or 1-click) or create a new coach.</div>
+          </div>
+          <button type="button" id="br-ac-close" class="ds-btn ds-btn-secondary ds-btn-sm" aria-label="Close">${Icon('x', { size: 15 })}</button>
+        </div>
+
+        <div style="display:flex;gap:6px;padding:4px;border-radius:12px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
+          <button type="button" class="br-ac-tab ds-btn ds-btn-sm" data-tab="existing" style="flex:1;justify-content:center;font-weight:700;background:var(--ds-surface);color:var(--ds-text);border-color:var(--ds-border);">
+            Available Coaches (${availableNcuCoaches.length})
+          </button>
+          <button type="button" class="br-ac-tab ds-btn ds-btn-sm" data-tab="create" style="flex:1;justify-content:center;font-weight:700;background:transparent;color:var(--ds-text-muted);border-color:transparent;">
+            + Create New Coach
+          </button>
+        </div>
+
+        <!-- TAB 1: ASSIGN EXISTING NCU COACH -->
+        <div id="br-ac-panel-existing" style="display:flex;flex-direction:column;gap:10px;">
+          <input type="text" id="br-ac-search" class="ds-input" placeholder="Search NCU coaches by name, title, or post..." style="height:36px;font-size:12.5px;" />
+          ${availableNcuCoaches.length === 0 ? `
+            <div style="padding:18px;text-align:center;color:var(--ds-text-muted);font-size:12.5px;border:1px dashed var(--ds-border);border-radius:12px;">
+              All existing NCU coaches are already assigned to this branch. Switch to <b>Create New Coach</b> to add someone new.
+            </div>
+          ` : `
+            <div id="br-ac-list" style="display:flex;flex-direction:column;gap:8px;max-height:300px;overflow-y:auto;">
+              ${availableNcuCoaches.map(c => `
+                <div class="br-ac-row" data-search="${escapeHtml(`${c.name} ${c.post || ''} ${c.fideTitle || ''} ${c.branchName || ''}`.toLowerCase())}" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;border-radius:12px;border:1px solid var(--ds-border);background:var(--ds-surface-2);">
+                  <label style="display:flex;align-items:center;gap:9px;min-width:0;flex:1;cursor:pointer;">
+                    <input type="checkbox" class="br-ac-chk" value="${escapeHtml(c.id)}" style="width:15px;height:15px;flex-shrink:0;" />
+                    <div style="min-width:0;flex:1;">
+                      <div style="font-size:13px;font-weight:800;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.name)}</div>
+                      <div class="ds-caption" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.post || 'FIDE Coach')}${c.fideTitle ? ` · ${escapeHtml(c.fideTitle)}` : ''}${c.branchName ? ` · ${escapeHtml(c.branchName)}` : ''}</div>
+                    </div>
+                  </label>
+                  <button type="button" class="br-ac-assign-btn ds-btn ds-btn-secondary ds-btn-sm" data-coach-id="${escapeHtml(c.id)}" style="flex-shrink:0;font-weight:700;">
+                    + Assign
+                  </button>
+                </div>
+              `).join('')}
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:6px;border-top:1px solid var(--ds-border);">
+              <button type="button" id="br-ac-assign-selected" class="ds-btn ds-btn-primary ds-btn-sm" style="font-weight:800;">Assign Selected Coaches</button>
+            </div>
+          `}
+        </div>
+
+        <!-- TAB 2: CREATE NEW COACH -->
+        <div id="br-ac-panel-create" style="display:none;flex-direction:column;gap:10px;">
+          ${isBranchAdminUser ? `
+            <div style="padding:9px 11px;border-radius:10px;background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.35);color:#b45309;font-size:11.5px;font-weight:600;">
+              Please double-check details before saving. After creation, only a Super Admin can edit or delete coach profiles.
+            </div>
+          ` : ''}
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div style="grid-column:span 2;">
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:3px;">Full Name *</label>
+              <input type="text" id="br-nc-name" class="ds-input" placeholder="e.g. AFM A.R. Abdul Althaf" style="height:36px;font-size:12.5px;" />
+            </div>
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:3px;">Gmail / Email (for Portal Login)</label>
+              <input type="email" id="br-nc-email" class="ds-input" placeholder="coach@gmail.com" style="height:36px;font-size:12.5px;" />
+            </div>
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:3px;">Phone / WhatsApp</label>
+              <input type="tel" id="br-nc-phone" class="ds-input" placeholder="07X XXX XXXX" style="height:36px;font-size:12.5px;" />
+            </div>
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:3px;">Post / Role</label>
+              <select id="br-nc-post" class="ds-select" style="height:36px;font-size:12.5px;">
+                <option value="FIDE Coach">FIDE Coach</option>
+                <option value="Head Coach">Head Coach</option>
+                <option value="Senior Coach">Senior Coach</option>
+                <option value="Assistant Coach">Assistant Coach</option>
+                <option value="Chief Arbiter">Chief Arbiter</option>
+              </select>
+            </div>
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:3px;">FIDE Title</label>
+              <select id="br-nc-title" class="ds-select" style="height:36px;font-size:12.5px;">
+                <option value="FI (FIDE Instructor)">FI (FIDE Instructor)</option>
+                <option value="NI (National Instructor)">NI (National Instructor)</option>
+                <option value="ACM (Arena Candidate Master)">ACM (Arena Candidate Master)</option>
+                <option value="AFM (Arena FIDE Master)">AFM (Arena FIDE Master)</option>
+                <option value="AIM (Arena International Master)">AIM (Arena International Master)</option>
+                <option value="AGM (Arena Grandmaster)">AGM (Arena Grandmaster)</option>
+                <option value="CM (Candidate Master)">CM (Candidate Master)</option>
+                <option value="FM (FIDE Master)">FM (FIDE Master)</option>
+                <option value="IM (International Master)">IM (International Master)</option>
+                <option value="GM (Grandmaster)">GM (Grandmaster)</option>
+                <option value="None / Executive Official">None / Coach</option>
+              </select>
+            </div>
+            <div style="grid-column:span 2;">
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:3px;">Specialization</label>
+              <input type="text" id="br-nc-spec" class="ds-input" placeholder="e.g. Openings, Endgames & Youth Training" style="height:36px;font-size:12.5px;" />
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:8px;border-top:1px solid var(--ds-border);">
+            <button type="button" id="br-nc-cancel" class="ds-btn ds-btn-secondary ds-btn-sm">Cancel</button>
+            <button type="button" id="br-nc-save" class="ds-btn ds-btn-primary ds-btn-sm" style="font-weight:800;">Create &amp; Add to Branch</button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    const closeModal = () => modal.remove();
+    modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+    modal.querySelector('#br-ac-close')?.addEventListener('click', closeModal);
+    modal.querySelector('#br-nc-cancel')?.addEventListener('click', closeModal);
+
+    modal.querySelectorAll('.br-ac-tab').forEach(tabBtn => {
+      tabBtn.addEventListener('click', () => {
+        const isCreate = tabBtn.dataset.tab === 'create';
+        modal.querySelector('#br-ac-panel-existing').style.display = isCreate ? 'none' : 'flex';
+        modal.querySelector('#br-ac-panel-create').style.display = isCreate ? 'flex' : 'none';
+        modal.querySelectorAll('.br-ac-tab').forEach(b => {
+          const act = b === tabBtn;
+          b.style.background = act ? 'var(--ds-surface)' : 'transparent';
+          b.style.color = act ? 'var(--ds-text)' : 'var(--ds-text-muted)';
+          b.style.borderColor = act ? 'var(--ds-border)' : 'transparent';
+        });
+      });
+    });
+
+    modal.querySelector('#br-ac-search')?.addEventListener('input', (e) => {
+      const q = String(e.target.value || '').trim().toLowerCase();
+      modal.querySelectorAll('.br-ac-row').forEach(row => {
+        row.style.display = (!q || (row.dataset.search || '').includes(q)) ? 'flex' : 'none';
+      });
+    });
+
+    modal.querySelectorAll('.br-ac-assign-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const cid = btn.dataset.coachId;
+        if (!cid) return;
+        const ok = store.assignCoachToBranch?.(br.id, cid);
+        if (ok) {
+          showToast(`Coach assigned to ${br.name}.`, 'success');
+          closeModal();
+          renderBranchesCoachesView(container);
+        }
+      });
+    });
+
+    modal.querySelector('#br-ac-assign-selected')?.addEventListener('click', () => {
+      const ids = Array.from(modal.querySelectorAll('.br-ac-chk:checked')).map(cb => cb.value);
+      if (ids.length === 0) return showToast('Select at least one coach to assign.', 'warning');
+      let count = 0;
+      ids.forEach(cid => { if (store.assignCoachToBranch?.(br.id, cid)) count++; });
+      showToast(`Assigned ${count} coach${count === 1 ? '' : 'es'} to ${br.name}!`, 'success');
+      closeModal();
+      renderBranchesCoachesView(container);
+    });
+
+    modal.querySelector('#br-nc-save')?.addEventListener('click', () => {
+      const name = modal.querySelector('#br-nc-name')?.value?.trim() || '';
+      if (!name) {
+        showToast('Please enter the coach full name.', 'warning');
+        return;
+      }
+      const email = modal.querySelector('#br-nc-email')?.value?.trim() || '';
+      const phone = modal.querySelector('#br-nc-phone')?.value?.trim() || '';
+      const post = modal.querySelector('#br-nc-post')?.value || 'FIDE Coach';
+      const fideTitle = modal.querySelector('#br-nc-title')?.value || 'FI (FIDE Instructor)';
+      const specialization = modal.querySelector('#br-nc-spec')?.value?.trim() || 'Chess Coaching & Strategy';
+      const created = store.saveCoach({
+        name,
+        email,
+        phone,
+        whatsapp: phone,
+        post,
+        fideTitle,
+        specialization,
+        branchId: br.id,
+        branchName: br.name,
+        baseSalary: 1000
+      });
+      if (created) {
+        showToast(`Coach "${created.name}" created and added to ${br.name}.`, 'success');
+        closeModal();
+        renderBranchesCoachesView(container);
+      }
+    });
+  };
+
+  const openPostCreateBranchModal = (br) => {
+    if (!br) return;
+    document.getElementById('NCU-post-create-branch-modal')?.remove();
+    const otherStuCount = (store.customers || []).filter(s => s && String(s.branchId || '') !== String(br.id)).length;
+    const assignedCoaSet = new Set(getCoachesForBranch(store.coaches || [], br).map(c => String(c.id)));
+    const availCoaCount = (store.coaches || []).filter(c => c && !assignedCoaSet.has(String(c.id))).length;
+    const modal = document.createElement('div');
+    modal.id = 'NCU-post-create-branch-modal';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:99998;background:rgba(2,6,23,0.68);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:14px;';
+    modal.innerHTML = `
+      <div class="ds-card" style="max-width:480px;width:100%;padding:20px;border-radius:18px;box-shadow:0 24px 64px rgba(0,0,0,0.4);display:flex;flex-direction:column;gap:14px;">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
+          <div>
+            <span class="ds-badge success" style="font-size:10.5px;margin-bottom:6px;">Branch Created</span>
+            <h3 style="margin:0;font-size:17px;font-weight:800;color:var(--ds-text);">${escapeHtml(br.name)}</h3>
+            <p class="ds-caption" style="margin:4px 0 0;">Set up your new branch by adding previous students or assigning available coaches right away.</p>
+          </div>
+          <button type="button" id="pcb-close" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('x', { size: 15 })}</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <button type="button" id="pcb-add-existing-stu" class="ds-btn ds-btn-primary" style="justify-content:space-between;padding:12px 14px;height:auto;">
+            <span style="display:inline-flex;align-items:center;gap:8px;font-weight:800;">${Icon('users', { size: 16 })}<span>Add Previous Students</span></span>
+            <span style="font-size:11.5px;opacity:0.85;">${otherStuCount} available →</span>
+          </button>
+          <button type="button" id="pcb-assign-existing-coa" class="ds-btn ds-btn-secondary" style="justify-content:space-between;padding:12px 14px;height:auto;border-color:rgba(124,58,237,0.45);color:#7c3aed;">
+            <span style="display:inline-flex;align-items:center;gap:8px;font-weight:800;">${Icon('award', { size: 16 })}<span>Assign Available Coaches</span></span>
+            <span style="font-size:11.5px;">${availCoaCount} available →</span>
+          </button>
+          <button type="button" id="pcb-add-new-stu" class="ds-btn ds-btn-secondary" style="justify-content:space-between;padding:12px 14px;height:auto;">
+            <span style="display:inline-flex;align-items:center;gap:8px;font-weight:700;">${Icon('user-plus', { size: 16 })}<span>Create New Student</span></span>
+            <span style="font-size:11.5px;color:var(--ds-text-muted);">Open form →</span>
+          </button>
+        </div>
+        <div style="display:flex;justify-content:flex-end;padding-top:6px;border-top:1px solid var(--ds-border);">
+          <button type="button" id="pcb-done" class="ds-btn ds-btn-secondary ds-btn-sm">Open Branch</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    const close = () => modal.remove();
+    modal.querySelector('#pcb-close').onclick = close;
+    modal.querySelector('#pcb-done').onclick = close;
+    bindSafeBackdropClose(modal, close);
+    modal.querySelector('#pcb-add-existing-stu').onclick = () => { close(); openAddStudentToBranchModal(br, { initialTab: 'existing' }); };
+    modal.querySelector('#pcb-assign-existing-coa').onclick = () => { close(); openAssignCoachToBranchModal(br); };
+    modal.querySelector('#pcb-add-new-stu').onclick = () => { close(); openAddStudentToBranchModal(br, { initialTab: 'create' }); };
+  };
+
   // Attendance tab handlers
   if (activeSubTab === 'attendance') {
     container.querySelector('#att-import-excel-btn')?.addEventListener('click', async () => {
@@ -2802,6 +3175,10 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     ['#att-add-stu-top-btn', '#att-add-stu-classes-btn', '#att-add-stu-table-btn', '#att-add-stu-empty-btn'].forEach(sel => {
       container.querySelector(sel)?.addEventListener('click', () => openAddStudentToBranchModal(activeBranch));
     });
+    ['#att-add-existing-stu-btn', '#att-add-existing-stu-empty-btn'].forEach(sel => {
+      container.querySelector(sel)?.addEventListener('click', () => openAddStudentToBranchModal(activeBranch, { initialTab: 'existing' }));
+    });
+    container.querySelector('#att-assign-existing-coa-empty-btn')?.addEventListener('click', () => openAssignCoachToBranchModal(activeBranch));
     container.querySelectorAll('.pk-branch-subtab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         activeBranchSection = btn.dataset.section || 'attendance';
@@ -2819,183 +3196,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     });
 
     container.querySelector('#br-add-assign-coach-btn')?.addEventListener('click', () => {
-      if (!activeBranch) return;
-      document.getElementById('br-assign-coach-modal')?.remove();
-      const assignedInBranch = new Set(getCoachesForBranch(coaches, activeBranch).map(c => String(c.id)));
-      const availableNcuCoaches = coaches.filter(c => c && !assignedInBranch.has(String(c.id)));
-      const modal = document.createElement('div');
-      modal.id = 'br-assign-coach-modal';
-      modal.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,0.68);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:14px;';
-      modal.innerHTML = `
-        <div class="ds-card" role="dialog" aria-modal="true" aria-label="Add or Assign Coach to Branch" style="width:100%;max-width:540px;max-height:90vh;overflow-y:auto;padding:18px 20px;border-radius:18px;box-shadow:0 24px 64px rgba(0,0,0,0.35);display:flex;flex-direction:column;gap:12px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--ds-border);">
-            <div>
-              <h3 style="margin:0;font-size:15.5px;font-weight:800;color:var(--ds-text);">Add / Assign Coach — ${escapeHtml(activeBranch.name)}</h3>
-              <div class="ds-caption" style="margin-top:2px;">Assign an existing NCU coach or create a new coach for this branch.</div>
-            </div>
-            <button type="button" id="br-ac-close" class="ds-btn ds-btn-secondary ds-btn-sm" aria-label="Close">${Icon('x', { size: 15 })}</button>
-          </div>
-
-          <div style="display:flex;gap:6px;padding:4px;border-radius:12px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
-            <button type="button" class="br-ac-tab ds-btn ds-btn-sm" data-tab="existing" style="flex:1;justify-content:center;font-weight:700;background:var(--ds-surface);color:var(--ds-text);border-color:var(--ds-border);">
-              Existing NCU Coaches (${availableNcuCoaches.length})
-            </button>
-            <button type="button" class="br-ac-tab ds-btn ds-btn-sm" data-tab="create" style="flex:1;justify-content:center;font-weight:700;background:transparent;color:var(--ds-text-muted);border-color:transparent;">
-              + Create New Coach
-            </button>
-          </div>
-
-          <!-- TAB 1: ASSIGN EXISTING NCU COACH -->
-          <div id="br-ac-panel-existing" style="display:flex;flex-direction:column;gap:10px;">
-            <input type="text" id="br-ac-search" class="ds-input" placeholder="Search NCU coaches by name, title, or post..." style="height:36px;font-size:12.5px;" />
-            ${availableNcuCoaches.length === 0 ? `
-              <div style="padding:18px;text-align:center;color:var(--ds-text-muted);font-size:12.5px;border:1px dashed var(--ds-border);border-radius:12px;">
-                All existing NCU coaches are already assigned to this branch. Switch to <b>Create New Coach</b> to add someone new.
-              </div>
-            ` : `
-              <div id="br-ac-list" style="display:flex;flex-direction:column;gap:8px;max-height:320px;overflow-y:auto;">
-                ${availableNcuCoaches.map(c => `
-                  <div class="br-ac-row" data-search="${escapeHtml(`${c.name} ${c.post || ''} ${c.fideTitle || ''} ${c.branchName || ''}`.toLowerCase())}" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;border-radius:12px;border:1px solid var(--ds-border);background:var(--ds-surface-2);">
-                    <div style="min-width:0;flex:1;">
-                      <div style="font-size:13px;font-weight:800;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.name)}</div>
-                      <div class="ds-caption" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.post || 'FIDE Coach')}${c.fideTitle ? ` · ${escapeHtml(c.fideTitle)}` : ''}${c.branchName ? ` · ${escapeHtml(c.branchName)}` : ''}</div>
-                    </div>
-                    <button type="button" class="br-ac-assign-btn ds-btn ds-btn-primary ds-btn-sm" data-coach-id="${escapeHtml(c.id)}" style="flex-shrink:0;font-weight:700;">
-                      + Assign
-                    </button>
-                  </div>
-                `).join('')}
-              </div>
-            `}
-          </div>
-
-          <!-- TAB 2: CREATE NEW COACH -->
-          <div id="br-ac-panel-create" style="display:none;flex-direction:column;gap:10px;">
-            ${isBranchAdminUser ? `
-              <div style="padding:9px 11px;border-radius:10px;background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.35);color:#b45309;font-size:11.5px;font-weight:600;">
-                Please double-check details before saving. After creation, only a Super Admin can edit or delete coach profiles.
-              </div>
-            ` : ''}
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-              <div style="grid-column:span 2;">
-                <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:3px;">Full Name *</label>
-                <input type="text" id="br-nc-name" class="ds-input" placeholder="e.g. AFM A.R. Abdul Althaf" style="height:36px;font-size:12.5px;" />
-              </div>
-              <div>
-                <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:3px;">Gmail / Email (for Portal Login)</label>
-                <input type="email" id="br-nc-email" class="ds-input" placeholder="coach@gmail.com" style="height:36px;font-size:12.5px;" />
-              </div>
-              <div>
-                <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:3px;">Phone / WhatsApp</label>
-                <input type="tel" id="br-nc-phone" class="ds-input" placeholder="07X XXX XXXX" style="height:36px;font-size:12.5px;" />
-              </div>
-              <div>
-                <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:3px;">Post / Role</label>
-                <select id="br-nc-post" class="ds-select" style="height:36px;font-size:12.5px;">
-                  <option value="FIDE Coach">FIDE Coach</option>
-                  <option value="Head Coach">Head Coach</option>
-                  <option value="Senior Coach">Senior Coach</option>
-                  <option value="Assistant Coach">Assistant Coach</option>
-                  <option value="Chief Arbiter">Chief Arbiter</option>
-                </select>
-              </div>
-              <div>
-                <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:3px;">FIDE Title</label>
-                <select id="br-nc-title" class="ds-select" style="height:36px;font-size:12.5px;">
-                  <option value="FI (FIDE Instructor)">FI (FIDE Instructor)</option>
-                  <option value="NI (National Instructor)">NI (National Instructor)</option>
-                  <option value="ACM (Arena Candidate Master)">ACM (Arena Candidate Master)</option>
-                  <option value="AFM (Arena FIDE Master)">AFM (Arena FIDE Master)</option>
-                  <option value="AIM (Arena International Master)">AIM (Arena International Master)</option>
-                  <option value="AGM (Arena Grandmaster)">AGM (Arena Grandmaster)</option>
-                  <option value="CM (Candidate Master)">CM (Candidate Master)</option>
-                  <option value="FM (FIDE Master)">FM (FIDE Master)</option>
-                  <option value="IM (International Master)">IM (International Master)</option>
-                  <option value="GM (Grandmaster)">GM (Grandmaster)</option>
-                  <option value="None / Executive Official">None / Coach</option>
-                </select>
-              </div>
-              <div style="grid-column:span 2;">
-                <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:3px;">Specialization</label>
-                <input type="text" id="br-nc-spec" class="ds-input" placeholder="e.g. Openings, Endgames & Youth Training" style="height:36px;font-size:12.5px;" />
-              </div>
-            </div>
-            <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:8px;border-top:1px solid var(--ds-border);">
-              <button type="button" id="br-nc-cancel" class="ds-btn ds-btn-secondary ds-btn-sm">Cancel</button>
-              <button type="button" id="br-nc-save" class="ds-btn ds-btn-primary ds-btn-sm" style="font-weight:800;">Create &amp; Add to Branch</button>
-            </div>
-          </div>
-        </div>
-      `;
-      document.body.appendChild(modal);
-      const closeModal = () => modal.remove();
-      modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
-      modal.querySelector('#br-ac-close')?.addEventListener('click', closeModal);
-      modal.querySelector('#br-nc-cancel')?.addEventListener('click', closeModal);
-
-      modal.querySelectorAll('.br-ac-tab').forEach(tabBtn => {
-        tabBtn.addEventListener('click', () => {
-          const isCreate = tabBtn.dataset.tab === 'create';
-          modal.querySelector('#br-ac-panel-existing').style.display = isCreate ? 'none' : 'flex';
-          modal.querySelector('#br-ac-panel-create').style.display = isCreate ? 'flex' : 'none';
-          modal.querySelectorAll('.br-ac-tab').forEach(b => {
-            const act = b === tabBtn;
-            b.style.background = act ? 'var(--ds-surface)' : 'transparent';
-            b.style.color = act ? 'var(--ds-text)' : 'var(--ds-text-muted)';
-            b.style.borderColor = act ? 'var(--ds-border)' : 'transparent';
-          });
-        });
-      });
-
-      modal.querySelector('#br-ac-search')?.addEventListener('input', (e) => {
-        const q = String(e.target.value || '').trim().toLowerCase();
-        modal.querySelectorAll('.br-ac-row').forEach(row => {
-          row.style.display = (!q || (row.dataset.search || '').includes(q)) ? 'flex' : 'none';
-        });
-      });
-
-      modal.querySelectorAll('.br-ac-assign-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const cid = btn.dataset.coachId;
-          if (!cid) return;
-          const ok = store.assignCoachToBranch?.(activeBranch.id, cid);
-          if (ok) {
-            showToast('Coach assigned to branch successfully.', 'success');
-            closeModal();
-            renderBranchesCoachesView(container);
-          }
-        });
-      });
-
-      modal.querySelector('#br-nc-save')?.addEventListener('click', () => {
-        const name = modal.querySelector('#br-nc-name')?.value?.trim() || '';
-        if (!name) {
-          showToast('Please enter the coach full name.', 'warning');
-          return;
-        }
-        const email = modal.querySelector('#br-nc-email')?.value?.trim() || '';
-        const phone = modal.querySelector('#br-nc-phone')?.value?.trim() || '';
-        const post = modal.querySelector('#br-nc-post')?.value || 'FIDE Coach';
-        const fideTitle = modal.querySelector('#br-nc-title')?.value || 'FI (FIDE Instructor)';
-        const specialization = modal.querySelector('#br-nc-spec')?.value?.trim() || 'Chess Coaching & Strategy';
-        const created = store.saveCoach({
-          name,
-          email,
-          phone,
-          whatsapp: phone,
-          post,
-          fideTitle,
-          specialization,
-          branchId: activeBranch.id,
-          branchName: activeBranch.name,
-          baseSalary: 1000
-        });
-        if (created) {
-          showToast(`Coach "${created.name}" created and added to ${activeBranch.name}.`, 'success');
-          closeModal();
-          renderBranchesCoachesView(container);
-        }
-      });
+      openAssignCoachToBranchModal(activeBranch);
     });
     container.querySelector('#br-coa-global-sched-sel')?.addEventListener('change', (e) => {
       const val = e.target.value || '';
@@ -5023,13 +5224,23 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         }
       }
 
+      const wasCreatingNew = !editingBranchId;
       showBranchForm = false;
       editingBranchId = null;
       const suffix = (movedCoaches > 0 || movedStudents > 0)
         ? ` · Assigned ${movedCoaches} coach${movedCoaches === 1 ? '' : 'es'} & ${movedStudents} student${movedStudents === 1 ? '' : 's'}!`
         : ' & 3D space updated!';
       showToast(`Branch "${name}" saved${suffix}`, 'success');
-      renderBranchesCoachesView(container);
+      if (wasCreatingNew && savedBranch?.id) {
+        selectedBranchId = savedBranch.id;
+        selectedClassId = 'ALL';
+        activeSubTab = 'attendance';
+        activeBranchSection = 'attendance';
+        renderBranchesCoachesView(container);
+        openPostCreateBranchModal(savedBranch);
+      } else {
+        renderBranchesCoachesView(container);
+      }
     });
 
     container.querySelector('#br-reset-btn')?.addEventListener('click', () => {
