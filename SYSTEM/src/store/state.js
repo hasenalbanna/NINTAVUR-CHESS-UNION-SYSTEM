@@ -6175,39 +6175,99 @@ class Store {
         cardThemeKey: branchData.cardThemeKey !== undefined ? String(branchData.cardThemeKey || '') : (this.branches[idx].cardThemeKey || ''),
         updatedAt: nowIso
       };
+      const prevBranchNameLow = String(this.branches[idx].name || '').toLowerCase().trim();
       this.branches[idx] = saved;
-      // Cascade branch name update to students & coaches
+      // Cascade branch updates to ALL linked students (home + multi-branch enrollments), coaches, schedules & sessions
+      const savedIdStr = String(saved.id);
       const updatedStus = [];
       (this.customers || []).forEach(s => {
         if (!s) return;
-        const inBranch = s.branchId === saved.id || (!s.branchId && s.branchName && String(s.branchName).toLowerCase().trim() === String(saved.name || '').toLowerCase().trim());
-        if (!inBranch) return;
+        const isHome = String(s.branchId || '') === savedIdStr || (!s.branchId && s.branchName && String(s.branchName).toLowerCase().trim() === prevBranchNameLow);
+        const enrIdx = Array.isArray(s.branchEnrollments)
+          ? s.branchEnrollments.findIndex(e => e && String(e.branchId || '') === savedIdStr)
+          : -1;
+        const inBranchIds = Array.isArray(s.branchIds) && s.branchIds.map(String).includes(savedIdStr);
+        if (!isHome && enrIdx < 0 && !inBranchIds) return;
         let touched = false;
-        if (s.branchName !== saved.name) {
+        if (isHome && s.branchName !== saved.name) {
           s.branchName = saved.name;
           touched = true;
         }
-        if (branchData.applyFeeToStudents === true && s.feeStatus !== 'Free' && saved.defaultStudentFeeLkr > 0) {
+        if (isHome && branchData.applyFeeToStudents === true && s.feeStatus !== 'Free' && saved.defaultStudentFeeLkr >= 0) {
           s.monthlyFee = saved.defaultStudentFeeLkr;
-          s.updatedAt = nowIso;
           touched = true;
         }
-        if (branchData.applyDayFeeToStudents === true && s.feeStatus !== 'Free' && saved.defaultDayFeeLkr >= 0) {
+        if (isHome && branchData.applyDayFeeToStudents === true && s.feeStatus !== 'Free' && saved.defaultDayFeeLkr >= 0) {
           s.dailyFee = saved.defaultDayFeeLkr;
-          s.updatedAt = nowIso;
           touched = true;
         }
-        if (touched) updatedStus.push(s);
+        if (enrIdx >= 0) {
+          const prevEnr = s.branchEnrollments[enrIdx];
+          const nextEnr = { ...prevEnr, branchName: saved.name, paymentMode: saved.paymentMode };
+          if (branchData.applyFeeToStudents === true && nextEnr.feeStatus !== 'Free' && s.feeStatus !== 'Free' && saved.defaultStudentFeeLkr >= 0) {
+            nextEnr.monthlyFee = saved.defaultStudentFeeLkr;
+          }
+          if (branchData.applyDayFeeToStudents === true && nextEnr.feeStatus !== 'Free' && s.feeStatus !== 'Free' && saved.defaultDayFeeLkr >= 0) {
+            nextEnr.dailyFee = saved.defaultDayFeeLkr;
+          }
+          if (JSON.stringify(prevEnr) !== JSON.stringify(nextEnr)) {
+            s.branchEnrollments[enrIdx] = nextEnr;
+            touched = true;
+          }
+        }
+        if (touched) {
+          s.updatedAt = nowIso;
+          updatedStus.push(s);
+        }
       });
-      if (updatedStus.length > 0 && (branchData.applyFeeToStudents === true || branchData.applyDayFeeToStudents === true)) {
-        this._pushCriticalD1Batch?.({
-          upserts: [
-            { collection: 'branches', id: String(saved.id), data: saved, updatedAt: nowIso },
-            ...updatedStus.map(s => ({ collection: 'customers', id: String(s.id), data: s, updatedAt: nowIso }))
-          ]
-        });
-      }
-      (this.coaches || []).forEach(c => { if (c.branchId === saved.id) c.branchName = saved.name; });
+
+      const updatedCoaches = [];
+      (this.coaches || []).forEach(c => {
+        if (!c) return;
+        if (String(c.branchId || '') === savedIdStr && c.branchName !== saved.name) {
+          c.branchName = saved.name;
+          c.updatedAt = nowIso;
+          updatedCoaches.push(c);
+        }
+      });
+
+      const updatedScheds = [];
+      (this.classSchedules || []).forEach(cs => {
+        if (cs && String(cs.branchId || '') === savedIdStr && cs.branchName !== saved.name) {
+          cs.branchName = saved.name;
+          cs.updatedAt = nowIso;
+          updatedScheds.push(cs);
+        }
+      });
+
+      const updatedSessions = [];
+      (this.attendanceSessions || []).forEach(sess => {
+        if (sess && String(sess.branchId || '') === savedIdStr && sess.branchName !== saved.name) {
+          sess.branchName = saved.name;
+          sess.updatedAt = nowIso;
+          updatedSessions.push(sess);
+        }
+      });
+
+      const updatedCoachLogs = [];
+      (this.coachAttendanceLogs || []).forEach(log => {
+        if (log && String(log.branchId || '') === savedIdStr && log.branchName !== saved.name) {
+          log.branchName = saved.name;
+          log.updatedAt = nowIso;
+          updatedCoachLogs.push(log);
+        }
+      });
+
+      this._pushCriticalD1Batch?.({
+        upserts: [
+          { collection: 'branches', id: savedIdStr, data: saved, updatedAt: nowIso },
+          ...updatedStus.map(s => ({ collection: 'customers', id: String(s.id), data: s, updatedAt: nowIso })),
+          ...updatedCoaches.map(c => ({ collection: 'coaches', id: String(c.id), data: c, updatedAt: nowIso })),
+          ...updatedScheds.map(cs => ({ collection: 'classSchedules', id: String(cs.id), data: cs, updatedAt: nowIso })),
+          ...updatedSessions.map(sess => ({ collection: 'attendanceSessions', id: String(sess.id), data: sess, updatedAt: nowIso })),
+          ...updatedCoachLogs.map(log => ({ collection: 'coachAttendanceLogs', id: String(log.id), data: log, updatedAt: nowIso }))
+        ]
+      });
     } else {
       this.recordSnapshot('Create Branch');
       const nextNum = this.branches.length + 1;

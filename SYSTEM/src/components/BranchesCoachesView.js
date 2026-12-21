@@ -1835,11 +1835,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                     <div style="font-size:13px;font-weight:800;color:var(--ds-text);">Per-Month Target Hours (${escapeHtml(activeBranch.name)})</div>
                     <div class="ds-caption">Example: If Dec 2026 = 16 hrs, a student with 8 hrs attended gets 50% attendance.</div>
                   </div>
-                  <div style="padding:8px 10px;border-radius:10px;background:rgba(16,185,129,0.09);border:1px solid rgba(16,185,129,0.3);font-size:11.5px;color:#047857;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-            <span>Adding keeps the student in their home branch. <strong>${escapeHtml(br.name)}</strong> gets its own separate fee &amp; attendance.</span>
-            <button type="button" id="br-ex-stu-merge-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:26px;font-size:10.5px;padding:0 9px;">${Icon('layers', { size: 12 })}<span>Merge Duplicates</span></button>
-          </div>
-          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                  <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
                     <input type="month" id="br-set-add-month-ym" class="ds-input" style="height:32px;width:150px;" />
                     <input type="number" id="br-set-add-month-hrs" min="1" max="200" step="0.5" value="16" placeholder="Hrs" class="ds-input ds-num" style="height:32px;width:78px;" />
                     <button type="button" id="br-set-add-month-btn" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('plus', { size: 13 })}<span>Add Month</span></button>
@@ -2756,11 +2752,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           </div>
           <div style="padding:8px 10px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
             <div class="ds-caption" style="font-weight:700;color:var(--ds-text);margin-bottom:6px;">Optional: Add Previous Fee Months</div>
-            <div style="padding:8px 10px;border-radius:10px;background:rgba(16,185,129,0.09);border:1px solid rgba(16,185,129,0.3);font-size:11.5px;color:#047857;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-            <span>Adding keeps the student in their home branch. <strong>${escapeHtml(br.name)}</strong> gets its own separate fee &amp; attendance.</span>
-            <button type="button" id="br-ex-stu-merge-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:26px;font-size:10.5px;padding:0 9px;">${Icon('layers', { size: 12 })}<span>Merge Duplicates</span></button>
-          </div>
-          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
               <input type="month" id="br-stu-prev-picker" class="ds-input" style="flex:1;min-width:140px;" />
               <button type="button" id="br-stu-prev-add" class="ds-btn ds-btn-secondary ds-btn-sm">+ Add Month</button>
             </div>
