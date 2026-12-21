@@ -90,18 +90,46 @@ function resolveBranchMeshPreset(branch, fallbackIdx = 0) {
 
 let _branchMapTeardown = null;
 
-let activeSubTab = 'branches'; // 'branches' | 'attendance' | 'coaches'
-let activeBranchSection = 'attendance'; // 'attendance' | 'classes' | 'coaches' | 'payroll' | 'history' | 'prosuite' | 'settings'
+const BC_VIEW_STATE_KEY = 'ncu__bc_view_state';
+function loadPersistedBcViewState() {
+  try {
+    const raw = (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(BC_VIEW_STATE_KEY))
+      || (typeof localStorage !== 'undefined' && localStorage.getItem(BC_VIEW_STATE_KEY));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+function persistBcViewState() {
+  try {
+    const payload = JSON.stringify({
+      activeSubTab,
+      activeBranchSection,
+      selectedBranchId,
+      selectedDate,
+      selectedClassId,
+      selectedCoachProfileId
+    });
+    if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(BC_VIEW_STATE_KEY, payload);
+    if (typeof localStorage !== 'undefined') localStorage.setItem(BC_VIEW_STATE_KEY, payload);
+  } catch (_) {}
+}
+const _savedBcState = loadPersistedBcViewState();
+
+let activeSubTab = ['branches', 'attendance', 'coaches'].includes(_savedBcState.activeSubTab) ? _savedBcState.activeSubTab : 'branches'; // 'branches' | 'attendance' | 'coaches'
+let activeBranchSection = ['attendance', 'classes', 'coaches', 'payroll', 'history', 'prosuite', 'settings'].includes(_savedBcState.activeBranchSection) ? _savedBcState.activeBranchSection : 'attendance';
 let attendanceStep = 'students'; // 'classes' | 'students'
-let selectedBranchId = null;
-let selectedDate = new Date().toISOString().slice(0, 10);
-let selectedClassId = 'ALL';
+let selectedBranchId = _savedBcState.selectedBranchId || null;
+let selectedDate = /^\d{4}-\d{2}-\d{2}$/.test(String(_savedBcState.selectedDate || '')) ? _savedBcState.selectedDate : new Date().toISOString().slice(0, 10);
+let selectedClassId = _savedBcState.selectedClassId || 'ALL';
 let activeFeatureCategory = 'ALL';
 let showBranchForm = false;
 let editingBranchId = null;
 let showCoachForm = false;
 let editingCoachId = null;
-let selectedCoachProfileId = null;
+let selectedCoachProfileId = _savedBcState.selectedCoachProfileId || null;
 let selectedCoachProfileScheduleId = '';
 let selectedBranchCoachScheduleMap = {};
 let branchStudentSearch = '';
@@ -308,6 +336,12 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
   }
   if (isBranchAdminUser && ['payroll', 'prosuite', 'settings'].includes(activeBranchSection)) {
     activeBranchSection = 'attendance';
+  }
+  if (activeSubTab === 'attendance' && branches.length > 0 && selectedBranchId && !branches.some(b => b.id === selectedBranchId)) {
+    selectedBranchId = branches[0]?.id || null;
+  }
+  if (branches.length > 0 || coaches.length > 0) {
+    persistBcViewState();
   }
 
   const activeBranch = branches.find(b => b.id === selectedBranchId) || branches[0] || null;
