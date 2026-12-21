@@ -200,10 +200,15 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
         ` : isCoachPortal ? `
           <span class="pk-hdr-role-pill" style="padding:3px 9px;border-radius:99px;background:rgba(217,119,6,0.16);border:1px solid rgba(217,119,6,0.4);color:#d97706;font-size:10.5px;font-weight:800;letter-spacing:0.04em;white-space:nowrap;">COACH PORTAL</span>
         ` : isGuest ? `
+          <span class="pk-hdr-role-pill" style="padding:3px 9px;border-radius:99px;background:rgba(100,116,139,0.14);border:1px solid rgba(100,116,139,0.38);color:var(--ds-text-muted,#475569);font-size:10.5px;font-weight:800;letter-spacing:0.04em;white-space:nowrap;">NOT LOGGED IN</span>
           <a href="https://wa.me/94761123832?text=${encodeURIComponent('Hello Nintavur Chess Union Support! I need assistance from the Public Explorer.')}" target="_blank" rel="noopener noreferrer" class="ds-btn ds-btn-secondary ds-btn-sm" style="white-space:nowrap;">
             ${Icon('phone', { size: 13 })}
-            <span>Support 076 112 3832</span>
+            <span class="pk-exit-menu-label">Support 076 112 3832</span>
           </a>
+          <button id="header-guest-login-btn" type="button" class="ds-btn ds-btn-primary ds-btn-sm" style="white-space:nowrap;font-weight:800;" title="Sign in to your Student, Coach, or Admin account">
+            ${Icon('log-in', { size: 14 })}
+            <span>Log In</span>
+          </button>
         ` : isViewer ? `
           <span class="pk-hdr-role-pill" style="padding:3px 9px;border-radius:99px;background:rgba(245,158,11,0.16);border:1px solid rgba(245,158,11,0.4);color:#d97706;font-size:10.5px;font-weight:800;letter-spacing:0.04em;white-space:nowrap;">VIEW ONLY</span>
         ` : ''}
@@ -779,9 +784,9 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
                     </button>
                   ` : ''}
 
-                  <button id="user-menu-logout-btn" style="width: 100%; text-align: left; background: none; border: none; padding: 8px 10px; border-radius: 8px; font-size: 0.8rem; font-weight: 700; color: #ef4444; cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 40px; transition: background 0.15s ease;">
+                  <button id="user-menu-logout-btn" style="width: 100%; text-align: left; background: none; border: none; padding: 8px 10px; border-radius: 8px; font-size: 0.8rem; font-weight: 700; color: ${isGuest ? 'var(--info, #2456c9)' : '#ef4444'}; cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 40px; transition: background 0.15s ease;">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
-                    <span>Sign Out / Lock</span>
+                    <span>${isGuest ? 'Log In to Account' : 'Sign Out / Lock'}</span>
                   </button>
                 </div>
               </div>
@@ -924,6 +929,10 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
   const legacyLogoutBtn = container.querySelector('#header-logout-btn');
   if (legacyLogoutBtn && store) {
     legacyLogoutBtn.onclick = handleLogout;
+  }
+  const guestLoginBtn = container.querySelector('#header-guest-login-btn');
+  if (guestLoginBtn && store) {
+    guestLoginBtn.onclick = handleLogout;
   }
 
   const searchInput = container.querySelector('#global-erp-search');

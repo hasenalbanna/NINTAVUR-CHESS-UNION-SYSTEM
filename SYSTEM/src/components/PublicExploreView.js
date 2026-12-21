@@ -437,9 +437,10 @@ export function renderPublicExploreView(container, store, options = {}) {
                 ${Icon('phone', { size: 15 })}
                 <span>Support · ${SUPPORT_PHONE_DISPLAY}</span>
               </a>
-              ${isStandalone ? `
-                <button type="button" id="pub-login-btn" class="ui-btn ui-btn--primary">
-                  <span>Member / Google Sign-In</span>
+              ${(isStandalone || isGuestSession) ? `
+                <button type="button" id="pub-login-btn" class="ui-btn ui-btn--primary" style="font-weight:700;">
+                  ${Icon('log-in', { size: 15 })}
+                  <span>Log In / Sign In</span>
                 </button>
               ` : ''}
             </div>
@@ -518,6 +519,11 @@ export function renderPublicExploreView(container, store, options = {}) {
 
     container.querySelector('#pub-login-btn')?.addEventListener('click', () => {
       teardownMap();
+      if (isGuestSession && typeof store?.logoutUser === 'function') {
+        store.logoutUser();
+        window.location.hash = '#/dashboard';
+        return;
+      }
       if (typeof options?.onBackToLogin === 'function') {
         options.onBackToLogin();
       } else {
