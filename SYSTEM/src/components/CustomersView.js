@@ -5,6 +5,7 @@
 import { showToast, escapeHtml, formatCurrency, formatDate } from '../utils/helpers.js';
 import { openInvoiceModal } from './InvoiceModal.js';
 import { openStudentExcelImportModal } from './StudentExcelImportModal.js';
+import { openMergeStudentsModal } from './MergeStudentsModal.js';
 import { cloudflareFetchFidePlayer, isCloudflareConfigured } from '../store/cloudflareService.js';
 import { renderAdminNameRequestsBannerHtml, bindAdminNameRequestsHandlers, openProfilePhotoCropModal } from '../utils/profileSelfService.js';
 import { computeStudentNcuRating, openNcuRatingModal } from '../utils/ncuRatingEngine.js';
@@ -748,7 +749,11 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                 <div class="sp-meta-strip">
                   <span>${escapeHtml(activeStudent.studentNo || 'NCU-STU')}</span>
                   <span>·</span>
-                  <span>${escapeHtml(activeStudent.branchName || 'Main Academy')}</span>
+                  <span>${escapeHtml((() => {
+                    const enrs = Array.isArray(activeStudent.branchEnrollments) ? activeStudent.branchEnrollments : [];
+                    if (enrs.length <= 1) return activeStudent.branchName || 'Main Academy';
+                    return enrs.map(e => `${e.branchName || 'Branch'}${String(e.branchId) === String(activeStudent.branchId) ? ' (Home)' : ''}`).join(' · ');
+                  })())}</span>
                   <span>·</span>
                   <span class="sp-status-dot-pill">
                     <span class="ui-status-dot ${totalBalance > 0 ? 'ui-status-dot--danger' : 'ui-status-dot--success'}"></span>
@@ -1833,6 +1838,9 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
           <button id="stu-import-excel-btn" type="button" class="ds-btn ds-btn-secondary" style="border-color:rgba(16,185,129,0.45);color:#10b981;">
             ${Icon('upload', { size: 15 })}<span>Import Excel</span>
           </button>
+          <button id="stu-merge-dup-btn" type="button" class="ds-btn ds-btn-secondary" title="Merge mistakenly duplicated student profiles with field-by-field selection">
+            ${Icon('layers', { size: 15 })}<span>Merge Duplicates</span>
+          </button>
           <button id="stu-export-btn" type="button" class="ds-btn ds-btn-secondary">
             ${Icon('download', { size: 15 })}<span>Export</span>
           </button>
@@ -2374,6 +2382,11 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     openStudentExcelImportModal(store, {
       defaultBranchId: filterBranch !== 'ALL' ? filterBranch : '',
       onImported: () => renderCustomersView(container, store, switchTab, tabOptions)
+    });
+  });
+  container.querySelector('#stu-merge-dup-btn')?.addEventListener('click', () => {
+    openMergeStudentsModal(store, {
+      onMerged: () => renderCustomersView(container, store, switchTab, tabOptions)
     });
   });
   container.querySelector('#stu-empty-add')?.addEventListener('click', () => openDrawer(null));

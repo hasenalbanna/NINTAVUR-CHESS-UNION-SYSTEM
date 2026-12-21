@@ -12,7 +12,8 @@ import {
   renderCoachProfileViewHtml,
   renderBranchCoachesAttendanceTabHtml
 } from './CoachProfileSection.js';
-import { getStudentFeeMonthEntries, getStudentMonthlyAttendanceData, formatYmLabel } from '../utils/academyMetrics.js';
+import { getStudentFeeMonthEntries, getStudentMonthlyAttendanceData, formatYmLabel, studentBelongsToBranch, getStudentBranchIds, getStudentBranchEnrollment } from '../utils/academyMetrics.js';
+import { openMergeStudentsModal } from './MergeStudentsModal.js';
 import { computeCoachWalletLedger, getCoachDailyRateForBranch } from '../utils/coachPayrollEngine.js';
 import { renderInternationalEditorSectionHtml, bindInternationalEditor, renderContentCreatorEditorHtml } from '../utils/internationalFlags.js';
 
@@ -346,7 +347,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
 
   const activeBranch = branches.find(b => b.id === selectedBranchId) || branches[0] || null;
   const allBranchStudents = activeBranch
-    ? students.filter(s => s.branchId === activeBranch.id || s.branchName === activeBranch.name)
+    ? students.filter(s => studentBelongsToBranch(s, activeBranch))
     : students;
 
   const branchSchedules = (Array.isArray(store.classSchedules) ? store.classSchedules : [])
@@ -425,7 +426,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       }, { days: 0, total: 0, paid: 0, due: 0, dueDays: 0 })
     : null;
   const studentAttMetricsMap = new Map(
-    branchStudents.map(s => [s.id, getStudentMonthlyAttendanceData(s, sessions, classSchedules, new Date(), branches)])
+    branchStudents.map(s => [s.id, getStudentMonthlyAttendanceData(s, sessions, classSchedules, new Date(), branches, activeBranch?.id ? { branchId: activeBranch.id } : {})])
   );
   const avgAttPct = branchStudents.length
     ? Math.round(branchStudents.reduce((a, s) => a + (studentAttMetricsMap.get(s.id)?.pct ?? 0), 0) / branchStudents.length)
@@ -945,7 +946,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               <div class="ncu-br-cover-controls">
                 ${branches.length > 1 ? `
                   <select id="att-branch-select" class="input" style="min-width:165px;max-width:230px;height:32px;padding:0 10px;border-radius:8px;font-weight:700;font-size:12px;background:var(--ds-surface);color:var(--ds-text);">
-                    ${branches.map(b => `<option value="${escapeHtml(b.id)}" ${b.id === activeBranch?.id ? 'selected' : ''}>${escapeHtml(b.name)} (${students.filter(s => s.branchId === b.id).length})</option>`).join('')}
+                    ${branches.map(b => `<option value="${escapeHtml(b.id)}" ${b.id === activeBranch?.id ? 'selected' : ''}>${escapeHtml(b.name)} (${students.filter(s => studentBelongsToBranch(s, b)).length})</option>`).join('')}
                   </select>
                 ` : ''}
                 <button type="button" id="att-date-picker-btn" class="input" style="display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 10px;border-radius:8px;font-weight:700;font-size:12px;cursor:pointer;white-space:nowrap;width:auto;color:var(--ds-text);background:var(--ds-surface);" title="Open branch class calendar">
@@ -1387,7 +1388,10 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                     const isFeeFrozen = feeStateStr === 'Frozen';
                     const isFeeDue = feeStateStr === 'Due';
                     const unpaidMos = feeSummaryObj.dueCount;
-                    const feeAmt = Number(stu.monthlyFee) || 4500;
+                    const feeAmt = (() => {
+                      const enr = activeBranch ? getStudentBranchEnrollment(stu, activeBranch) : null;
+                      return Number(enr?.monthlyFee ?? stu.monthlyFee ?? activeBranch?.defaultStudentFeeLkr ?? 4500) || 4500;
+                    })();
                     const dailySum = isDailyPaymentBranch ? studentDailyPayMap.get(stu.id) : null;
                     const stuDayRate = isDailyPaymentBranch ? getStudentDailyRateForBranch(stu, activeBranch, activeSessionDayRate) : 0;
                     const savedDayEntry = isDailyPaymentBranch ? existingSession?.dailyPaymentStatus?.[stu.id] : null;
@@ -1424,6 +1428,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                               <div style="display:flex;align-items:center;gap:5px;min-width:0;">
                                 <span class="att-open-profile att-open-profile-name" data-student-id="${escapeHtml(stu.id)}" style="font-weight:700;color:var(--ds-text);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(stu.name)}">${escapeHtml(stu.name)}</span>
                                 <span class="att-stu-lifecycle-pill" style="font-size:9.5px;font-weight:700;padding:1px 5px;border-radius:99px;background:${lifecycle === 'Left' ? 'rgba(239,68,68,0.12)' : lifecycle === 'Rejoined' ? 'rgba(59,130,246,0.12)' : 'rgba(16,185,129,0.12)'};color:${lifecycle === 'Left' ? '#dc2626' : lifecycle === 'Rejoined' ? '#2563eb' : '#059669'};">${escapeHtml(lifecycle)}</span>
+                                ${getStudentBranchIds(stu).length > 1 ? `<span title="Enrolled in ${getStudentBranchIds(stu).length} branches (separate fees &amp; attendance)" style="font-size:9px;font-weight:800;padding:1px 5px;border-radius:99px;background:rgba(124,58,237,0.13);color:#6d28d9;white-space:nowrap;">${getStudentBranchIds(stu).length} Branches</span>` : ''}
                               </div>
                               <div class="ds-num att-stu-meta-full" style="font-size:10px;color:var(--ds-text-muted);white-space:nowrap;">${escapeHtml(stu.studentNo || 'NCU')} · NCU ${Number(stu.rating) || 1200} · ${realAttVal}% (${hrsSummaryShort}) · ${escapeHtml(parentPhone)}</div>
                               <div class="ds-num att-stu-meta-short">
@@ -1830,7 +1835,11 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                     <div style="font-size:13px;font-weight:800;color:var(--ds-text);">Per-Month Target Hours (${escapeHtml(activeBranch.name)})</div>
                     <div class="ds-caption">Example: If Dec 2026 = 16 hrs, a student with 8 hrs attended gets 50% attendance.</div>
                   </div>
-                  <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                  <div style="padding:8px 10px;border-radius:10px;background:rgba(16,185,129,0.09);border:1px solid rgba(16,185,129,0.3);font-size:11.5px;color:#047857;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span>Adding keeps the student in their home branch. <strong>${escapeHtml(br.name)}</strong> gets its own separate fee &amp; attendance.</span>
+            <button type="button" id="br-ex-stu-merge-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:26px;font-size:10.5px;padding:0 9px;">${Icon('layers', { size: 12 })}<span>Merge Duplicates</span></button>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
                     <input type="month" id="br-set-add-month-ym" class="ds-input" style="height:32px;width:150px;" />
                     <input type="number" id="br-set-add-month-hrs" min="1" max="200" step="0.5" value="16" placeholder="Hrs" class="ds-input ds-num" style="height:32px;width:78px;" />
                     <button type="button" id="br-set-add-month-btn" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('plus', { size: 13 })}<span>Add Month</span></button>
@@ -2295,7 +2304,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           <div class="ncu-br-cards-grid">
             ${branches.map((b, idx) => {
               const preset = resolveBranchMeshPreset(b, idx);
-              const bStudents = students.filter(s => s.branchId === b.id || s.branchName === b.name);
+              const bStudents = students.filter(s => studentBelongsToBranch(s, b));
               const bCoaches = getCoachesForBranch(coaches, b);
               const avgAtt = bStudents.length ? Math.round(bStudents.reduce((a, s) => a + (Number(s.attendancePct) || 0), 0) / bStudents.length) : 100;
               const isPinned = Number.isFinite(Number(b.locationLat)) && Number.isFinite(Number(b.locationLng)) && (Number(b.locationLat) !== 0 || Number(b.locationLng) !== 0);
@@ -2611,7 +2620,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     const brNameLow = String(br.name || '').trim().toLowerCase();
     const allCustomers = Array.isArray(store.customers) ? store.customers : [];
     const existingCandidates = allCustomers
-      .filter(s => s && s.id && String(s.branchId || '') !== brIdStr && (!brNameLow || String(s.branchName || '').trim().toLowerCase() !== brNameLow))
+      .filter(s => s && s.id && !studentBelongsToBranch(s, br))
       .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
     const getCandJoinDate = (s) => String(s.enrolledDate || s.createdAt || '').slice(0, 10);
     const branchFilterCounts = new Map();
@@ -2635,7 +2644,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--ds-border);">
           <div>
             <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);">Add Student to ${escapeHtml(br.name)}</h3>
-            <p style="font-size:11.5px;color:var(--ds-text-muted);margin:3px 0 0;">Create a new student OR move previously registered students into this branch cleanly.</p>
+            <p style="font-size:11.5px;color:var(--ds-text-muted);margin:3px 0 0;">Create a new student OR add previously registered students (keeps them in their home branch with separate branch fees &amp; attendance).</p>
           </div>
           <button type="button" id="br-stu-close" class="ds-btn ds-btn-secondary ds-btn-sm" aria-label="Close modal">${Icon('x', { size: 15 })}</button>
         </div>
@@ -2650,6 +2659,10 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         </div>
 
         <div id="br-stu-panel-existing" style="display:${initialTab === 'existing' ? 'flex' : 'none'};flex-direction:column;gap:10px;">
+          <div style="padding:8px 10px;border-radius:10px;background:rgba(16,185,129,0.09);border:1px solid rgba(16,185,129,0.3);font-size:11.5px;color:#047857;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span>Adding keeps the student in their home branch. <strong>${escapeHtml(br.name)}</strong> gets its own separate fee &amp; attendance.</span>
+            <button type="button" id="br-ex-stu-merge-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:26px;font-size:10.5px;padding:0 9px;">${Icon('layers', { size: 12 })}<span>Merge Duplicates</span></button>
+          </div>
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
             <input type="text" id="br-ex-stu-search" class="ds-input" placeholder="Search by name, phone, student ID, or old branch..." style="flex:1;min-width:180px;height:36px;font-size:12.5px;" />
             <button type="button" id="br-ex-stu-all" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:36px;">Select All</button>
@@ -2691,10 +2704,11 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             </div>
           `}
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:8px;border-top:1px solid var(--ds-border);flex-wrap:wrap;">
-            <span id="br-ex-stu-count" class="ds-caption" style="font-weight:700;">0 selected · Moves cleanly to ${escapeHtml(br.name)}</span>
-            <div style="display:flex;gap:8px;">
+            <span id="br-ex-stu-count" class="ds-caption" style="font-weight:700;">0 selected · Kept in home branch</span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <button type="button" id="br-ex-stu-cancel" class="ds-btn ds-btn-secondary ds-btn-sm">Cancel</button>
-              <button type="button" id="br-ex-stu-transfer-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="font-weight:800;" ${existingCandidates.length === 0 ? 'disabled' : ''}>Move Selected to Branch</button>
+              <button type="button" id="br-ex-stu-move-perm-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="color:var(--ds-danger);border-color:rgba(239,68,68,0.35);font-size:11px;" title="Transfer permanently out of their old branch" ${existingCandidates.length === 0 ? 'disabled' : ''}>Move Only</button>
+              <button type="button" id="br-ex-stu-transfer-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="font-weight:800;" ${existingCandidates.length === 0 ? 'disabled' : ''}>Add Selected to Branch</button>
             </div>
           </div>
         </div>
@@ -2734,7 +2748,11 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           </div>
           <div style="padding:8px 10px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
             <div class="ds-caption" style="font-weight:700;color:var(--ds-text);margin-bottom:6px;">Optional: Add Previous Fee Months</div>
-            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <div style="padding:8px 10px;border-radius:10px;background:rgba(16,185,129,0.09);border:1px solid rgba(16,185,129,0.3);font-size:11.5px;color:#047857;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span>Adding keeps the student in their home branch. <strong>${escapeHtml(br.name)}</strong> gets its own separate fee &amp; attendance.</span>
+            <button type="button" id="br-ex-stu-merge-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:26px;font-size:10.5px;padding:0 9px;">${Icon('layers', { size: 12 })}<span>Merge Duplicates</span></button>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
               <input type="month" id="br-stu-prev-picker" class="ds-input" style="flex:1;min-width:140px;" />
               <button type="button" id="br-stu-prev-add" class="ds-btn ds-btn-secondary ds-btn-sm">+ Add Month</button>
             </div>
@@ -2793,8 +2811,8 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       const visibleCnt = Array.from(modal.querySelectorAll('.br-ex-stu-row')).filter(r => r.style.display !== 'none').length;
       const lbl = modal.querySelector('#br-ex-stu-count');
       if (lbl) lbl.textContent = `${cnt} selected · Showing ${visibleCnt} of ${existingCandidates.length}`;
-      const moveBtn = modal.querySelector('#br-ex-stu-transfer-btn');
-      if (moveBtn) moveBtn.textContent = cnt > 0 ? `Move ${cnt} Student${cnt === 1 ? '' : 's'} to Branch` : 'Move Selected to Branch';
+      const addBtn = modal.querySelector('#br-ex-stu-transfer-btn');
+      if (addBtn) addBtn.textContent = cnt > 0 ? `Add ${cnt} Student${cnt === 1 ? '' : 's'} (Keep Home)` : 'Add Selected to Branch';
     };
     const applyExStuFilters = () => {
       const q = String(modal.querySelector('#br-ex-stu-search')?.value || '').trim().toLowerCase();
@@ -2831,11 +2849,32 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       modal.querySelectorAll('.br-ex-stu-chk').forEach(cb => { cb.checked = false; });
       updateExStuCount();
     });
+    modal.querySelector('#br-ex-stu-merge-btn')?.addEventListener('click', () => {
+      closeModal();
+      openMergeStudentsModal(store, { onMerged: () => renderBranchesCoachesView(container) });
+    });
+    // PRIMARY: Enroll / Add student to this branch while KEEPING them in their home branch (separate fee & attendance!)
     modal.querySelector('#br-ex-stu-transfer-btn')?.addEventListener('click', () => {
       const selectedIds = Array.from(modal.querySelectorAll('.br-ex-stu-chk:checked')).map(cb => cb.value);
       if (selectedIds.length === 0) {
-        return showToast('Select at least one previous student to move.', 'warning');
+        return showToast('Select at least one previous student to add.', 'warning');
       }
+      let added = 0;
+      selectedIds.forEach(sid => {
+        if (store.enrollStudentInBranch?.(sid, br.id)) added++;
+      });
+      closeModal();
+      selectedBranchId = br.id;
+      showToast(`Added ${added} student${added === 1 ? '' : 's'} to ${br.name} (kept in their home branch with separate fee & attendance)!`, 'success');
+      renderBranchesCoachesView(container);
+    });
+    // SECONDARY: Permanent move (explicit confirmation)
+    modal.querySelector('#br-ex-stu-move-perm-btn')?.addEventListener('click', () => {
+      const selectedIds = Array.from(modal.querySelectorAll('.br-ex-stu-chk:checked')).map(cb => cb.value);
+      if (selectedIds.length === 0) {
+        return showToast('Select at least one student to move permanently.', 'warning');
+      }
+      if (!confirm(`Permanently MOVE ${selectedIds.length} student${selectedIds.length === 1 ? '' : 's'} out of their old branch into ${br.name}?\n\nTip: Click Cancel and use "Add Selected to Branch" instead if they still belong to their original branch.`)) return;
       let moved = 0;
       selectedIds.forEach(sid => {
         const sObj = (store.customers || []).find(x => String(x.id) === String(sid));
@@ -2851,7 +2890,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       }
       closeModal();
       selectedBranchId = br.id;
-      showToast(`Moved ${moved} previous student${moved === 1 ? '' : 's'} into ${br.name} (attendance scoped to new branch)!`, 'success');
+      showToast(`Moved ${moved} student${moved === 1 ? '' : 's'} permanently into ${br.name}.`, 'info');
       renderBranchesCoachesView(container);
     });
 

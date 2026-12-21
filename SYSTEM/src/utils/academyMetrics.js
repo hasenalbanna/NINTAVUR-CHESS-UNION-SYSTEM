@@ -191,21 +191,80 @@ function getRecordStatusForStudent(sess, studentId) {
   return null;
 }
 
-function matchesStudentBranch(entity, student) {
+export function getStudentBranchIds(student) {
+  if (!student) return [];
+  const out = new Set();
+  if (student.branchId) out.add(String(student.branchId));
+  if (Array.isArray(student.branchIds)) {
+    student.branchIds.forEach(id => { if (id) out.add(String(id)); });
+  }
+  if (Array.isArray(student.branchEnrollments)) {
+    student.branchEnrollments.forEach(enr => { if (enr?.branchId) out.add(String(enr.branchId)); });
+  }
+  return Array.from(out);
+}
+
+export function studentBelongsToBranch(student, branchOrId, branchNameOpt = '') {
+  if (!student || !branchOrId) return false;
+  const bId = typeof branchOrId === 'object' ? String(branchOrId.id || '') : String(branchOrId || '');
+  const bName = (typeof branchOrId === 'object' ? String(branchOrId.name || '') : String(branchNameOpt || '')).trim().toLowerCase();
+  if (bId && getStudentBranchIds(student).includes(bId)) return true;
+  if (bName) {
+    if (String(student.branchName || '').trim().toLowerCase() === bName) return true;
+    if (Array.isArray(student.branchEnrollments) && student.branchEnrollments.some(enr => String(enr?.branchName || '').trim().toLowerCase() === bName)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function getStudentBranchEnrollment(student, branch) {
+  if (!student || !branch) return null;
+  const bId = String(branch.id || '');
+  const bNameLow = String(branch.name || '').trim().toLowerCase();
+  const list = Array.isArray(student.branchEnrollments) ? student.branchEnrollments : [];
+  const found = list.find(e => e && ((bId && String(e.branchId || '') === bId) || (bNameLow && String(e.branchName || '').trim().toLowerCase() === bNameLow)));
+  if (found) return { ...found, isHome: String(student.branchId || '') === String(found.branchId || bId) };
+  if (studentBelongsToBranch(student, branch)) {
+    const isHome = String(student.branchId || '') === bId || (!student.branchId && bNameLow && String(student.branchName || '').trim().toLowerCase() === bNameLow);
+    return {
+      branchId: branch.id,
+      branchName: branch.name,
+      enrolledDate: student.enrolledDate || (student.createdAt || '').slice(0, 10),
+      paymentMode: branch.paymentMode === 'daily' ? 'daily' : 'monthly',
+      monthlyFee: isHome ? (Number(student.monthlyFee) || Number(branch.defaultStudentFeeLkr) || 4500) : (Number(branch.defaultStudentFeeLkr) || 4500),
+      dailyFee: isHome && student.dailyFee !== undefined ? Number(student.dailyFee) : (Number(branch.defaultDayFeeLkr) || 0),
+      feeStatus: isHome ? (student.feeStatus || 'Due') : 'Due',
+      feePayments: isHome && Array.isArray(student.feePayments) ? student.feePayments : [],
+      status: student.status || 'Active',
+      isHome
+    };
+  }
+  return null;
+}
+
+function matchesStudentBranch(entity, student, scopeBranchId = '') {
   if (!entity || !student) return false;
-  if (student.branchId && entity.branchId && String(entity.branchId) === String(student.branchId)) return true;
+  if (scopeBranchId) {
+    if (entity.branchId && String(entity.branchId) === String(scopeBranchId)) return true;
+    return false;
+  }
+  if (entity.branchId && getStudentBranchIds(student).includes(String(entity.branchId))) return true;
   const eName = String(entity.branchName || '').trim().toLowerCase();
-  const sName = String(student.branchName || '').trim().toLowerCase();
-  return Boolean(eName && sName && eName === sName);
+  if (!eName) return false;
+  if (String(student.branchName || '').trim().toLowerCase() === eName) return true;
+  if (Array.isArray(student.branchEnrollments) && student.branchEnrollments.some(enr => String(enr?.branchName || '').trim().toLowerCase() === eName)) {
+    return true;
+  }
+  return false;
 }
 
 /**
  * Computes monthly class attendance using ALL regular classes that happened in that month
- * in the student's branch PLUS only the Special Classes that this student was manually
- * selected to join. If the student's branch defines a Monthly Target Hours (per-month or default),
- * each month's attendance percentage is calculated as Attended Hours / Target Hours.
+ * in the student's branch(es) PLUS only the Special Classes that this student was manually
+ * selected to join. If options.branchId is passed, scopes regular classes to that branch only.
  */
-export function getStudentMonthlyAttendanceData(student, attendanceSessions = [], classSchedules = [], refDate = new Date(), branches = []) {
+export function getStudentMonthlyAttendanceData(student, attendanceSessions = [], classSchedules = [], refDate = new Date(), branches = [], options = {}) {
   if (!student || !student.id) {
     return {
       events: [],
@@ -225,9 +284,12 @@ export function getStudentMonthlyAttendanceData(student, attendanceSessions = []
     };
   }
 
+  const scopeBranchId = options && options.branchId ? String(options.branchId) : '';
   const branchObj = (Array.isArray(branches) ? branches : []).find(b =>
-    (student.branchId && b.id === student.branchId) ||
-    (student.branchName && b.name && b.name.trim().toLowerCase() === String(student.branchName).trim().toLowerCase())
+    scopeBranchId
+      ? String(b.id) === scopeBranchId
+      : ((student.branchId && b.id === student.branchId) ||
+         (student.branchName && b.name && b.name.trim().toLowerCase() === String(student.branchName).trim().toLowerCase()))
   ) || null;
   const branchCalcMode = branchObj?.attendanceCalcMode || 'hours';
   const defaultTargetHrs = Number(branchObj?.defaultMonthlyTargetHours) > 0 ? Number(branchObj.defaultMonthlyTargetHours) : 0;
@@ -268,7 +330,7 @@ export function getStudentMonthlyAttendanceData(student, attendanceSessions = []
       const isSelected = eligibleIds.some(id => String(id) === String(student.id)) || recStatus !== null;
       if (!isSelected) return; // Special Class does NOT affect unselected students!
     } else {
-      if (!matchesStudentBranch(sess, student)) return; // Do not pull old-branch regular sessions after transfer!
+      if (!matchesStudentBranch(sess, student, scopeBranchId)) return; // Do not pull other-branch regular sessions!
     }
 
     if (sess.scheduleId) coveredScheduleIds.add(String(sess.scheduleId));
@@ -335,8 +397,8 @@ export function getStudentMonthlyAttendanceData(student, attendanceSessions = []
       const selIds = Array.isArray(cls.studentIds) ? cls.studentIds : [];
       if (!selIds.some(id => String(id) === String(student.id))) return;
     } else {
-      if (!matchesStudentBranch(cls, student)) return;
-      const key = `${String(cls.branchId || student.branchId || '')}__${cls.date}`;
+      if (!matchesStudentBranch(cls, student, scopeBranchId)) return;
+      const key = `${String(cls.branchId || scopeBranchId || student.branchId || '')}__${cls.date}`;
       if (coveredRegularBranchDates.has(key)) return;
       coveredRegularBranchDates.add(key);
     }

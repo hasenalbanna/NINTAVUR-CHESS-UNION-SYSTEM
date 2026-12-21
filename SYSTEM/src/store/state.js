@@ -22,7 +22,7 @@ import {
   broadcastForceLogout
 } from '../utils/securityGuard.js';
 import { canAccessPage, canPerformAction, isAdminRole, isBranchAdminRole, isCoachRole, isStudentRole, isGuestRole, getAllowedBranchIds, getRolePreset } from '../utils/permissions.js';
-import { getStudentMonthlyAttendanceData, getStudentEnrolledYM } from '../utils/academyMetrics.js';
+import { getStudentMonthlyAttendanceData, getStudentEnrolledYM, getStudentBranchIds } from '../utils/academyMetrics.js';
 import { normalizeInternationalCountries } from '../utils/internationalFlags.js';
 import { getCoachDailyRateForBranch, getPreviousMonthBranchRateConfig } from '../utils/coachPayrollEngine.js';
 // Unique Tab Session ID & User Activity Tracker for Multi-Tab Presence Deduplication
@@ -5056,6 +5056,322 @@ class Store {
     this.persist(true, `Save Student ${saved.name}`, true);
     this.notify();
     return saved;
+  }
+
+  /**
+   * Add an existing student to an additional branch WITHOUT removing them from their home branch.
+   * Each branch enrollment maintains its own independent fee rate, payment mode, status, and attendance.
+   */
+  enrollStudentInBranch(studentId, targetBranchId, opts = {}) {
+    if (this.isViewer() || this.isStudent() || this.isCoach()) return null;
+    const stuIdx = (this.customers || []).findIndex(c => c && String(c.id) === String(studentId));
+    if (stuIdx < 0) return null;
+    const targetBranch = (this.branches || []).find(b => b && String(b.id) === String(targetBranchId));
+    if (!targetBranch) return null;
+
+    const stu = this.customers[stuIdx];
+    const nowIso = new Date().toISOString();
+    const homeId = String(stu.branchId || '');
+    const tId = String(targetBranch.id);
+
+    const existingEnrollments = Array.isArray(stu.branchEnrollments) ? [...stu.branchEnrollments] : [];
+    // Ensure home branch enrollment snapshot exists so both branches stay cleanly separated
+    if (homeId && !existingEnrollments.some(e => e && String(e.branchId) === homeId)) {
+      const homeBr = (this.branches || []).find(b => b && String(b.id) === homeId);
+      existingEnrollments.push({
+        branchId: homeId,
+        branchName: stu.branchName || homeBr?.name || 'Home Branch',
+        enrolledDate: stu.enrolledDate || (stu.createdAt || nowIso).slice(0, 10),
+        paymentMode: homeBr?.paymentMode === 'daily' ? 'daily' : 'monthly',
+        monthlyFee: Number(stu.monthlyFee) || Number(homeBr?.defaultStudentFeeLkr) || 4500,
+        dailyFee: stu.dailyFee !== undefined ? Number(stu.dailyFee) : (Number(homeBr?.defaultDayFeeLkr) || 0),
+        feeStatus: stu.feeStatus || 'Due',
+        feePayments: Array.isArray(stu.feePayments) ? stu.feePayments : [],
+        status: stu.status || 'Active',
+        addedAt: stu.createdAt || nowIso
+      });
+    }
+
+    const alreadyInTarget = existingEnrollments.some(e => e && String(e.branchId) === tId) || homeId === tId;
+    if (!alreadyInTarget) {
+      existingEnrollments.push({
+        branchId: tId,
+        branchName: targetBranch.name,
+        enrolledDate: opts.enrolledDate || nowIso.slice(0, 10),
+        paymentMode: targetBranch.paymentMode === 'daily' ? 'daily' : 'monthly',
+        monthlyFee: opts.monthlyFee !== undefined ? Math.max(0, Number(opts.monthlyFee) || 0) : (Number(targetBranch.defaultStudentFeeLkr) || 4500),
+        dailyFee: opts.dailyFee !== undefined ? Math.max(0, Number(opts.dailyFee) || 0) : (Number(targetBranch.defaultDayFeeLkr) || 0),
+        feeStatus: stu.feeStatus === 'Free' ? 'Free' : 'Due',
+        feePayments: [],
+        status: 'Active',
+        addedAt: nowIso
+      });
+    }
+
+    const nextBranchIds = Array.from(new Set([
+      ...getStudentBranchIds(stu),
+      ...(homeId ? [homeId] : []),
+      tId
+    ]));
+
+    const updatedStu = {
+      ...stu,
+      branchIds: nextBranchIds,
+      branchEnrollments: existingEnrollments,
+      updatedAt: nowIso
+    };
+    this.customers[stuIdx] = updatedStu;
+
+    // Sync student into the target branch's regular class schedules (keeping old branch schedules intact!)
+    const updatedScheds = [];
+    if (Array.isArray(this.classSchedules)) {
+      const sidStr = String(updatedStu.id);
+      this.classSchedules = this.classSchedules.map(cls => {
+        if (!cls || cls.isSpecialClass || cls.classType === 'special') return cls;
+        if (String(cls.branchId || '') !== tId) return cls;
+        const curIds = Array.isArray(cls.studentIds) ? cls.studentIds : [];
+        if (curIds.some(id => String(id) === sidStr)) return cls;
+        const nextCls = { ...cls, studentIds: [...curIds, sidStr], updatedAt: nowIso };
+        updatedScheds.push(nextCls);
+        return nextCls;
+      });
+    }
+
+    this.recalculateAllStudentAttendancePercentages();
+    this._markOwnTimestamp?.(nowIso);
+    this.logAuditAction('ENROLL_STUDENT_BRANCH', `Added '${updatedStu.name}' to '${targetBranch.name}' (kept in '${updatedStu.branchName}')`, 'Branches & Coaches');
+    this.persist(true, `Enroll ${updatedStu.name} -> ${targetBranch.name}`, true);
+    this._pushCriticalD1Batch?.({
+      upserts: [
+        { collection: 'customers', id: String(updatedStu.id), data: updatedStu, updatedAt: nowIso },
+        ...updatedScheds.map(c => ({ collection: 'classSchedules', id: String(c.id), data: c, updatedAt: nowIso }))
+      ]
+    });
+    this.notify();
+    return updatedStu;
+  }
+
+  /**
+   * Remove a student from a secondary branch enrollment (without deleting the student or touching their home branch).
+   */
+  removeStudentFromSecondaryBranch(studentId, branchId) {
+    if (this.isViewer() || this.isStudent() || this.isCoach()) return false;
+    const stuIdx = (this.customers || []).findIndex(c => c && String(c.id) === String(studentId));
+    if (stuIdx < 0) return false;
+    const stu = this.customers[stuIdx];
+    const bIdStr = String(branchId || '');
+    if (!bIdStr || String(stu.branchId || '') === bIdStr) return false; // cannot remove home branch this way
+
+    const nowIso = new Date().toISOString();
+    const updatedStu = {
+      ...stu,
+      branchIds: getStudentBranchIds(stu).filter(id => id !== bIdStr),
+      branchEnrollments: (Array.isArray(stu.branchEnrollments) ? stu.branchEnrollments : []).filter(e => e && String(e.branchId) !== bIdStr),
+      updatedAt: nowIso
+    };
+    this.customers[stuIdx] = updatedStu;
+
+    const updatedScheds = [];
+    if (Array.isArray(this.classSchedules)) {
+      const sidStr = String(updatedStu.id);
+      this.classSchedules = this.classSchedules.map(cls => {
+        if (!cls || cls.isSpecialClass || cls.classType === 'special') return cls;
+        if (String(cls.branchId || '') !== bIdStr) return cls;
+        if (!Array.isArray(cls.studentIds) || !cls.studentIds.some(id => String(id) === sidStr)) return cls;
+        const nextCls = { ...cls, studentIds: cls.studentIds.filter(id => String(id) !== sidStr), updatedAt: nowIso };
+        updatedScheds.push(nextCls);
+        return nextCls;
+      });
+    }
+
+    this.recalculateAllStudentAttendancePercentages();
+    this._markOwnTimestamp?.(nowIso);
+    this.logAuditAction('REMOVE_STUDENT_BRANCH', `Removed '${updatedStu.name}' from secondary branch ${bIdStr}`, 'Branches & Coaches');
+    this.persist(true, `Remove branch enrollment ${updatedStu.name}`, true);
+    this._pushCriticalD1Batch?.({
+      upserts: [
+        { collection: 'customers', id: String(updatedStu.id), data: updatedStu, updatedAt: nowIso },
+        ...updatedScheds.map(c => ({ collection: 'classSchedules', id: String(c.id), data: c, updatedAt: nowIso }))
+      ]
+    });
+    this.notify();
+    return true;
+  }
+
+  /**
+   * Merge a duplicate student record into the real/primary student with field-by-field selection.
+   * Re-links branch enrollments, attendance sessions, class schedules, fee payments, orders & achievements.
+   */
+  mergeDuplicateStudents(primaryId, duplicateId, fieldSelections = {}, mergeOptions = {}) {
+    const curRole = String(this.currentUser?.role || '').toLowerCase().trim();
+    const isAdmin = Boolean(this.currentUser && !this.isViewer?.() && !this.isStudent?.() && !this.isCoach?.() && !this.isBranchAdmin?.() && (this.isSuperAdmin?.(this.currentUser.email) || ['admin', 'super_admin', 'master_owner', 'primary_owner', 'root'].includes(curRole)));
+    if (!isAdmin) return null;
+    if (!primaryId || !duplicateId || String(primaryId) === String(duplicateId)) return null;
+
+    const pIdx = (this.customers || []).findIndex(c => c && String(c.id) === String(primaryId));
+    const dIdx = (this.customers || []).findIndex(c => c && String(c.id) === String(duplicateId));
+    if (pIdx < 0 || dIdx < 0) return null;
+
+    this.recordSnapshot('Merge Duplicate Students');
+    const primary = this.customers[pIdx];
+    const dup = this.customers[dIdx];
+    const pIdStr = String(primary.id);
+    const dIdStr = String(dup.id);
+    const nowIso = new Date().toISOString();
+
+    const merged = { ...primary };
+    const copyableFields = [
+      'name', 'phone', 'parentPhone', 'whatsappPhone', 'parentName', 'email',
+      'school', 'address', 'age', 'ageCategory', 'gender', 'fideId', 'rating',
+      'rapidRating', 'blitzRating', 'monthlyFee', 'hoursPerDay', 'photoUrl', 'enrolledDate', 'batch'
+    ];
+    copyableFields.forEach(k => {
+      if (fieldSelections[k] === true && dup[k] !== undefined && dup[k] !== null && dup[k] !== '') {
+        merged[k] = dup[k];
+      }
+    });
+
+    // Merge branch enrollments (preserve each branch separately with its own fee & status)
+    if (mergeOptions.branches !== false) {
+      const enrMap = new Map();
+      const addEnr = (sObj) => {
+        if (sObj.branchId) {
+          const br = (this.branches || []).find(b => b && String(b.id) === String(sObj.branchId));
+          enrMap.set(String(sObj.branchId), {
+            branchId: String(sObj.branchId),
+            branchName: sObj.branchName || br?.name || 'Branch',
+            enrolledDate: sObj.enrolledDate || (sObj.createdAt || nowIso).slice(0, 10),
+            paymentMode: br?.paymentMode === 'daily' ? 'daily' : 'monthly',
+            monthlyFee: Number(sObj.monthlyFee) || Number(br?.defaultStudentFeeLkr) || 4500,
+            dailyFee: sObj.dailyFee !== undefined ? Number(sObj.dailyFee) : (Number(br?.defaultDayFeeLkr) || 0),
+            feeStatus: sObj.feeStatus || 'Due',
+            feePayments: Array.isArray(sObj.feePayments) ? sObj.feePayments : [],
+            status: sObj.status || 'Active',
+            addedAt: sObj.createdAt || nowIso
+          });
+        }
+        if (Array.isArray(sObj.branchEnrollments)) {
+          sObj.branchEnrollments.forEach(e => {
+            if (e?.branchId && !enrMap.has(String(e.branchId))) enrMap.set(String(e.branchId), e);
+          });
+        }
+      };
+      addEnr(primary);
+      addEnr(dup);
+      merged.branchEnrollments = Array.from(enrMap.values());
+      merged.branchIds = Array.from(new Set([...getStudentBranchIds(primary), ...getStudentBranchIds(dup)]));
+    }
+
+    // Merge fee payments & orders
+    const upserts = [];
+    if (mergeOptions.payments !== false) {
+      const fpSeen = new Set();
+      const combinedFp = [];
+      [...(Array.isArray(primary.feePayments) ? primary.feePayments : []), ...(Array.isArray(dup.feePayments) ? dup.feePayments : [])].forEach(fp => {
+        if (!fp) return;
+        const key = fp.id || `${fp.month}|${fp.amount}|${fp.date}`;
+        if (fpSeen.has(key)) return;
+        fpSeen.add(key);
+        combinedFp.push(fp);
+      });
+      merged.feePayments = combinedFp;
+      (this.orders || []).forEach(o => {
+        if (o && String(o.customerId || o.studentId || '') === dIdStr) {
+          o.customerId = pIdStr;
+          o.studentId = pIdStr;
+          o.customerName = merged.name;
+          o.updatedAt = nowIso;
+          upserts.push({ collection: 'orders', id: String(o.id), data: o, updatedAt: nowIso });
+        }
+      });
+      (this.payments || []).forEach(p => {
+        if (p && String(p.customerId || p.studentId || '') === dIdStr) {
+          p.customerId = pIdStr;
+          p.studentId = pIdStr;
+          p.updatedAt = nowIso;
+          upserts.push({ collection: 'payments', id: String(p.id), data: p, updatedAt: nowIso });
+        }
+      });
+    }
+
+    // Merge tournaments & achievements
+    if (mergeOptions.achievements !== false) {
+      const tpSeen = new Set();
+      merged.tournamentsPlayed = [...(Array.isArray(primary.tournamentsPlayed) ? primary.tournamentsPlayed : []), ...(Array.isArray(dup.tournamentsPlayed) ? dup.tournamentsPlayed : [])].filter(t => {
+        if (!t) return false;
+        const k = t.id || `${t.name || ''}|${t.date || ''}`;
+        if (tpSeen.has(k)) return false;
+        tpSeen.add(k);
+        return true;
+      });
+      merged.tournamentsPlayedCount = merged.tournamentsPlayed.length;
+      const achSeen = new Set();
+      merged.achievements = [...(Array.isArray(primary.achievements) ? primary.achievements : []), ...(Array.isArray(dup.achievements) ? dup.achievements : [])].filter(a => {
+        const k = typeof a === 'string' ? a : (a?.id || JSON.stringify(a));
+        if (achSeen.has(k)) return false;
+        achSeen.add(k);
+        return true;
+      });
+    }
+
+    // Re-link attendance sessions & class schedules from duplicate -> primary
+    if (mergeOptions.attendance !== false) {
+      (this.attendanceSessions || []).forEach(sess => {
+        if (!sess) return;
+        let changed = false;
+        if (sess.records && sess.records[dIdStr] !== undefined) {
+          if (!sess.records[pIdStr]) sess.records[pIdStr] = sess.records[dIdStr];
+          delete sess.records[dIdStr];
+          changed = true;
+        }
+        if (sess.studentHours && sess.studentHours[dIdStr] !== undefined) {
+          if (sess.studentHours[pIdStr] === undefined) sess.studentHours[pIdStr] = sess.studentHours[dIdStr];
+          delete sess.studentHours[dIdStr];
+          changed = true;
+        }
+        if (sess.dailyPaymentStatus && sess.dailyPaymentStatus[dIdStr] !== undefined) {
+          if (!sess.dailyPaymentStatus[pIdStr]) sess.dailyPaymentStatus[pIdStr] = sess.dailyPaymentStatus[dIdStr];
+          delete sess.dailyPaymentStatus[dIdStr];
+          changed = true;
+        }
+        if (Array.isArray(sess.eligibleStudentIds) && sess.eligibleStudentIds.some(id => String(id) === dIdStr)) {
+          sess.eligibleStudentIds = Array.from(new Set(sess.eligibleStudentIds.map(id => String(id) === dIdStr ? pIdStr : String(id))));
+          changed = true;
+        }
+        if (changed) {
+          sess.updatedAt = nowIso;
+          upserts.push({ collection: 'attendanceSessions', id: String(sess.id), data: sess, updatedAt: nowIso });
+        }
+      });
+      (this.classSchedules || []).forEach(cls => {
+        if (cls && Array.isArray(cls.studentIds) && cls.studentIds.some(id => String(id) === dIdStr)) {
+          cls.studentIds = Array.from(new Set(cls.studentIds.map(id => String(id) === dIdStr ? pIdStr : String(id))));
+          cls.updatedAt = nowIso;
+          upserts.push({ collection: 'classSchedules', id: String(cls.id), data: cls, updatedAt: nowIso });
+        }
+      });
+    }
+
+    merged.updatedAt = nowIso;
+    this.customers[pIdx] = merged;
+    this.customers = this.customers.filter(c => c && String(c.id) !== dIdStr);
+
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    if (!this.settings.deletedIds) this.settings.deletedIds = {};
+    this.settings.deletedIds[`cust:${tombKey(dIdStr)}`] = `D|${nowIso}`;
+    this._persistTombstonesSync();
+    this._markOwnTimestamp?.(nowIso);
+    this.recalculateAllStudentAttendancePercentages();
+
+    this.logAuditAction('MERGE_STUDENTS', `Merged duplicate '${dup.name}' (${dup.studentNo || dIdStr}) into '${merged.name}' (${merged.studentNo || pIdStr})`, 'Students & FIDE CRM');
+    this.persist(true, `Merge Students ${merged.name}`, true);
+    this._pushCriticalD1Batch?.({
+      upserts: [{ collection: 'customers', id: pIdStr, data: merged, updatedAt: nowIso }, ...upserts],
+      deletes: [{ collection: 'customers', id: dIdStr }],
+      settings: { settings: this.settings }
+    });
+    this.notify();
+    return merged;
   }
 
   ensureStudentMonthlyFeeHistory() {
