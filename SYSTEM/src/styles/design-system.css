@@ -207,12 +207,53 @@ textarea:focus-visible {
 
 .ds-breadcrumbs {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 6px;
   font-size: 12px;
-  line-height: 16px;
+  line-height: 18px;
   color: var(--ds-text-muted);
-  margin-bottom: 4px;
+  margin-bottom: 6px;
+}
+
+.ds-breadcrumb-sep {
+  display: inline-flex;
+  align-items: center;
+  opacity: 0.6;
+  flex-shrink: 0;
+}
+
+.ds-breadcrumb-link {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 2px 5px;
+  margin: -2px -5px;
+  border-radius: 6px;
+  font: inherit;
+  color: var(--ds-text-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.ds-breadcrumb-link:hover,
+.ds-breadcrumb-link:focus-visible {
+  color: var(--ds-accent, #2563eb);
+  background: rgba(37, 99, 235, 0.08);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  outline: none;
+}
+
+.ds-breadcrumb-current {
+  color: var(--ds-text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ds-breadcrumb-text {
+  white-space: nowrap;
 }
 
 /* Standardized Buttons */

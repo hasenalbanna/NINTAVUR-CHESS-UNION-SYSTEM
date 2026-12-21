@@ -956,43 +956,50 @@ export function renderGoldenTicketsStudioView(container, store, switchTab = null
     const filteredCoaches = getFilteredCoaches();
     const canSendToMembers = sourceMode === 'students' || sourceMode === 'coaches' || sourceMode === 'all_members';
 
-    const headerActions = `
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-        <button type="button" id="gt-back-library" class="ui-btn ui-btn--secondary">
-          ${Icon('arrow-left', { size: 15 })}<span>All Gifts &amp; Tickets</span>
-        </button>
-        <button type="button" id="gt-save-template-btn" class="ui-btn ui-btn--secondary" title="${isActiveTemplateBuiltIn ? 'Save customized version as a new template card' : 'Update this template card'}">
-          ${Icon('layers', { size: 15 })}<span>${isActiveTemplateBuiltIn ? 'Save as Card' : 'Update Card'}</span>
-        </button>
-        <label class="ui-btn ui-btn--secondary" style="cursor:pointer;">
-          ${Icon('upload', { size: 15 })}<span>Upload image</span>
-          <input type="file" id="gt-tpl-upload" accept="image/*" style="display:none;" />
-        </label>
-        ${templateUrl !== DEFAULT_GOLDEN_TICKET_TEMPLATE ? `
-          <button type="button" id="gt-tpl-reset" class="ui-btn ui-btn--secondary">Reset Default</button>
-        ` : ''}
-        <button type="button" id="gt-download-one" class="ui-btn ui-btn--secondary" ${queue.length === 0 ? 'disabled' : ''}>
-          ${Icon('download', { size: 15 })}<span>Preview PNG</span>
-        </button>
-        <button type="button" id="gt-download-all" class="ui-btn ui-btn--secondary" ${queue.length === 0 ? 'disabled' : ''}>
-          ${Icon('download', { size: 15 })}<span>Download all (${queue.length})</span>
-        </button>
-        ${canSendToMembers ? `
-          <button type="button" id="gt-send-tickets" class="ui-btn ui-btn--primary" ${queue.length === 0 ? 'disabled' : ''}>
-            ${Icon('send', { size: 15 })}<span>${sourceMode === 'all_members' ? `Send Broadcast (${broadcastAudience})` : `Send to ${queue.length} Selected`}</span>
+    const primaryAction = canSendToMembers ? `
+      <button type="button" id="gt-send-tickets" class="ui-btn ui-btn--primary" ${queue.length === 0 ? 'disabled' : ''}>
+        ${Icon('send', { size: 15 })}<span>${sourceMode === 'all_members' ? `Send Broadcast (${broadcastAudience})` : `Send to ${queue.length} Selected`}</span>
+      </button>
+    ` : '';
+
+    const editorToolbar = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;border-radius:16px;background:var(--ds-surface);border:1px solid var(--ds-border);">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <button type="button" id="gt-back-library" class="ui-btn ui-btn--secondary">
+            ${Icon('arrow-left', { size: 15 })}<span>All Gifts &amp; Tickets</span>
           </button>
-        ` : ''}
+          <button type="button" id="gt-save-template-btn" class="ui-btn ui-btn--secondary" title="${isActiveTemplateBuiltIn ? 'Save customized version as a new template card' : 'Update this template card'}">
+            ${Icon('layers', { size: 15 })}<span>${isActiveTemplateBuiltIn ? 'Save as Card' : 'Update Card'}</span>
+          </button>
+          <span class="ds-badge ${catMeta.badge}" style="font-size:11px;">${Icon(catMeta.icon, { size: 12 })}<span>${escapeHtml(catMeta.label)}</span></span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <label class="ui-btn ui-btn--secondary" style="cursor:pointer;">
+            ${Icon('upload', { size: 15 })}<span>Upload image</span>
+            <input type="file" id="gt-tpl-upload" accept="image/*" style="display:none;" />
+          </label>
+          ${templateUrl !== DEFAULT_GOLDEN_TICKET_TEMPLATE ? `
+            <button type="button" id="gt-tpl-reset" class="ui-btn ui-btn--secondary">Reset Default</button>
+          ` : ''}
+          <button type="button" id="gt-download-one" class="ui-btn ui-btn--secondary" ${queue.length === 0 ? 'disabled' : ''}>
+            ${Icon('download', { size: 15 })}<span>Preview PNG</span>
+          </button>
+          <button type="button" id="gt-download-all" class="ui-btn ui-btn--secondary" ${queue.length === 0 ? 'disabled' : ''}>
+            ${Icon('download', { size: 15 })}<span>Download all (${queue.length})</span>
+          </button>
+        </div>
       </div>
     `;
 
     container.innerHTML = `
-      <div style="padding:14px 18px 80px;max-width:1360px;margin:0 auto;display:flex;flex-direction:column;gap:16px;font-family:var(--font-sans);">
+      <div style="padding:14px 18px 80px;max-width:1360px;margin:0 auto;display:flex;flex-direction:column;gap:14px;font-family:var(--font-sans);">
         ${renderPageHeader({
           title: activeTemplateName || 'Gift Studio',
           description: `${catMeta.label} template · Auto-fill selected student or coach names, drag holders to fit your artwork, publish in NCU Shopping, and deliver a downloadable popup.`,
-          breadcrumbs: ['Events & Public', 'Gifts & Tickets Library', catMeta.label],
-          actionsHtml: headerActions
+          breadcrumbs: ['Events & Public', { label: 'Gifts & Tickets Library', dataAction: 'gt-library' }, catMeta.label],
+          actionsHtml: primaryAction
         })}
+        ${editorToolbar}
 
         <div style="display:grid;grid-template-columns:minmax(0,1.42fr) 400px;gap:16px;align-items:start;" class="gt-studio-grid">
           <!-- LEFT COLUMN: Interactive Stage + Sent History -->
@@ -1244,11 +1251,13 @@ export function renderGoldenTicketsStudioView(container, store, switchTab = null
       else stageImg.onload = updateOverlayFontSizes;
     }
 
-    // Back to Library & Save/Update Template Card
-    container.querySelector('#gt-back-library')?.addEventListener('click', () => {
+    // Back to Library (button + breadcrumb) & Save/Update Template Card
+    const goBackToLibrary = () => {
       viewMode = 'library';
       render();
-    });
+    };
+    container.querySelector('#gt-back-library')?.addEventListener('click', goBackToLibrary);
+    container.querySelector('[data-bc-action="gt-library"]')?.addEventListener('click', goBackToLibrary);
     container.querySelector('#gt-save-template-btn')?.addEventListener('click', () => {
       let saveName = activeTemplateName;
       let saveId = isActiveTemplateBuiltIn ? undefined : activeTemplateId;

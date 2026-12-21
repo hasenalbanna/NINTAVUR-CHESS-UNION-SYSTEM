@@ -117,9 +117,76 @@ export function renderBadge({ text, variant = 'neutral', icon = null }) {
   return `<span class="ds-badge ${variant}">${iconHtml}<span>${text}</span></span>`;
 }
 
+const BREADCRUMB_TAB_MAP = {
+  'main': 'dashboard',
+  'super admin': 'dashboard',
+  'dashboard': 'dashboard',
+  'dashboard & 3d': 'dashboard',
+  'people': 'customers',
+  'coach portal': 'coach_portal',
+  'student portal': 'student_portal',
+  'events & public': 'tournaments',
+  'finance & payroll': 'salary_calculator',
+  'gifts & tickets library': 'tickets_studio',
+  'golden tickets studio': 'tickets_studio',
+  'golden tickets': 'tickets_studio',
+  'branches, coaches & tables': 'branches_coaches',
+  'branches & coaches': 'branches_coaches',
+  'coaches & requests': 'coaches_hub',
+  'coaches': 'coaches_hub',
+  'students': 'customers',
+  'students & attendance': 'customers',
+  'expenses': 'expenses',
+  'ncu funds': 'ncu_funds',
+  'set notification': 'notifications',
+  'salary calculator': 'salary_calculator',
+  'tournaments & pairings': 'tournaments',
+  'tournaments': 'tournaments',
+  'ncu tournaments': 'tournament_hosting',
+  'my coach & quick mark': 'my_coach_view',
+  'my coach & mark': 'my_coach_view',
+  'billing & sales': 'shop_pos',
+  'stock & gear': 'inventory',
+  'inventory': 'inventory',
+  'settings': 'settings'
+};
+
+if (typeof document !== 'undefined' && !window.__ncuBreadcrumbListenerAttached) {
+  window.__ncuBreadcrumbListenerAttached = true;
+  document.addEventListener('click', (e) => {
+    const btn = e.target?.closest?.('[data-bc-tab]');
+    if (!btn) return;
+    const tabId = btn.getAttribute('data-bc-tab');
+    if (tabId && typeof window.switchTab === 'function') {
+      e.preventDefault();
+      window.switchTab(tabId);
+    }
+  });
+}
+
 export function renderPageHeader({ title, description = '', breadcrumbs = [], actionsHtml = '' }) {
   const bcHtml = breadcrumbs.length
-    ? `<div class="ds-breadcrumbs">${breadcrumbs.map((b, i) => `<span>${b}</span>${i < breadcrumbs.length - 1 ? Icon('chevron-right', { size: 12 }) : ''}`).join('')}</div>`
+    ? `<nav class="ds-breadcrumbs" aria-label="Breadcrumb">${breadcrumbs.map((b, i) => {
+        const isLast = i === breadcrumbs.length - 1;
+        const isObj = b && typeof b === 'object';
+        const label = String(isObj ? (b.label || '') : (b || '')).trim();
+        const mappedTab = isObj
+          ? (b.tab !== undefined ? b.tab : (BREADCRUMB_TAB_MAP[label.toLowerCase()] || ''))
+          : (BREADCRUMB_TAB_MAP[label.toLowerCase()] || '');
+        const customAttr = isObj && b.dataAction ? ` data-bc-action="${b.dataAction}"` : '';
+        const sep = !isLast ? `<span class="ds-breadcrumb-sep" aria-hidden="true">${Icon('chevron-right', { size: 12 })}</span>` : '';
+
+        if (isLast) {
+          return `<span class="ds-breadcrumb-current" aria-current="page">${label}</span>`;
+        }
+        if (isObj && b.dataAction) {
+          return `<button type="button" class="ds-breadcrumb-link"${customAttr} title="Go to ${label}">${label}</button>${sep}`;
+        }
+        if (mappedTab) {
+          return `<button type="button" class="ds-breadcrumb-link" data-bc-tab="${mappedTab}" title="Go to ${label}">${label}</button>${sep}`;
+        }
+        return `<span class="ds-breadcrumb-text">${label}</span>${sep}`;
+      }).join('')}</nav>`
     : '';
   let titleHtml = String(title || '');
   if (!titleHtml.includes('<')) {
@@ -129,13 +196,13 @@ export function renderPageHeader({ title, description = '', breadcrumbs = [], ac
     }
   }
   return `
-    <div class="ds-page-header" style="margin-bottom:var(--space-4);display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;">
-      <div style="min-width:0;flex:1;">
+    <div class="ds-page-header" style="margin-bottom:var(--space-4);display:flex;align-items:flex-start;justify-content:space-between;gap:14px 16px;flex-wrap:wrap;">
+      <div style="min-width:min(100%, 260px);flex:1 1 280px;">
         ${bcHtml}
-        <h1 class="ui-page-title">${titleHtml}</h1>
-        ${description ? `<p class="ds-page-desc" style="margin:6px 0 0;font-size:14px;color:var(--text-secondary);max-width:720px;">${description}</p>` : ''}
+        <h1 class="ui-page-title" style="word-break:break-word;overflow-wrap:anywhere;">${titleHtml}</h1>
+        ${description ? `<p class="ds-page-desc" style="margin:6px 0 0;font-size:14px;color:var(--text-secondary);max-width:760px;">${description}</p>` : ''}
       </div>
-      ${actionsHtml ? `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex-shrink:0;">${actionsHtml}</div>` : ''}
+      ${actionsHtml ? `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:0 1 auto;max-width:100%;">${actionsHtml}</div>` : ''}
     </div>
   `;
 }
