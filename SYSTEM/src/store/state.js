@@ -7390,37 +7390,64 @@ class Store {
   getActiveGoldenTicketsForUser() {
     const all = Array.isArray(this.goldenTickets) ? this.goldenTickets : [];
     const activeOnly = all.filter(t => t && t.active !== false);
-    const isStu = Boolean(this.isStudent?.() || this.viewAsPreview?.mode === 'student');
-    const isCoa = Boolean(this.isCoach?.() || this.isBranchAdmin?.() || this.viewAsPreview?.mode === 'coach');
-    if (!isStu && !isCoa) {
-      return [...activeOnly].sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+    const sortNewest = (list) => [...list].sort((a, b) =>
+      String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || ''))
+    );
+
+    // Determine effective viewer identity strictly (preview mode overrides real role)
+    const previewMode = String(this.viewAsPreview?.mode || '').toLowerCase();
+    const isStu = previewMode === 'student'
+      ? true
+      : (previewMode ? false : Boolean(this.isStudent?.()));
+    const isCoa = previewMode === 'coach'
+      ? true
+      : (previewMode ? false : (!isStu && Boolean(this.isCoach?.() || this.isBranchAdmin?.())));
+    const isSuperAdmin = !previewMode && !isStu && !isCoa && Boolean(this.isAdmin?.());
+
+    // Only Super Admin (not previewing as a member) sees all active tickets for oversight
+    if (isSuperAdmin) {
+      return sortNewest(activeOnly);
     }
+
+    // Unauthenticated guests / non-members ONLY see explicit public 'All' broadcasts — NEVER private tickets
+    if (!isStu && !isCoa) {
+      return sortNewest(activeOnly.filter(t =>
+        t.recipientType === 'all' && (!t.audience || t.audience === 'All')
+      ));
+    }
+
     const actor = isStu ? this.getMyStudentProfile?.() : this.getMyCoachProfile?.();
     const actorId = String(actor?.id || '').trim();
     const actorEmail = String(actor?.email || this.currentUser?.email || '').toLowerCase().trim();
     const actorName = String(actor?.name || '').toLowerCase().trim();
 
-    return activeOnly
-      .filter(t => {
-        if (t.recipientType === 'all') {
-          const aud = t.audience || 'All';
-          if (isStu && (aud === 'All' || aud === 'Students')) return true;
-          if (isCoa && (aud === 'All' || aud === 'Coaches')) return true;
-          return false;
-        }
-        if (isStu && t.recipientType === 'student') {
-          if (actorId && String(t.recipientId || '') === actorId) return true;
-          if (actorEmail && String(t.recipientEmail || '').toLowerCase().trim() === actorEmail) return true;
-          if (actorName && String(t.recipientName || '').toLowerCase().trim() === actorName) return true;
-        }
-        if (isCoa && t.recipientType === 'coach') {
-          if (actorId && String(t.recipientId || '') === actorId) return true;
-          if (actorEmail && String(t.recipientEmail || '').toLowerCase().trim() === actorEmail) return true;
-          if (actorName && String(t.recipientName || '').toLowerCase().trim() === actorName) return true;
-        }
+    return sortNewest(activeOnly.filter(t => {
+      if (t.recipientType === 'all') {
+        const aud = t.audience || 'All';
+        if (isStu && (aud === 'All' || aud === 'Students')) return true;
+        if (isCoa && (aud === 'All' || aud === 'Coaches')) return true;
         return false;
-      })
-      .sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+      }
+      const targetType = isStu ? 'student' : 'coach';
+      if (t.recipientType !== targetType) return false;
+
+      const tRecId = String(t.recipientId || '').trim();
+      const tRecEmail = String(t.recipientEmail || '').toLowerCase().trim();
+      const tRecName = String(t.recipientName || '').toLowerCase().trim();
+
+      // Strict ID matching: when recipientId is recorded, ONLY that exact person can receive it
+      if (tRecId) {
+        return Boolean(actorId && tRecId === actorId);
+      }
+      // Legacy fallback only when no recipientId was stored
+      if (tRecEmail) {
+        return Boolean(actorEmail && tRecEmail === actorEmail);
+      }
+      if (tRecName) {
+        return Boolean(actorName && tRecName === actorName);
+      }
+      return false;
+    }));
   }
 
   // --- ATTENDANCE ENGINE (Branch Table & Date-Wise Participation + Student Attendance %) ---

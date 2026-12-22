@@ -176,8 +176,13 @@ export async function downloadGoldenTicketPng(ticket, recipientNameOverride = ''
 
 export function resolveCurrentActorInfo(store) {
   const preview = store?.viewAsPreview || null;
-  const isStu = Boolean(store?.isStudent?.() || preview?.mode === 'student');
-  const isCoa = Boolean(store?.isCoach?.() || store?.isBranchAdmin?.() || preview?.mode === 'coach');
+  const previewMode = String(preview?.mode || '').toLowerCase();
+  const isStu = previewMode === 'student'
+    ? true
+    : (previewMode ? false : Boolean(store?.isStudent?.()));
+  const isCoa = previewMode === 'coach'
+    ? true
+    : (previewMode ? false : (!isStu && Boolean(store?.isCoach?.() || store?.isBranchAdmin?.())));
   const actor = isStu ? store?.getMyStudentProfile?.() : (isCoa ? store?.getMyCoachProfile?.() : null);
   return {
     isStu,
@@ -376,7 +381,7 @@ export function openGoldenTicketPopup(ticketOrList, {
                 ${Icon('ticket', { size: 15 })}
               </span>
               <div>
-                <div style="font-size:11px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:#b45309;">NCU Official Golden Ticket</div>
+                <div style="font-size:11px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:#b45309;">${escapeHtml(cur.category ? `NCU Official ${cur.category}` : 'NCU Official Golden Ticket')}</div>
                 <div style="font-size:13.5px;font-weight:700;line-height:1.2;">${escapeHtml(dispName)}</div>
               </div>
             </div>

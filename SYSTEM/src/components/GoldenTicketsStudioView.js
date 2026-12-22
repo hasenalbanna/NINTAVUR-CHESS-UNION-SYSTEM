@@ -169,8 +169,8 @@ export function renderGoldenTicketsStudioView(container, store, switchTab = null
   let sourceMode = 'students'; // 'students' | 'coaches' | 'all_members' | 'custom'
   let branchFilter = 'ALL';
   let recipientSearch = '';
-  let selectedStudentIds = new Set(getAllStudents().slice(0, 3).map(s => String(s.id)));
-  let didAutoSeedStudents = selectedStudentIds.size > 0;
+  // STRICT SAFETY: Never pre-select random students or carry recipients across templates!
+  let selectedStudentIds = new Set();
   let selectedCoachIds = new Set();
   let customNamesText = '';
   let previewIndex = 0;
@@ -218,6 +218,14 @@ export function renderGoldenTicketsStudioView(container, store, switchTab = null
     Object.assign(holders.offerHolder, norm.offerHolder);
     activeHolderKey = 'nameHolder';
     issuedScope = 'TEMPLATE';
+    // Reset recipient selection every time a template is opened so wrong people are never accidentally included
+    selectedStudentIds = new Set();
+    selectedCoachIds = new Set();
+    customNamesText = '';
+    recipientSearch = '';
+    previewIndex = 0;
+    const isCoachTpl = /coach/i.test(`${tpl.name || ''} ${tpl.title || ''}`);
+    sourceMode = isCoachTpl ? 'coaches' : 'students';
   };
 
   const openEditorForTemplate = (tpl) => {
@@ -941,10 +949,6 @@ export function renderGoldenTicketsStudioView(container, store, switchTab = null
     const branches = getBranches();
     const allStudents = getAllStudents();
     const allProducts = getAllProducts();
-    if (!didAutoSeedStudents && allStudents.length > 0 && selectedStudentIds.size === 0) {
-      allStudents.slice(0, 3).forEach(s => selectedStudentIds.add(String(s.id)));
-      didAutoSeedStudents = true;
-    }
     const queue = getRecipientQueue();
     if (previewIndex >= queue.length) previewIndex = Math.max(0, queue.length - 1);
     const currentRec = queue[previewIndex] || { name: 'STUDENT FULL NAME', code: `NCU-GT-${new Date().getFullYear()}-001`, type: 'student' };
@@ -1501,7 +1505,22 @@ export function renderGoldenTicketsStudioView(container, store, switchTab = null
       const targetLabel = sourceMode === 'all_members'
         ? `broadcast (${broadcastAudience})`
         : `${queue.length} selected ${sourceMode === 'coaches' ? 'coach(es)' : 'student(s)'}`;
-      if (!confirm(`Send "${offerTitle || ticketTitle}" (${giftCategory}) to ${targetLabel}? They will see it as a downloadable popup and inside NCU Shopping.`)) return;
+      const previewNames = sourceMode === 'all_members'
+        ? `All ${broadcastAudience}`
+        : (() => {
+            const shown = queue.slice(0, 8).map(r => `• ${r.name}`).join('\n');
+            const more = queue.length > 8 ? `\n...and ${queue.length - 8} more` : '';
+            return `${shown}${more}`;
+          })();
+      if (!confirm(
+        `CONFIRM SEND GIFT / TICKET\n\n` +
+        `Card: ${activeTemplateName}\n` +
+        `Category: ${giftCategory}\n` +
+        `Offer: ${offerTitle || ticketTitle}\n` +
+        `To: ${targetLabel}\n\n` +
+        `Recipients:\n${previewNames}\n\n` +
+        `ONLY these exact selected recipients will receive this gift. Send now?`
+      )) return;
 
       const safeTplUrl = templateUrl && templateUrl.length < 350000 ? templateUrl : DEFAULT_GOLDEN_TICKET_TEMPLATE;
       if (templateUrl && templateUrl.length >= 350000) {

@@ -230,18 +230,26 @@ export function renderNcuShoppingView(container, store) {
 
   const req = resolveRequesterMeta(store);
   const preview = store?.viewAsPreview || null;
-  const isMemberView = Boolean(store?.isStudent?.() || store?.isCoach?.() || store?.isBranchAdmin?.() || preview?.mode === 'student' || preview?.mode === 'coach');
+  const previewMode = String(preview?.mode || '').toLowerCase();
+  const isMemberView = Boolean(previewMode === 'student' || previewMode === 'coach' || store?.isStudent?.() || store?.isCoach?.() || store?.isBranchAdmin?.());
+  const isSuperAdminView = !isMemberView && Boolean(store?.isAdmin?.());
+  // STRICT TARGETING: Never leak another person's or coach-only gift to students or guests!
+  // getActiveGoldenTicketsForUser() strictly returns:
+  //   - For Student/Coach/Preview: ONLY tickets explicitly sent to that exact user (or matching broadcast)
+  //   - For Guest/Unauthenticated: ONLY explicit public 'All' broadcast offers
+  //   - For Super Admin (non-preview): all active tickets for oversight
   const myTickets = (typeof store?.getActiveGoldenTicketsForUser === 'function' ? store.getActiveGoldenTicketsForUser() : [])
     .filter(t => t && t.active !== false && t.showInShop !== false);
-  const allShopTickets = (Array.isArray(store?.goldenTickets) ? store.goldenTickets : [])
-    .filter(t => t && t.active !== false && t.showInShop !== false)
-    .sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
-  const featuredTicket = isMemberView ? (myTickets[0] || allShopTickets[0] || null) : (allShopTickets[0] || null);
+  const featuredTicket = myTickets[0] || null;
   const featuredDispName = featuredTicket
-    ? (isMemberView ? resolveDisplayRecipientName(featuredTicket, store) : (featuredTicket.recipientName || 'NCU GOLDEN MEMBER'))
+    ? (isMemberView
+        ? resolveDisplayRecipientName(featuredTicket, store)
+        : (isSuperAdminView
+            ? (featuredTicket.recipientName || 'Admin Preview')
+            : 'NCU GOLDEN MEMBER'))
     : '';
   const linkedProductIds = new Set(
-    (isMemberView ? (myTickets.length ? myTickets : allShopTickets) : allShopTickets)
+    myTickets
       .map(t => String(t?.linkedProductId || '').trim())
       .filter(Boolean)
   );
@@ -483,9 +491,11 @@ export function renderNcuShoppingView(container, store) {
                 </span>
                 <div style="min-width:0;">
                   <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                    <span style="font-size:15px;font-weight:800;color:var(--ds-text);">Golden Ticket Special Offer</span>
+                    <span style="font-size:15px;font-weight:800;color:var(--ds-text);">${escapeHtml(featuredTicket.category ? `${featuredTicket.category} Offer` : 'Golden Ticket Special Offer')}</span>
                     ${featuredTicket.offerDiscount ? `<span class="ds-badge warning" style="font-size:10.5px;">${escapeHtml(featuredTicket.offerDiscount)}</span>` : ''}
                     ${featuredTicket.ticketCode ? `<span class="ds-badge neutral ds-num" style="font-size:10.5px;">${escapeHtml(featuredTicket.ticketCode)}</span>` : ''}
+                    ${myTickets.length > 1 ? `<span class="ds-badge primary ds-num" style="font-size:10.5px;">${myTickets.length} Gifts</span>` : ''}
+                    ${isSuperAdminView ? `<span class="ds-badge neutral" style="font-size:10px;">Admin Preview</span>` : ''}
                   </div>
                   <div class="ds-caption" style="margin-top:2px;">${escapeHtml(featuredTicket.offerTitle || featuredTicket.title)}</div>
                 </div>
@@ -666,7 +676,7 @@ export function renderNcuShoppingView(container, store) {
     if (featuredTicket) {
       openGoldenTicketPopup(myTickets.length ? myTickets : [featuredTicket], {
         store,
-        recipientNameOverride: featuredDispName,
+        recipientNameOverride: myTickets.length === 1 ? featuredDispName : '',
         markSeen: false
       });
     }

@@ -1061,7 +1061,10 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
         ev.stopPropagation();
         alertsDropdown.style.display = 'none';
         alertsBtn.setAttribute('aria-expanded', 'false');
-        const t = (Array.isArray(store?.goldenTickets) ? store.goldenTickets : []).find(x => String(x?.id) === String(btn.dataset.gtId));
+        const allowedTickets = typeof store?.getActiveGoldenTicketsForUser === 'function'
+          ? store.getActiveGoldenTicketsForUser()
+          : [];
+        const t = allowedTickets.find(x => String(x?.id) === String(btn.dataset.gtId));
         if (t) {
           openGoldenTicketPopup(t, { store, markSeen: true });
         }
