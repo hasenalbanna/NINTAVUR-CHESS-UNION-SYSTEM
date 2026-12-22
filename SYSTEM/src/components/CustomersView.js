@@ -2591,7 +2591,10 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
     renderCustomersView(container, store, switchTab);
   });
 
+  let isSavingStudentProfile = false;
   container.querySelector('#sf-save-btn')?.addEventListener('click', async () => {
+    if (isSavingStudentProfile) return;
+    const sfSaveBtn = container.querySelector('#sf-save-btn');
     const name = container.querySelector('#sf-name')?.value?.trim();
     const rawPhone = container.querySelector('#sf-phone')?.value?.trim() || '';
     const email = (container.querySelector('#sf-email')?.value?.trim() || '').toLowerCase();
@@ -2612,73 +2615,84 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
       if (errEl) { errEl.style.display = 'block'; errEl.textContent = 'Enter a Student Login Email to assign a portal password.'; }
       return;
     }
-    const cleanPhone = rawPhone.replace(/[^\d+]/g, '');
-    const previousEmail = editingStudent?.email || linkedPortalUser?.email || '';
-    const saved = store.saveStudent({
-      id: editingStudentId || undefined,
-      studentNo: container.querySelector('#sf-no')?.value?.trim(),
-      name,
-      fideId: container.querySelector('#sf-fide')?.value?.trim(),
-      rating: Number(container.querySelector('#sf-rating')?.value) || 1200,
-      branchId: container.querySelector('#sf-branch')?.value,
-      coachId: container.querySelector('#sf-coach')?.value,
-      batch: container.querySelector('#sf-batch')?.value,
-      ageCategory: container.querySelector('#sf-agecat')?.value,
-      parentName: container.querySelector('#sf-parent')?.value?.trim(),
-      parentPhone: cleanPhone,
-      phone: cleanPhone,
-      whatsappPhone: (container.querySelector('#sf-wa')?.value?.trim() || cleanPhone).replace(/[^\d+]/g, ''),
-      email,
-      portalEnabled: portalEnabled && Boolean(email),
-      portalAllowGoogle,
-      monthlyFee: Number(container.querySelector('#sf-fee')?.value) || 4500,
-      hoursPerDay: Math.max(0.5, Number(container.querySelector('#sf-hours-per-day')?.value) || 2),
-      enrolledDate: container.querySelector('#sf-enrolled-date')?.value || undefined,
-      addedFeeMonths: (() => {
+    isSavingStudentProfile = true;
+    const origSfLabel = sfSaveBtn ? sfSaveBtn.textContent : '';
+    if (sfSaveBtn) { sfSaveBtn.disabled = true; sfSaveBtn.textContent = 'Saving...'; }
+    try {
+      const cleanPhone = rawPhone.replace(/[^\d+]/g, '');
+      const previousEmail = editingStudent?.email || linkedPortalUser?.email || '';
+      const saved = store.saveStudent({
+        id: editingStudentId || undefined,
+        studentNo: container.querySelector('#sf-no')?.value?.trim(),
+        name,
+        fideId: container.querySelector('#sf-fide')?.value?.trim(),
+        rating: Number(container.querySelector('#sf-rating')?.value) || 1200,
+        branchId: container.querySelector('#sf-branch')?.value,
+        coachId: container.querySelector('#sf-coach')?.value,
+        batch: container.querySelector('#sf-batch')?.value,
+        ageCategory: container.querySelector('#sf-agecat')?.value,
+        parentName: container.querySelector('#sf-parent')?.value?.trim(),
+        parentPhone: cleanPhone,
+        phone: cleanPhone,
+        whatsappPhone: (container.querySelector('#sf-wa')?.value?.trim() || cleanPhone).replace(/[^\d+]/g, ''),
+        email,
+        portalEnabled: portalEnabled && Boolean(email),
+        portalAllowGoogle,
+        monthlyFee: Number(container.querySelector('#sf-fee')?.value) || 4500,
+        hoursPerDay: Math.max(0.5, Number(container.querySelector('#sf-hours-per-day')?.value) || 2),
+        enrolledDate: container.querySelector('#sf-enrolled-date')?.value || undefined,
+        addedFeeMonths: (() => {
+          try {
+            const parsed = JSON.parse(container.querySelector('#sf-prev-months-val')?.value || '[]');
+            return Array.isArray(parsed) ? parsed : [];
+          } catch (_) { return []; }
+        })(),
+        photoUrl: container.querySelector('#sf-photo-data')?.value ?? (editingStudent?.photoUrl || ''),
+        school: container.querySelector('#sf-school')?.value?.trim(),
+        address: container.querySelector('#sf-address')?.value?.trim()
+      });
+      editingStudentId = saved.id;
+      activeStudentId = saved.id;
+
+      if (email || linkedPortalUser) {
         try {
-          const parsed = JSON.parse(container.querySelector('#sf-prev-months-val')?.value || '[]');
-          return Array.isArray(parsed) ? parsed : [];
-        } catch (_) { return []; }
-      })(),
-      photoUrl: container.querySelector('#sf-photo-data')?.value ?? (editingStudent?.photoUrl || ''),
-      school: container.querySelector('#sf-school')?.value?.trim(),
-      address: container.querySelector('#sf-address')?.value?.trim()
-    });
-    editingStudentId = saved.id;
-    activeStudentId = saved.id;
-
-    if (email || linkedPortalUser) {
-      try {
-        const res = await store.syncStudentPortalAccount(saved, {
-          previousEmail,
-          portalEnabled: portalEnabled && Boolean(email),
-          password: portalPassword,
-          allowGoogle: portalAllowGoogle
-        });
-        if (res?.status === 'created') {
-          showToast(`Student "${saved.name}" saved & portal login created for ${saved.email}.`, 'success');
-        } else if (res?.status === 'updated') {
-          showToast(`Student "${saved.name}" & portal access updated (${saved.email}).`, 'success');
-        } else if (res?.status === 'disabled') {
-          showToast(`Student "${saved.name}" saved (portal access disabled).`, 'info');
-        } else {
-          showToast(`Student "${saved.name}" (${saved.studentNo}) saved.`, 'success');
+          const res = await store.syncStudentPortalAccount(saved, {
+            previousEmail,
+            portalEnabled: portalEnabled && Boolean(email),
+            password: portalPassword,
+            allowGoogle: portalAllowGoogle
+          });
+          if (res?.status === 'created') {
+            showToast(`Student "${saved.name}" saved & portal login created for ${saved.email}.`, 'success');
+          } else if (res?.status === 'updated') {
+            showToast(`Student "${saved.name}" & portal access updated (${saved.email}).`, 'success');
+          } else if (res?.status === 'disabled') {
+            showToast(`Student "${saved.name}" saved (portal access disabled).`, 'info');
+          } else {
+            showToast(`Student "${saved.name}" (${saved.studentNo}) saved.`, 'success');
+          }
+        } catch (portalErr) {
+          if (errEl) {
+            errEl.style.display = 'block';
+            errEl.textContent = `Student profile saved, but portal login setup needs attention: ${portalErr.message}`;
+          }
+          showToast(portalErr.message || 'Portal login setup failed.', 'warning');
+          return;
         }
-      } catch (portalErr) {
-        if (errEl) {
-          errEl.style.display = 'block';
-          errEl.textContent = `Student profile saved, but portal login setup needs attention: ${portalErr.message}`;
-        }
-        showToast(portalErr.message || 'Portal login setup failed.', 'warning');
-        return;
+      } else {
+        showToast(`Student "${saved.name}" (${saved.studentNo}) saved.`, 'success');
       }
-    } else {
-      showToast(`Student "${saved.name}" (${saved.studentNo}) saved.`, 'success');
-    }
 
-    showStudentDrawer = false;
-    editingStudentId = null;
-    renderCustomersView(container, store, switchTab);
+      showStudentDrawer = false;
+      editingStudentId = null;
+      renderCustomersView(container, store, switchTab);
+    } finally {
+      isSavingStudentProfile = false;
+      if (sfSaveBtn && sfSaveBtn.isConnected) {
+        sfSaveBtn.disabled = false;
+        sfSaveBtn.textContent = origSfLabel;
+      }
+    }
   });
 
   container.querySelector('#sf-sync-fide-btn')?.addEventListener('click', async () => {

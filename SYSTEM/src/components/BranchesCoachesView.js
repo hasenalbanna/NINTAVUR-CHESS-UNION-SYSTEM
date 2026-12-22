@@ -2923,9 +2923,14 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       } catch (_) {}
     });
 
+    let pendingCreatedStudentId = '';
+    let isBrStuSubmitting = false;
     modal.querySelector('#br-stu-form')?.addEventListener('submit', async (ev) => {
       ev.preventDefault();
+      if (isBrStuSubmitting) return;
       const errEl = modal.querySelector('#br-stu-err');
+      const submitBtn = modal.querySelector('#br-stu-form button[type="submit"]');
+      const origBtnText = submitBtn ? submitBtn.textContent : '';
       if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
       const name = modal.querySelector('#br-stu-name')?.value?.trim() || '';
       const rawPhone = modal.querySelector('#br-stu-phone')?.value?.trim() || '';
@@ -2948,60 +2953,74 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         return;
       }
 
-      const saved = store.saveStudent({
-        name,
-        phone: cleanPhone,
-        parentPhone: cleanPhone,
-        whatsappPhone: cleanPhone,
-        attendancePct: 0,
-        hoursPerDay,
-        enrolledDate,
-        addedFeeMonths,
-        batch,
-        monthlyFee,
-        branchId: br.id,
-        branchName: br.name,
-        email,
-        portalEnabled: Boolean(email),
-        portalAllowGoogle: allowGoogle
-      });
+      isBrStuSubmitting = true;
+      if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Saving...'; }
 
-      if (email) {
-        try {
-          await store.syncStudentPortalAccount(saved, {
-            portalEnabled: true,
-            password,
-            allowGoogle
-          });
-        } catch (portalErr) {
-          if (errEl) {
-            errEl.style.display = 'block';
-            errEl.textContent = `Student saved to ${br.name}, but portal login error: ${portalErr.message}`;
+      try {
+        const saved = store.saveStudent({
+          id: pendingCreatedStudentId || undefined,
+          name,
+          phone: cleanPhone,
+          parentPhone: cleanPhone,
+          whatsappPhone: cleanPhone,
+          attendancePct: 0,
+          hoursPerDay,
+          enrolledDate,
+          addedFeeMonths,
+          batch,
+          monthlyFee,
+          branchId: br.id,
+          branchName: br.name,
+          email,
+          portalEnabled: Boolean(email),
+          portalAllowGoogle: allowGoogle
+        });
+        if (!saved) return;
+        pendingCreatedStudentId = saved.id;
+
+        if (email) {
+          try {
+            await store.syncStudentPortalAccount(saved, {
+              portalEnabled: true,
+              password,
+              allowGoogle
+            });
+          } catch (portalErr) {
+            if (errEl) {
+              errEl.style.display = 'block';
+              errEl.textContent = `Student saved to ${br.name} (fixing & clicking Save again will update this same student — no duplicate will be created). Portal login error: ${portalErr.message}`;
+            }
+            return;
           }
-          return;
+        }
+
+        if (activeSubTab === 'attendance' && Array.isArray(store.classSchedules) && typeof store.saveClassSchedule === 'function') {
+          const branchScheds = store.classSchedules.filter(c =>
+            !c.isSpecialClass && c.classType !== 'special' &&
+            (c.branchId === br.id || (c.branchName && c.branchName.trim().toLowerCase() === br.name.trim().toLowerCase()))
+          );
+          branchScheds.forEach(cs => {
+            const curIds = Array.isArray(cs.studentIds) ? cs.studentIds : [];
+            if (!curIds.includes(saved.id)) {
+              store.saveClassSchedule({
+                ...cs,
+                studentIds: Array.from(new Set([...curIds, saved.id]))
+              });
+            }
+          });
+        }
+
+        closeModal();
+        selectedBranchId = br.id;
+        showToast(`Added "${saved.name}" globally to ${br.name} & all scheduled classes!`, 'success');
+        renderBranchesCoachesView(container);
+      } finally {
+        isBrStuSubmitting = false;
+        if (submitBtn && submitBtn.isConnected) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = origBtnText || 'Add Student';
         }
       }
-
-      if (activeSubTab === 'attendance' && Array.isArray(store.classSchedules) && typeof store.saveClassSchedule === 'function') {
-        const branchScheds = store.classSchedules.filter(c =>
-          !c.isSpecialClass && c.classType !== 'special' &&
-          (c.branchId === br.id || (c.branchName && c.branchName.trim().toLowerCase() === br.name.trim().toLowerCase()))
-        );
-        branchScheds.forEach(cs => {
-          const curIds = Array.isArray(cs.studentIds) ? cs.studentIds : [];
-          if (!curIds.includes(saved.id)) {
-            store.saveClassSchedule({
-              ...cs,
-              studentIds: Array.from(new Set([...curIds, saved.id]))
-            });
-          }
-        });
-      }
-
-      closeModal();
-      selectedBranchId = br.id;
-      showToast(`Added "${saved.name}" globally to ${br.name} & all scheduled classes!`, 'success');
-      renderBranchesCoachesView(container);
     });
   };
 
