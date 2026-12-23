@@ -71,7 +71,7 @@ export function renderAdminCoachMobileView(container, store) {
   const { byId: rankMap } = analyzeAndRankCoaches(coaches, coachLogs, attSessions);
   const rankEntry = coach ? rankMap.get(String(coach.id)) : null;
   const stats = rankEntry?.stats || null;
-  const wallet = coach ? computeCoachWalletLedger(coach, branches, coachLogs, coachPays, {}) : null;
+  const wallet = coach ? computeCoachWalletLedger(coach, branches, coachLogs, coachPays, {}, null, { deletedIds: store.settings?.deletedIds || null, classSchedules: Array.isArray(store.classSchedules) ? store.classSchedules : null }) : null;
 
   const activeCoachBr = branches.find(b => String(b.id) === String(selectedCoachAttBranchId)) || branches[0] || null;
   const activeStuBr = branches.find(b => String(b.id) === String(selectedStuAttBranchId)) || branches[0] || null;

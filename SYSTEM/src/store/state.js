@@ -7955,12 +7955,14 @@ class Store {
   purgeOrphanedDeletedClassRecords(pushToCloud = true) {
     const tombs = this.settings?.deletedIds && typeof this.settings.deletedIds === 'object' ? this.settings.deletedIds : {};
     const deletedClsKeys = new Set();
+    const deletedCattKeys = new Set();
     Object.entries(tombs).forEach(([k, v]) => {
-      if (!k.startsWith('cls:')) return;
       const parsed = parseTomb(v);
-      if (parsed && parsed.state === 'D') deletedClsKeys.add(k.slice(4));
+      if (!parsed || parsed.state !== 'D') return;
+      if (k.startsWith('cls:')) deletedClsKeys.add(k.slice(4));
+      else if (k.startsWith('catt:')) deletedCattKeys.add(k.slice(5));
     });
-    if (deletedClsKeys.size === 0) return { removedSessions: 0, removedCoachLogs: 0 };
+    if (deletedClsKeys.size === 0 && deletedCattKeys.size === 0) return { removedSessions: 0, removedCoachLogs: 0 };
 
     const nowIso = new Date().toISOString();
     const removedAttIds = [];
@@ -7981,7 +7983,9 @@ class Store {
     if (Array.isArray(this.coachAttendanceLogs)) {
       this.coachAttendanceLogs = this.coachAttendanceLogs.filter(l => {
         if (!l) return false;
-        if (l.scheduleId && deletedClsKeys.has(tombKey(l.scheduleId))) {
+        const logDeleted = l.id && deletedCattKeys.has(tombKey(l.id));
+        const schedDeleted = l.scheduleId && deletedClsKeys.has(tombKey(l.scheduleId));
+        if (logDeleted || schedDeleted) {
           removedCoachLogIds.push(String(l.id));
           return false;
         }

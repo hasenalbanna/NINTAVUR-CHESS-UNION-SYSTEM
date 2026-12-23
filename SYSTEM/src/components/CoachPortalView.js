@@ -11,7 +11,7 @@ import { renderNcuDonationFooterVaultHtml, bindNcuDonationFooterVault, getNcuFun
 import { openCoachPublicProfileModal, openCoachPortfolioEditorModal } from './CoachPublicProfileModal.js';
 import { analyzeAndRankCoaches, coachMatchesRecord, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
 import { renderInternationalFlagsBadgeHtml, renderChessCreatorBadgeHtml } from '../utils/internationalFlags.js';
-import { computeCoachWalletLedger, getCoachDailyRateForBranch } from '../utils/coachPayrollEngine.js';
+import { computeCoachWalletLedger, getCoachDailyRateForBranch, getCoachLogClassLinkStatus, resolveCoachLogEarning } from '../utils/coachPayrollEngine.js';
 import { openChangePasswordModal } from './ChangePasswordModal.js';
 import { openStudentSkillsModal } from './StudentSkillAnalytics.js';
 import {
@@ -71,7 +71,7 @@ function getCoachAssignedBranches(coach, branches = [], allCoachLogs = []) {
   return matched;
 }
 
-function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoachLogs, assignedBranchesInput, branchLabel, todayIso) {
+function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoachLogs, assignedBranchesInput, branchLabel, todayIso, deletedIds = null) {
   if (!coach) return [];
   const assignedList = Array.isArray(assignedBranchesInput)
     ? assignedBranchesInput.filter(Boolean)
@@ -82,7 +82,10 @@ function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoach
   if (Array.isArray(coach.branchIds)) coach.branchIds.forEach(id => { if (id) branchIdSet.add(String(id)); });
   if (coach.branchName) branchNameSet.add(String(coach.branchName).toLowerCase().trim());
 
-  const myLogs = allCoachLogs.filter(l => coachMatchesRecord(l, coach));
+  const myLogs = allCoachLogs.filter(l => {
+    if (!coachMatchesRecord(l, coach)) return false;
+    return !getCoachLogClassLinkStatus(l, deletedIds, null).isDeleted;
+  });
   myLogs.forEach(l => {
     if (l.branchId) branchIdSet.add(String(l.branchId));
     if (l.branchName) branchNameSet.add(String(l.branchName).toLowerCase().trim());
@@ -152,12 +155,16 @@ function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoach
       hours: (status === 'Present' || status === 'Present (Unpaid)')
         ? (Number(matchedLog?.hours) > 0 ? Number(matchedLog.hours) : (computeDurationHours(timeFrom, timeTo) || 2))
         : (status === 'Half Day' ? Math.round(((computeDurationHours(timeFrom, timeTo) || 2) / 2) * 10) / 10 : 0),
-      status
+      status,
+      dailyRateLkr: matchedLog?.dailyRateLkr,
+      earnedAmountLkr: matchedLog?.earnedAmountLkr,
+      logId: matchedLog?.id || ''
     });
   });
 
   allAttSessions.forEach(sess => {
     if (!sess || !sess.date || !matchesCoachBranch(sess)) return;
+    if (sess.scheduleId && getCoachLogClassLinkStatus({ scheduleId: sess.scheduleId }, deletedIds, null).isDeleted) return;
     const dClean = String(sess.date).slice(0, 10);
     if (sess.scheduleId && rows.some(b => String(b.scheduleId) === String(sess.scheduleId))) return;
     if (rows.some(b => b.date === dClean && String(b.branchId || '') === String(sess.branchId || '') && (!sess.isSpecialClass && !b.isSpecialClass))) return;
@@ -178,7 +185,10 @@ function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoach
       hours: (status === 'Present' || status === 'Present (Unpaid)')
         ? (Number(matchedLog?.hours) > 0 ? Number(matchedLog.hours) : (computeDurationHours(timeFrom, timeTo) || 2))
         : (status === 'Half Day' ? Math.round(((computeDurationHours(timeFrom, timeTo) || 2) / 2) * 10) / 10 : 0),
-      status
+      status,
+      dailyRateLkr: matchedLog?.dailyRateLkr,
+      earnedAmountLkr: matchedLog?.earnedAmountLkr,
+      logId: matchedLog?.id || ''
     });
   });
 
@@ -218,7 +228,10 @@ function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoach
       timeFrom: l.timeFrom || '',
       timeTo: l.timeTo || '',
       hours: hrs,
-      status
+      status,
+      dailyRateLkr: l.dailyRateLkr,
+      earnedAmountLkr: l.earnedAmountLkr,
+      logId: l.id || ''
     });
   });
 
@@ -298,7 +311,8 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
   });
   const myStudents = Array.from(myStudentMap.values());
 
-  const branchClassDays = buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoachLogs, assignedBranches, branchLabel, todayIso);
+  const deletedIdsMap = store.settings?.deletedIds && typeof store.settings.deletedIds === 'object' ? store.settings.deletedIds : null;
+  const branchClassDays = buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoachLogs, assignedBranches, branchLabel, todayIso, deletedIdsMap);
   const branchClassDatesOnly = [
     ...allSchedules.filter(cs => cs && cs.date && cs.date <= todayIso && (cs.coachId === coach?.id || matchesCoachBranch(cs))).map(cs => String(cs.date).slice(0, 10)),
     ...allAttSessions.filter(sess => sess && sess.date && sess.date <= todayIso && matchesCoachBranch(sess)).map(sess => String(sess.date).slice(0, 10)),
@@ -942,8 +956,8 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
     const tilesSlot = container.querySelector('#cp-slot-tiles');
     if (tilesSlot) {
       const allDonations = Array.isArray(store.ncuFundDonations) ? store.ncuFundDonations : [];
-      const walletCurMo = computeCoachWalletLedger(coach, branches, allCoachLogs, allCoachPayments, { month: activePayrollMonth }, allDonations);
-      const walletAll = computeCoachWalletLedger(coach, branches, allCoachLogs, allCoachPayments, {}, allDonations);
+      const walletCurMo = computeCoachWalletLedger(coach, branches, allCoachLogs, allCoachPayments, { month: activePayrollMonth }, allDonations, { deletedIds: deletedIdsMap, classSchedules: allSchedules });
+      const walletAll = computeCoachWalletLedger(coach, branches, allCoachLogs, allCoachPayments, {}, allDonations, { deletedIds: deletedIdsMap, classSchedules: allSchedules });
       tilesSlot.innerHTML = `<div class="${immediate ? '' : 'ncu-stream-in'}">${renderFiveMetricTilesHtml([
         { themeClass: 'ncu-tile-obsidian', icon: 'calendar', label: 'Branch Classes', value: branchTotalClasses, sub: 'Classes Happened' },
         { themeClass: 'ncu-tile-sky', icon: 'calendar-check', label: 'Upcoming Classes', value: upcomingSchedules.length, sub: `${mySpecialSchedules.length} Special Classes` },
@@ -990,11 +1004,16 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
               const brObj = branches.find(b => b && String(b.id) === String(cls.branchId || ''))
                 || branches.find(b => b && cls.branchName && String(b.name || '').toLowerCase().trim() === String(cls.branchName).toLowerCase().trim())
                 || null;
-              const rate = Math.max(0, Number(getCoachDailyRateForBranch(brObj, coach, cls.ym)) || 0);
-              if (cls.status === 'Present') return { amount: rate, rate, statusKind: 'present' };
-              if (cls.status === 'Half Day') return { amount: Math.round(rate / 2), rate, statusKind: 'half' };
-              if (cls.status === 'Present (Unpaid)') return { amount: 0, rate, statusKind: 'unpaid' };
-              return { amount: 0, rate, statusKind: 'none' };
+              const earn = resolveCoachLogEarning({
+                date: cls.date,
+                status: cls.status,
+                dailyRateLkr: cls.dailyRateLkr,
+                earnedAmountLkr: cls.earnedAmountLkr
+              }, brObj, coach, cls.ym);
+              if (cls.status === 'Present') return { amount: earn.amount, rate: earn.baseRate, statusKind: 'present' };
+              if (cls.status === 'Half Day') return { amount: earn.amount, rate: earn.baseRate, statusKind: 'half' };
+              if (cls.status === 'Present (Unpaid)') return { amount: 0, rate: 0, statusKind: 'unpaid' };
+              return { amount: 0, rate: earn.baseRate, statusKind: 'none' };
             };
             const rowEarnedList = filteredClassDays.map(cls => ({ cls, earn: getEarnedForClassRow(cls) }));
             const totalFilteredEarned = rowEarnedList.reduce((sum, x) => sum + (Number(x.earn.amount) || 0), 0);
@@ -1087,7 +1106,7 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
               month: selectedWalletMonth,
               branchId: selectedWalletBranch,
               category: selectedWalletCategory
-            }, Array.isArray(store.ncuFundDonations) ? store.ncuFundDonations : []);
+            }, Array.isArray(store.ncuFundDonations) ? store.ncuFundDonations : [], { deletedIds: deletedIdsMap, classSchedules: allSchedules });
             const allWalletMonths = Array.from(new Set([...(wallet.months || []), curMonthYm])).sort((a, b) => b.localeCompare(a));
             const walletCats = Array.from(new Set(['Class Attendance', 'Admin Payout', ...(wallet.allItems || []).map(x => x.category)]));
             const myRateBranches = (assignedBranches.length > 0 ? assignedBranches : branches.filter(b => getCoachDailyRateForBranch(b, coach) > 0)).filter(Boolean);
@@ -1276,7 +1295,7 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
             const rankings = allCoaches.map(ch => {
               const chBranches = getCoachAssignedBranches(ch, branches, allCoachLogs);
               const chLabel = chBranches.map(b => b.name).filter(Boolean).join(' · ') || ch.branchName || '';
-              const days = buildCoachBranchClassDays(ch, allSchedules, allAttSessions, allCoachLogs, chBranches, chLabel, todayIso);
+              const days = buildCoachBranchClassDays(ch, allSchedules, allAttSessions, allCoachLogs, chBranches, chLabel, todayIso, deletedIdsMap);
               const total = days.length;
               const attended = days.reduce((s, d) => s + ((d.status === 'Present' || d.status === 'Present (Unpaid)') ? 1 : (d.status === 'Half Day' ? 0.5 : 0)), 0);
               const hours = Math.round(days.reduce((s, d) => s + (Number(d.hours) || 0), 0) * 10) / 10;
@@ -1418,7 +1437,7 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
     const coachRates = allCoaches.map(ch => {
       const chBranches = getCoachAssignedBranches(ch, branches, allCoachLogs);
       const chLabel = chBranches.map(b => b.name).filter(Boolean).join(' · ') || ch.branchName || '';
-      const days = buildCoachBranchClassDays(ch, allSchedules, allAttSessions, allCoachLogs, chBranches, chLabel, todayIso);
+      const days = buildCoachBranchClassDays(ch, allSchedules, allAttSessions, allCoachLogs, chBranches, chLabel, todayIso, deletedIdsMap);
       const total = days.length;
       const pres = days.reduce((s, d) => s + ((d.status === 'Present' || d.status === 'Present (Unpaid)') ? 1 : (d.status === 'Half Day' ? 0.5 : 0)), 0);
       return {

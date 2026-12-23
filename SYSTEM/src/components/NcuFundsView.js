@@ -66,7 +66,7 @@ export function getNcuFundSummary(store, activeCoach = null) {
   if (activeCoach) {
     coachDonations = donations.filter(d => coachMatchesRecord(d, activeCoach));
     coachTotalDonated = coachDonations.reduce((s, d) => s + (Math.max(0, Number(d.amount) || 0)), 0);
-    const wallet = computeCoachWalletLedger(activeCoach, branches, logs, pays, {}, donations);
+    const wallet = computeCoachWalletLedger(activeCoach, branches, logs, pays, {}, donations, { deletedIds: store.settings?.deletedIds || null, classSchedules: Array.isArray(store.classSchedules) ? store.classSchedules : null });
     coachAvailableBalance = Number(wallet.balanceAllTimeLkr) || 0;
   }
 

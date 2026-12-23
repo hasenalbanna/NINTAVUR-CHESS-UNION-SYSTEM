@@ -1650,8 +1650,9 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                   ${branchCoaches.map(c => {
                     const dailyRate = getCoachDailyRateForBranch(activeBranch, c);
                     const ncuDonations = Array.isArray(store.ncuFundDonations) ? store.ncuFundDonations : [];
-                    const moLedger = computeCoachWalletLedger(c, branches, allCoachLogsList, coachPays, { month: curMonth, branchId: activeBranch?.id }, ncuDonations);
-                    const allLedger = computeCoachWalletLedger(c, branches, allCoachLogsList, coachPays, {}, ncuDonations);
+                    const pOpts = { deletedIds: store.settings?.deletedIds || null, classSchedules: Array.isArray(store.classSchedules) ? store.classSchedules : null };
+                    const moLedger = computeCoachWalletLedger(c, branches, allCoachLogsList, coachPays, { month: curMonth, branchId: activeBranch?.id }, ncuDonations, pOpts);
+                    const allLedger = computeCoachWalletLedger(c, branches, allCoachLogsList, coachPays, {}, ncuDonations, pOpts);
                     const paidThisMonth = coachPays.filter(p => p.coachId === c.id && p.month === curMonth);
                     return `
                       <div style="padding:12px 14px;border:1px solid var(--ds-border);border-radius:12px;background:var(--ds-surface-2);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">

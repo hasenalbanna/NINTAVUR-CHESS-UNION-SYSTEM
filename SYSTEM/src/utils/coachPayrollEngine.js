@@ -155,6 +155,73 @@ export function getNcuFundSalaryDeadlineInfo(salaryMonth = '') {
   };
 }
 
+function payrollTombKey(k) {
+  return String(k || '').replace(/[.#$\[\]\/]/g, '_');
+}
+
+function isDeletedTombValue(val) {
+  if (typeof val !== 'string') return false;
+  if (val === 'D') return true;
+  const idx = val.indexOf('|');
+  return idx > 0 && val.slice(0, idx) === 'D';
+}
+
+export function getCoachLogClassLinkStatus(log, deletedIds = null, classSchedules = null) {
+  const tombs = deletedIds && typeof deletedIds === 'object' ? deletedIds : {};
+  const logId = String(log?.id || '').trim();
+  if (logId && isDeletedTombValue(tombs[`catt:${payrollTombKey(logId)}`])) {
+    return { status: 'deleted_log', label: 'Deleted Log', isDeleted: true, isMissing: false };
+  }
+  const schedId = String(log?.scheduleId || '').trim();
+  if (!schedId) {
+    return { status: 'manual', label: 'Manual Date', isDeleted: false, isMissing: false };
+  }
+  if (isDeletedTombValue(tombs[`cls:${payrollTombKey(schedId)}`])) {
+    return { status: 'deleted_class', label: 'Deleted Class', isDeleted: true, isMissing: false };
+  }
+  if (Array.isArray(classSchedules) && classSchedules.length > 0) {
+    const exists = classSchedules.some(cs => cs && String(cs.id || '') === schedId);
+    if (!exists) {
+      return { status: 'missing_class', label: 'Class Not Found', isDeleted: false, isMissing: true };
+    }
+  }
+  return { status: 'linked', label: 'Linked', isDeleted: false, isMissing: false };
+}
+
+export function resolveCoachLogEarning(log, branchObj = null, coach = null, monthKey = '') {
+  const status = String(log?.status || 'Present');
+  const isPresent = status === 'Present';
+  const isHalfDay = status === 'Half Day';
+  const isUnpaid = status === 'Present (Unpaid)';
+  const isAbsent = status === 'Absent';
+  const ym = String(monthKey || String(log?.date || '').slice(0, 7)).slice(0, 7);
+  const currentBranchRate = Math.max(0, Number(getCoachDailyRateForBranch(branchObj, coach, ym)) || 0);
+  const explicitRateSet = log?.dailyRateLkr !== undefined && log?.dailyRateLkr !== null && log?.dailyRateLkr !== '';
+  const storedRate = (explicitRateSet && Number.isFinite(Number(log.dailyRateLkr)) && Number(log.dailyRateLkr) >= 0)
+    ? Number(log.dailyRateLkr)
+    : null;
+  const baseRate = isUnpaid ? 0 : (storedRate !== null ? storedRate : currentBranchRate);
+  const amount = isUnpaid || isAbsent
+    ? 0
+    : (log?.earnedAmountLkr !== undefined && log?.earnedAmountLkr !== null && Number.isFinite(Number(log.earnedAmountLkr)) && (Number(log.earnedAmountLkr) > 0 || explicitRateSet)
+        ? Math.max(0, Number(log.earnedAmountLkr))
+        : (isHalfDay ? Math.round((baseRate / 2) * 100) / 100 : (isPresent ? baseRate : 0)));
+  const dayWeight = isPresent ? 1 : (isHalfDay ? 0.5 : (isUnpaid ? 1 : 0));
+  const hasRateMismatch = !isUnpaid && !isAbsent && storedRate !== null && Math.abs(storedRate - currentBranchRate) > 0.01;
+  return {
+    baseRate,
+    storedRate,
+    currentBranchRate,
+    hasRateMismatch,
+    amount: Math.max(0, Number(amount) || 0),
+    dayWeight,
+    isPresent,
+    isHalfDay,
+    isUnpaid,
+    isAbsent
+  };
+}
+
 /**
  * Builds the complete, private Wallet & Monthly Payroll ledger for a single coach.
  */
@@ -164,7 +231,8 @@ export function computeCoachWalletLedger(
   coachAttendanceLogs = [],
   coachPayments = [],
   filters = {},
-  ncuFundDonations = null
+  ncuFundDonations = null,
+  options = null
 ) {
   if (!coach || !coach.id) {
     return {
@@ -194,6 +262,9 @@ export function computeCoachWalletLedger(
 
   const items = [];
   const seenAttKeys = new Set();
+  const deletedIds = options?.deletedIds || filters?.deletedIds || null;
+  const classSchedules = options?.classSchedules || filters?.classSchedules || null;
+  let excludedDeletedLogsCount = 0;
 
   // 1. Attendance-based automatic daily salary entries (Present = 100%, Half Day = 50% ÷ 2, Present (Unpaid) = Rs. 0)
   (Array.isArray(coachAttendanceLogs) ? coachAttendanceLogs : []).forEach(log => {
@@ -203,6 +274,11 @@ export function computeCoachWalletLedger(
     const matchesLog = (cid && logCid === cid) || (cNameLow && logNameLow && cNameLow === logNameLow);
     if (!matchesLog) return;
     if (log.status !== 'Present' && log.status !== 'Half Day' && log.status !== 'Present (Unpaid)') return;
+    const linkInfo = getCoachLogClassLinkStatus(log, deletedIds, classSchedules);
+    if (linkInfo.isDeleted) {
+      excludedDeletedLogsCount += 1;
+      return;
+    }
     const isHalfDay = log.status === 'Half Day';
     const isUnpaid = log.status === 'Present (Unpaid)';
     const dateStr = String(log.date || '').slice(0, 10);
@@ -214,20 +290,12 @@ export function computeCoachWalletLedger(
 
     const branchObj = branchById.get(branchId) || branchList.find(b => b && b.name === log.branchName) || null;
     const branchName = branchObj?.name || log.branchName || coach.branchName || 'Academy Branch';
-    const explicitRateSet = log.dailyRateLkr !== undefined && log.dailyRateLkr !== null && log.dailyRateLkr !== '';
-    const baseRate = isUnpaid
-      ? 0
-      : (explicitRateSet && Number.isFinite(Number(log.dailyRateLkr)) && Number(log.dailyRateLkr) >= 0
-          ? Number(log.dailyRateLkr)
-          : getCoachDailyRateForBranch(branchObj, coach, dateStr.slice(0, 7)));
-    const resolvedAmount = isUnpaid
-      ? 0
-      : (log.earnedAmountLkr !== undefined && log.earnedAmountLkr !== null && Number.isFinite(Number(log.earnedAmountLkr)) && (Number(log.earnedAmountLkr) > 0 || explicitRateSet)
-          ? Math.max(0, Number(log.earnedAmountLkr))
-          : (isHalfDay ? Math.round((baseRate / 2) * 100) / 100 : baseRate));
+    const earn = resolveCoachLogEarning(log, branchObj, coach, dateStr.slice(0, 7));
 
     items.push({
       id: log.id || `att-${dedupKey}`,
+      scheduleId: String(log.scheduleId || ''),
+      linkStatus: linkInfo.status,
       type: 'earning',
       category: isUnpaid ? 'Present (Unpaid)' : (isHalfDay ? 'Half Day (50%)' : 'Class Attendance'),
       dayWeight: isHalfDay ? 0.5 : 1,
@@ -239,9 +307,9 @@ export function computeCoachWalletLedger(
       timeRange: (log.timeFrom && log.timeTo) ? `${log.timeFrom} – ${log.timeTo}` : '',
       method: isUnpaid
         ? 'Present — Unpaid (Rs. 0)'
-        : (isHalfDay ? `Half Day (Rs. ${baseRate.toLocaleString()} ÷ 2)` : `Per-Day Rate (Rs. ${baseRate.toLocaleString()})`),
+        : (isHalfDay ? `Half Day (Rs. ${earn.baseRate.toLocaleString()} ÷ 2)` : `Per-Day Rate (Rs. ${earn.baseRate.toLocaleString()})`),
       status: isUnpaid ? 'Unpaid' : (isHalfDay ? 'Half Day' : 'Earned'),
-      amount: isUnpaid ? 0 : Math.max(0, Number(resolvedAmount) || 0)
+      amount: earn.amount
     });
   });
 
@@ -397,6 +465,7 @@ export function computeCoachWalletLedger(
     paidFilteredLkr,
     balanceFilteredLkr,
     presentDaysFiltered,
+    excludedDeletedLogsCount,
     months,
     branchesUsed
   };
