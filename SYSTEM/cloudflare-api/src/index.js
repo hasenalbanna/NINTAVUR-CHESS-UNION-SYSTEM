@@ -2363,7 +2363,7 @@ export default {
           await logSecurityEvent(env, { eventType: 'readonly_write_blocked', ip, country, path, email: authUser.email, detail: authUser.role });
           return json({ error: authUser.role === 'viewer' || authUser.role === 'guest' ? 'Read-Only Mode: cannot write.' : 'Portal accounts can only update their own profile, name request, and feedback chat.' }, 403, secHeaders);
         }
-        const rl = await checkIpRateLimit(env, `ip_sync:${ip}`, 60, 600000);
+        const rl = await checkIpRateLimit(env, `ip_sync:${ip}`, 600, 600000);
         if (!rl.allowed) {
           return json({ error: 'Sync rate limit exceeded.' }, 429, secHeaders, { 'Retry-After': String(rl.retryAfter) });
         }

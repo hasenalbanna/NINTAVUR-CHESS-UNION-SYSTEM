@@ -7874,7 +7874,7 @@ class Store {
     this._markOwnTimestamp?.(nowIso);
     this.logAuditAction('MARK_COACH_ATTENDANCE', `${record.coachName}: ${status} on ${dateStr} (${timeFrom}–${timeTo}) — ${teaches}`, 'Branches & Coaches');
     const latestAudit = Array.isArray(this.auditLogs) && this.auditLogs[0]?.id ? this.auditLogs[0] : null;
-    this.persist(true, `Coach Attendance ${record.coachName} ${dateStr}`, true);
+    this.persist(true, `Coach Attendance ${record.coachName} ${dateStr}`, false);
     record._cloudSyncPromise = this._pushCriticalD1Batch({
       upserts: [
         { collection: 'coachAttendanceLogs', id: String(record.id), data: record, updatedAt: nowIso },

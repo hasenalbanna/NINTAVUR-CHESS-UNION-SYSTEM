@@ -3570,11 +3570,20 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           showToast('Only a Super Admin can mark attendance for a Branch Admin.', 'warning');
           return;
         }
-        try { if (saved._cloudSyncPromise) await saved._cloudSyncPromise; } catch (_) {}
-        const statusNote = status === 'Half Day'
-          ? ` — 50% Rate (Rs. ${Number(saved.earnedAmountLkr || 0).toLocaleString()})`
-          : (status === 'Present (Unpaid)' ? ' — Unpaid (Rs. 0 Salary)' : '');
-        showToast(`Marked ${cObj.name} ${status}${statusNote} (${dateVal} · ${timeFrom}–${timeTo})`, status === 'Absent' || status === 'Present (Unpaid)' ? 'info' : 'success');
+        let syncRes = { ok: true };
+        try {
+          if (saved._cloudSyncPromise) syncRes = (await saved._cloudSyncPromise) || { ok: true };
+        } catch (err) {
+          syncRes = { ok: false, error: err?.message || 'Cloud sync failed' };
+        }
+        if (syncRes && syncRes.ok === false) {
+          showToast(`FAILED to save ${cObj.name} to Cloud D1 (${syncRes.error || 'Sync error'}). Refreshing won't keep it — please tap again.`, 'error');
+        } else {
+          const statusNote = status === 'Half Day'
+            ? ` — 50% Rate (Rs. ${Number(saved.earnedAmountLkr || 0).toLocaleString()})`
+            : (status === 'Present (Unpaid)' ? ' — Unpaid (Rs. 0 Salary)' : '');
+          showToast(`Marked ${cObj.name} ${status}${statusNote} (${dateVal} · ${timeFrom}–${timeTo})`, status === 'Absent' || status === 'Present (Unpaid)' ? 'info' : 'success');
+        }
         renderBranchesCoachesView(container);
       });
     });
@@ -6159,8 +6168,17 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         if (saveBtn) saveBtn.disabled = false;
         return showToast('Only a Super Admin can mark attendance for a Branch Admin.', 'warning');
       }
-      try { if (saved._cloudSyncPromise) await saved._cloudSyncPromise; } catch (_) {}
-      showToast(`Coach attendance saved for ${c.name} (${status} · ${dateVal} · ${timeFrom}–${timeTo})`, status === 'Absent' ? 'info' : 'success');
+      let syncRes = { ok: true };
+      try {
+        if (saved._cloudSyncPromise) syncRes = (await saved._cloudSyncPromise) || { ok: true };
+      } catch (err) {
+        syncRes = { ok: false, error: err?.message || 'Cloud sync failed' };
+      }
+      if (syncRes && syncRes.ok === false) {
+        showToast(`FAILED to save ${c.name} to Cloud D1 (${syncRes.error || 'Sync error'}). Please try again.`, 'error');
+      } else {
+        showToast(`Coach attendance saved for ${c.name} (${status} · ${dateVal} · ${timeFrom}–${timeTo})`, status === 'Absent' ? 'info' : 'success');
+      }
       renderBranchesCoachesView(container);
     });
     container.querySelectorAll('.coa-att-del-btn').forEach(btn => {
