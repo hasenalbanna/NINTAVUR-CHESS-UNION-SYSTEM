@@ -1208,6 +1208,9 @@ export default {
 
         const [{ results: recRows }, { results: kvRows }] = await Promise.all([recQuery.all(), kvQuery.all()]);
         const collections = {};
+        (roleCols || Array.from(ALLOWED_COLLECTIONS)).forEach(colName => {
+          collections[colName] = [];
+        });
         (recRows || []).forEach(r => {
           if (!collections[r.collection]) collections[r.collection] = [];
           try { collections[r.collection].push(JSON.parse(r.data)); } catch (_) {}

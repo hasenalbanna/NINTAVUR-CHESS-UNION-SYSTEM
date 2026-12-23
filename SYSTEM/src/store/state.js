@@ -1510,15 +1510,23 @@ class Store {
     if (cloudData.coachAttendanceLogs !== undefined) {
       const mergedCoachAtt = mergeById(this.coachAttendanceLogs || [], cloudData.coachAttendanceLogs, tombs, 'catt');
       this.coachAttendanceLogs = mergedCoachAtt;
+    } else if (Array.isArray(this.coachAttendanceLogs) && this.coachAttendanceLogs.length > 0) {
+      this.coachAttendanceLogs = this.coachAttendanceLogs.filter(i => !i || i.id === undefined || !isTombstoned(tombs, `catt:${i.id}`, i.updatedAt));
     }
     if (cloudData.coachPayments !== undefined) {
       this.coachPayments = mergeById(this.coachPayments || [], cloudData.coachPayments, tombs, 'cpay');
+    } else if (Array.isArray(this.coachPayments) && this.coachPayments.length > 0) {
+      this.coachPayments = this.coachPayments.filter(i => !i || i.id === undefined || !isTombstoned(tombs, `cpay:${i.id}`, i.updatedAt));
     }
     if (cloudData.ncuFundDonations !== undefined) {
       this.ncuFundDonations = mergeById(this.ncuFundDonations || [], cloudData.ncuFundDonations, tombs, 'ncuf');
+    } else if (Array.isArray(this.ncuFundDonations) && this.ncuFundDonations.length > 0) {
+      this.ncuFundDonations = this.ncuFundDonations.filter(i => !i || i.id === undefined || !isTombstoned(tombs, `ncuf:${i.id}`, i.updatedAt));
     }
     if (cloudData.expenses !== undefined) {
       this.expenses = mergeById(this.expenses || [], cloudData.expenses, tombs, 'exp');
+    } else if (Array.isArray(this.expenses) && this.expenses.length > 0) {
+      this.expenses = this.expenses.filter(i => !i || i.id === undefined || !isTombstoned(tombs, `exp:${i.id}`, i.updatedAt));
     }
     if (cloudData.profileChangeRequests !== undefined) {
       this.profileChangeRequests = mergeById(this.profileChangeRequests || [], cloudData.profileChangeRequests, tombs, 'ncreq');
