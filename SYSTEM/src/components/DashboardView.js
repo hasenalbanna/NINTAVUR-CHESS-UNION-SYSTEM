@@ -145,7 +145,45 @@ export function renderDashboard(container, store, onNavigate) {
       if (amt > 0) earnedFromDirectFees += amt;
     });
   });
-  const totalAcademyEarned = Math.round((earnedFromOrders + earnedFromDirectFees) * 100) / 100;
+  // Also include paid Day Payment collections from daily-mode branches (attendanceSessions.dailyPaymentStatus)
+  const attSessionsList = Array.isArray(store.attendanceSessions) ? store.attendanceSessions.filter(Boolean) : [];
+  const dailyBranchIds = new Set(branches.filter(b => b && b.paymentMode === 'daily').map(b => String(b.id)));
+  const dailyBranchById = new Map(branches.filter(b => b && b.paymentMode === 'daily').map(b => [String(b.id), b]));
+  const studentByIdMap = new Map(students.filter(Boolean).map(s => [String(s.id), s]));
+  const getDayPaymentRate = (stu, br, sessRate) => {
+    if (!stu || stu.feeStatus === 'Free') return 0;
+    const enr = Array.isArray(stu.branchEnrollments)
+      ? stu.branchEnrollments.find(e => e && String(e.branchId) === String(br?.id))
+      : null;
+    if (enr && Number(enr.dailyFee) > 0) return Math.max(0, Number(enr.dailyFee));
+    if (String(stu.branchId) === String(br?.id) && Number(stu.dailyFee) > 0) return Math.max(0, Number(stu.dailyFee));
+    if (Number(sessRate) > 0) return Math.max(0, Number(sessRate));
+    return Math.max(0, Number(br?.defaultDayFeeLkr) || 0);
+  };
+  let earnedFromDayPayments = 0;
+  let dayPaymentPaidCount = 0;
+  const dayPaymentsByMonth = new Map();
+  attSessionsList.forEach(ss => {
+    if (!ss || !dailyBranchIds.has(String(ss.branchId || ''))) return;
+    const br = dailyBranchById.get(String(ss.branchId)) || null;
+    const dpMap = ss.dailyPaymentStatus && typeof ss.dailyPaymentStatus === 'object' ? ss.dailyPaymentStatus : {};
+    const recMap = ss.records && typeof ss.records === 'object' ? ss.records : {};
+    const ym = String(ss.date || '').slice(0, 7);
+    Object.entries(recMap).forEach(([sid, rec]) => {
+      if (rec !== 'Present' && rec !== 'Late') return;
+      const stu = studentByIdMap.get(String(sid));
+      if (stu && stu.feeStatus === 'Free') return;
+      const saved = dpMap[sid];
+      if (!saved || saved.status !== 'Paid') return;
+      const amt = Number(saved.amount) > 0 ? Math.max(0, Number(saved.amount)) : getDayPaymentRate(stu, br, ss.dayFeeRate);
+      if (amt > 0) {
+        earnedFromDayPayments += amt;
+        dayPaymentPaidCount += 1;
+        if (ym) dayPaymentsByMonth.set(ym, (dayPaymentsByMonth.get(ym) || 0) + amt);
+      }
+    });
+  });
+  const totalAcademyEarned = Math.round((earnedFromOrders + earnedFromDirectFees + earnedFromDayPayments) * 100) / 100;
   const totalOperatingExpenses = expensesList.reduce((s, e) => s + (Math.max(0, Number(e.amount) || 0)), 0);
   const isCoachExtraEntry = (p) => p && (p.entryType === 'extra' || p.type === 'earning' || String(p.category || '').toLowerCase().includes('extra money'));
   const isCoachDeductEntry = (p) => p && (p.entryType === 'deduction' || p.type === 'deduction' || String(p.category || '').toLowerCase().includes('deduction') || String(p.category || '').toLowerCase().includes('take back extra'));
@@ -226,7 +264,8 @@ export function renderDashboard(container, store, onNavigate) {
         feeCnt++;
       }
     });
-    const combinedVal = orderRev > 0 ? orderRev : feeRev;
+    const dayRev = dayPaymentsByMonth.get(ymKey) || 0;
+    const combinedVal = (orderRev > 0 ? orderRev : feeRev) + dayRev;
     const combinedCount = mOrders.length > 0 ? mOrders.length : feeCnt;
     return { val: combinedVal, count: combinedCount };
   }
@@ -769,6 +808,7 @@ export function renderDashboard(container, store, onNavigate) {
                   if (Number(fp.amount) > 0) mEarned += Number(fp.amount);
                 });
               });
+              mEarned += dayPaymentsByMonth.get(m.key) || 0;
               const mOps = expensesList
                 .filter(e => extractYm(e.date || e.createdAt) === m.key)
                 .reduce((s, e) => s + Math.max(0, Number(e.amount) || 0), 0);
@@ -832,7 +872,7 @@ export function renderDashboard(container, store, onNavigate) {
                     <div class="ui-feature-bar"><div style="width:100%;"></div></div>
                     <div class="ui-feature-foot">
                       <span>${esc(formatCurrency(totalAcademyEarned))}</span>
-                      <span>POS &amp; fees</span>
+                      <span>${earnedFromDayPayments > 0 ? `incl. ${esc(formatCompactMoney(earnedFromDayPayments))} day` : 'POS & fees'}</span>
                     </div>
                   </div>
                 </div>
@@ -985,7 +1025,7 @@ export function renderDashboard(container, store, onNavigate) {
                     <div class="ds-caption" style="font-size:11px;">Cash vs accrued liability reconciliation</div>
                   </div>
                   <div style="display:flex;flex-direction:column;gap:6px;font-size:12px;">
-                    <div style="display:flex;justify-content:space-between;gap:8px;"><span>(+) Total Revenue Earned</span><strong class="ds-num" style="color:#3b82f6;">${esc(formatCurrency(totalAcademyEarned))}</strong></div>
+                    <div style="display:flex;justify-content:space-between;gap:8px;"><span>(+) Total Revenue Earned${earnedFromDayPayments > 0 ? ` <span class="ds-caption">(incl. ${esc(formatCurrency(earnedFromDayPayments))} day)</span>` : ''}</span><strong class="ds-num" style="color:#3b82f6;">${esc(formatCurrency(totalAcademyEarned))}</strong></div>
                     <div style="display:flex;justify-content:space-between;gap:8px;"><span>(−) Operating Expenses</span><strong class="ds-num" style="color:#f59e0b;">${esc(formatCurrency(totalOperatingExpenses))}</strong></div>
                     <div style="display:flex;justify-content:space-between;gap:8px;"><span>(−) Coach Salaries Paid</span><strong class="ds-num" style="color:#38bdf8;">${esc(formatCurrency(totalCoachPayouts))}</strong></div>
                     <div style="height:1px;background:var(--ds-border);margin:2px 0;"></div>
