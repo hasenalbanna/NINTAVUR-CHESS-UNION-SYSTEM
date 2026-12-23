@@ -753,6 +753,78 @@ export function renderAttendanceHeatmapCardHtml({
   });
   const initialYm = (latestActiveIso ? latestActiveIso.slice(0, 7) : maxYm);
 
+  // Build deterministic non-red color map per branch (RED #ef4444 strictly reserved for Absent!)
+  const NCU_CAL_BRANCH_PALETTE = [
+    '#10b981', // Emerald
+    '#0284c7', // Sky Blue
+    '#8b5cf6', // Violet
+    '#f59e0b', // Amber
+    '#06b6d4', // Cyan
+    '#84cc16', // Lime
+    '#6366f1', // Indigo
+    '#14b8a6', // Teal
+    '#eab308', // Gold
+    '#3b82f6'  // Royal Blue
+  ];
+  const branchColorMap = {};
+  const uniqueBranchNames = [];
+  Object.values(serializedDayMap).forEach(val => {
+    (val?.sessions || []).forEach(s => {
+      const bName = String(s?.branchName || '').trim();
+      if (bName && !branchColorMap[bName]) {
+        branchColorMap[bName] = NCU_CAL_BRANCH_PALETTE[uniqueBranchNames.length % NCU_CAL_BRANCH_PALETTE.length];
+        uniqueBranchNames.push(bName);
+      }
+    });
+  });
+
+  const buildMultiColorBg = (colors) => {
+    if (!colors.length) return '#10b981';
+    if (colors.length === 1) return colors[0];
+    const step = 100 / colors.length;
+    const stops = colors.map((col, idx) => {
+      const a = (idx * step).toFixed(1);
+      const b = ((idx + 1) * step).toFixed(1);
+      return `${col} ${a}%, ${col} ${b}%`;
+    });
+    return `linear-gradient(135deg, ${stops.join(', ')})`;
+  };
+
+  const getCellStyleForEntry = (entry, isUpcomingEntry, isFuture, isToday) => {
+    let bgStyle = 'background:var(--ds-surface);border:1px solid var(--ds-border);color:var(--ds-text);';
+    let extraClass = '';
+    if (isUpcomingEntry) {
+      bgStyle = 'background:linear-gradient(135deg,#0284c7,#2563eb);border:1.5px solid #7dd3fc;color:#ffffff;text-shadow:0 1px 2px rgba(0,0,0,0.45);';
+      extraClass = 'ncu-cal-upcoming-cell';
+    } else if (isFuture) {
+      bgStyle = 'background:var(--ds-surface);border:1px dashed var(--ds-border);color:var(--ds-text-muted);opacity:0.45;';
+    } else if (entry) {
+      const sessList = Array.isArray(entry.sessions) ? entry.sessions : [];
+      if (sessList.length > 0) {
+        const segColors = sessList.map(s => {
+          const stLow = String(s?.status || '').toLowerCase();
+          const isAbs = stLow === 'absent' || (!s?.isPresent && !s?.isHalf && !stLow.includes('half') && !stLow.includes('unpaid') && !stLow.includes('present') && !s?.isUpcoming);
+          if (isAbs) return '#ef4444'; // RED strictly reserved for Absent
+          return branchColorMap[String(s?.branchName || '').trim()] || '#10b981';
+        });
+        const allAbs = segColors.every(c => c === '#ef4444');
+        const bgVal = buildMultiColorBg(segColors);
+        const borderCol = allAbs ? '#dc2626' : (segColors.includes('#ef4444') ? '#f87171' : 'rgba(255,255,255,0.28)');
+        bgStyle = `background:${bgVal};border:1.5px solid ${borderCol};color:#ffffff;text-shadow:0 1px 3px rgba(0,0,0,0.65);`;
+      } else {
+        const st = String(entry?.status || '').toLowerCase();
+        if (st === 'absent' || st === 'unmarked') bgStyle = 'background:#ef4444;border:1.5px solid #dc2626;color:#ffffff;';
+        else if (st === 'half' || st === 'partial' || st === 'late') bgStyle = 'background:#f59e0b;border:1.5px solid #d97706;color:#ffffff;';
+        else if (st === 'special') bgStyle = 'background:#7c3aed;border:1.5px solid #6d28d9;color:#ffffff;';
+        else bgStyle = 'background:#10b981;border:1.5px solid #059669;color:#ffffff;';
+      }
+    }
+    if (isToday && !isUpcomingEntry) {
+      bgStyle += 'box-shadow:0 0 0 2px var(--ds-accent,#2563eb);';
+    }
+    return { bgStyle, extraClass };
+  };
+
   const buildMonthGridHtml = (ym) => {
     const [yrStr, moStr] = ym.split('-');
     const yr = parseInt(yrStr, 10) || today.getFullYear();
@@ -763,7 +835,7 @@ export function renderAttendanceHeatmapCardHtml({
 
     const cells = [];
     for (let i = 0; i < startOffset; i++) {
-      cells.push('<div style="aspect-ratio:1/1;min-height:36px;"></div>');
+      cells.push('<div style="min-height:38px;"></div>');
     }
     for (let day = 1; day <= daysInMonth; day++) {
       const iso = `${yr}-${String(moIdx + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
@@ -773,26 +845,7 @@ export function renderAttendanceHeatmapCardHtml({
       const isUpcomingEntry = Boolean(rawEntry && String(rawEntry.status || '').toLowerCase() === 'upcoming');
       const entry = (!isFuture || isUpcomingEntry) ? rawEntry : null;
       const sessList = entry?.sessions || [];
-      const st = String(entry?.status || '').toLowerCase();
-
-      let bgStyle = 'background:var(--ds-surface);border:1px solid var(--ds-border);color:var(--ds-text);';
-      let extraClass = '';
-      if (isUpcomingEntry) {
-        bgStyle = 'background:linear-gradient(135deg,#0284c7,#2563eb);border:1.5px solid #7dd3fc;color:#ffffff;';
-        extraClass = 'ncu-cal-upcoming-cell';
-      } else if (isFuture) {
-        bgStyle = 'background:var(--ds-surface);border:1px dashed var(--ds-border);color:var(--ds-text-muted);opacity:0.45;';
-      } else if (entry) {
-        if (st === 'mixed') bgStyle = 'background:linear-gradient(135deg,#16a34a 48%,#ef4444 52%);border:1.5px solid #dc2626;color:#ffffff;';
-        else if (st === 'present') bgStyle = 'background:#16a34a;border:1.5px solid #15803d;color:#ffffff;';
-        else if (st === 'special') bgStyle = 'background:#7c3aed;border:1.5px solid #6d28d9;color:#ffffff;';
-        else if (st === 'half' || st === 'partial' || st === 'late') bgStyle = 'background:#f59e0b;border:1.5px solid #d97706;color:#ffffff;';
-        else if (st === 'absent' || st === 'unmarked') bgStyle = 'background:#ef4444;border:1.5px solid #dc2626;color:#ffffff;';
-        else bgStyle = 'background:#3b82f6;border:1.5px solid #2563eb;color:#ffffff;';
-      }
-      if (isToday && !isUpcomingEntry) {
-        bgStyle += 'box-shadow:0 0 0 2px var(--ds-accent,#2563eb);';
-      }
+      const { bgStyle, extraClass } = getCellStyleForEntry(entry, isUpcomingEntry, isFuture, isToday);
 
       const tip = entry
         ? `${formatPureDate(iso)} • ${entry.tooltip}`
@@ -817,9 +870,10 @@ export function renderAttendanceHeatmapCardHtml({
 
   const initMonth = buildMonthGridHtml(initialYm);
   const mapPayload = encodeURIComponent(JSON.stringify(serializedDayMap));
+  const brColorsPayload = encodeURIComponent(JSON.stringify(branchColorMap));
 
   return `
-    <section class="ds-card ncu-cal-card" data-cal-ym="${initialYm}" data-cal-min="${minYm}" data-cal-max="${maxYm}" data-cal-today="${todayIso}" data-cal-map="${mapPayload}" style="padding:18px 20px;">
+    <section class="ds-card ncu-cal-card" data-cal-ym="${initialYm}" data-cal-min="${minYm}" data-cal-max="${maxYm}" data-cal-today="${todayIso}" data-cal-map="${mapPayload}" data-cal-brcolors="${brColorsPayload}" style="padding:18px 20px;">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
         <div>
           <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);">${escapeHtml(title)}</h3>
@@ -862,12 +916,14 @@ export function renderAttendanceHeatmapCardHtml({
             <span style="font-weight:700;color:var(--ds-text-muted);">Tap or click any date to inspect branch classes</span>
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
               <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:3px;background:var(--ds-surface);border:1px solid var(--ds-border);"></span>No Class</span>
-              <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:3px;background:#16a34a;"></span>Present</span>
-              <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:3px;background:#f59e0b;"></span>Half Day</span>
-              <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:3px;background:#ef4444;"></span>Absent</span>
-              <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:3px;background:linear-gradient(135deg,#16a34a 48%,#ef4444 52%);"></span>Mixed</span>
-              <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:3px;background:linear-gradient(135deg,#0284c7,#2563eb);box-shadow:0 0 8px rgba(56,189,248,0.85);"></span>Upcoming</span>
-              <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:3px;background:#7c3aed;"></span>Special</span>
+              <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:3px;background:#ef4444;"></span><strong>Absent (Red)</strong></span>
+              <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:3px;background:linear-gradient(135deg,#0284c7,#2563eb);"></span>Upcoming</span>
+              ${uniqueBranchNames.map(bn => `
+                <span style="display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:999px;background:var(--ds-surface);border:1px solid var(--ds-border);color:var(--ds-text);font-weight:700;">
+                  <span style="width:9px;height:9px;border-radius:3px;background:${branchColorMap[bn]};flex-shrink:0;"></span>
+                  <span>${escapeHtml(bn)}</span>
+                </span>
+              `).join('')}
             </div>
           </div>
           <div class="ncu-hm-readout" style="padding:10px 12px;border-radius:10px;background:var(--ds-surface);border:1px solid var(--ds-border);min-height:42px;display:flex;flex-direction:column;gap:6px;">
@@ -972,9 +1028,13 @@ export function bindHeatmapReadout(container) {
       const daysInMonth = new Date(yr, moIdx + 1, 0).getDate();
       const startOffset = (firstDay.getDay() + 6) % 7;
 
+      const brColorMapObj = (() => {
+        try { return JSON.parse(decodeURIComponent(card.getAttribute('data-cal-brcolors') || '%7B%7D')); }
+        catch (_) { return {}; }
+      })();
       const cells = [];
       for (let i = 0; i < startOffset; i++) {
-        cells.push('<div style="aspect-ratio:1/1;min-height:36px;"></div>');
+        cells.push('<div style="min-height:38px;"></div>');
       }
       let lastInMo = '';
       for (let day = 1; day <= daysInMonth; day++) {
@@ -991,17 +1051,30 @@ export function bindHeatmapReadout(container) {
         let bgStyle = 'background:var(--ds-surface);border:1px solid var(--ds-border);color:var(--ds-text);';
         let extraClass = '';
         if (isUpcomingEntry) {
-          bgStyle = 'background:linear-gradient(135deg,#0284c7,#2563eb);border:1.5px solid #7dd3fc;color:#ffffff;';
+          bgStyle = 'background:linear-gradient(135deg,#0284c7,#2563eb);border:1.5px solid #7dd3fc;color:#ffffff;text-shadow:0 1px 2px rgba(0,0,0,0.45);';
           extraClass = 'ncu-cal-upcoming-cell';
         } else if (isFuture) {
           bgStyle = 'background:var(--ds-surface);border:1px dashed var(--ds-border);color:var(--ds-text-muted);opacity:0.45;';
         } else if (entry) {
-          if (st === 'mixed') bgStyle = 'background:linear-gradient(135deg,#16a34a 48%,#ef4444 52%);border:1.5px solid #dc2626;color:#ffffff;';
-          else if (st === 'present') bgStyle = 'background:#16a34a;border:1.5px solid #15803d;color:#ffffff;';
-          else if (st === 'special') bgStyle = 'background:#7c3aed;border:1.5px solid #6d28d9;color:#ffffff;';
-          else if (st === 'partial' || st === 'late') bgStyle = 'background:#f59e0b;border:1.5px solid #d97706;color:#ffffff;';
-          else if (st === 'absent' || st === 'unmarked') bgStyle = 'background:#ef4444;border:1.5px solid #dc2626;color:#ffffff;';
-          else bgStyle = 'background:#3b82f6;border:1.5px solid #2563eb;color:#ffffff;';
+          if (sessList.length > 0) {
+            const segColors = sessList.map(s => {
+              const sl = String(s?.status || '').toLowerCase();
+              const isAbs = sl === 'absent' || (!s?.isPresent && !s?.isHalf && !sl.includes('half') && !sl.includes('unpaid') && !sl.includes('present') && !s?.isUpcoming);
+              return isAbs ? '#ef4444' : (brColorMapObj[String(s?.branchName || '').trim()] || '#10b981');
+            });
+            const step = 100 / segColors.length;
+            const bgVal = segColors.length === 1
+              ? segColors[0]
+              : `linear-gradient(135deg, ${segColors.map((c, idx) => `${c} ${(idx * step).toFixed(1)}%, ${c} ${((idx + 1) * step).toFixed(1)}%`).join(', ')})`;
+            const allAbs = segColors.every(c => c === '#ef4444');
+            const borderCol = allAbs ? '#dc2626' : (segColors.includes('#ef4444') ? '#f87171' : 'rgba(255,255,255,0.28)');
+            bgStyle = `background:${bgVal};border:1.5px solid ${borderCol};color:#ffffff;text-shadow:0 1px 3px rgba(0,0,0,0.65);`;
+          } else {
+            if (st === 'absent' || st === 'unmarked') bgStyle = 'background:#ef4444;border:1.5px solid #dc2626;color:#ffffff;';
+            else if (st === 'partial' || st === 'late') bgStyle = 'background:#f59e0b;border:1.5px solid #d97706;color:#ffffff;';
+            else if (st === 'special') bgStyle = 'background:#7c3aed;border:1.5px solid #6d28d9;color:#ffffff;';
+            else bgStyle = 'background:#10b981;border:1.5px solid #059669;color:#ffffff;';
+          }
         }
         if (isToday && !isUpcomingEntry) bgStyle += 'box-shadow:0 0 0 2px var(--ds-accent,#2563eb);';
 

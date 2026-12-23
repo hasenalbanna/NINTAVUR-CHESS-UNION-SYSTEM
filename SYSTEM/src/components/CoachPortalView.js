@@ -27,7 +27,8 @@ import {
 } from '../utils/portalAnalytics.js';
 
 let selectedCoachMonthFilter = 'ALL';
-let activeCoachPortalTab = 'attendance'; // 'attendance' | 'payroll' | 'students'
+let activeCoachPortalTab = 'attendance'; // 'attendance' | 'payroll' | 'students' | 'competition'
+let showAllCoachHistory = false;
 let selectedWalletMonth = 'ALL';
 let selectedWalletBranch = 'ALL';
 let selectedWalletCategory = 'ALL';
@@ -1019,8 +1020,11 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
                 <div style="padding:20px;border-radius:10px;background:var(--ds-surface-2);color:var(--ds-text-muted);font-size:13px;text-align:center;">
                   No branch classes happened yet for this filter.
                 </div>
-              ` : `
-                <div class="ncu-table-wrap">
+              ` : (() => {
+                const visibleRows = showAllCoachHistory ? rowEarnedList : rowEarnedList.slice(0, 3);
+                const hasMore = rowEarnedList.length > 3;
+                return `
+                <div class="ncu-table-wrap" style="${showAllCoachHistory ? 'max-height:440px;overflow-y:auto;' : ''}">
                   <table class="ncu-hist-table">
                     <thead>
                       <tr>
@@ -1034,7 +1038,7 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
                       </tr>
                     </thead>
                     <tbody>
-                      ${rowEarnedList.map(({ cls, earn }) => {
+                      ${visibleRows.map(({ cls, earn }) => {
                         const isUnpaid = cls.status === 'Present (Unpaid)';
                         const badgeVar = cls.status === 'Present' ? 'success' : cls.status === 'Absent' ? 'danger' : 'warning';
                         const badgeHtml = isUnpaid
@@ -1065,7 +1069,15 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
                     </tbody>
                   </table>
                 </div>
-              `}
+                ${hasMore ? `
+                  <div style="display:flex;justify-content:center;padding-top:12px;">
+                    <button type="button" id="cp-toggle-all-history-btn" class="ds-btn ds-btn-secondary" style="border-radius:999px;padding:0 22px;height:38px;font-weight:800;font-size:12.5px;gap:6px;">
+                      <span>${showAllCoachHistory ? 'Close All · Show Top 3 ↑' : `View All (${rowEarnedList.length}) ↓`}</span>
+                    </button>
+                  </div>
+                ` : ''}
+                `;
+              })()}
             </section>
           `;
           })() : ''}
@@ -1368,6 +1380,10 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
       });
       tabsSlot.querySelector('#cp-month-filter')?.addEventListener('change', (e) => {
         selectedCoachMonthFilter = e.target.value || 'ALL';
+        renderCoachPortalView(container, store, switchTab, { immediate: true });
+      });
+      tabsSlot.querySelector('#cp-toggle-all-history-btn')?.addEventListener('click', () => {
+        showAllCoachHistory = !showAllCoachHistory;
         renderCoachPortalView(container, store, switchTab, { immediate: true });
       });
       tabsSlot.querySelector('#cp-wallet-month')?.addEventListener('change', (e) => {
