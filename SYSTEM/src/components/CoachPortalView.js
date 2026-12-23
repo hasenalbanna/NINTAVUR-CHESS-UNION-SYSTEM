@@ -103,12 +103,20 @@ function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoach
 
   const logBySchedId = new Map();
   const unscheduledLogByDateBranchKey = new Map();
+  const anyLogByDateBranchKey = new Map();
   myLogs.forEach(l => {
+    const dStr = String(l.date || '').slice(0, 10);
+    const bKey = String(l.branchId || '').trim();
+    const bNameKey = String(l.branchName || '').toLowerCase().trim();
     if (l.scheduleId) {
       if (!logBySchedId.has(String(l.scheduleId))) logBySchedId.set(String(l.scheduleId), l);
-    } else if (l.date) {
-      const k = `${String(l.date).slice(0, 10)}__${String(l.branchId || '')}`;
+    } else if (dStr) {
+      const k = `${dStr}__${bKey}`;
       if (!unscheduledLogByDateBranchKey.has(k)) unscheduledLogByDateBranchKey.set(k, l);
+    }
+    if (dStr) {
+      if (bKey && !anyLogByDateBranchKey.has(`${dStr}__${bKey}`)) anyLogByDateBranchKey.set(`${dStr}__${bKey}`, l);
+      if (bNameKey && !anyLogByDateBranchKey.has(`${dStr}__n:${bNameKey}`)) anyLogByDateBranchKey.set(`${dStr}__n:${bNameKey}`, l);
     }
   });
 
@@ -117,7 +125,11 @@ function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoach
 
   mySchedules.forEach(cs => {
     if (!cs.date) return;
-    const matchedLog = (cs.id && logBySchedId.get(String(cs.id))) || unscheduledLogByDateBranchKey.get(`${cs.date}__${cs.branchId || ''}`) || null;
+    const matchedLog = (cs.id && logBySchedId.get(String(cs.id)))
+      || unscheduledLogByDateBranchKey.get(`${cs.date}__${cs.branchId || ''}`)
+      || anyLogByDateBranchKey.get(`${cs.date}__${cs.branchId || ''}`)
+      || (cs.branchName && anyLogByDateBranchKey.get(`${cs.date}__n:${String(cs.branchName).toLowerCase().trim()}`))
+      || null;
     if (cs.date > todayIso && !matchedLog) return;
     const k = `${cs.date}__${cs.branchId || ''}__${cs.id || cs.startTime || ''}`;
     if (seenKey.has(k)) return;
@@ -136,8 +148,8 @@ function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoach
       isSpecialClass: Boolean(cs.isSpecialClass || cs.classType === 'special'),
       timeFrom,
       timeTo,
-      hours: status === 'Present'
-        ? (computeDurationHours(timeFrom, timeTo) || 2)
+      hours: (status === 'Present' || status === 'Present (Unpaid)')
+        ? (Number(matchedLog?.hours) > 0 ? Number(matchedLog.hours) : (computeDurationHours(timeFrom, timeTo) || 2))
         : (status === 'Half Day' ? Math.round(((computeDurationHours(timeFrom, timeTo) || 2) / 2) * 10) / 10 : 0),
       status
     });
@@ -162,8 +174,8 @@ function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoach
       isSpecialClass: Boolean(sess.isSpecialClass || sess.classType === 'special'),
       timeFrom,
       timeTo,
-      hours: status === 'Present'
-        ? (computeDurationHours(timeFrom, timeTo) || 2)
+      hours: (status === 'Present' || status === 'Present (Unpaid)')
+        ? (Number(matchedLog?.hours) > 0 ? Number(matchedLog.hours) : (computeDurationHours(timeFrom, timeTo) || 2))
         : (status === 'Half Day' ? Math.round(((computeDurationHours(timeFrom, timeTo) || 2) / 2) * 10) / 10 : 0),
       status
     });
@@ -965,6 +977,9 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
               <button type="button" class="ncu-pill-tab ${activeCoachPortalTab === 'students' ? 'is-active' : ''}" data-cp-tab="students">
                 ${Icon('users', { size: 14 })}<span>My Students (${myStudents.length})</span>
               </button>
+              <button type="button" class="ncu-pill-tab ${activeCoachPortalTab === 'competition' ? 'is-active' : ''}" data-cp-tab="competition">
+                ${Icon('trophy', { size: 14 })}<span>Coach Ranking</span>
+              </button>
             </div>
           </div>
 
@@ -1004,7 +1019,11 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
                     </thead>
                     <tbody>
                       ${filteredClassDays.map(cls => {
+                        const isUnpaid = cls.status === 'Present (Unpaid)';
                         const badgeVar = cls.status === 'Present' ? 'success' : cls.status === 'Absent' ? 'danger' : 'warning';
+                        const badgeHtml = isUnpaid
+                          ? `<span class="ds-badge" style="background:rgba(124,58,237,0.16);color:#8b5cf6;border:1px solid rgba(124,58,237,0.38);">Present · Unpaid (Rs. 0)</span>`
+                          : renderBadge({ text: cls.status, variant: badgeVar });
                         return `
                           <tr>
                             <td class="ds-num" style="font-weight:700;white-space:nowrap;">${escapeHtml(formatPureDate(cls.date))}</td>
@@ -1015,7 +1034,7 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
                             <td class="ds-num" style="color:#059669;font-weight:700;">${escapeHtml(cls.timeFrom || '—')}</td>
                             <td class="ds-num" style="color:#d97706;font-weight:700;">${escapeHtml(cls.timeTo || '—')}</td>
                             <td class="ds-num ncu-hide-sm" style="font-weight:700;">${cls.hours > 0 ? `${cls.hours}h` : '—'}</td>
-                            <td>${renderBadge({ text: cls.status, variant: badgeVar })}</td>
+                            <td>${badgeHtml}</td>
                           </tr>
                         `;
                       }).join('')}
@@ -1215,8 +1234,106 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
               `}
             </section>
           ` : ''}
+
+          ${activeCoachPortalTab === 'competition' ? (() => {
+            const rankings = allCoaches.map(ch => {
+              const chBranches = getCoachAssignedBranches(ch, branches, allCoachLogs);
+              const chLabel = chBranches.map(b => b.name).filter(Boolean).join(' · ') || ch.branchName || '';
+              const days = buildCoachBranchClassDays(ch, allSchedules, allAttSessions, allCoachLogs, chBranches, chLabel, todayIso);
+              const total = days.length;
+              const attended = days.reduce((s, d) => s + ((d.status === 'Present' || d.status === 'Present (Unpaid)') ? 1 : (d.status === 'Half Day' ? 0.5 : 0)), 0);
+              const hours = Math.round(days.reduce((s, d) => s + (Number(d.hours) || 0), 0) * 10) / 10;
+              const attPct = total > 0 ? Math.round((attended / total) * 100) : 0;
+              const stars = Math.max(1, Math.min(5, Number(ch.adminStarRating ?? ch.starRating ?? 1)));
+              const expCount = (Array.isArray(ch.chessExperience) ? ch.chessExperience.length : 0) + (Array.isArray(ch.tournamentExperience) ? ch.tournamentExperience.length : 0) + (Array.isArray(ch.qualifications) ? ch.qualifications.length : 0);
+              const score = Math.round((attended * 10) + (hours * 3) + (attPct * 0.6) + (stars * 18) + (expCount * 6));
+              return { coach: ch, attended, total, hours, attPct, stars, expCount, score };
+            }).sort((a, b) => b.score - a.score || b.attended - a.attended || b.attPct - a.attPct);
+            const topScore = Math.max(1, rankings[0]?.score || 1);
+            const myRankIdx = rankings.findIndex(r => String(r.coach.id) === String(coach?.id));
+            return `
+              <section class="ds-card" style="padding:18px 20px;display:flex;flex-direction:column;gap:14px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                  <div>
+                    <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);">NCU Coaches Competition Leaderboard</h3>
+                    <p class="ds-caption" style="margin:2px 0 0;">Live ranking based on attended days (incl. Present · Unpaid), hours taught, admin stars &amp; chess experience.</p>
+                  </div>
+                  ${myRankIdx >= 0 ? `<span class="ds-badge warning ds-num" style="font-size:12px;font-weight:800;">🏆 Your Rank: #${myRankIdx + 1} of ${rankings.length}</span>` : ''}
+                </div>
+                <div style="display:flex;flex-direction:column;gap:8px;">
+                  ${rankings.map((r, i) => {
+                    const isMe = String(r.coach.id) === String(coach?.id);
+                    const medal = i === 0 ? '🥇' : (i === 1 ? '🥈' : (i === 2 ? '🥉' : `#${i + 1}`));
+                    const pct = Math.max(8, Math.round((r.score / topScore) * 100));
+                    const barColor = i === 0 ? 'linear-gradient(90deg,#f59e0b,#eab308)' : (i === 1 ? 'linear-gradient(90deg,#94a3b8,#cbd5e1)' : (i === 2 ? 'linear-gradient(90deg,#c2410c,#fb923c)' : 'linear-gradient(90deg,#2563eb,#60a5fa)'));
+                    return `
+                      <div style="padding:11px 13px;border-radius:14px;background:${isMe ? 'rgba(245,158,11,0.1)' : 'var(--ds-surface-2)'};border:1px solid ${isMe ? 'rgba(245,158,11,0.55)' : 'var(--ds-border)'};display:flex;flex-direction:column;gap:7px;">
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                          <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+                            <span style="font-size:${i < 3 ? '20px' : '13px'};font-weight:900;min-width:30px;text-align:center;color:var(--ds-text);">${medal}</span>
+                            ${r.coach.photoUrl
+                              ? `<img src="${escapeHtml(r.coach.photoUrl)}" alt="${escapeHtml(r.coach.name)}" style="width:36px;height:36px;border-radius:999px;object-fit:cover;border:2px solid ${i === 0 ? '#eab308' : 'var(--ds-border)'};flex-shrink:0;" />`
+                              : `<div style="width:36px;height:36px;border-radius:999px;background:var(--ds-accent-soft);color:var(--ds-accent);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;flex-shrink:0;">${escapeHtml(getCoachInitials(r.coach.name))}</div>`
+                            }
+                            <div style="min-width:0;flex:1;">
+                              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                                <strong style="font-size:13.5px;color:var(--ds-text);">${escapeHtml(r.coach.name)}</strong>
+                                ${isMe ? `<span class="ds-badge warning" style="font-size:10px;">YOU</span>` : ''}
+                                ${r.coach.isSeniorPlayer ? `<span class="ds-badge neutral" style="font-size:9.5px;">♛ Senior</span>` : ''}
+                                ${r.coach.isNcuTeacher ? `<span class="ds-badge neutral" style="font-size:9.5px;">🎓 Teacher</span>` : ''}
+                              </div>
+                              <div class="ds-caption ds-num" style="font-size:11px;">${r.attended} days (${r.attPct}%) · ${r.hours}h · ★ ${r.stars} · ${r.expCount} exp/quals</div>
+                            </div>
+                          </div>
+                          <span class="ds-num" style="font-size:16px;font-weight:900;color:${i === 0 ? '#d97706' : 'var(--ds-text)'};">${r.score} pts</span>
+                        </div>
+                        <div style="height:6px;border-radius:999px;background:rgba(148,163,184,0.2);overflow:hidden;">
+                          <div style="width:${pct}%;height:100%;border-radius:999px;background:${barColor};transition:width 0.35s ease;"></div>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              </section>
+            `;
+          })() : ''}
+
+          <!-- 5-Pillar Student Skills Coaching Footer -->
+          <section class="ds-card" style="padding:16px 18px;border-radius:16px;display:flex;flex-direction:column;gap:12px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <div>
+                <h4 style="margin:0;font-size:14px;font-weight:800;color:var(--ds-text);">Student Chess Skills Pillars (Coach Tracking Footer)</h4>
+                <div class="ds-caption">Tap any pillar to jump straight into My Students and tick off each student's progress.</div>
+              </div>
+              <span class="ds-badge primary ds-num" style="font-size:10.5px;">5 Core Pillars</span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;">
+              ${[
+                { icon: 'compass', title: '1. Opening Theory', sub: 'Development & principles', tone: '#2563eb' },
+                { icon: 'layers', title: '2. Middlegame Plans', sub: 'Strategy & pawn structure', tone: '#7c3aed' },
+                { icon: 'award', title: '3. Endgame Mastery', sub: 'King activity & mates', tone: '#059669' },
+                { icon: 'zap', title: '4. Tactics & Puzzles', sub: 'Pins, forks & calculation', tone: '#d97706' },
+                { icon: 'trophy', title: '5. Analysis & Games', sub: 'Notation & tournament prep', tone: '#dc2626' }
+              ].map(p => `
+                <button type="button" class="cp-skill-pillar-btn" style="text-align:left;padding:10px 12px;border-radius:12px;background:var(--ds-surface-2);border:1px solid var(--ds-border);cursor:pointer;display:flex;flex-direction:column;gap:3px;transition:border-color 0.15s ease;">
+                  <div style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:800;color:var(--ds-text);">
+                    <span style="color:${p.tone};display:inline-flex;">${Icon(p.icon, { size: 14 })}</span>
+                    <span>${escapeHtml(p.title)}</span>
+                  </div>
+                  <div class="ds-caption" style="font-size:10.5px;">${escapeHtml(p.sub)}</div>
+                </button>
+              `).join('')}
+            </div>
+          </section>
         </div>
       `;
+
+      tabsSlot.querySelectorAll('.cp-skill-pillar-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeCoachPortalTab = 'students';
+          renderCoachPortalView(container, store, switchTab, { immediate: true });
+        });
+      });
 
       tabsSlot.querySelectorAll('[data-cp-tab]').forEach(btn => {
         btn.addEventListener('click', () => {

@@ -134,6 +134,8 @@ const BREADCRUMB_TAB_MAP = {
   'branches & coaches': 'branches_coaches',
   'coaches & requests': 'coaches_hub',
   'coaches': 'coaches_hub',
+  'ncu senior players': 'senior_players',
+  'ncu teachers': 'ncu_teachers',
   'students': 'customers',
   'students & attendance': 'customers',
   'expenses': 'expenses',

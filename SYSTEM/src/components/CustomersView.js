@@ -2341,7 +2341,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                 </div>
                 <div>
                   <label class="ds-caption" style="display:block;margin-bottom:4px;">Monthly Fee (LKR)</label>
-                  <input id="sf-fee" type="number" class="ds-input ds-num" value="${editingStudent?.monthlyFee || 4500}" />
+                  <input id="sf-fee" type="number" min="0" class="ds-input ds-num" value="${editingStudent?.monthlyFee !== undefined && editingStudent?.monthlyFee !== null ? Math.max(0, Number(editingStudent.monthlyFee) || 0) : 0}" />
                 </div>
                 <div>
                   <label class="ds-caption" style="display:block;margin-bottom:4px;">Hours Per Day (Default: 2 hours)</label>
@@ -2638,7 +2638,10 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
         email,
         portalEnabled: portalEnabled && Boolean(email),
         portalAllowGoogle,
-        monthlyFee: Number(container.querySelector('#sf-fee')?.value) || 4500,
+        monthlyFee: (() => {
+          const raw = container.querySelector('#sf-fee')?.value;
+          return raw !== undefined && raw !== '' ? Math.max(0, Number(raw) || 0) : 0;
+        })(),
         hoursPerDay: Math.max(0.5, Number(container.querySelector('#sf-hours-per-day')?.value) || 2),
         enrolledDate: container.querySelector('#sf-enrolled-date')?.value || undefined,
         addedFeeMonths: (() => {

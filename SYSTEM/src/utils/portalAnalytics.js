@@ -917,10 +917,11 @@ export function bindHeatmapReadout(container) {
             const isPres = Boolean(s.isPresent);
             const isHalf = !isPres && Boolean(s.isHalf || String(s.status || '').toLowerCase() === 'half day');
             const isSpec = Boolean(s.isSpecial && isPres);
-            const badgeBg = isUp ? 'rgba(2,132,199,0.16)' : (isSpec ? 'rgba(124,58,237,0.14)' : (isPres ? 'rgba(22,163,74,0.14)' : (isHalf ? 'rgba(245,158,11,0.16)' : 'rgba(239,68,68,0.14)')));
-            const badgeFg = isUp ? '#0284c7' : (isSpec ? '#7c3aed' : (isPres ? '#15803d' : (isHalf ? '#b45309' : '#dc2626')));
-            const badgeTxt = isUp ? 'Upcoming' : (isSpec ? 'Special · Present' : (isPres ? 'Present' : (isHalf ? 'Half Day (÷2)' : (s.status === 'Not Marked' ? 'Absent / Unmarked' : 'Absent'))));
-            const borderCol = isUp ? 'rgba(56,189,248,0.6)' : (isSpec ? 'rgba(124,58,237,0.35)' : (isPres ? 'rgba(22,163,74,0.35)' : (isHalf ? 'rgba(245,158,11,0.45)' : 'rgba(239,68,68,0.38)')));
+            const isUnpaid = String(s.status || '').toLowerCase().includes('unpaid');
+            const badgeBg = isUp ? 'rgba(2,132,199,0.16)' : (isSpec ? 'rgba(124,58,237,0.14)' : (isUnpaid ? 'rgba(124,58,237,0.16)' : (isPres ? 'rgba(22,163,74,0.14)' : (isHalf ? 'rgba(245,158,11,0.16)' : 'rgba(239,68,68,0.14)'))));
+            const badgeFg = isUp ? '#0284c7' : (isSpec ? '#7c3aed' : (isUnpaid ? '#8b5cf6' : (isPres ? '#15803d' : (isHalf ? '#b45309' : '#dc2626'))));
+            const badgeTxt = isUp ? 'Upcoming' : (isSpec ? 'Special · Present' : (isUnpaid ? 'Present · Unpaid (Rs. 0)' : (isPres ? 'Present' : (isHalf ? 'Half Day (÷2)' : (s.status === 'Not Marked' ? 'Absent / Unmarked' : 'Absent')))));
+            const borderCol = isUp ? 'rgba(56,189,248,0.6)' : (isSpec ? 'rgba(124,58,237,0.35)' : (isUnpaid ? 'rgba(124,58,237,0.42)' : (isPres ? 'rgba(22,163,74,0.35)' : (isHalf ? 'rgba(245,158,11,0.45)' : 'rgba(239,68,68,0.38)'))));
             return `
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 10px;border-radius:8px;background:var(--ds-surface-2);border:1px solid ${borderCol};">
                 <div style="display:flex;flex-direction:column;gap:2px;min-width:0;flex:1;">

@@ -127,6 +127,7 @@ let selectedDate = /^\d{4}-\d{2}-\d{2}$/.test(String(_savedBcState.selectedDate 
 let selectedClassId = _savedBcState.selectedClassId || 'ALL';
 let activeFeatureCategory = 'ALL';
 let showBranchForm = false;
+let isReorderingBranches = false;
 let editingBranchId = null;
 let showCoachForm = false;
 let editingCoachId = null;
@@ -309,7 +310,15 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     attendanceStep = 'students';
   }
 
-  const branches = Array.isArray(store.branches) ? store.branches : [];
+  const savedBrOrder = Array.isArray(store.settings?.branchOrder) ? store.settings.branchOrder.map(String) : [];
+  const brOrderIdx = (b) => {
+    if (Number.isFinite(Number(b?.sortOrder))) return Number(b.sortOrder);
+    const i = savedBrOrder.indexOf(String(b?.id || ''));
+    return i >= 0 ? i : 9999;
+  };
+  const branches = (Array.isArray(store.branches) ? [...store.branches] : [])
+    .filter(Boolean)
+    .sort((a, b) => brOrderIdx(a) - brOrderIdx(b));
   const coaches = Array.isArray(store.coaches) ? store.coaches : [];
   const students = Array.isArray(store.customers) ? store.customers : [];
   const sessions = Array.isArray(store.attendanceSessions) ? store.attendanceSessions : [];
@@ -2104,11 +2113,25 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               <h3 style="margin:0;font-size:15px;font-weight:800;color:var(--ds-text);">Academy Branches (${branches.length})</h3>
               <div style="font-size:12px;color:var(--ds-text-muted);margin-top:2px;">Pin exact branch locations in Nintavur, Sri Lanka or select a branch card below.</div>
             </div>
-            <button type="button" id="br-toggle-form-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="font-weight:700;">
-              ${Icon('plus', { size: 14 })}
-              <span>New Branch</span>
-            </button>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              ${!isBranchAdminUser && branches.length > 1 ? `
+                <button type="button" id="br-reorder-toggle-btn" class="ds-btn ${isReorderingBranches ? 'ds-btn-primary' : 'ds-btn-secondary'} ds-btn-sm" style="font-weight:700;">
+                  ${Icon(isReorderingBranches ? 'check' : 'sliders', { size: 14 })}
+                  <span>${isReorderingBranches ? 'Done Reordering' : 'Reorder'}</span>
+                </button>
+              ` : ''}
+              <button type="button" id="br-toggle-form-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="font-weight:700;">
+                ${Icon('plus', { size: 14 })}
+                <span>New Branch</span>
+              </button>
+            </div>
           </div>
+          ${isReorderingBranches ? `
+            <div style="padding:10px 14px;border-radius:12px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.38);color:var(--ds-text);font-size:12.5px;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <span style="display:inline-flex;align-items:center;gap:7px;">${Icon('sparkles', { size: 15, color: '#d97706' })}<span>Reorder Mode Active — Drag any branch card (or tap ← / → on mobile) to arrange your preferred order.</span></span>
+              <button type="button" id="br-reorder-done-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="height:28px;min-height:28px;font-size:11.5px;">Done</button>
+            </div>
+          ` : ''}
 
           <!-- Interactive Nintavur, Sri Lanka Branch Pinning Map -->
           <div id="bc-nintavur-map-root"></div>
@@ -2242,10 +2265,35 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               .ncu-br-cards-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
             }
             @media (max-width: 900px) {
-              .ncu-br-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+              .ncu-br-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
             }
-            @media (max-width: 580px) {
-              .ncu-br-cards-grid { grid-template-columns: minmax(0, 1fr); }
+            @media (max-width: 600px) {
+              .ncu-br-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+              .ncu-br-mesh-card { padding: 11px 9px !important; border-radius: 16px !important; gap: 8px !important; }
+              .ncu-br-mesh-card h4 { font-size: 12.5px !important; line-height: 1.2 !important; }
+              .ncu-br-mesh-icon-btn { width: 22px !important; height: 22px !important; }
+              .ncu-br-mesh-stat { padding: 5px 5px !important; border-radius: 9px !important; }
+              .ncu-br-mesh-stat > div:first-child { font-size: 9px !important; }
+              .ncu-br-mesh-stat > div:last-child { font-size: 10.5px !important; }
+            }
+            @keyframes ncuBrJiggle {
+              0% { transform: rotate(-1.1deg) translateY(0px); }
+              25% { transform: rotate(0.9deg) translateY(-1px); }
+              50% { transform: rotate(-0.8deg) translateY(0.5px); }
+              75% { transform: rotate(1.1deg) translateY(-0.5px); }
+              100% { transform: rotate(-1.1deg) translateY(0px); }
+            }
+            .ncu-br-mesh-card.is-jiggling {
+              cursor: grab !important;
+              animation: ncuBrJiggle 0.42s ease-in-out infinite;
+              box-shadow: 0 10px 24px rgba(0,0,0,0.28), 0 0 0 2px rgba(250, 204, 21, 0.55);
+            }
+            .ncu-br-mesh-card.is-jiggling:nth-child(2n) { animation-delay: -0.14s; animation-duration: 0.46s; }
+            .ncu-br-mesh-card.is-jiggling:nth-child(3n) { animation-delay: -0.27s; animation-duration: 0.39s; }
+            .ncu-br-mesh-card.is-dragging { opacity: 0.48 !important; transform: scale(0.96) !important; animation: none !important; cursor: grabbing !important; }
+            .ncu-br-mesh-card.is-drag-over { outline: 2.5px dashed #fde047 !important; outline-offset: 2px; transform: scale(1.02) !important; }
+            @media (prefers-reduced-motion: reduce) {
+              .ncu-br-mesh-card.is-jiggling { animation: none; }
             }
             .ncu-br-mesh-card {
               position: relative;
@@ -2317,11 +2365,11 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                   revDue += Number(ds.totalDue) || 0;
                 });
               } else {
-                const defaultMonthly = Number(b.defaultStudentFeeLkr ?? 4500) || 4500;
+                const defaultMonthly = Math.max(0, Number(b.defaultStudentFeeLkr ?? 0) || 0);
                 bStudents.forEach(s => {
                   const feeSum = getStudentFeeMonthEntries(s);
                   revEarned += Number(feeSum.totalPaidAmount) || 0;
-                  const stuFee = Number(s.monthlyFee) || defaultMonthly;
+                  const stuFee = s.monthlyFee !== undefined && s.monthlyFee !== null ? Math.max(0, Number(s.monthlyFee) || 0) : defaultMonthly;
                   revDue += (Number(feeSum.dueCount) || 0) * stuFee;
                 });
               }
@@ -2333,7 +2381,16 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
               const earnedExact = `Rs. ${Math.round(revEarned).toLocaleString()}`;
               const dueExact = `Rs. ${Math.round(revDue).toLocaleString()}`;
               return `
-                <div class="ncu-br-mesh-card br-card-clickable" data-id="${escapeHtml(b.id)}" style="background:${preset.bg};" title="Click to open ${escapeHtml(b.name)}">
+                <div class="ncu-br-mesh-card br-card-clickable ${isReorderingBranches ? 'is-jiggling' : ''}" data-id="${escapeHtml(b.id)}" data-idx="${idx}" draggable="${isReorderingBranches ? 'true' : 'false'}" style="background:${preset.bg};" title="${isReorderingBranches ? 'Drag to reorder' : `Click to open ${escapeHtml(b.name)}`}">
+                  ${isReorderingBranches ? `
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;padding:4px 6px;border-radius:10px;background:rgba(10,12,18,0.52);border:1px solid rgba(250,204,21,0.45);" onclick="event.stopPropagation()">
+                      <span class="ui-num" style="font-size:10.5px;font-weight:800;color:#fde047;">#${idx + 1}</span>
+                      <div style="display:inline-flex;gap:3px;">
+                        <button type="button" class="ncu-br-mesh-icon-btn br-move-btn" data-id="${escapeHtml(b.id)}" data-dir="-1" ${idx === 0 ? 'disabled style="opacity:0.35;"' : ''} title="Move earlier">◀</button>
+                        <button type="button" class="ncu-br-mesh-icon-btn br-move-btn" data-id="${escapeHtml(b.id)}" data-dir="1" ${idx === branches.length - 1 ? 'disabled style="opacity:0.35;"' : ''} title="Move later">▶</button>
+                      </div>
+                    </div>
+                  ` : ''}
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;">
                     <span style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;color:rgba(255,255,255,0.88);padding:3px 8px;border-radius:9999px;background:rgba(14,14,16,0.28);border:1px solid rgba(255,255,255,0.18);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;">
                       <span style="width:7px;height:7px;border-radius:9999px;background:${preset.swatch};flex-shrink:0;"></span>
@@ -2747,7 +2804,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
             </div>
             <div>
               <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Monthly Fee (LKR)</label>
-              <input id="br-stu-fee" type="number" value="${Number(br.defaultStudentFeeLkr) > 0 ? Number(br.defaultStudentFeeLkr) : 4500}" class="ds-input ds-num" />
+              <input id="br-stu-fee" type="number" min="0" value="${br.defaultStudentFeeLkr !== undefined && br.defaultStudentFeeLkr !== null ? Math.max(0, Number(br.defaultStudentFeeLkr) || 0) : 0}" class="ds-input ds-num" />
             </div>
           </div>
           <div style="padding:8px 10px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
@@ -2943,7 +3000,10 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         if (Array.isArray(p)) addedFeeMonths = p;
       } catch (_) {}
       const batch = modal.querySelector('#br-stu-batch')?.value || 'Beginner / Foundation';
-      const monthlyFee = Number(modal.querySelector('#br-stu-fee')?.value) || 4500;
+      const rawFeeVal = modal.querySelector('#br-stu-fee')?.value;
+      const monthlyFee = rawFeeVal !== undefined && rawFeeVal !== ''
+        ? Math.max(0, Number(rawFeeVal) || 0)
+        : Math.max(0, Number(br.defaultStudentFeeLkr ?? 0) || 0);
       const email = (modal.querySelector('#br-stu-email')?.value?.trim() || '').toLowerCase();
       const password = modal.querySelector('#br-stu-pwd')?.value?.trim() || '';
       const allowGoogle = Boolean(modal.querySelector('#br-stu-google')?.checked);
@@ -5392,8 +5452,72 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       if (container.querySelector('#br-form-title')) container.querySelector('#br-form-title').textContent = 'Create New Academy Branch';
     });
 
+    container.querySelector('#br-reorder-toggle-btn')?.addEventListener('click', () => {
+      isReorderingBranches = !isReorderingBranches;
+      renderBranchesCoachesView(container);
+    });
+    container.querySelector('#br-reorder-done-btn')?.addEventListener('click', () => {
+      isReorderingBranches = false;
+      renderBranchesCoachesView(container);
+    });
+
+    if (isReorderingBranches) {
+      let dragSrcId = '';
+      const orderedIds = () => branches.map(b => String(b.id));
+      const commitOrder = (nextIds) => {
+        store.reorderBranches?.(nextIds);
+        renderBranchesCoachesView(container);
+      };
+      container.querySelectorAll('.br-move-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const id = String(btn.dataset.id || '');
+          const dir = Number(btn.dataset.dir) || 0;
+          const ids = orderedIds();
+          const from = ids.indexOf(id);
+          const to = from + dir;
+          if (from < 0 || to < 0 || to >= ids.length) return;
+          const [moved] = ids.splice(from, 1);
+          ids.splice(to, 0, moved);
+          commitOrder(ids);
+        });
+      });
+      container.querySelectorAll('.ncu-br-mesh-card[draggable="true"]').forEach(card => {
+        card.addEventListener('dragstart', (e) => {
+          dragSrcId = String(card.dataset.id || '');
+          card.classList.add('is-dragging');
+          try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragSrcId); } catch (_) {}
+        });
+        card.addEventListener('dragend', () => {
+          dragSrcId = '';
+          container.querySelectorAll('.ncu-br-mesh-card').forEach(c => c.classList.remove('is-dragging', 'is-drag-over'));
+        });
+        card.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          try { e.dataTransfer.dropEffect = 'move'; } catch (_) {}
+          if (String(card.dataset.id || '') !== dragSrcId) card.classList.add('is-drag-over');
+        });
+        card.addEventListener('dragleave', () => card.classList.remove('is-drag-over'));
+        card.addEventListener('drop', (e) => {
+          e.preventDefault();
+          card.classList.remove('is-drag-over');
+          const srcId = dragSrcId || (() => { try { return e.dataTransfer.getData('text/plain'); } catch (_) { return ''; } })();
+          const targetId = String(card.dataset.id || '');
+          if (!srcId || !targetId || srcId === targetId) return;
+          const ids = orderedIds();
+          const from = ids.indexOf(srcId);
+          const to = ids.indexOf(targetId);
+          if (from < 0 || to < 0) return;
+          const [moved] = ids.splice(from, 1);
+          ids.splice(to, 0, moved);
+          commitOrder(ids);
+        });
+      });
+    }
+
     container.querySelectorAll('.br-open-table, .br-card-clickable').forEach(el => {
       el.addEventListener('click', () => {
+        if (isReorderingBranches) return;
         selectedBranchId = el.dataset.id;
         selectedBranchCoachScheduleMap.__global = '';
         selectedClassId = 'ALL';

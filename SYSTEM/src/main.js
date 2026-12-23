@@ -151,6 +151,8 @@ const VIEW_LOADERS = {
   shop_pos: () => import('./components/ShopSalesView.js'),
   branches_coaches: () => import('./components/BranchesCoachesView.js'),
   coaches_hub: () => import('./components/CoachesManagementView.js'),
+  senior_players: () => import('./components/EliteProfilesView.js'),
+  ncu_teachers: () => import('./components/EliteProfilesView.js'),
   salary_calculator: () => import('./components/SalaryCalculatorView.js'),
   ncu_funds: () => import('./components/NcuFundsView.js'),
   tournaments: () => import('./components/TournamentsView.js'),
@@ -295,6 +297,8 @@ const PAGE_LABELS = {
   feedback_chat: 'Feedback & Admin Chat',
   branches_coaches: 'Branches & Coaches',
   coaches_hub: 'Coaches & Profile Requests',
+  senior_players: 'NCU Senior Players',
+  ncu_teachers: 'NCU Teachers',
   salary_calculator: 'Salary Calculator',
   ncu_funds: 'NCU Funds',
   tournaments: 'Tournaments & Pairings',
@@ -1151,6 +1155,14 @@ function renderActiveView() {
 
     case 'coaches_hub':
       runViewMod('coaches_hub', m => m.renderCoachesManagementView(viewportContainer, store, switchTab));
+      break;
+
+    case 'senior_players':
+      runViewMod('senior_players', m => m.renderEliteProfilesView(viewportContainer, store, { category: 'senior', switchTab }));
+      break;
+
+    case 'ncu_teachers':
+      runViewMod('ncu_teachers', m => m.renderEliteProfilesView(viewportContainer, store, { category: 'teacher', switchTab }));
       break;
 
     case 'salary_calculator':

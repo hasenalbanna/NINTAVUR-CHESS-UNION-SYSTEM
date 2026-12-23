@@ -424,7 +424,7 @@ function getCoachScheduledOptions(coach, branch, classSchedules = [], coachLogs 
     const timeTo = matchedLog?.timeTo || sched.endTime || '18:00';
     const teaches = matchedLog?.teaches || sched.groupName || coach?.specialization || 'Chess Coaching';
     const status = matchedLog?.status || 'Present';
-    const markTag = isMarked ? `● MARKED (${status})` : '● NOT MARKED';
+    const markTag = isMarked ? `● MARKED (${status === 'Present (Unpaid)' ? 'Present · Unpaid' : status})` : '● NOT MARKED';
     const dayLbl = formatSchedDayLabel(sched.date);
     const text = `${markTag} · ${dayLbl} · ${sched.groupName || 'Class'} (${sched.startTime || '16:00'}–${sched.endTime || '18:00'})`;
     return {
@@ -668,8 +668,8 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
           <div class="ncu-glow-box" id="coa-att-sched-box">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
               <label class="ncu-glow-lbl" for="coa-att-schedule">${Icon('calendar', { size: 13 })}<span>Scheduled Class Day *</span></label>
-              <span id="coa-att-sched-badge" class="ds-badge ${activeOpt.isMarked ? 'success' : 'danger'}" style="font-size:11px;">
-                ${activeOpt.isMarked ? `✓ Marked (${escapeHtml(activeOpt.status)})` : '● Not Marked'}
+              <span id="coa-att-sched-badge" class="ds-badge ${activeOpt.isMarked ? (activeOpt.status === 'Present (Unpaid)' ? 'neutral' : 'success') : 'danger'}" style="font-size:11px;${activeOpt.status === 'Present (Unpaid)' ? 'background:rgba(124,58,237,0.16);color:#8b5cf6;border:1px solid rgba(124,58,237,0.38);' : ''}">
+                ${activeOpt.isMarked ? `✓ Marked (${escapeHtml(activeOpt.status === 'Present (Unpaid)' ? 'Present · Unpaid · Rs. 0' : activeOpt.status)})` : '● Not Marked'}
               </span>
             </div>
             <select id="coa-att-schedule" class="ds-select ds-num" style="font-weight:600;">

@@ -4950,9 +4950,11 @@ class Store {
       school: String(studentData.school || '').trim(),
       monthlyFee: studentData.feeStatus === 'Free'
         ? 0
-        : (Number(studentData.monthlyFee) > 0
-            ? Number(studentData.monthlyFee)
-            : (Number(branchObj?.defaultStudentFeeLkr) > 0 ? Number(branchObj.defaultStudentFeeLkr) : 4500)),
+        : (studentData.monthlyFee !== undefined && studentData.monthlyFee !== null && studentData.monthlyFee !== ''
+            ? Math.max(0, Number(studentData.monthlyFee) || 0)
+            : (branchObj?.defaultStudentFeeLkr !== undefined && branchObj?.defaultStudentFeeLkr !== null
+                ? Math.max(0, Number(branchObj.defaultStudentFeeLkr) || 0)
+                : 0)),
       hoursPerDay: (studentData.hoursPerDay !== undefined || studentData.dailyHours !== undefined)
         ? (Math.max(0.5, Number(studentData.hoursPerDay ?? studentData.dailyHours) || Number(branchObj?.defaultHoursPerDay) || 2))
         : (Number(branchObj?.defaultHoursPerDay) || undefined),
@@ -5083,7 +5085,7 @@ class Store {
         branchName: stu.branchName || homeBr?.name || 'Home Branch',
         enrolledDate: stu.enrolledDate || (stu.createdAt || nowIso).slice(0, 10),
         paymentMode: homeBr?.paymentMode === 'daily' ? 'daily' : 'monthly',
-        monthlyFee: Number(stu.monthlyFee) || Number(homeBr?.defaultStudentFeeLkr) || 4500,
+        monthlyFee: stu.monthlyFee !== undefined && stu.monthlyFee !== null ? Math.max(0, Number(stu.monthlyFee) || 0) : Math.max(0, Number(homeBr?.defaultStudentFeeLkr ?? 0) || 0),
         dailyFee: stu.dailyFee !== undefined ? Number(stu.dailyFee) : (Number(homeBr?.defaultDayFeeLkr) || 0),
         feeStatus: stu.feeStatus || 'Due',
         feePayments: Array.isArray(stu.feePayments) ? stu.feePayments : [],
@@ -5099,7 +5101,7 @@ class Store {
         branchName: targetBranch.name,
         enrolledDate: opts.enrolledDate || nowIso.slice(0, 10),
         paymentMode: targetBranch.paymentMode === 'daily' ? 'daily' : 'monthly',
-        monthlyFee: opts.monthlyFee !== undefined ? Math.max(0, Number(opts.monthlyFee) || 0) : (Number(targetBranch.defaultStudentFeeLkr) || 4500),
+        monthlyFee: opts.monthlyFee !== undefined ? Math.max(0, Number(opts.monthlyFee) || 0) : Math.max(0, Number(targetBranch.defaultStudentFeeLkr ?? 0) || 0),
         dailyFee: opts.dailyFee !== undefined ? Math.max(0, Number(opts.dailyFee) || 0) : (Number(targetBranch.defaultDayFeeLkr) || 0),
         feeStatus: stu.feeStatus === 'Free' ? 'Free' : 'Due',
         feePayments: [],
@@ -5242,7 +5244,7 @@ class Store {
             branchName: sObj.branchName || br?.name || 'Branch',
             enrolledDate: sObj.enrolledDate || (sObj.createdAt || nowIso).slice(0, 10),
             paymentMode: br?.paymentMode === 'daily' ? 'daily' : 'monthly',
-            monthlyFee: Number(sObj.monthlyFee) || Number(br?.defaultStudentFeeLkr) || 4500,
+            monthlyFee: sObj.monthlyFee !== undefined && sObj.monthlyFee !== null ? Math.max(0, Number(sObj.monthlyFee) || 0) : Math.max(0, Number(br?.defaultStudentFeeLkr ?? 0) || 0),
             dailyFee: sObj.dailyFee !== undefined ? Number(sObj.dailyFee) : (Number(br?.defaultDayFeeLkr) || 0),
             feeStatus: sObj.feeStatus || 'Due',
             feePayments: Array.isArray(sObj.feePayments) ? sObj.feePayments : [],
@@ -6165,7 +6167,7 @@ class Store {
         capacity: Number(branchData.capacity) || 32,
         tablePairs: Number(branchData.tablePairs) || 6,
         monthlyTarget: Number(branchData.monthlyTarget) || 150000,
-        defaultStudentFeeLkr: Math.max(0, Number(branchData.defaultStudentFeeLkr ?? this.branches[idx].defaultStudentFeeLkr ?? 4500) || 0),
+        defaultStudentFeeLkr: Math.max(0, Number(branchData.defaultStudentFeeLkr ?? this.branches[idx].defaultStudentFeeLkr ?? 0) || 0),
         paymentMode: (branchData.paymentMode ?? this.branches[idx].paymentMode) === 'daily' ? 'daily' : 'monthly',
         defaultDayFeeLkr: Math.max(0, Number(branchData.defaultDayFeeLkr ?? this.branches[idx].defaultDayFeeLkr ?? 0) || 0),
         defaultMonthlyTargetHours: Number(branchData.defaultMonthlyTargetHours ?? this.branches[idx].defaultMonthlyTargetHours ?? 0) || 0,
@@ -6285,7 +6287,7 @@ class Store {
         tablePairs: Number(branchData.tablePairs) || 6,
         schedule: branchData.schedule || 'Sat & Sun (8:30 AM – 12:30 PM)',
         monthlyTarget: Number(branchData.monthlyTarget) || 150000,
-        defaultStudentFeeLkr: Math.max(0, Number(branchData.defaultStudentFeeLkr ?? 4500) || 0),
+        defaultStudentFeeLkr: Math.max(0, Number(branchData.defaultStudentFeeLkr ?? 0) || 0),
         paymentMode: branchData.paymentMode === 'daily' ? 'daily' : 'monthly',
         defaultDayFeeLkr: Math.max(0, Number(branchData.defaultDayFeeLkr ?? 0) || 0),
         defaultMonthlyTargetHours: Number(branchData.defaultMonthlyTargetHours) || 0,
@@ -6307,6 +6309,33 @@ class Store {
     this.persist(true, `Save Branch ${saved.name}`, true);
     this.notify();
     return saved;
+  }
+
+  reorderBranches(orderedIds = []) {
+    if (!Array.isArray(this.branches) || !Array.isArray(orderedIds) || orderedIds.length === 0) return false;
+    const nowIso = new Date().toISOString();
+    const orderMap = new Map(orderedIds.map((id, idx) => [String(id), idx]));
+    const updated = [];
+    this.branches = [...this.branches]
+      .sort((a, b) => {
+        const ia = orderMap.has(String(a?.id)) ? orderMap.get(String(a.id)) : (Number.isFinite(Number(a?.sortOrder)) ? Number(a.sortOrder) + 1000 : 9999);
+        const ib = orderMap.has(String(b?.id)) ? orderMap.get(String(b.id)) : (Number.isFinite(Number(b?.sortOrder)) ? Number(b.sortOrder) + 1000 : 9999);
+        return ia - ib;
+      })
+      .map((b, idx) => {
+        if (!b) return b;
+        const next = { ...b, sortOrder: idx, updatedAt: nowIso };
+        updated.push({ collection: 'branches', id: next.id, data: next, updatedAt: nowIso });
+        return next;
+      });
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    this.settings.branchOrder = this.branches.map(b => b?.id).filter(Boolean);
+    this._markOwnTimestamp?.(nowIso);
+    this.logAuditAction('REORDER_BRANCHES', `Reordered ${this.branches.length} academy branches`, 'Branches & Coaches');
+    this.persist(true, 'Reorder Branches', true);
+    this._pushCriticalD1Batch?.({ upserts: updated, settings: { settings: this.settings } });
+    this.notify();
+    return true;
   }
 
   deleteBranch(branchId) {
@@ -7385,6 +7414,72 @@ class Store {
     this._pushCriticalD1Batch?.({ settings: { settings: this.settings } });
     this.notify();
     return true;
+  }
+
+  // --- NCU SENIOR PLAYERS & NCU TEACHERS (3-Way Connected with Coaches) ---
+  saveEliteProfile(profileData = {}) {
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    if (!Array.isArray(this.settings.eliteProfiles)) this.settings.eliteProfiles = [];
+    const nowIso = new Date().toISOString();
+    const id = String(profileData.id || `elite-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
+    const idx = this.settings.eliteProfiles.findIndex(p => p && String(p.id) === id);
+    const prev = idx >= 0 ? this.settings.eliteProfiles[idx] : {};
+    const next = {
+      ...prev,
+      ...profileData,
+      id,
+      name: String(profileData.name ?? prev.name ?? 'NCU Member').trim().slice(0, 120),
+      title: String(profileData.title ?? prev.title ?? '').trim().slice(0, 120),
+      fideId: String(profileData.fideId ?? prev.fideId ?? '').trim().slice(0, 40),
+      rating: Number(profileData.rating ?? prev.rating) > 0 ? Number(profileData.rating ?? prev.rating) : 0,
+      email: String(profileData.email ?? prev.email ?? '').toLowerCase().trim(),
+      phone: String(profileData.phone ?? prev.phone ?? '').trim(),
+      school: String(profileData.school ?? prev.school ?? '').trim().slice(0, 120),
+      subject: String(profileData.subject ?? prev.subject ?? '').trim().slice(0, 120),
+      branchName: String(profileData.branchName ?? prev.branchName ?? 'Nintavur Chess Union').trim(),
+      bio: String(profileData.bio ?? prev.bio ?? '').trim().slice(0, 1200),
+      photoUrl: profileData.photoUrl !== undefined ? String(profileData.photoUrl || '') : (prev.photoUrl || ''),
+      isSeniorPlayer: profileData.isSeniorPlayer !== undefined ? Boolean(profileData.isSeniorPlayer) : Boolean(prev.isSeniorPlayer),
+      isNcuTeacher: profileData.isNcuTeacher !== undefined ? Boolean(profileData.isNcuTeacher) : Boolean(prev.isNcuTeacher),
+      isCoach: profileData.isCoach !== undefined ? Boolean(profileData.isCoach) : Boolean(prev.isCoach),
+      linkedCoachId: String(profileData.linkedCoachId ?? prev.linkedCoachId ?? '').trim(),
+      chessExperience: Array.isArray(profileData.chessExperience) ? profileData.chessExperience : (Array.isArray(prev.chessExperience) ? prev.chessExperience : []),
+      qualifications: Array.isArray(profileData.qualifications) ? profileData.qualifications : (Array.isArray(prev.qualifications) ? prev.qualifications : []),
+      achievements: Array.isArray(profileData.achievements) ? profileData.achievements : (Array.isArray(prev.achievements) ? prev.achievements : []),
+      createdAt: prev.createdAt || nowIso,
+      updatedAt: nowIso
+    };
+    if (idx >= 0) this.settings.eliteProfiles[idx] = next;
+    else this.settings.eliteProfiles.unshift(next);
+    this._markOwnTimestamp?.(nowIso);
+    this.logAuditAction('SAVE_ELITE_PROFILE', `Saved profile '${next.name}' (${[next.isSeniorPlayer && 'Senior Player', next.isNcuTeacher && 'Teacher', next.isCoach && 'Coach'].filter(Boolean).join(', ')})`, 'Elite Profiles');
+    this.persist(true, `Save Profile: ${next.name}`, true);
+    this._pushCriticalD1Batch?.({ settings: { settings: this.settings } });
+    this.notify();
+    return next;
+  }
+
+  deleteEliteProfile(profileId) {
+    if (!this.settings || !Array.isArray(this.settings.eliteProfiles)) return false;
+    const prev = this.settings.eliteProfiles.length;
+    this.settings.eliteProfiles = this.settings.eliteProfiles.filter(p => p && String(p.id) !== String(profileId));
+    if (this.settings.eliteProfiles.length === prev) return false;
+    const nowIso = new Date().toISOString();
+    this._markOwnTimestamp?.(nowIso);
+    this.persist(true, 'Delete Elite Profile', true);
+    this._pushCriticalD1Batch?.({ settings: { settings: this.settings } });
+    this.notify();
+    return true;
+  }
+
+  toggleCoachEliteRole(coachId, roleKey, val) {
+    if (!Array.isArray(this.coaches)) return null;
+    const coach = this.coaches.find(c => c && String(c.id) === String(coachId));
+    if (!coach) return null;
+    const validKey = roleKey === 'isSeniorPlayer' || roleKey === 'isNcuTeacher' ? roleKey : '';
+    if (!validKey) return null;
+    const nextVal = typeof val === 'boolean' ? val : !Boolean(coach[validKey]);
+    return this.saveCoach({ ...coach, id: coach.id, [validKey]: nextVal });
   }
 
   getActiveGoldenTicketsForUser() {

@@ -101,6 +101,34 @@ export const NAV_GROUPS = [
         }
       },
       {
+        id: 'senior_players',
+        label: 'Senior Players',
+        tooltip: 'NCU Senior Players (Admin Only · Black & Gold Profiles)',
+        icon: 'trophy',
+        badgeText: 'GOLD',
+        badgeType: 'warning',
+        getBadge: (store) => {
+          const cCnt = (store?.coaches || []).filter(c => c && c.name && c.isSeniorPlayer).length;
+          const eCnt = (store?.settings?.eliteProfiles || []).filter(p => p && p.isSeniorPlayer && !p.linkedCoachId).length;
+          const tot = cCnt + eCnt;
+          return tot > 0 ? { count: tot, type: 'warning', title: `${tot} NCU Senior Players` } : null;
+        }
+      },
+      {
+        id: 'ncu_teachers',
+        label: 'NCU Teachers',
+        tooltip: 'NCU Chess Teachers (Black & Gold Profiles Connected with Coaches)',
+        icon: 'award',
+        badgeText: 'GOLD',
+        badgeType: 'warning',
+        getBadge: (store) => {
+          const cCnt = (store?.coaches || []).filter(c => c && c.name && c.isNcuTeacher).length;
+          const eCnt = (store?.settings?.eliteProfiles || []).filter(p => p && p.isNcuTeacher && !p.linkedCoachId).length;
+          const tot = cCnt + eCnt;
+          return tot > 0 ? { count: tot, type: 'warning', title: `${tot} NCU Teachers` } : null;
+        }
+      },
+      {
         id: 'salary_calculator',
         label: 'Salary Calculator',
         icon: 'wallet',
@@ -355,6 +383,12 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
           return Boolean(store?.isSuperAdmin?.() && !store?.isBranchAdmin?.() && !store?.viewAsPreview);
         }
         if (item.id === 'salary_calculator') {
+          return Boolean((store?.isSuperAdmin?.() || store?.isAdmin?.()) && !store?.isBranchAdmin?.() && !store?.viewAsPreview);
+        }
+        if (item.id === 'senior_players') {
+          return Boolean((store?.isSuperAdmin?.() || store?.isAdmin?.()) && !store?.isBranchAdmin?.() && !store?.viewAsPreview);
+        }
+        if (item.id === 'ncu_teachers') {
           return Boolean((store?.isSuperAdmin?.() || store?.isAdmin?.()) && !store?.isBranchAdmin?.() && !store?.viewAsPreview);
         }
         return !store?.hasPermission || store.hasPermission(item.id);
