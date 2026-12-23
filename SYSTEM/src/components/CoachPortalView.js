@@ -983,17 +983,32 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
             </div>
           </div>
 
-          ${activeCoachPortalTab === 'attendance' ? `
+          ${activeCoachPortalTab === 'attendance' ? (() => {
+            const getEarnedForClassRow = (cls) => {
+              if (!cls) return { amount: 0, rate: 0, statusKind: 'none' };
+              const brObj = branches.find(b => b && String(b.id) === String(cls.branchId || ''))
+                || branches.find(b => b && cls.branchName && String(b.name || '').toLowerCase().trim() === String(cls.branchName).toLowerCase().trim())
+                || null;
+              const rate = Math.max(0, Number(getCoachDailyRateForBranch(brObj, coach, cls.ym)) || 0);
+              if (cls.status === 'Present') return { amount: rate, rate, statusKind: 'present' };
+              if (cls.status === 'Half Day') return { amount: Math.round(rate / 2), rate, statusKind: 'half' };
+              if (cls.status === 'Present (Unpaid)') return { amount: 0, rate, statusKind: 'unpaid' };
+              return { amount: 0, rate, statusKind: 'none' };
+            };
+            const rowEarnedList = filteredClassDays.map(cls => ({ cls, earn: getEarnedForClassRow(cls) }));
+            const totalFilteredEarned = rowEarnedList.reduce((sum, x) => sum + (Number(x.earn.amount) || 0), 0);
+            return `
             <section class="ds-card" style="padding:18px 20px;">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
                 <div>
                   <h3 style="margin:0;font-size:16px;font-weight:800;color:var(--ds-text);">Branch Classes &amp; Coach Attendance History</h3>
-                  <p class="ds-caption" style="margin:2px 0 0;">Every class held in <strong>${escapeHtml(branchLabel)}</strong> with exact From–To times</p>
+                  <p class="ds-caption" style="margin:2px 0 0;">Every class held in <strong>${escapeHtml(branchLabel)}</strong> with exact From–To times &amp; daily earnings</p>
                 </div>
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                   <span style="padding:5px 10px;border-radius:8px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.3);color:#059669;font-size:11.5px;font-weight:800;" class="ds-num">PRESENT ${coachAttendedCount}</span>
                   <span style="padding:5px 10px;border-radius:8px;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.3);color:#dc2626;font-size:11.5px;font-weight:800;" class="ds-num">ABSENT ${coachAbsentCount}</span>
                   <span style="padding:5px 10px;border-radius:8px;background:rgba(37,99,235,0.12);border:1px solid rgba(37,99,235,0.3);color:#2563eb;font-size:11.5px;font-weight:800;" class="ds-num">RATE ${coachAttPct}%</span>
+                  <span style="padding:5px 10px;border-radius:8px;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.38);color:#d97706;font-size:11.5px;font-weight:800;" class="ds-num">EARNED ${escapeHtml(formatCurrency(totalFilteredEarned, currency))}</span>
                   <select id="cp-month-filter" class="ds-select" style="height:32px;width:auto;min-width:135px;font-size:12px;">
                     <option value="ALL" ${selectedCoachMonthFilter === 'ALL' ? 'selected' : ''}>All Months (${branchClassDays.length})</option>
                     ${availableMonths.map(ym => `<option value="${escapeHtml(ym)}" ${selectedCoachMonthFilter === ym ? 'selected' : ''}>${escapeHtml(formatYmLabel(ym))}</option>`).join('')}
@@ -1015,15 +1030,23 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
                         <th>To</th>
                         <th class="ncu-hide-sm">Dur.</th>
                         <th>Status</th>
+                        <th style="text-align:right;">Earned</th>
                       </tr>
                     </thead>
                     <tbody>
-                      ${filteredClassDays.map(cls => {
+                      ${rowEarnedList.map(({ cls, earn }) => {
                         const isUnpaid = cls.status === 'Present (Unpaid)';
                         const badgeVar = cls.status === 'Present' ? 'success' : cls.status === 'Absent' ? 'danger' : 'warning';
                         const badgeHtml = isUnpaid
                           ? `<span class="ds-badge" style="background:rgba(124,58,237,0.16);color:#8b5cf6;border:1px solid rgba(124,58,237,0.38);">Present · Unpaid (Rs. 0)</span>`
                           : renderBadge({ text: cls.status, variant: badgeVar });
+                        const earnedHtml = earn.statusKind === 'present'
+                          ? `<span class="ds-num" style="font-weight:800;color:${earn.amount > 0 ? '#10b981' : 'var(--ds-text-muted)'};">${escapeHtml(formatCurrency(earn.amount, currency))}</span>`
+                          : earn.statusKind === 'half'
+                            ? `<span class="ds-num" style="font-weight:800;color:#f59e0b;" title="Half day (50% of ${escapeHtml(formatCurrency(earn.rate, currency))})">${escapeHtml(formatCurrency(earn.amount, currency))} <span style="font-size:10px;opacity:0.8;">(÷2)</span></span>`
+                            : earn.statusKind === 'unpaid'
+                              ? `<span class="ds-num" style="font-weight:700;color:#8b5cf6;">${escapeHtml(formatCurrency(0, currency))}</span>`
+                              : `<span style="color:var(--ds-text-muted);font-weight:600;">—</span>`;
                         return `
                           <tr>
                             <td class="ds-num" style="font-weight:700;white-space:nowrap;">${escapeHtml(formatPureDate(cls.date))}</td>
@@ -1035,6 +1058,7 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
                             <td class="ds-num" style="color:#d97706;font-weight:700;">${escapeHtml(cls.timeTo || '—')}</td>
                             <td class="ds-num ncu-hide-sm" style="font-weight:700;">${cls.hours > 0 ? `${cls.hours}h` : '—'}</td>
                             <td>${badgeHtml}</td>
+                            <td style="text-align:right;white-space:nowrap;">${earnedHtml}</td>
                           </tr>
                         `;
                       }).join('')}
@@ -1043,7 +1067,8 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
                 </div>
               `}
             </section>
-          ` : ''}
+          `;
+          })() : ''}
 
           ${activeCoachPortalTab === 'payroll' ? (() => {
             const wallet = computeCoachWalletLedger(coach, branches, allCoachLogs, allCoachPayments, {

@@ -788,6 +788,7 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
                     ${Icon('more-horizontal', { size: 16 })}<span>More</span>
                   </button>
                   <div id="stu-more-menu" class="sp-more-menu" role="menu">
+                    ${isSuperAdminUser ? `<button type="button" id="stu-prof-promote-coach" class="sp-more-item" role="menuitem">${Icon('award', { size: 15 })}<span>${activeStudent.promotedToCoachId ? `Update Coach Rank (${escapeHtml(activeStudent.promotedCoachPost || 'Coach')})` : 'Promote to Coach'}</span></button>` : ''}
                     ${canChatParents ? `<button type="button" id="stu-prof-sms-report" class="sp-more-item" role="menuitem">${Icon('message-square', { size: 15 })}<span>Send SMS Report</span></button>` : ''}
                     ${isSuperAdminUser ? `<button type="button" id="stu-prof-delete" class="sp-more-item is-danger" role="menuitem">${Icon('trash', { size: 15 })}<span>Delete Student</span></button>` : ''}
                   </div>
@@ -1368,6 +1369,72 @@ export function renderCustomersView(container, store, switchTab = null, tabOptio
         openDrawer();
       }
     });
+    container.querySelector('#stu-prof-promote-coach')?.addEventListener('click', () => {
+      if (!isSuperAdminUser) return;
+      const branchesList = Array.isArray(store.branches) ? store.branches : [];
+      const backdrop = document.createElement('div');
+      backdrop.style.cssText = 'position:fixed;inset:0;z-index:99995;background:rgba(2,6,23,0.65);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:14px;';
+      backdrop.innerHTML = `
+        <div class="ds-card" role="dialog" aria-modal="true" style="width:100%;max-width:460px;padding:20px;border-radius:18px;background:var(--ds-surface);border:1px solid var(--ds-border);display:flex;flex-direction:column;gap:12px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div>
+              <h3 style="margin:0;font-size:17px;font-weight:800;color:var(--ds-text);">Promote Student to Coach</h3>
+              <p class="ds-caption" style="margin:2px 0 0;"><strong>${escapeHtml(activeStudent.name)}</strong> keeps all student history &amp; gains a linked Coach profile.</p>
+            </div>
+            <button type="button" id="pm-close" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('x', { size: 14 })}</button>
+          </div>
+          <div>
+            <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Coaching Rank / Post *</label>
+            <select id="pm-post" class="ds-select">
+              ${['Junior Coach', 'Assistant Coach', 'FIDE Coach', 'Senior Coach', 'Head Coach'].map(r => `<option value="${r}" ${activeStudent.promotedCoachPost === r ? 'selected' : ''}>${r}</option>`).join('')}
+            </select>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Branch</label>
+              <select id="pm-branch" class="ds-select">
+                ${branchesList.map(b => `<option value="${escapeHtml(b.id)}" ${String(activeStudent.branchId) === String(b.id) ? 'selected' : ''}>${escapeHtml(b.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Custom Daily Rate (Rs.)</label>
+              <input id="pm-rate" type="number" min="0" step="50" class="ds-input ds-num" value="0" placeholder="e.g. 150 or 300" />
+            </div>
+          </div>
+          <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;padding:8px 10px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
+            <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="pm-senior" /><span>♛ Also Senior Player</span></label>
+            <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="pm-teacher" /><span>🎓 Also NCU Teacher</span></label>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="button" id="pm-cancel" class="ds-btn ds-btn-secondary">Cancel</button>
+            <button type="button" id="pm-save" class="ds-btn ds-btn-primary">${Icon('award', { size: 15 })}<span>Confirm Promotion</span></button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(backdrop);
+      const close = () => backdrop.remove();
+      backdrop.addEventListener('click', (ev) => { if (ev.target === backdrop) close(); });
+      backdrop.querySelector('#pm-close')?.addEventListener('click', close);
+      backdrop.querySelector('#pm-cancel')?.addEventListener('click', close);
+      backdrop.querySelector('#pm-save')?.addEventListener('click', () => {
+        const post = backdrop.querySelector('#pm-post')?.value || 'Junior Coach';
+        const branchId = backdrop.querySelector('#pm-branch')?.value || activeStudent.branchId;
+        const rateRaw = backdrop.querySelector('#pm-rate')?.value;
+        const res = store.promoteStudentToCoach?.(activeStudent.id, {
+          post,
+          branchId,
+          dailyRateLkr: rateRaw !== '' && rateRaw !== undefined ? Math.max(0, Number(rateRaw) || 0) : 0,
+          isSeniorPlayer: Boolean(backdrop.querySelector('#pm-senior')?.checked),
+          isNcuTeacher: Boolean(backdrop.querySelector('#pm-teacher')?.checked)
+        });
+        close();
+        if (res?.coach) {
+          showToast(`Promoted "${activeStudent.name}" to ${post} (Rs. ${Math.max(0, Number(rateRaw) || 0)}/day)!`, 'success');
+          renderCustomersView(container, store, switchTab);
+        }
+      });
+    });
+
     container.querySelector('#stu-prof-view-as-btn')?.addEventListener('click', () => {
       if (!canPreviewAsStudent) return;
       store.setViewAsPreview?.({ mode: 'student', studentId: activeStudent.id, name: activeStudent.name });

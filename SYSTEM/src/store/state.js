@@ -7482,6 +7482,72 @@ class Store {
     return this.saveCoach({ ...coach, id: coach.id, [validKey]: nextVal });
   }
 
+  promoteStudentToCoach(studentId, opts = {}) {
+    if (this.isViewer?.() || this.isStudent?.() || this.isCoach?.()) return null;
+    const stuIdx = (this.customers || []).findIndex(s => s && String(s.id) === String(studentId));
+    if (stuIdx < 0) return null;
+    const stu = this.customers[stuIdx];
+    const nowIso = new Date().toISOString();
+    const post = String(opts.post || 'Junior Coach').trim() || 'Junior Coach';
+    const targetBranchId = String(opts.branchId || stu.branchId || this.branches?.[0]?.id || '').trim();
+    const brObj = (this.branches || []).find(b => b && String(b.id) === targetBranchId) || null;
+    const existingCoachId = String(stu.promotedToCoachId || '').trim();
+    const existingCoach = existingCoachId ? (this.coaches || []).find(c => c && String(c.id) === existingCoachId) : null;
+    const hasExplicitRate = opts.dailyRateLkr !== undefined && opts.dailyRateLkr !== null && opts.dailyRateLkr !== '';
+    const rateNum = hasExplicitRate ? Math.max(0, Number(opts.dailyRateLkr) || 0) : null;
+
+    const savedCoach = this.saveCoach({
+      ...(existingCoach || {}),
+      id: existingCoach?.id || undefined,
+      name: stu.name,
+      photoUrl: stu.photoUrl || existingCoach?.photoUrl || '',
+      email: stu.email || existingCoach?.email || '',
+      phone: stu.phone || stu.parentPhone || existingCoach?.phone || '',
+      whatsapp: stu.whatsappPhone || stu.phone || existingCoach?.whatsapp || '',
+      fideId: stu.fideId || existingCoach?.fideId || '',
+      rating: Number(stu.rating) || 1200,
+      fideTitle: existingCoach?.fideTitle || 'None / Executive Official',
+      post,
+      branchId: brObj?.id || targetBranchId,
+      branchName: brObj?.name || stu.branchName || '',
+      baseSalary: rateNum !== null ? rateNum : (Number(existingCoach?.baseSalary) || 0),
+      promotedFromStudentId: stu.id,
+      isSeniorPlayer: opts.isSeniorPlayer !== undefined ? Boolean(opts.isSeniorPlayer) : Boolean(existingCoach?.isSeniorPlayer),
+      isNcuTeacher: opts.isNcuTeacher !== undefined ? Boolean(opts.isNcuTeacher) : Boolean(existingCoach?.isNcuTeacher)
+    });
+    if (!savedCoach) return null;
+
+    // Assign coach & individual daily rate onto the target branch
+    if (brObj) {
+      const nextCoachIds = Array.from(new Set([...(Array.isArray(brObj.coachIds) ? brObj.coachIds.map(String) : []), String(savedCoach.id)]));
+      const nextRates = { ...(brObj.coachBranchRates && typeof brObj.coachBranchRates === 'object' ? brObj.coachBranchRates : {}) };
+      if (rateNum !== null) {
+        nextRates[String(savedCoach.id)] = rateNum;
+      }
+      this.saveBranch({
+        ...brObj,
+        coachIds: nextCoachIds,
+        coachBranchRates: nextRates
+      });
+    }
+
+    // Tag original student profile without touching their student history/payments
+    const nextStu = {
+      ...stu,
+      promotedToCoachId: savedCoach.id,
+      promotedCoachPost: post,
+      promotedAt: stu.promotedAt || nowIso,
+      updatedAt: nowIso
+    };
+    this.customers[stuIdx] = nextStu;
+    this._markOwnTimestamp?.(nowIso);
+    this.logAuditAction('PROMOTE_STUDENT', `Promoted student '${stu.name}' to ${post}${rateNum !== null ? ` (Rs. ${rateNum}/day)` : ''}`, 'Students & Coaches');
+    this.persist(true, `Promote Student: ${stu.name} -> ${post}`, true);
+    this._pushCriticalD1Batch?.({ upserts: [{ collection: 'customers', id: nextStu.id, data: nextStu, updatedAt: nowIso }] });
+    this.notify();
+    return { student: nextStu, coach: savedCoach };
+  }
+
   getActiveGoldenTicketsForUser() {
     const all = Array.isArray(this.goldenTickets) ? this.goldenTickets : [];
     const activeOnly = all.filter(t => t && t.active !== false);

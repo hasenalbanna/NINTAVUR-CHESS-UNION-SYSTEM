@@ -1922,7 +1922,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                 </div>
                 <div>
                   <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Default Student Monthly Fee (LKR) *</label>
-                  <input id="br-set-student-fee" type="number" min="0" step="100" class="ds-input ds-num" value="${Number(activeBranch.defaultStudentFeeLkr ?? 4500)}" placeholder="e.g. 1500 or 4500" />
+                  <input id="br-set-student-fee" type="number" min="0" step="100" class="ds-input ds-num" value="${Number(activeBranch.defaultStudentFeeLkr ?? 0)}" placeholder="e.g. 0, 1500 or 4500" />
                 </div>
                 <div>
                   <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Branch Payment Mode *</label>
@@ -1977,6 +1977,88 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                   </div>
                 `;
               })()}
+              ${(() => {
+                const brDefaultRate = Math.max(0, Number(activeBranch.coachDailyRateLkr) || 0);
+                const brRateMap = activeBranch.coachBranchRates && typeof activeBranch.coachBranchRates === 'object' ? activeBranch.coachBranchRates : {};
+                const brInstructors = getCoachesForBranch(coaches, activeBranch);
+                const allAssignableInstructors = coaches.filter(c => c && c.name && !brInstructors.some(x => String(x.id) === String(c.id)));
+                return `
+                  <div style="margin-top:14px;padding:14px 16px;border-radius:14px;background:var(--ds-surface-2);border:1px solid var(--ds-border);display:flex;flex-direction:column;gap:12px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                      <div>
+                        <div style="font-size:13.5px;font-weight:800;color:var(--ds-text);">Coach, Teacher &amp; Senior Player Daily Salary Rates</div>
+                        <div class="ds-caption">Set a default rate for this branch and customize exact per-person pay (e.g., Junior Coach Rs. 150, Senior Coach Rs. 500, Volunteer Rs. 0).</div>
+                      </div>
+                      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                        <label class="ds-caption" style="font-weight:700;">Branch Default (Rs./day):</label>
+                        <input id="br-set-coach-default-rate" type="number" min="0" step="50" class="ds-input ds-num" value="${brDefaultRate}" style="width:110px;height:34px;font-weight:800;" />
+                      </div>
+                    </div>
+
+                    ${brInstructors.length === 0 ? `
+                      <div class="ds-caption" style="padding:12px;text-align:center;border:1px dashed var(--ds-border);border-radius:10px;">
+                        No coaches, teachers, or senior players assigned to this branch yet. Assign one below to set their daily pay.
+                      </div>
+                    ` : `
+                      <div style="overflow-x:auto;border:1px solid var(--ds-border);border-radius:12px;background:var(--ds-surface);">
+                        <table class="ds-table" style="font-size:12.5px;margin:0;">
+                          <thead>
+                            <tr>
+                              <th>Instructor</th>
+                              <th>Roles</th>
+                              <th style="width:155px;">Custom Rate (Rs.)</th>
+                              <th style="text-align:right;">Effective Daily Pay</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            ${brInstructors.map(c => {
+                              const rawVal = brRateMap[String(c.id)];
+                              const hasCustom = rawVal !== undefined && rawVal !== null && rawVal !== '' && Number.isFinite(Number(rawVal));
+                              const effVal = hasCustom ? Math.max(0, Number(rawVal)) : brDefaultRate;
+                              return `
+                                <tr>
+                                  <td>
+                                    <div style="font-weight:800;color:var(--ds-text);">${escapeHtml(c.name)}</div>
+                                    <div class="ds-caption" style="font-size:10.5px;">${escapeHtml(c.post || 'Coach')}</div>
+                                  </td>
+                                  <td>
+                                    <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                                      <span class="ds-badge neutral" style="font-size:10px;">♟ ${escapeHtml(c.post || 'Coach')}</span>
+                                      ${c.isSeniorPlayer ? `<span class="ds-badge warning" style="font-size:10px;">♛ Senior Player</span>` : ''}
+                                      ${c.isNcuTeacher ? `<span class="ds-badge primary" style="font-size:10px;">🎓 Teacher</span>` : ''}
+                                    </div>
+                                  </td>
+                                  <td>
+                                    <input type="number" min="0" step="50" class="ds-input ds-num br-set-coach-rate-inp" data-cid="${escapeHtml(c.id)}" value="${hasCustom ? Math.max(0, Number(rawVal)) : ''}" placeholder="Default (${brDefaultRate})" style="height:32px;font-size:12px;font-weight:700;" />
+                                  </td>
+                                  <td style="text-align:right;white-space:nowrap;">
+                                    <span class="ds-badge ${effVal === 0 ? 'neutral' : (hasCustom ? 'primary' : 'success')} ds-num" style="font-size:11px;font-weight:800;">
+                                      Rs. ${effVal.toLocaleString()} · ${effVal === 0 ? 'Unpaid' : (hasCustom ? 'Custom' : 'Default')}
+                                    </span>
+                                  </td>
+                                </tr>
+                              `;
+                            }).join('')}
+                          </tbody>
+                        </table>
+                      </div>
+                    `}
+
+                    ${allAssignableInstructors.length > 0 ? `
+                      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                        <select id="br-set-add-instructor-sel" class="ds-select" style="flex:1;min-width:220px;height:34px;font-size:12px;">
+                          <option value="">+ Assign existing Coach / Senior Player / Teacher to teach here...</option>
+                          ${allAssignableInstructors.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} (${escapeHtml(c.post || 'Coach')}${c.isSeniorPlayer ? ' · Senior Player' : ''}${c.isNcuTeacher ? ' · Teacher' : ''})</option>`).join('')}
+                        </select>
+                        <button type="button" id="br-set-add-instructor-btn" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:34px;">
+                          ${Icon('user-plus', { size: 13 })}<span>Assign to Branch</span>
+                        </button>
+                      </div>
+                    ` : ''}
+                  </div>
+                `;
+              })()}
+
               <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px;padding-top:12px;border-top:1px solid var(--ds-border);">
                 <button type="button" id="br-set-save-btn" class="ds-btn ds-btn-primary">
                   ${Icon('check', { size: 15 })}<span>Save Branch Settings &amp; Recalculate Attendance</span>
@@ -4542,6 +4624,16 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       if (hint) hint.style.display = ev.target.value === 'daily' ? 'block' : 'none';
     });
 
+    container.querySelector('#br-set-add-instructor-btn')?.addEventListener('click', () => {
+      if (!activeBranch) return;
+      const selId = container.querySelector('#br-set-add-instructor-sel')?.value || '';
+      if (!selId) return showToast('Select a coach, senior player, or teacher first.', 'warning');
+      const nextIds = Array.from(new Set([...(Array.isArray(activeBranch.coachIds) ? activeBranch.coachIds.map(String) : []), String(selId)]));
+      store.saveBranch({ ...activeBranch, coachIds: nextIds });
+      showToast('Assigned instructor to branch! You can now set their custom daily rate.', 'success');
+      renderBranchesCoachesView(container);
+    });
+
     container.querySelector('#br-set-save-btn')?.addEventListener('click', () => {
       if (!activeBranch) return;
       const name = container.querySelector('#br-set-name')?.value?.trim() || activeBranch.name;
@@ -4555,6 +4647,17 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       const pickedPreset = BRANCH_CARD_MESH_PRESETS.find(p => p.key === pickedThemeKey);
       const paymentMode = container.querySelector('#br-set-payment-mode')?.value === 'daily' ? 'daily' : 'monthly';
       const defaultDayFeeLkr = Math.max(0, Number(container.querySelector('#br-set-day-fee')?.value ?? activeBranch.defaultDayFeeLkr ?? 0) || 0);
+      const coachDailyRateLkr = container.querySelector('#br-set-coach-default-rate')
+        ? Math.max(0, Number(container.querySelector('#br-set-coach-default-rate').value) || 0)
+        : Math.max(0, Number(activeBranch.coachDailyRateLkr) || 0);
+      const coachBranchRates = { ...(activeBranch.coachBranchRates && typeof activeBranch.coachBranchRates === 'object' ? activeBranch.coachBranchRates : {}) };
+      container.querySelectorAll('.br-set-coach-rate-inp[data-cid]').forEach(inp => {
+        const cid = String(inp.dataset.cid || '');
+        if (!cid) return;
+        const raw = String(inp.value ?? '').trim();
+        if (raw === '') delete coachBranchRates[cid];
+        else if (Number.isFinite(Number(raw)) && Number(raw) >= 0) coachBranchRates[cid] = Math.round(Number(raw));
+      });
       store.saveBranch({
         ...activeBranch,
         name,
@@ -4566,7 +4669,9 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         capacity: Number(container.querySelector('#br-set-cap')?.value) || 32,
         tablePairs: Number(container.querySelector('#br-set-pairs')?.value) || 6,
         monthlyTarget: Number(container.querySelector('#br-set-target')?.value) || 150000,
-        defaultStudentFeeLkr: Math.max(0, Number(container.querySelector('#br-set-student-fee')?.value ?? activeBranch.defaultStudentFeeLkr ?? 4500) || 0),
+        defaultStudentFeeLkr: Math.max(0, Number(container.querySelector('#br-set-student-fee')?.value ?? activeBranch.defaultStudentFeeLkr ?? 0) || 0),
+        coachDailyRateLkr,
+        coachBranchRates,
         paymentMode,
         defaultDayFeeLkr,
         applyFeeToStudents: Boolean(container.querySelector('#br-set-apply-fee-students')?.checked),
