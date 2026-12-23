@@ -106,12 +106,61 @@ export function renderSalaryCalculatorView(container, store) {
   const prevRateMonth = getPreviousMonthKey(selectedRateMonth);
   const prevRateMonthLabel = formatYmLabel(prevRateMonth);
 
+  const detectCoachDuplicates = (coachObj) => {
+    const myLogs = coachLogs
+      .filter(l => {
+        if (!l || !coachMatchesRecord(l, coachObj)) return false;
+        const dStr = String(l.date || '').slice(0, 10);
+        if (!dStr) return false;
+        if (selectedMonth !== 'ALL' && !dStr.startsWith(selectedMonth)) return false;
+        return true;
+      })
+      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.timeFrom || '').localeCompare(String(a.timeFrom || '')));
+
+    const byDateBranch = new Map();
+    const byDateOnly = new Map();
+    myLogs.forEach(l => {
+      const d = String(l.date || '').slice(0, 10);
+      const bKey = String(l.branchId || l.branchName || 'hq').toLowerCase().trim();
+      const dbk = `${d}__${bKey}`;
+      if (!byDateBranch.has(dbk)) byDateBranch.set(dbk, []);
+      byDateBranch.get(dbk).push(l);
+      if (!byDateOnly.has(d)) byDateOnly.set(d, []);
+      byDateOnly.get(d).push(l);
+    });
+
+    const dupIds = new Set();
+    const dupKeyCounts = {};
+    let dupGroupCount = 0;
+    let dupExtraCount = 0;
+    byDateBranch.forEach((arr, key) => {
+      const billable = arr.filter(x => x.status === 'Present' || x.status === 'Half Day');
+      if (billable.length > 1) {
+        dupGroupCount += 1;
+        dupExtraCount += billable.length - 1;
+        dupKeyCounts[key] = billable.length;
+        billable.forEach(x => dupIds.add(String(x.id)));
+      }
+    });
+
+    const sameDayMultiBranchIds = new Set();
+    byDateOnly.forEach((arr) => {
+      const uniqBranches = new Set(arr.map(x => String(x.branchId || x.branchName || 'hq').toLowerCase().trim()));
+      if (uniqBranches.size > 1) {
+        arr.forEach(x => { if (!dupIds.has(String(x.id))) sameDayMultiBranchIds.add(String(x.id)); });
+      }
+    });
+
+    return { myLogs, dupIds, dupKeyCounts, dupGroupCount, dupExtraCount, sameDayMultiBranchIds };
+  };
+
   const coachSummaries = coaches.map(c => {
     const ledger = computeCoachWalletLedger(c, branches, coachLogs, coachPayments, {
       month: selectedMonth,
       category: earningsCategoryFilter
     }, ncuFundDonations);
     const fullLedger = computeCoachWalletLedger(c, branches, coachLogs, coachPayments, { month: selectedMonth }, ncuFundDonations);
+    const dupInfo = detectCoachDuplicates(c);
     const attEarn = (fullLedger.items || [])
       .filter(i => i.type === 'earning' && i.category !== 'Extra Money (+)')
       .reduce((s, i) => s + (Number(i.amount) || 0), 0);
@@ -133,6 +182,7 @@ export function renderSalaryCalculatorView(container, store) {
     return {
       coach: c,
       ledger: fullLedger,
+      dupInfo,
       attDays,
       filteredDays,
       attEarn,
@@ -196,6 +246,20 @@ export function renderSalaryCalculatorView(container, store) {
         </div>
       </div>
 
+      ${(() => {
+        const coachesWithDups = sortedEarnedCoaches.filter(r => (r.dupInfo?.dupExtraCount || 0) > 0);
+        if (!coachesWithDups.length) return '';
+        const totalDupLogs = coachesWithDups.reduce((s, r) => s + r.dupInfo.dupExtraCount, 0);
+        return `
+          <div style="padding:11px 14px;border-radius:12px;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.42);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12.5px;">
+            <span style="display:inline-flex;align-items:center;gap:8px;font-weight:700;color:var(--text-primary);">
+              <span style="padding:2px 8px;border-radius:999px;background:#ef4444;color:#fff;font-size:10.5px;font-weight:900;">DUPLICATE ALERT</span>
+              <span><strong>${coachesWithDups.length}</strong> ${coachesWithDups.length === 1 ? 'coach has' : 'coaches have'} <strong>${totalDupLogs}</strong> duplicate same-date &amp; branch entry(s) in <strong>${selectedMonth === 'ALL' ? 'All Time' : escapeHtml(formatYmLabel(selectedMonth))}</strong>. Click <strong>Audit</strong> to inspect &amp; delete duplicates.</span>
+            </span>
+          </div>
+        `;
+      })()}
+
       ${sortedEarnedCoaches.length === 0 ? `
         <div class="ds-caption" style="padding:18px;text-align:center;">No coaches found.</div>
       ` : `
@@ -233,7 +297,10 @@ export function renderSalaryCalculatorView(container, store) {
                           : `<div style="width:36px;height:36px;border-radius:9999px;background:var(--action-bg);color:var(--action-text);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;flex-shrink:0;">${escapeHtml(initials)}</div>`
                         }
                         <div style="min-width:0;">
-                          <div style="font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.name)}</div>
+                          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                            <div style="font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.name)}</div>
+                            ${row.dupInfo?.dupExtraCount > 0 ? `<span class="ds-badge danger" style="font-size:9.5px;font-weight:800;padding:1px 6px;" title="Duplicate paid logs detected on the same date & branch">⚠ ${row.dupInfo.dupExtraCount} dup</span>` : ''}
+                          </div>
                           <div class="ds-caption" style="font-size:11px;">${escapeHtml(c.post || 'Coach')} · ${escapeHtml(c.branchName || 'Academy')}</div>
                         </div>
                       </div>
@@ -263,6 +330,7 @@ export function renderSalaryCalculatorView(container, store) {
                             ${Icon('check', { size: 12 })}<span>Paid</span>
                           </button>
                         ` : '')}
+                        <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-audit-coach-btn" data-coach-id="${escapeHtml(c.id)}" title="Calculate salary & check duplicate dates" style="min-height:30px;height:30px;padding:0 9px;font-size:11.5px;${row.dupInfo?.dupExtraCount > 0 ? 'border-color:#ef4444;color:#ef4444;font-weight:800;' : ''}">${Icon('calendar-check', { size: 12 })}<span>Audit</span></button>
                         <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-coach-plus-extra-btn" data-coach-id="${escapeHtml(c.id)}" data-branch-id="${escapeHtml(c.branchId || '')}" title="Add Extra Money (+)" style="min-height:30px;height:30px;padding:0 9px;font-size:11.5px;">${Icon('plus', { size: 12 })}<span>Extra</span></button>
                         <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-coach-deduct-btn" data-coach-id="${escapeHtml(c.id)}" data-branch-id="${escapeHtml(c.branchId || '')}" title="Deduct Salary / Take Back Extra Money (−)" style="min-height:30px;height:30px;padding:0 9px;font-size:11.5px;color:var(--danger,#c02b22);">${Icon('minus', { size: 12 })}<span>Deduct</span></button>
                         <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-open-coach-prof-btn" data-coach-id="${escapeHtml(c.id)}" title="Open Coach Profile" aria-label="Open ${escapeHtml(c.name)} Profile" style="min-height:30px;height:30px;width:30px;padding:0;justify-content:center;">${Icon('user', { size: 13 })}</button>
@@ -569,7 +637,8 @@ export function renderSalaryCalculatorView(container, store) {
                                               <div class="ds-caption ds-num">${brPresentDays} present days (${selectedMonth === 'ALL' ? 'All time' : escapeHtml(formatYmLabel(selectedMonth))}) · ${escapeHtml(formatCurrency(moLed.earnedFilteredLkr, currency))}</div>
                                             </div>
                                             <div style="display:flex;gap:5px;flex-shrink:0;">
-                                              <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-coach-plus-extra-btn" data-coach-id="${escapeHtml(cid)}" data-branch-id="${escapeHtml(brId)}" title="Add Extra Money (+) for ${escapeHtml(co.name)}" style="min-height:30px;height:30px;padding:0 9px;font-size:11.5px;">
+                                              <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-audit-coach-btn" data-coach-id="${escapeHtml(c.id)}" title="Calculate salary & check duplicate dates" style="min-height:30px;height:30px;padding:0 9px;font-size:11.5px;${row.dupInfo?.dupExtraCount > 0 ? 'border-color:#ef4444;color:#ef4444;font-weight:800;' : ''}">${Icon('calendar-check', { size: 12 })}<span>Audit</span></button>
+                        <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-coach-plus-extra-btn" data-coach-id="${escapeHtml(cid)}" data-branch-id="${escapeHtml(brId)}" title="Add Extra Money (+) for ${escapeHtml(co.name)}" style="min-height:30px;height:30px;padding:0 9px;font-size:11.5px;">
                                                 ${Icon('plus', { size: 12 })}<span>Extra</span>
                                               </button>
                                               <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-coach-deduct-btn" data-coach-id="${escapeHtml(cid)}" data-branch-id="${escapeHtml(brId)}" title="Deduct Salary / Take Back Extra (−) for ${escapeHtml(co.name)}" style="min-height:30px;height:30px;padding:0 9px;font-size:11.5px;color:var(--danger,#c02b22);">
@@ -643,7 +712,8 @@ export function renderSalaryCalculatorView(container, store) {
                       <td class="ds-num" style="font-weight:700;color:${row.balance > 0 ? 'var(--danger,#c02b22)' : 'var(--success,#137a48)'};">${escapeHtml(formatCurrency(row.balance, currency))}</td>
                       <td style="text-align:right;white-space:nowrap;">
                         <div style="display:inline-flex;gap:5px;">
-                          <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-coach-plus-extra-btn" data-coach-id="${escapeHtml(row.coach.id)}" data-branch-id="${escapeHtml(row.coach.branchId || '')}" title="Add Extra Money (+)">
+                          <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-audit-coach-btn" data-coach-id="${escapeHtml(c.id)}" title="Calculate salary & check duplicate dates" style="min-height:30px;height:30px;padding:0 9px;font-size:11.5px;${row.dupInfo?.dupExtraCount > 0 ? 'border-color:#ef4444;color:#ef4444;font-weight:800;' : ''}">${Icon('calendar-check', { size: 12 })}<span>Audit</span></button>
+                        <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-coach-plus-extra-btn" data-coach-id="${escapeHtml(row.coach.id)}" data-branch-id="${escapeHtml(row.coach.branchId || '')}" title="Add Extra Money (+)">
                             ${Icon('plus', { size: 12 })}<span>Extra</span>
                           </button>
                           <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-coach-deduct-btn" data-coach-id="${escapeHtml(row.coach.id)}" data-branch-id="${escapeHtml(row.coach.branchId || '')}" title="Deduct Salary / Take Back Extra (−)" style="color:var(--danger,#c02b22);">
@@ -898,6 +968,197 @@ export function renderSalaryCalculatorView(container, store) {
     earningsSortOrder = e.target.value || 'high_to_low';
     renderSalaryCalculatorView(container, store);
   });
+  const openCoachSalaryAuditModal = (coachId) => {
+    const row = coachSummaries.find(r => String(r.coach.id) === String(coachId));
+    if (!row) return;
+    const c = row.coach;
+    const dupInfo = row.dupInfo || detectCoachDuplicates(c);
+    document.getElementById('sc-audit-modal')?.remove();
+
+    const modal = document.createElement('div');
+    modal.id = 'sc-audit-modal';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,0.72);backdrop-filter:blur(7px);display:flex;align-items:center;justify-content:center;padding:14px;';
+
+    const renderAuditContent = () => {
+      const curLogs = (Array.isArray(store.coachAttendanceLogs) ? store.coachAttendanceLogs : []);
+      const curBr = (Array.isArray(store.branches) ? store.branches : []);
+      const myLogs = curLogs
+        .filter(l => {
+          if (!l || !coachMatchesRecord(l, c)) return false;
+          const dStr = String(l.date || '').slice(0, 10);
+          if (!dStr) return false;
+          if (selectedMonth !== 'ALL' && !dStr.startsWith(selectedMonth)) return false;
+          return true;
+        })
+        .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.timeFrom || '').localeCompare(String(a.timeFrom || '')));
+
+      const byDB = new Map();
+      const byD = new Map();
+      myLogs.forEach(l => {
+        const d = String(l.date || '').slice(0, 10);
+        const bk = String(l.branchId || l.branchName || 'hq').toLowerCase().trim();
+        const k = `${d}__${bk}`;
+        if (!byDB.has(k)) byDB.set(k, []);
+        byDB.get(k).push(l);
+        if (!byD.has(d)) byD.set(d, []);
+        byD.get(d).push(l);
+      });
+      const dupIds = new Set();
+      const dupCounts = {};
+      let dupExtra = 0;
+      byDB.forEach((arr, k) => {
+        const bill = arr.filter(x => x.status === 'Present' || x.status === 'Half Day');
+        if (bill.length > 1) {
+          dupExtra += bill.length - 1;
+          dupCounts[k] = bill.length;
+          bill.forEach(x => dupIds.add(String(x.id)));
+        }
+      });
+      const multiBrDates = new Set();
+      byD.forEach((arr, d) => {
+        const uBr = new Set(arr.map(x => String(x.branchId || x.branchName || 'hq').toLowerCase().trim()));
+        if (uBr.size > 1) multiBrDates.add(d);
+      });
+
+      let computedAttTotal = 0;
+      let computedDays = 0;
+      const rowsHtml = myLogs.map(l => {
+        const d = String(l.date || '').slice(0, 10);
+        const ym = d.slice(0, 7);
+        const brObj = curBr.find(b => b && String(b.id) === String(l.branchId || ''))
+          || curBr.find(b => b && l.branchName && String(b.name || '').toLowerCase().trim() === String(l.branchName).toLowerCase().trim())
+          || null;
+        const rate = Math.max(0, Number(getCoachDailyRateForBranch(brObj, c, ym)) || 0);
+        const isPres = l.status === 'Present';
+        const isHalf = l.status === 'Half Day';
+        const isUnpaid = l.status === 'Present (Unpaid)';
+        const amt = isPres ? rate : (isHalf ? Math.round(rate / 2) : 0);
+        if (isPres) computedDays += 1;
+        else if (isHalf) computedDays += 0.5;
+        computedAttTotal += amt;
+
+        const isDup = dupIds.has(String(l.id));
+        const bk = String(l.branchId || l.branchName || 'hq').toLowerCase().trim();
+        const dupCnt = dupCounts[`${d}__${bk}`] || 0;
+        const isMultiBr = !isDup && multiBrDates.has(d);
+
+        return `
+          <tr style="${isDup ? 'background:rgba(239,68,68,0.12);' : (isMultiBr ? 'background:rgba(245,158,11,0.08);' : '')}">
+            <td class="ds-num" style="font-weight:700;white-space:nowrap;">${escapeHtml(formatSimpleDate(d))}</td>
+            <td style="font-weight:600;">${escapeHtml(l.branchName || brObj?.name || 'HQ')}</td>
+            <td>
+              <div style="font-weight:600;">${escapeHtml(l.teaches || l.topic || 'Chess Class')}</div>
+              ${(l.timeFrom || l.timeTo) ? `<div class="ds-caption ds-num">${escapeHtml(l.timeFrom || '')}${l.timeTo ? `–${escapeHtml(l.timeTo)}` : ''}</div>` : ''}
+            </td>
+            <td>
+              <span class="ds-badge ${isPres ? 'success' : (isHalf ? 'warning' : (isUnpaid ? 'neutral' : 'danger'))}" ${isUnpaid ? 'style="background:rgba(124,58,237,0.16);color:#8b5cf6;border:1px solid rgba(124,58,237,0.38);"' : ''}>${escapeHtml(isUnpaid ? 'Present · Unpaid' : (l.status || 'Present'))}</span>
+            </td>
+            <td class="ds-num" style="white-space:nowrap;">
+              ${isPres ? `Rs. ${rate.toLocaleString()} × 1` : (isHalf ? `Rs. ${rate.toLocaleString()} ÷ 2` : (isUnpaid ? 'Rs. 0' : '—'))}
+            </td>
+            <td class="ds-num" style="text-align:right;font-weight:800;color:${amt > 0 ? 'var(--success,#137a48)' : 'var(--ds-text-muted)'};">
+              ${escapeHtml(formatCurrency(amt, currency))}
+            </td>
+            <td style="white-space:nowrap;">
+              ${isDup
+                ? `<span class="ds-badge danger" style="font-size:10px;font-weight:800;">⚠ DUPLICATE (${dupCnt}×)</span>`
+                : (isMultiBr
+                    ? `<span class="ds-badge warning" style="font-size:10px;">Multi-Branch</span>`
+                    : `<span class="ds-badge success" style="font-size:10px;">✓ OK</span>`)}
+            </td>
+            <td style="text-align:right;">
+              <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm sc-audit-del-log" data-log-id="${escapeHtml(l.id)}" title="Delete this attendance log" style="min-height:26px;height:26px;padding:0 8px;color:var(--danger,#c02b22);font-size:11px;">
+                ${Icon('trash', { size: 12 })}<span>Delete</span>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      const freshNet = Math.max(0, (computedAttTotal + row.extraEarn) - row.deductAmt);
+      const freshBal = Math.max(0, freshNet - row.paid - row.donatedAmt);
+
+      modal.innerHTML = `
+        <div class="ds-card" role="dialog" aria-modal="true" style="max-width:960px;width:100%;max-height:90vh;display:flex;flex-direction:column;overflow:hidden;padding:0;border-radius:18px;border:1px solid var(--ds-border);">
+          <div style="padding:16px 20px;border-bottom:1px solid var(--ds-border);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <div>
+              <h3 style="margin:0;font-size:17px;font-weight:800;color:var(--text-primary);">Salary Calculator &amp; Duplicate Date Audit — ${escapeHtml(c.name)}</h3>
+              <div class="ds-caption">Period: <strong>${selectedMonth === 'ALL' ? 'All Months' : escapeHtml(formatYmLabel(selectedMonth))}</strong> · Verify every attended date, rate calculation, and spot double-entered dates.</div>
+            </div>
+            <button type="button" id="sc-audit-close" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('x', { size: 15 })}</button>
+          </div>
+
+          <div style="padding:12px 20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;border-bottom:1px solid var(--ds-border);background:var(--ds-surface-2);">
+            <div><div class="ds-caption">Billable Days</div><div class="ds-num" style="font-size:18px;font-weight:800;">${computedDays}d (${myLogs.length} logs)</div></div>
+            <div><div class="ds-caption">Attendance Earned</div><div class="ds-num" style="font-size:18px;font-weight:800;color:#10b981;">${escapeHtml(formatCurrency(computedAttTotal, currency))}</div></div>
+            <div><div class="ds-caption">Extra / Deduct / Fund</div><div class="ds-num" style="font-size:14px;font-weight:800;">+${escapeHtml(formatCurrency(row.extraEarn, currency))} / −${escapeHtml(formatCurrency(row.deductAmt + row.donatedAmt, currency))}</div></div>
+            <div><div class="ds-caption">Duplicate Check</div><div style="font-size:15px;font-weight:900;color:${dupExtra > 0 ? '#ef4444' : '#10b981'};">${dupExtra > 0 ? `⚠ ${dupExtra} Duplicate(s)` : '✓ All Dates Clean'}</div></div>
+          </div>
+
+          <div style="padding:14px 20px;overflow-y:auto;flex:1;">
+            ${myLogs.length === 0 ? `
+              <div class="ds-caption" style="padding:28px;text-align:center;">No attendance records found for ${escapeHtml(c.name)} in this period.</div>
+            ` : `
+              <div class="ds-table-wrap" style="overflow-x:auto;">
+                <table class="ds-table" style="width:100%;font-size:12.5px;">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Branch</th>
+                      <th>Class / Topic &amp; Time</th>
+                      <th>Status</th>
+                      <th>Rate Math</th>
+                      <th style="text-align:right;">Earned</th>
+                      <th>Duplicate Check</th>
+                      <th style="text-align:right;">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>${rowsHtml}</tbody>
+                </table>
+              </div>
+            `}
+          </div>
+
+          <div style="padding:12px 20px;border-top:1px solid var(--ds-border);background:var(--ds-surface-2);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:12.5px;">
+            <div class="ds-num">
+              <strong>Total Net:</strong> ${escapeHtml(formatCurrency(freshNet, currency))} ·
+              <strong>Paid:</strong> ${escapeHtml(formatCurrency(row.paid, currency))} ·
+              <strong style="color:${freshBal > 0 ? '#ef4444' : '#10b981'};">Balance Due: ${escapeHtml(formatCurrency(freshBal, currency))}</strong>
+            </div>
+            <button type="button" id="sc-audit-done" class="ds-btn ds-btn-primary ds-btn-sm">Done</button>
+          </div>
+        </div>
+      `;
+
+      const close = () => modal.remove();
+      modal.onclick = (ev) => { if (ev.target === modal) close(); };
+      modal.querySelector('#sc-audit-close')?.addEventListener('click', close);
+      modal.querySelector('#sc-audit-done')?.addEventListener('click', close);
+      modal.querySelectorAll('.sc-audit-del-log').forEach(delBtn => {
+        delBtn.addEventListener('click', () => {
+          const logId = delBtn.dataset.logId || '';
+          if (!logId || !confirm('Delete this attendance entry from the coach payroll calculation?')) return;
+          if (store.deleteCoachAttendance?.(logId)) {
+            showToast('Deleted attendance entry & recalculated salary!', 'success');
+            renderAuditContent();
+            renderSalaryCalculatorView(container, store);
+          } else {
+            showToast('Could not delete this attendance entry.', 'error');
+          }
+        });
+      });
+    };
+
+    document.body.appendChild(modal);
+    renderAuditContent();
+  };
+
+  container.querySelectorAll('.sc-audit-coach-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      openCoachSalaryAuditModal(btn.dataset.coachId || '');
+    });
+  });
+
   container.querySelectorAll('.sc-open-coach-prof-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       const cid = btn.dataset.coachId || '';
