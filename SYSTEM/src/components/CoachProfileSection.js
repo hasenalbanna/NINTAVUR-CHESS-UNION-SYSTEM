@@ -513,6 +513,136 @@ export function renderCoachLuxuryCardHtml(c, branches, students, coachLogs = [],
   `;
 }
 
+export function buildCoachAttendanceWhatsAppMessage(coach, coachLogs = [], classSchedules = [], branches = [], options = {}) {
+  const c = coach || {};
+  const activeDate = options.activeDate ? String(options.activeDate).slice(0, 10) : '';
+  const activeStatus = options.activeStatus || '';
+  const activeBranchName = options.activeBranch?.name || c.branchName || 'Nintavur Chess Union';
+
+  const myLogs = (Array.isArray(coachLogs) ? coachLogs : [])
+    .filter(l => l && coachMatchesRecord(l, c))
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+
+  const presentLogs = myLogs.filter(l => l.status === 'Present');
+  const halfLogs = myLogs.filter(l => l.status === 'Half Day');
+  const unpaidLogs = myLogs.filter(l => l.status === 'Present (Unpaid)');
+  const absentLogs = myLogs.filter(l => l.status === 'Absent');
+
+  const totalMarked = myLogs.length;
+  const attendedUnits = presentLogs.length + unpaidLogs.length + (halfLogs.length * 0.5);
+  const attPct = totalMarked > 0 ? Math.round((attendedUnits / totalMarked) * 100) : 0;
+  const totalHours = Math.round(
+    myLogs.reduce((sum, l) => {
+      if (l.status === 'Absent') return sum;
+      if (Number(l.hours) > 0) return sum + Number(l.hours);
+      return sum + (l.status === 'Half Day' ? 1 : 2);
+    }, 0) * 10
+  ) / 10;
+
+  const isLowAtt = totalMarked > 0 && attPct < 75;
+  const isTodayAbs = activeStatus === 'Absent';
+  const isTodayHalf = activeStatus === 'Half Day';
+
+  const formatLogItem = (l) => {
+    const br = l.branchName || activeBranchName;
+    const topic = l.teaches || l.topic || 'Chess Class';
+    const timeTxt = (l.timeFrom && l.timeTo) ? ` (${l.timeFrom}–${l.timeTo})` : '';
+    return `• ${String(l.date || '').slice(0, 10)} — *${br}* · ${topic}${timeTxt}`;
+  };
+
+  const lines = [`*NINTAVUR CHESS UNION*`];
+
+  if (isTodayAbs || isLowAtt) {
+    lines.push(`_Important Attendance Notice_`);
+    lines.push(``);
+    lines.push(`Assalamu Alaikum / Dear Coach *${c.name || 'Coach'}*,`);
+    lines.push(``);
+    if (isTodayAbs && activeDate) {
+      lines.push(`We noticed you were marked *ABSENT* for the class on *${activeDate}* at *${activeBranchName}*.`);
+    }
+    if (isLowAtt) {
+      lines.push(`Your current coaching attendance rate is *${attPct}%*, which is below our academy standard (75%).`);
+    }
+    lines.push(``);
+    lines.push(`*Your Real Attendance Statistics:*`);
+    lines.push(`• Present Days: *${presentLogs.length}*`);
+    if (unpaidLogs.length > 0) lines.push(`• Present (Unpaid): *${unpaidLogs.length}*`);
+    if (halfLogs.length > 0) lines.push(`• Half Days (÷2): *${halfLogs.length}*`);
+    lines.push(`• Absent / Missed: *${absentLogs.length}*`);
+    lines.push(`• Total Hours Taught: *${totalHours}h*`);
+    lines.push(`• Attendance Rate: *${attPct}%*`);
+    if (absentLogs.length > 0) {
+      lines.push(``);
+      lines.push(`*Recent Missed Classes:*`);
+      absentLogs.slice(0, 5).forEach(l => lines.push(formatLogItem(l)));
+      if (absentLogs.length > 5) lines.push(`• ...and ${absentLogs.length - 5} more`);
+    }
+    lines.push(``);
+    lines.push(`We kindly request you to attend your upcoming scheduled classes regularly so our students receive consistent training.`);
+    lines.push(``);
+    lines.push(`— *Nintavur Chess Union*`);
+    return lines.join('\n');
+  }
+
+  if (isTodayHalf) {
+    lines.push(`_Half-Day Attendance Update_`);
+    lines.push(``);
+    lines.push(`Assalamu Alaikum / Dear Coach *${c.name || 'Coach'}*,`);
+    lines.push(``);
+    lines.push(`Thank you for attending today's session${activeDate ? ` (*${activeDate}*)` : ''} at *${activeBranchName}*. Your attendance has been recorded as *HALF DAY (÷2 Salary)*.`);
+    lines.push(``);
+    lines.push(`*Your Real Attendance Statistics:*`);
+    lines.push(`• Full Present Days: *${presentLogs.length}*`);
+    if (unpaidLogs.length > 0) lines.push(`• Present (Unpaid): *${unpaidLogs.length}*`);
+    lines.push(`• Half Days (÷2): *${halfLogs.length}*`);
+    if (absentLogs.length > 0) lines.push(`• Missed Classes: *${absentLogs.length}*`);
+    lines.push(`• Total Hours Taught: *${totalHours}h*`);
+    lines.push(`• Attendance Rate: *${attPct}%*`);
+    if (halfLogs.length > 1) {
+      lines.push(``);
+      lines.push(`*Recent Half-Day Sessions:*`);
+      halfLogs.slice(0, 4).forEach(l => lines.push(formatLogItem(l)));
+    }
+    if (absentLogs.length > 0) {
+      lines.push(``);
+      lines.push(`*Missed Classes to Note:*`);
+      absentLogs.slice(0, 3).forEach(l => lines.push(formatLogItem(l)));
+    }
+    lines.push(``);
+    lines.push(`Thank you for your dedication to NCU students!`);
+    lines.push(``);
+    lines.push(`— *Nintavur Chess Union*`);
+    return lines.join('\n');
+  }
+
+  lines.push(`_Coach Attendance Report & Appreciation_`);
+  lines.push(``);
+  lines.push(`Assalamu Alaikum / Dear Coach *${c.name || 'Coach'}*,`);
+  lines.push(``);
+  lines.push(`Here is your latest live coaching attendance summary from *Nintavur Chess Union*:`);
+  lines.push(``);
+  lines.push(`• Present Days: *${presentLogs.length}*`);
+  if (unpaidLogs.length > 0) lines.push(`• Present (Unpaid): *${unpaidLogs.length}*`);
+  if (halfLogs.length > 0) lines.push(`• Half Days (÷2): *${halfLogs.length}*`);
+  if (absentLogs.length > 0) lines.push(`• Missed Classes: *${absentLogs.length}*`);
+  lines.push(`• Total Hours Taught: *${totalHours}h*`);
+  lines.push(`• Attendance Rate: *${attPct}%*`);
+  if (activeDate && activeStatus && activeStatus !== 'Not Marked') {
+    lines.push(``);
+    lines.push(`Today (${activeDate} · ${activeBranchName}): *${activeStatus}*`);
+  }
+  if (absentLogs.length > 0) {
+    lines.push(``);
+    lines.push(`*Missed Classes:*`);
+    absentLogs.slice(0, 3).forEach(l => lines.push(formatLogItem(l)));
+  }
+  lines.push(``);
+  lines.push(`Thank you for guiding our students with dedication!`);
+  lines.push(``);
+  lines.push(`— *Nintavur Chess Union*`);
+  return lines.join('\n');
+}
+
 export function renderCoachProfileViewHtml(coach, branches, students, coachLogs = [], selectedDate = '', classSchedules = [], selectedScheduleId = '', options = {}) {
   const canEditCoaches = options.canEditCoaches !== false;
   const canViewAs = options.canViewAs !== false;
@@ -560,8 +690,9 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
             </button>
           ` : ''}
           ${coach.phone || coach.whatsapp ? `
-            <button type="button" id="coa-prof-wa" class="ds-btn ds-btn-secondary ds-btn-sm" style="color:var(--success,#137a48);">
-              ${Icon('message-circle', { size: 14 })}<span>WhatsApp</span>
+            <button type="button" id="coa-prof-wa" class="ds-btn ds-btn-sm" style="background:#25D366;border:1px solid #1ebe5d;color:#ffffff;font-weight:800;border-radius:999px;padding:0 12px;height:32px;display:inline-flex;align-items:center;gap:6px;box-shadow:0 3px 10px rgba(37,211,102,0.28);" title="Send Real Attendance Stats on WhatsApp">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="#ffffff" aria-hidden="true" style="flex-shrink:0;"><path d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.47 0 .11 5.36.11 11.95c0 2.1.55 4.16 1.6 5.97L0 24l6.25-1.64a11.9 11.9 0 0 0 5.81 1.48h.01c6.58 0 11.94-5.36 11.94-11.95 0-3.19-1.24-6.19-3.49-8.41ZM12.07 21.8h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.71.97.99-3.61-.24-.37a9.86 9.86 0 0 1-1.52-5.25c0-5.45 4.43-9.88 9.88-9.88 2.64 0 5.12 1.03 6.98 2.9a9.82 9.82 0 0 1 2.89 6.99c0 5.45-4.43 9.84-9.87 9.84Zm5.42-7.38c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51-.17-.01-.37-.01-.57-.01s-.52.07-.8.37c-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.22 3.08.15.2 2.1 3.21 5.09 4.5.71.31 1.27.49 1.7.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2.01-1.42.25-.7.25-1.3.17-1.42-.07-.13-.27-.2-.57-.35Z"/></svg>
+              <span>WhatsApp Stats</span>
             </button>
           ` : ''}
           ${assignedBranch ? `
@@ -987,11 +1118,16 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
                       <div class="ds-caption" style="font-size:11px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.post || 'Coach')}</div>
                     </div>
                   </div>
-                  ${canOpenProfile ? `
-                    <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm br-coa-open-profile-btn" data-coach-id="${escapeHtml(c.id)}" title="Open Coach Profile" aria-label="Open ${escapeHtml(c.name)} Profile" style="width:32px;height:32px;padding:0;justify-content:center;flex-shrink:0;">
-                      ${Icon('user', { size: 14 })}
+                  <div style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0;">
+                    <button type="button" class="br-coa-wa-btn" data-coach-id="${escapeHtml(c.id)}" data-status="${escapeHtml(status)}" data-date="${escapeHtml(activeDate)}" title="Send real attendance stats & missed classes on WhatsApp to ${escapeHtml(c.name)}" aria-label="WhatsApp ${escapeHtml(c.name)}" style="width:32px;height:32px;border-radius:9999px;border:1px solid #1ebe5d;background:#25D366;color:#ffffff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;box-shadow:0 3px 8px rgba(37,211,102,0.28);">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="#ffffff" aria-hidden="true"><path d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.47 0 .11 5.36.11 11.95c0 2.1.55 4.16 1.6 5.97L0 24l6.25-1.64a11.9 11.9 0 0 0 5.81 1.48h.01c6.58 0 11.94-5.36 11.94-11.95 0-3.19-1.24-6.19-3.49-8.41ZM12.07 21.8h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.71.97.99-3.61-.24-.37a9.86 9.86 0 0 1-1.52-5.25c0-5.45 4.43-9.88 9.88-9.88 2.64 0 5.12 1.03 6.98 2.9a9.82 9.82 0 0 1 2.89 6.99c0 5.45-4.43 9.84-9.87 9.84Zm5.42-7.38c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51-.17-.01-.37-.01-.57-.01s-.52.07-.8.37c-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.22 3.08.15.2 2.1 3.21 5.09 4.5.71.31 1.27.49 1.7.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2.01-1.42.25-.7.25-1.3.17-1.42-.07-.13-.27-.2-.57-.35Z"/></svg>
                     </button>
-                  ` : ''}
+                    ${canOpenProfile ? `
+                      <button type="button" class="ds-btn ds-btn-secondary ds-btn-sm br-coa-open-profile-btn" data-coach-id="${escapeHtml(c.id)}" title="Open Coach Profile" aria-label="Open ${escapeHtml(c.name)} Profile" style="width:32px;height:32px;padding:0;justify-content:center;flex-shrink:0;">
+                        ${Icon('user', { size: 14 })}
+                      </button>
+                    ` : ''}
+                  </div>
                 </div>
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:8px;border-top:1px solid var(--ds-border);flex-wrap:wrap;">
                   <span style="font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;white-space:nowrap;background:${isPres ? 'rgba(16,185,129,0.16)' : isHalf ? 'rgba(245,158,11,0.18)' : isUnpaid ? 'rgba(109,40,217,0.15)' : isAbs ? 'rgba(239,68,68,0.16)' : 'var(--ds-surface)'};color:${isPres ? '#059669' : isHalf ? '#d97706' : isUnpaid ? '#6d28d9' : isAbs ? '#dc2626' : 'var(--ds-text-muted)'};border:1px solid ${isPres ? 'rgba(16,185,129,0.4)' : isHalf ? 'rgba(245,158,11,0.45)' : isUnpaid ? 'rgba(109,40,217,0.42)' : isAbs ? 'rgba(239,68,68,0.4)' : 'var(--ds-border)'};">

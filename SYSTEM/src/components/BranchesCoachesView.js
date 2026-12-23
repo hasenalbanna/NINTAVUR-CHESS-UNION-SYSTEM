@@ -10,7 +10,8 @@ import {
   COACH_SECTION_STYLES,
   renderCoachLuxuryCardHtml,
   renderCoachProfileViewHtml,
-  renderBranchCoachesAttendanceTabHtml
+  renderBranchCoachesAttendanceTabHtml,
+  buildCoachAttendanceWhatsAppMessage
 } from './CoachProfileSection.js';
 import { getStudentFeeMonthEntries, getStudentMonthlyAttendanceData, formatYmLabel, studentBelongsToBranch, getStudentBranchIds, getStudentBranchEnrollment } from '../utils/academyMetrics.js';
 import { openMergeStudentsModal } from './MergeStudentsModal.js';
@@ -1545,9 +1546,9 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                             <button type="button" class="att-lifecycle-btn ds-btn ds-btn-secondary ds-btn-sm" data-stu="${escapeHtml(stu.id)}" data-action="${lifecycle === 'Left' ? 'rejoin' : 'left'}" title="${lifecycle === 'Left' ? 'Mark Student Rejoined' : 'Mark Student Left'}" style="padding:4px 7px;font-size:10.5px;color:${lifecycle === 'Left' ? '#2563eb' : '#dc2626'};">
                               <span>${lifecycle === 'Left' ? 'Rejoin' : 'Left'}</span>
                             </button>
-                            <button type="button" class="att-wa-remind ds-btn ds-btn-secondary ds-btn-sm" data-stu="${escapeHtml(stu.id)}" style="padding:4px 7px;${st !== 'Present' ? 'color:#15803d;border-color:#22c55e;background:rgba(34,197,94,0.1);font-weight:700;' : 'color:var(--ds-success);'}" title="Send WhatsApp Class Time Reminder to Parent">
-                              ${Icon('message-circle', { size: 12 })}
-                              <span class="att-lbl-full">${st === 'Absent' ? 'Remind' : 'WA'}</span>
+                            <button type="button" class="att-wa-remind ds-btn ds-btn-sm" data-stu="${escapeHtml(stu.id)}" style="padding:0 10px;height:30px;min-height:30px;border-radius:999px;background:#25D366;border:1px solid #1ebe5d;color:#ffffff;font-weight:800;font-size:11.5px;display:inline-flex;align-items:center;gap:5px;box-shadow:0 3px 10px rgba(37,211,102,0.28);" title="${st === 'Absent' ? 'Send Absent Notice on WhatsApp' : (isDailyPaymentBranch ? (todayDayStatus === 'Paid' ? 'Send Paid Receipt on WhatsApp' : 'Send Due Reminder on WhatsApp') : 'Send WhatsApp Message to Parent')}">
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="#ffffff" aria-hidden="true" style="flex-shrink:0;"><path d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.47 0 .11 5.36.11 11.95c0 2.1.55 4.16 1.6 5.97L0 24l6.25-1.64a11.9 11.9 0 0 0 5.81 1.48h.01c6.58 0 11.94-5.36 11.94-11.95 0-3.19-1.24-6.19-3.49-8.41ZM12.07 21.8h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.71.97.99-3.61-.24-.37a9.86 9.86 0 0 1-1.52-5.25c0-5.45 4.43-9.88 9.88-9.88 2.64 0 5.12 1.03 6.98 2.9a9.82 9.82 0 0 1 2.89 6.99c0 5.45-4.43 9.84-9.87 9.84Zm5.42-7.38c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51-.17-.01-.37-.01-.57-.01s-.52.07-.8.37c-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.22 3.08.15.2 2.1 3.21 5.09 4.5.71.31 1.27.49 1.7.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2.01-1.42.25-.7.25-1.3.17-1.42-.07-.13-.27-.2-.57-.35Z"/></svg>
+                              <span class="att-lbl-full">${st === 'Absent' ? 'Absent' : (isDailyPaymentBranch ? (todayDayStatus === 'Paid' ? 'Paid WA' : (todayDayStatus === 'Due' ? 'Due WA' : 'WhatsApp')) : 'WhatsApp')}</span>
                             </button>
                           </div>
                         </td>
@@ -3476,6 +3477,22 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         renderBranchesCoachesView(container);
       });
     });
+    container.querySelectorAll('.br-coa-wa-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const c = coaches.find(x => String(x.id) === String(btn.dataset.coachId));
+        if (!c) return;
+        const rawPhone = c.whatsapp || c.phone || '';
+        if (!rawPhone) return showToast(`No phone / WhatsApp number saved for ${c.name}.`, 'warning');
+        const msg = buildCoachAttendanceWhatsAppMessage(c, coachLogs, classSchedules, branches, {
+          activeBranch,
+          activeDate: btn.dataset.date || selectedDate,
+          activeStatus: btn.dataset.status || ''
+        });
+        sendWhatsAppToStudent(rawPhone, msg);
+      });
+    });
+
     container.querySelectorAll('.br-coa-open-profile-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         if (isBranchAdminUser) return;
@@ -5208,11 +5225,181 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     const buildReminderMessage = (stu, classTime) => {
       const st = attMap[stu.id] || 'Present';
       const branchLabel = activeBranch?.name || 'NINTAVUR CHESS UNION';
-      const timeText = classTime || activeSchedule?.startTime || activeBranch?.schedule || 'Scheduled Class Time';
+      const classTopic = (container.querySelector('#att-topic-input')?.value || activeSchedule?.groupName || 'Chess Training Session').trim();
+      const timeText = classTime
+        || (activeSchedule?.startTime && activeSchedule?.endTime ? `${activeSchedule.startTime} – ${activeSchedule.endTime}` : activeSchedule?.startTime)
+        || activeBranch?.schedule
+        || 'Scheduled Class Time';
+      const coachLabel = activeSchedule?.coachName || activeBranch?.headCoachName || 'NCU Academy Coach';
+      const stuLine = `*Student:* ${stu.name}${stu.studentNo ? ` (${stu.studentNo})` : ''}`;
+      const greet = `Assalamu Alaikum / Dear ${stu.parentName || 'Parent'},`;
+
+      // 1. ABSENT MESSAGE
       if (st === 'Absent') {
-        return `*NINTAVUR CHESS UNION*\nHello ${stu.parentName || 'Parent'},\nWe noticed *${stu.name}* (${stu.studentNo || ''}) was not present for today's chess class (${selectedDate}) at *${branchLabel}*.\nClass Time: *${timeText}*\nPlease remind them to join on time for the next session. Current Attendance: *${stu.attendancePct ?? 100}%*.`;
+        const dSum = isDailyPaymentBranch ? getStudentDailyPaymentSummary(stu, activeBranch, sessions, exportMonthYm) : null;
+        const dueLine = isDailyPaymentBranch && dSum?.monthDue > 0
+          ? `\n*Pending Month Due:* Rs. ${Math.round(dSum.monthDue).toLocaleString()}`
+          : '';
+        return [
+          `*NINTAVUR CHESS UNION*`,
+          `_Class Attendance Notice — Absent_`,
+          ``,
+          greet,
+          ``,
+          `We noticed that your child was *ABSENT* from today's chess class.`,
+          ``,
+          stuLine,
+          `*Branch:* ${branchLabel}`,
+          `*Class:* ${classTopic}`,
+          `*Date:* ${selectedDate}`,
+          `*Time:* ${timeText}`,
+          `*Coach:* ${coachLabel}`,
+          `*Attendance:* ABSENT ❌${dueLine}`,
+          `*Current Attendance:* ${stu.attendancePct ?? 100}%`,
+          ``,
+          `We hope everything is well and look forward to seeing him/her in the next class!`,
+          ``,
+          `— *Nintavur Chess Union*`
+        ].join('\n');
       }
-      return `*NINTAVUR CHESS UNION — CLASS REMINDER*\nHello ${stu.parentName || 'Parent'},\nReminder for *${stu.name}* (${stu.studentNo || ''}) at *${branchLabel}*.\nDate: *${selectedDate}* · Class Time: *${timeText}*\nCoach: ${activeSchedule?.coachName || activeBranch?.headCoachName || 'Academy Coach'}.`;
+
+      // 2. DAY PAYMENT BRANCH (PAID RECEIPT / DUE REMINDER)
+      if (isDailyPaymentBranch && stu.feeStatus !== 'Free') {
+        const savedEntry = existingSession?.dailyPaymentStatus?.[stu.id];
+        const amt = Number(savedEntry?.amount) > 0
+          ? Math.round(Number(savedEntry.amount))
+          : getStudentDailyRateForBranch(stu, activeBranch, activeSessionDayRate);
+        const isPaidToday = savedEntry?.status === 'Paid';
+        const dSum = getStudentDailyPaymentSummary(stu, activeBranch, sessions, exportMonthYm);
+
+        if (isPaidToday) {
+          const paidTimeStr = (() => {
+            try {
+              const dt = savedEntry?.paidAt ? new Date(savedEntry.paidAt) : new Date();
+              return dt.toLocaleString('en-LK', { dateStyle: 'medium', timeStyle: 'short' });
+            } catch (_) {
+              return selectedDate;
+            }
+          })();
+          const remLine = dSum?.monthDue > 0
+            ? `\n*Remaining Month Due:* Rs. ${Math.round(dSum.monthDue).toLocaleString()}`
+            : `\n*Month Balance:* Settled ✅`;
+          return [
+            `*NINTAVUR CHESS UNION*`,
+            `_Official Payment Receipt — PAID_`,
+            ``,
+            greet,
+            ``,
+            `We confirm that your child has *PAID* the class fee. Thank you!`,
+            ``,
+            stuLine,
+            `*Branch:* ${branchLabel}`,
+            `*Class:* ${classTopic}`,
+            `*Date:* ${selectedDate}`,
+            `*Class Time:* ${timeText}`,
+            `*Amount Paid:* Rs. ${amt.toLocaleString()}`,
+            `*Paid At:* ${paidTimeStr}`,
+            `*Status:* PAID ✅${remLine}`,
+            ``,
+            `Thank you for your continued support!`,
+            ``,
+            `— *Nintavur Chess Union*`
+          ].join('\n');
+        }
+
+        const moDueTotal = Math.max(amt, Math.round(dSum?.monthDue || 0));
+        return [
+          `*NINTAVUR CHESS UNION*`,
+          `_Fee Due Reminder — Daily Payment_`,
+          ``,
+          greet,
+          ``,
+          `Your child attended today's chess class, and the fee payment is currently *DUE*.`,
+          ``,
+          stuLine,
+          `*Branch:* ${branchLabel}`,
+          `*Class:* ${classTopic}`,
+          `*Date:* ${selectedDate}`,
+          `*Class Time:* ${timeText}`,
+          `*Today's Fee Due:* Rs. ${amt.toLocaleString()}`,
+          `*Total Month Due:* Rs. ${moDueTotal.toLocaleString()}`,
+          `*Status:* DUE ⏳`,
+          ``,
+          `Kindly arrange the payment at your earliest convenience. Thank you!`,
+          ``,
+          `— *Nintavur Chess Union*`
+        ].join('\n');
+      }
+
+      // 3. MONTHLY BRANCH (PAID / DUE)
+      const feeSum = getStudentFeeMonthEntries(stu);
+      const stuEnr = activeBranch ? getStudentBranchEnrollment(stu, activeBranch) : null;
+      const stuMoFee = Math.max(0, Number(stuEnr?.monthlyFee ?? stu.monthlyFee ?? activeBranch?.defaultStudentFeeLkr ?? 0) || 0);
+      if (stu.feeStatus === 'Paid' && feeSum.dueCount === 0) {
+        return [
+          `*NINTAVUR CHESS UNION*`,
+          `_Attendance & Payment Confirmation_`,
+          ``,
+          greet,
+          ``,
+          `Your child attended today's chess class and monthly fees are *PAID*.`,
+          ``,
+          stuLine,
+          `*Branch:* ${branchLabel}`,
+          `*Class:* ${classTopic}`,
+          `*Date:* ${selectedDate}`,
+          `*Time:* ${timeText}`,
+          `*Coach:* ${coachLabel}`,
+          `*Fee Status:* PAID ✅`,
+          ``,
+          `Thank you for your continued support!`,
+          ``,
+          `— *Nintavur Chess Union*`
+        ].join('\n');
+      }
+
+      if (feeSum.dueCount > 0 && stu.feeStatus !== 'Free') {
+        const dueTotal = feeSum.dueCount * stuMoFee;
+        return [
+          `*NINTAVUR CHESS UNION*`,
+          `_Fee Due Reminder_`,
+          ``,
+          greet,
+          ``,
+          `Your child attended today's chess class. Please note the pending monthly fee:`,
+          ``,
+          stuLine,
+          `*Branch:* ${branchLabel}`,
+          `*Class:* ${classTopic}`,
+          `*Date:* ${selectedDate}`,
+          `*Time:* ${timeText}`,
+          `*Unpaid Months:* ${feeSum.dueCount}`,
+          `*Amount Due:* Rs. ${dueTotal.toLocaleString()}`,
+          `*Status:* DUE ⏳`,
+          ``,
+          `Kindly settle the payment at your earliest convenience. Thank you!`,
+          ``,
+          `— *Nintavur Chess Union*`
+        ].join('\n');
+      }
+
+      return [
+        `*NINTAVUR CHESS UNION*`,
+        `_Class Attendance Reminder_`,
+        ``,
+        greet,
+        ``,
+        `Reminder for your child's chess class:`,
+        ``,
+        stuLine,
+        `*Branch:* ${branchLabel}`,
+        `*Class:* ${classTopic}`,
+        `*Date:* ${selectedDate}`,
+        `*Time:* ${timeText}`,
+        `*Coach:* ${coachLabel}`,
+        ``,
+        `— *Nintavur Chess Union*`
+      ].join('\n');
     };
 
     container.querySelectorAll('.att-wa-remind').forEach(btn => {
@@ -5898,7 +6085,11 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     container.querySelector('#coa-prof-wa')?.addEventListener('click', () => {
       const c = coaches.find(x => x.id === selectedCoachProfileId);
       if (!c) return;
-      sendWhatsAppToStudent(c.whatsapp || c.phone, `*NINTAVUR CHESS UNION*\nHello Coach ${c.name}, checking in regarding upcoming training sessions.`);
+      const msg = buildCoachAttendanceWhatsAppMessage(c, coachLogs, classSchedules, branches, {
+        activeBranch: branches.find(b => b.id === c.branchId) || null,
+        activeDate: selectedDate
+      });
+      sendWhatsAppToStudent(c.whatsapp || c.phone, msg);
     });
     container.querySelector('#coa-prof-branch-att')?.addEventListener('click', () => {
       const c = coaches.find(x => x.id === selectedCoachProfileId);
