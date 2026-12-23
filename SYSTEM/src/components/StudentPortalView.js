@@ -27,6 +27,8 @@ import {
 } from '../utils/portalAnalytics.js';
 
 let activeStudentPortalTab = 'attendance'; // 'attendance' | 'fees' | 'schedule'
+let showAllStudentHistory = false;
+let selectedStudentMonthFilter = 'ALL';
 
 function getStudentInitials(name = '') {
   const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
@@ -716,7 +718,17 @@ export function renderStudentPortalView(container, store, opts = {}) {
             </div>
           </div>
 
-          ${activeStudentPortalTab === 'attendance' ? `
+          ${activeStudentPortalTab === 'attendance' ? (() => {
+            const stuAvailMonths = Array.from(new Set(attendanceEvents.map(a => String(a.date || '').slice(0, 7)).filter(m => /^\d{4}-\d{2}$/.test(m)))).sort((a, b) => b.localeCompare(a));
+            if (selectedStudentMonthFilter !== 'ALL' && !stuAvailMonths.includes(selectedStudentMonthFilter)) {
+              selectedStudentMonthFilter = 'ALL';
+            }
+            const filteredStuEvents = selectedStudentMonthFilter === 'ALL'
+              ? attendanceEvents
+              : attendanceEvents.filter(a => String(a.date || '').startsWith(selectedStudentMonthFilter));
+            const visibleStuEvents = showAllStudentHistory ? filteredStuEvents : filteredStuEvents.slice(0, 3);
+            const hasMoreStuEvents = filteredStuEvents.length > 3;
+            return `
             <section class="ds-card" style="padding:20px;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap;">
                 <div>
@@ -727,6 +739,12 @@ export function renderStudentPortalView(container, store, opts = {}) {
                   <span style="padding:5px 10px;border-radius:8px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.3);color:#059669;font-size:11.5px;font-weight:800;" class="ds-num">PRESENT ${realPresentAtt}</span>
                   <span style="padding:5px 10px;border-radius:8px;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.3);color:#dc2626;font-size:11.5px;font-weight:800;" class="ds-num">ABSENT ${realAbsentAtt}</span>
                   <span style="padding:5px 10px;border-radius:8px;background:rgba(37,99,235,0.12);border:1px solid rgba(37,99,235,0.3);color:#2563eb;font-size:11.5px;font-weight:800;" class="ds-num">RATE ${realAttPct}%</span>
+                  ${stuAvailMonths.length > 0 ? `
+                    <select id="sp-month-filter" class="ds-select" style="height:32px;width:auto;min-width:135px;font-size:12px;">
+                      <option value="ALL" ${selectedStudentMonthFilter === 'ALL' ? 'selected' : ''}>All Months (${attendanceEvents.length})</option>
+                      ${stuAvailMonths.map(ym => `<option value="${escapeHtml(ym)}" ${selectedStudentMonthFilter === ym ? 'selected' : ''}>${escapeHtml(formatYmLabel(ym))}</option>`).join('')}
+                    </select>
+                  ` : ''}
                 </div>
               </div>
 
@@ -744,12 +762,12 @@ export function renderStudentPortalView(container, store, opts = {}) {
                 </div>
               ` : ''}
 
-              ${attendanceEvents.length === 0 ? `
+              ${filteredStuEvents.length === 0 ? `
                 <div style="padding:20px;border-radius:10px;background:var(--ds-surface-2);color:var(--ds-text-muted);font-size:13px;text-align:center;">
-                  No attendance sessions recorded yet.
+                  No attendance sessions recorded yet for this filter.
                 </div>
               ` : `
-                <div class="ncu-table-wrap">
+                <div class="ncu-table-wrap" style="${showAllStudentHistory ? 'max-height:440px;overflow-y:auto;' : ''}">
                   <table class="ncu-hist-table">
                     <thead>
                       <tr>
@@ -761,7 +779,7 @@ export function renderStudentPortalView(container, store, opts = {}) {
                       </tr>
                     </thead>
                     <tbody>
-                      ${attendanceEvents.map(att => `
+                      ${visibleStuEvents.map(att => `
                         <tr>
                           <td class="ds-num" style="font-weight:700;white-space:nowrap;">${escapeHtml(formatPureDate(att.date))}</td>
                           <td>
@@ -776,9 +794,17 @@ export function renderStudentPortalView(container, store, opts = {}) {
                     </tbody>
                   </table>
                 </div>
+                ${hasMoreStuEvents ? `
+                  <div style="display:flex;justify-content:center;padding-top:12px;">
+                    <button type="button" id="sp-toggle-all-history-btn" class="ds-btn ds-btn-secondary" style="border-radius:999px;padding:0 22px;height:38px;font-weight:800;font-size:12.5px;gap:6px;">
+                      <span>${showAllStudentHistory ? 'Close All · Show Top 3 ↑' : `View All (${filteredStuEvents.length}) ↓`}</span>
+                    </button>
+                  </div>
+                ` : ''}
               `}
             </section>
-          ` : ''}
+            `;
+          })() : ''}
 
           ${activeStudentPortalTab === 'fees' ? `
             <section class="ds-card" style="padding:20px;">
@@ -939,6 +965,14 @@ export function renderStudentPortalView(container, store, opts = {}) {
         </div>
       `;
       tabsSlot.querySelector('#sp-open-rating-guide-btn')?.addEventListener('click', () => openNcuRatingModal(student, store));
+      tabsSlot.querySelector('#sp-month-filter')?.addEventListener('change', (e) => {
+        selectedStudentMonthFilter = e.target.value || 'ALL';
+        renderStudentPortalView(container, store, { immediate: true });
+      });
+      tabsSlot.querySelector('#sp-toggle-all-history-btn')?.addEventListener('click', () => {
+        showAllStudentHistory = !showAllStudentHistory;
+        renderStudentPortalView(container, store, { immediate: true });
+      });
       tabsSlot.querySelectorAll('[data-sp-tab]').forEach(btn => {
         btn.addEventListener('click', () => {
           activeStudentPortalTab = btn.dataset.spTab || 'attendance';
