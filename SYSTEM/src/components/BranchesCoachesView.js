@@ -230,12 +230,22 @@ function countUnpaidMonths(stu) {
 }
 
 function getStudentDailyRateForBranch(stu, branch, sessionDayRate) {
-  if (!stu) return Math.max(0, Number(sessionDayRate ?? branch?.defaultDayFeeLkr) || 0);
+  const fallbackRate = Math.max(0, Number(sessionDayRate) > 0 ? Number(sessionDayRate) : (Number(branch?.defaultDayFeeLkr) || 0));
+  if (!stu) return fallbackRate;
   if (stu.feeStatus === 'Free') return 0;
-  if (stu.dailyFee !== undefined && stu.dailyFee !== null && stu.dailyFee !== '') {
-    return Math.max(0, Number(stu.dailyFee) || 0);
+  // 1. Check branch-specific enrollment override first (multi-branch students have separate fees!)
+  const enr = branch ? getStudentBranchEnrollment(stu, branch) : null;
+  if (enr) {
+    if (enr.feeStatus === 'Free') return 0;
+    if (Number(enr.dailyFee) > 0) return Math.round(Number(enr.dailyFee));
   }
-  return Math.max(0, Number(sessionDayRate ?? branch?.defaultDayFeeLkr) || 0);
+  // 2. Check home student dailyFee ONLY when > 0 and this is their home branch
+  const isHomeBranch = !branch || !stu.branchId || String(stu.branchId) === String(branch.id);
+  if (isHomeBranch && Number(stu.dailyFee) > 0) {
+    return Math.round(Number(stu.dailyFee));
+  }
+  // 3. Otherwise use the active session rate or branch default Day Payment rate (e.g., Rs. 300/day)
+  return fallbackRate;
 }
 
 function getStudentDailyPaymentSummary(stu, branch, sessions, monthYm) {
@@ -251,7 +261,7 @@ function getStudentDailyPaymentSummary(stu, branch, sessions, monthYm) {
     const savedEntry = s.dailyPaymentStatus?.[stu.id];
     const amt = isFree
       ? 0
-      : (savedEntry && savedEntry.amount !== undefined
+      : (savedEntry && Number(savedEntry.amount) > 0
           ? Math.max(0, Number(savedEntry.amount) || 0)
           : getStudentDailyRateForBranch(stu, branch, s.dayFeeRate));
     const status = isFree ? 'Free' : (savedEntry?.status === 'Paid' ? 'Paid' : 'Due');
@@ -412,7 +422,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           acc.present += 1;
           const isFree = stu.feeStatus === 'Free';
           const savedEntry = existingSession?.dailyPaymentStatus?.[stu.id];
-          const amt = isFree ? 0 : (savedEntry?.amount !== undefined ? Math.max(0, Number(savedEntry.amount) || 0) : getStudentDailyRateForBranch(stu, activeBranch, activeSessionDayRate));
+          const amt = isFree ? 0 : (Number(savedEntry?.amount) > 0 ? Math.max(0, Number(savedEntry.amount) || 0) : getStudentDailyRateForBranch(stu, activeBranch, activeSessionDayRate));
           const pStatus = isFree ? 'Free' : (savedEntry?.status === 'Paid' ? 'Paid' : 'Due');
           acc.expected += amt;
           if (pStatus === 'Paid') acc.collected += amt;
@@ -1399,13 +1409,13 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                     const unpaidMos = feeSummaryObj.dueCount;
                     const feeAmt = (() => {
                       const enr = activeBranch ? getStudentBranchEnrollment(stu, activeBranch) : null;
-                      return Number(enr?.monthlyFee ?? stu.monthlyFee ?? activeBranch?.defaultStudentFeeLkr ?? 4500) || 4500;
+                      return Math.max(0, Number(enr?.monthlyFee ?? stu.monthlyFee ?? activeBranch?.defaultStudentFeeLkr ?? 0) || 0);
                     })();
                     const dailySum = isDailyPaymentBranch ? studentDailyPayMap.get(stu.id) : null;
                     const stuDayRate = isDailyPaymentBranch ? getStudentDailyRateForBranch(stu, activeBranch, activeSessionDayRate) : 0;
                     const savedDayEntry = isDailyPaymentBranch ? existingSession?.dailyPaymentStatus?.[stu.id] : null;
                     const todayDayAmt = isDailyPaymentBranch
-                      ? (stu.feeStatus === 'Free' ? 0 : (savedDayEntry?.amount !== undefined ? Math.max(0, Number(savedDayEntry.amount) || 0) : stuDayRate))
+                      ? (stu.feeStatus === 'Free' ? 0 : (Number(savedDayEntry?.amount) > 0 ? Math.max(0, Number(savedDayEntry.amount) || 0) : stuDayRate))
                       : 0;
                     const todayDayStatus = isDailyPaymentBranch
                       ? (stu.feeStatus === 'Free' ? 'Free' : (savedDayEntry?.status === 'Paid' ? 'Paid' : 'Due'))
@@ -5033,7 +5043,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         if ((st === 'Present' || st === 'Late') && s.feeStatus !== 'Free') {
           const prev = sess?.dailyPaymentStatus?.[s.id];
           if (prev?.status !== 'Paid') {
-            const amt = prev?.amount !== undefined ? Math.max(0, Number(prev.amount) || 0) : getStudentDailyRateForBranch(s, activeBranch, rateNow);
+            const amt = Number(prev?.amount) > 0 ? Math.max(0, Number(prev.amount) || 0) : getStudentDailyRateForBranch(s, activeBranch, rateNow);
             patch[s.id] = { status: 'Paid', amount: amt, method: 'Cash', paidAt: nowIso };
             count++;
           }
