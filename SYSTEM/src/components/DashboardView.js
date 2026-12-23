@@ -690,75 +690,179 @@ export function renderDashboard(container, store, onNavigate) {
       </section>
 
       ${canSeeAcademyPnl ? `
-        <!-- FINANCIAL P&L SUMMARY: TOTAL EARNED, TOTAL EXPENSES & NET PROFIT -->
-        <section class="ui-card" style="padding:18px 20px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
-            <div style="display:flex;align-items:center;gap:10px;">
-              <span class="ui-stat-pill-icon">${Icon('wallet', { size: 15 })}</span>
-              <div>
-                <h2 class="ui-section-title" style="margin:0;">Academy profit &amp; financial overview</h2>
-                <div class="ui-caption">Live cash summary: Total Earned, Operating Expenses + Coach Salaries Paid, and Net Profit</div>
-              </div>
-            </div>
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="ui-btn ui-btn--secondary" data-nav="salary_calculator" style="min-height:34px;padding:0 12px;font-size:12.5px;">Salary Calculator →</button>
-              <button type="button" class="ui-btn ui-btn--secondary" data-nav="expenses" style="min-height:34px;padding:0 12px;font-size:12.5px;">Expenses Ledger →</button>
-            </div>
-          </div>
+        <!-- EXECUTIVE ACCOUNTING P&L: 4 MESH CARDS, HEALTH DIAGNOSIS, CASHFLOW & DONUT GRAPHS, P&L STATEMENT -->
+        <section class="ui-card" style="padding:20px 22px;display:flex;flex-direction:column;gap:18px;">
+          ${(() => {
+            const expRatioPct = totalAcademyEarned > 0 ? Math.round((totalAcademyExpenses / totalAcademyEarned) * 100) : (totalAcademyExpenses > 0 ? 100 : 0);
+            const expBarPct = Math.min(100, Math.max(4, expRatioPct));
+            const unpaidCoachLiability = Math.max(0, Math.round((totalCoachAccruedSalary - totalCoachPayouts) * 100) / 100);
+            const trueAvailableProfit = Math.round((netAcademyProfit - unpaidCoachLiability) * 100) / 100;
+            const trueMarginPct = totalAcademyEarned > 0 ? Math.round((trueAvailableProfit / totalAcademyEarned) * 100) : 0;
+            const profitRatioPct = totalAcademyEarned > 0 ? Math.max(0, Math.min(100, profitMarginPct)) : 0;
+            const profitDashes = Math.min(10, Math.max(0, Math.round((profitRatioPct / 100) * 10)));
+            const trueDashes = Math.min(10, Math.max(0, Math.round((Math.max(0, Math.min(100, trueMarginPct)) / 100) * 10)));
 
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;">
-            ${(() => {
-              const expRatioPct = totalAcademyEarned > 0 ? Math.min(100, Math.round((totalAcademyExpenses / totalAcademyEarned) * 100)) : 0;
-              const profitRatioPct = totalAcademyEarned > 0 ? Math.max(0, Math.min(100, profitMarginPct)) : 0;
-              const profitDashes = Math.min(10, Math.max(0, Math.round((profitRatioPct / 100) * 10)));
-              const earnedValParts = formatCompactMoneyParts(totalAcademyEarned);
-              const expValParts = formatCompactMoneyParts(totalAcademyExpenses);
-              const profitValParts = formatCompactMoneyParts(Math.abs(netAcademyProfit));
-              return `
+            const earnedValParts = formatCompactMoneyParts(totalAcademyEarned);
+            const expValParts = formatCompactMoneyParts(totalAcademyExpenses);
+            const cashValParts = formatCompactMoneyParts(Math.abs(netAcademyProfit));
+            const trueValParts = formatCompactMoneyParts(Math.abs(trueAvailableProfit));
+
+            // Accounting health diagnosis
+            let healthLevel = 'OPTIMAL';
+            let healthColor = '#10b981';
+            let healthBg = 'rgba(16,185,129,0.12)';
+            let healthBorder = 'rgba(16,185,129,0.34)';
+            let healthTitle = 'Expenses are LOW & Healthy';
+            let healthMsg = `Only ${expRatioPct}% of earned revenue has been spent.`;
+            if (totalAcademyEarned <= 0 && totalAcademyExpenses > 0) {
+              healthLevel = 'DEFICIT';
+              healthColor = '#ef4444';
+              healthBg = 'rgba(239,68,68,0.12)';
+              healthBorder = 'rgba(239,68,68,0.38)';
+              healthTitle = 'Spending Without Revenue';
+              healthMsg = 'Record fee collections or POS sales to cover current expenses.';
+            } else if (expRatioPct > 85) {
+              healthLevel = 'CRITICAL';
+              healthColor = '#ef4444';
+              healthBg = 'rgba(239,68,68,0.12)';
+              healthBorder = 'rgba(239,68,68,0.38)';
+              healthTitle = 'Expenses are VERY HIGH';
+              healthMsg = `${expRatioPct}% of revenue is spent — pause non-essential spending immediately.`;
+            } else if (expRatioPct > 60) {
+              healthLevel = 'HIGH';
+              healthColor = '#f59e0b';
+              healthBg = 'rgba(245,158,11,0.13)';
+              healthBorder = 'rgba(245,158,11,0.38)';
+              healthTitle = 'Expenses are Running High';
+              healthMsg = `${expRatioPct}% of revenue is spent — target keeping expenses under 60%.`;
+            } else if (expRatioPct > 35) {
+              healthLevel = 'BALANCED';
+              healthColor = '#3b82f6';
+              healthBg = 'rgba(59,130,246,0.12)';
+              healthBorder = 'rgba(59,130,246,0.36)';
+              healthTitle = 'Healthy & Balanced Finances';
+              healthMsg = `${expRatioPct}% expense ratio is well within normal academy operations.`;
+            }
+            if (unpaidCoachLiability > 0) {
+              healthMsg += ` Reserve ${formatCurrency(unpaidCoachLiability)} for unpaid coach salaries (leaving ${formatCurrency(trueAvailableProfit)} truly available).`;
+            }
+
+            // Monthly 6-month Cashflow & Profit data (100% live records)
+            const monthlySeries = last6Months.map(m => {
+              let mEarned = 0;
+              orders.forEach(o => {
+                if (!o || o.paymentStatus === 'Refunded') return;
+                if (extractYm(o.date || o.createdAt || o.updatedAt) !== m.key) return;
+                const p = o.paidAmount !== undefined && o.paidAmount !== null
+                  ? Number(o.paidAmount)
+                  : (o.paymentStatus === 'Paid' ? Number(o.grandTotal ?? o.total ?? o.amount ?? 0) : Number(o.amountPaid ?? 0));
+                if (Number.isFinite(p) && p > 0) mEarned += p;
+              });
+              students.forEach(st => {
+                (Array.isArray(st?.feePayments) ? st.feePayments : []).forEach(fp => {
+                  if (!fp || String(fp.status || '').toLowerCase() !== 'paid') return;
+                  if (String(fp.id || '').startsWith('mfee-seed-')) return;
+                  const ym = String(fp.month || String(fp.date || '').slice(0, 7));
+                  if (ym !== m.key) return;
+                  if (fp.orderId && orders.some(o => String(o.id) === String(fp.orderId))) return;
+                  if (orderFeeKeys.has(`${String(st.id)}__${ym}`)) return;
+                  if (Number(fp.amount) > 0) mEarned += Number(fp.amount);
+                });
+              });
+              const mOps = expensesList
+                .filter(e => extractYm(e.date || e.createdAt) === m.key)
+                .reduce((s, e) => s + Math.max(0, Number(e.amount) || 0), 0);
+              const mPay = coachPaymentsList
+                .filter(p => !isCoachExtraEntry(p) && !isCoachDeductEntry(p) && extractYm(p.month || p.date || p.createdAt) === m.key)
+                .reduce((s, p) => s + Math.max(0, Number(p.amount) || 0), 0);
+              const mSpent = mOps + mPay;
+              const mProfit = mEarned - mSpent;
+              return { label: m.label, key: m.key, earned: mEarned, spent: mSpent, profit: mProfit };
+            });
+            const maxBarVal = Math.max(1000, ...monthlySeries.flatMap(x => [x.earned, x.spent, Math.abs(x.profit)]));
+
+            // Donut Chart: Where Every Rupee Goes
+            const donutParts = [
+              { label: 'Operating Expenses', val: Math.max(0, totalOperatingExpenses), color: '#f59e0b' },
+              { label: 'Coach Salaries Paid', val: Math.max(0, totalCoachPayouts), color: '#38bdf8' },
+              { label: 'Owed Salaries Reserve', val: Math.max(0, unpaidCoachLiability), color: '#a78bfa' },
+              { label: 'True Net Profit', val: Math.max(0, trueAvailableProfit), color: '#10b981' }
+            ];
+            const donutTotal = Math.max(1, donutParts.reduce((s, p) => s + p.val, 0));
+            const circ = 2 * Math.PI * 52;
+            let dashOffsetAcc = 0;
+            const donutCircles = donutParts.map(p => {
+              const frac = p.val / donutTotal;
+              const len = Math.max(0, frac * circ);
+              const el = len > 0.5
+                ? `<circle cx="70" cy="70" r="52" fill="none" stroke="${p.color}" stroke-width="18" stroke-dasharray="${len.toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="${(-dashOffsetAcc).toFixed(2)}" transform="rotate(-90 70 70)" />`
+                : '';
+              dashOffsetAcc += len;
+              return el;
+            }).join('');
+
+            return `
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <span class="ui-stat-pill-icon">${Icon('wallet', { size: 15 })}</span>
+                  <div>
+                    <h2 class="ui-section-title" style="margin:0;">Academy profit &amp; financial overview</h2>
+                    <div class="ui-caption">Executive accounting view: Earned, Spent, Cash Balance, Unpaid Salary Reserve &amp; True Net Profit</div>
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <button type="button" class="ui-btn ui-btn--secondary" data-nav="ncu_funds" style="min-height:34px;padding:0 12px;font-size:12.5px;">NCU Funds →</button>
+                  <button type="button" class="ui-btn ui-btn--secondary" data-nav="salary_calculator" style="min-height:34px;padding:0 12px;font-size:12.5px;">Salary Calculator →</button>
+                  <button type="button" class="ui-btn ui-btn--secondary" data-nav="expenses" style="min-height:34px;padding:0 12px;font-size:12.5px;">Expenses Ledger →</button>
+                </div>
+              </div>
+
+              <!-- 4 Signature Gradient Mesh KPI Cards -->
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:13px;">
                 <div class="ui-feature-card ui-feature-card--blue ui-feature-card--compact" data-nav="payments" role="button" tabindex="0" style="cursor:pointer;">
                   <div class="ui-feature-head">
                     <span class="ui-feature-title">Total earned</span>
                     <span class="ui-feature-badge">${paidOrdersCount}/${orders.length} receipts</span>
                   </div>
                   <div class="ui-feature-metric">
-                    <span class="ui-metric-xl" style="color:#ffffff;font-size:clamp(30px,3vw,42px);">${esc(earnedValParts.val)}</span>
+                    <span class="ui-metric-xl" style="color:#ffffff;font-size:clamp(28px,2.8vw,38px);">${esc(earnedValParts.val)}</span>
                     <span class="ui-feature-sub">${esc(earnedValParts.unit)}</span>
                   </div>
                   <div>
                     <div class="ui-feature-bar"><div style="width:100%;"></div></div>
                     <div class="ui-feature-foot">
                       <span>${esc(formatCurrency(totalAcademyEarned))}</span>
-                      <span>POS &amp; student fees</span>
+                      <span>POS &amp; fees</span>
                     </div>
                   </div>
                 </div>
 
                 <div class="ui-feature-card ui-feature-card--warm ui-feature-card--compact" data-nav="expenses" role="button" tabindex="0" style="cursor:pointer;">
                   <div class="ui-feature-head">
-                    <span class="ui-feature-title">Total expenses &amp; payouts</span>
+                    <span class="ui-feature-title">Total spent</span>
                     <span class="ui-feature-badge">${expRatioPct}% of earned</span>
                   </div>
                   <div class="ui-feature-metric">
-                    <span class="ui-metric-xl" style="color:#ffffff;font-size:clamp(30px,3vw,42px);">${esc(expValParts.val)}</span>
+                    <span class="ui-metric-xl" style="color:#ffffff;font-size:clamp(28px,2.8vw,38px);">${esc(expValParts.val)}</span>
                     <span class="ui-feature-sub">${esc(expValParts.unit)}</span>
                   </div>
                   <div>
-                    <div class="ui-feature-bar"><div style="width:${Math.max(4, expRatioPct)}%;"></div></div>
+                    <div class="ui-feature-bar"><div style="width:${expBarPct}%;"></div></div>
                     <div class="ui-feature-foot">
                       <span>Ops ${esc(formatCompactMoney(totalOperatingExpenses))}</span>
-                      <span>Coach paid ${esc(formatCompactMoney(totalCoachPayouts))}</span>
+                      <span>Paid ${esc(formatCompactMoney(totalCoachPayouts))}</span>
                     </div>
                   </div>
                 </div>
 
                 <div class="ui-feature-card ${netAcademyProfit >= 0 ? 'ui-feature-card--green' : 'ui-feature-card--warm'} ui-feature-card--compact" data-nav="expenses" role="button" tabindex="0" style="cursor:pointer;">
                   <div class="ui-feature-head">
-                    <span class="ui-feature-title">Net profit</span>
-                    <span class="ui-feature-badge">${profitMarginPct}% margin</span>
+                    <span class="ui-feature-title">Cash balance</span>
+                    <span class="ui-feature-badge">${profitMarginPct}% cash margin</span>
                   </div>
                   <div class="ui-feature-metric">
-                    <span class="ui-metric-xl" style="color:#ffffff;font-size:clamp(30px,3vw,42px);">${netAcademyProfit < 0 ? '-' : ''}${esc(profitValParts.val)}</span>
-                    <span class="ui-feature-sub">${esc(profitValParts.unit)}</span>
+                    <span class="ui-metric-xl" style="color:#ffffff;font-size:clamp(28px,2.8vw,38px);">${netAcademyProfit < 0 ? '-' : ''}${esc(cashValParts.val)}</span>
+                    <span class="ui-feature-sub">${esc(cashValParts.unit)}</span>
                   </div>
                   <div>
                     <div class="ui-feature-dashes" aria-hidden="true">
@@ -766,13 +870,137 @@ export function renderDashboard(container, store, onNavigate) {
                     </div>
                     <div class="ui-feature-foot">
                       <span>${esc(formatCurrency(netAcademyProfit))}</span>
-                      <span>Accrued salary ${esc(formatCompactMoney(totalCoachAccruedSalary))}</span>
+                      <span>Available now</span>
                     </div>
                   </div>
                 </div>
-              `;
-            })()}
-          </div>
+
+                <div class="ui-feature-card ui-feature-card--compact" data-nav="salary_calculator" role="button" tabindex="0" style="cursor:pointer;background:linear-gradient(145deg,${trueAvailableProfit >= 0 ? '#312e81 0%,#4c1d95 45%,#0f172a 100%' : '#7f1d1d 0%,#450a0a 100%'});color:#fff;border:1px solid rgba(255,255,255,0.16);">
+                  <div class="ui-feature-head">
+                    <span class="ui-feature-title">True net profit</span>
+                    <span class="ui-feature-badge">${trueMarginPct}% safe margin</span>
+                  </div>
+                  <div class="ui-feature-metric">
+                    <span class="ui-metric-xl" style="color:#ffffff;font-size:clamp(28px,2.8vw,38px);">${trueAvailableProfit < 0 ? '-' : ''}${esc(trueValParts.val)}</span>
+                    <span class="ui-feature-sub">${esc(trueValParts.unit)}</span>
+                  </div>
+                  <div>
+                    <div class="ui-feature-dashes" aria-hidden="true">
+                      ${Array.from({ length: 10 }).map((_, idx) => `<span class="${idx < trueDashes ? 'is-filled' : ''}"></span>`).join('')}
+                    </div>
+                    <div class="ui-feature-foot">
+                      <span>After owed salaries</span>
+                      <span>Owed ${esc(formatCompactMoney(unpaidCoachLiability))}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Smart Accounting Health Diagnosis Strip -->
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 15px;border-radius:14px;background:${healthBg};border:1px solid ${healthBorder};">
+                <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+                  <span style="padding:4px 10px;border-radius:999px;background:${healthColor};color:#ffffff;font-size:10.5px;font-weight:900;letter-spacing:0.06em;flex-shrink:0;">${healthLevel}</span>
+                  <div style="min-width:0;">
+                    <div style="font-size:13.5px;font-weight:800;color:var(--ds-text);">${esc(healthTitle)}</div>
+                    <div class="ds-caption" style="font-size:12px;margin-top:1px;">${esc(healthMsg)}</div>
+                  </div>
+                </div>
+                <span class="ds-num" style="font-size:12px;font-weight:800;color:${healthColor};white-space:nowrap;">Expense Ratio: ${expRatioPct}%</span>
+              </div>
+
+              <!-- Visual Accounting Graphs: Cashflow Bars | Donut Allocation | P&L Statement -->
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(285px,1fr));gap:14px;align-items:stretch;">
+                <!-- 1. 6-Month Cashflow & Profit Bar Chart -->
+                <div style="padding:16px;border-radius:16px;background:var(--ds-surface-2);border:1px solid var(--ds-border);display:flex;flex-direction:column;justify-content:space-between;gap:12px;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <div>
+                      <div style="font-size:13.5px;font-weight:800;color:var(--ds-text);">6-Month Cashflow &amp; Profit</div>
+                      <div class="ds-caption" style="font-size:11px;">Earned vs Spent vs Net</div>
+                    </div>
+                    <div style="display:flex;gap:8px;font-size:10.5px;font-weight:700;color:var(--ds-text-muted);">
+                      <span style="display:inline-flex;align-items:center;gap:3px;"><span style="width:8px;height:8px;border-radius:2px;background:#3b82f6;"></span>Earned</span>
+                      <span style="display:inline-flex;align-items:center;gap:3px;"><span style="width:8px;height:8px;border-radius:2px;background:#f59e0b;"></span>Spent</span>
+                      <span style="display:inline-flex;align-items:center;gap:3px;"><span style="width:8px;height:8px;border-radius:2px;background:#10b981;"></span>Net</span>
+                    </div>
+                  </div>
+                  <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:8px;align-items:end;height:145px;padding-top:12px;border-bottom:1px solid var(--ds-border);">
+                    ${monthlySeries.map(m => {
+                      const eh = m.earned > 0 ? Math.max(6, Math.round((m.earned / maxBarVal) * 100)) : 2;
+                      const sh = m.spent > 0 ? Math.max(6, Math.round((m.spent / maxBarVal) * 100)) : 2;
+                      const ph = Math.abs(m.profit) > 0 ? Math.max(6, Math.round((Math.abs(m.profit) / maxBarVal) * 100)) : 2;
+                      const pColor = m.profit >= 0 ? '#10b981' : '#ef4444';
+                      const tip = `${m.label}: Earned ${formatCurrency(m.earned)} | Spent ${formatCurrency(m.spent)} | Net ${formatCurrency(m.profit)}`;
+                      return `
+                        <div title="${esc(tip)}" style="display:flex;flex-direction:column;align-items:center;gap:5px;height:100%;justify-content:flex-end;">
+                          <div style="display:flex;align-items:flex-end;gap:3px;height:112px;width:100%;justify-content:center;">
+                            <div style="width:28%;max-width:12px;height:${eh}%;border-radius:5px 5px 2px 2px;background:linear-gradient(180deg,#60a5fa,#2563eb);"></div>
+                            <div style="width:28%;max-width:12px;height:${sh}%;border-radius:5px 5px 2px 2px;background:linear-gradient(180deg,#fbbf24,#d97706);"></div>
+                            <div style="width:28%;max-width:12px;height:${ph}%;border-radius:5px 5px 2px 2px;background:${pColor};"></div>
+                          </div>
+                          <span style="font-size:10.5px;font-weight:700;color:var(--ds-text-muted);">${esc(m.label)}</span>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+
+                <!-- 2. Revenue Allocation Donut -->
+                <div style="padding:16px;border-radius:16px;background:var(--ds-surface-2);border:1px solid var(--ds-border);display:flex;flex-direction:column;gap:12px;">
+                  <div>
+                    <div style="font-size:13.5px;font-weight:800;color:var(--ds-text);">Where Every Rupee Goes</div>
+                    <div class="ds-caption" style="font-size:11px;">Breakdown including unpaid salary reserve</div>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:14px;flex:1;flex-wrap:wrap;justify-content:center;">
+                    <div style="position:relative;width:140px;height:140px;flex-shrink:0;">
+                      <svg viewBox="0 0 140 140" width="140" height="140" aria-label="Revenue allocation donut chart">
+                        <circle cx="70" cy="70" r="52" fill="none" stroke="rgba(148,163,184,0.16)" stroke-width="18" />
+                        ${donutCircles}
+                      </svg>
+                      <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none;">
+                        <span class="ds-num" style="font-size:18px;font-weight:900;color:${trueAvailableProfit >= 0 ? '#10b981' : '#ef4444'};">${trueMarginPct}%</span>
+                        <span style="font-size:9.5px;font-weight:700;color:var(--ds-text-muted);text-transform:uppercase;letter-spacing:0.04em;">True Margin</span>
+                      </div>
+                    </div>
+                    <div style="display:flex;flex-direction:column;gap:7px;flex:1;min-width:135px;">
+                      ${donutParts.map(p => {
+                        const pct = Math.round((p.val / donutTotal) * 100);
+                        return `
+                          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;">
+                            <span style="display:inline-flex;align-items:center;gap:6px;color:var(--ds-text);font-weight:600;min-width:0;">
+                              <span style="width:9px;height:9px;border-radius:3px;background:${p.color};flex-shrink:0;"></span>
+                              <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(p.label)}</span>
+                            </span>
+                            <span class="ds-num" style="font-weight:800;color:var(--ds-text);white-space:nowrap;">${esc(formatCompactMoney(p.val))} (${pct}%)</span>
+                          </div>
+                        `;
+                      }).join('')}
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 3. Mini Accountant's Profit & Loss Reconciliation -->
+                <div style="padding:16px;border-radius:16px;background:var(--ds-surface-2);border:1px solid var(--ds-border);display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+                  <div>
+                    <div style="font-size:13.5px;font-weight:800;color:var(--ds-text);">Profit &amp; Loss Statement</div>
+                    <div class="ds-caption" style="font-size:11px;">Cash vs accrued liability reconciliation</div>
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:6px;font-size:12px;">
+                    <div style="display:flex;justify-content:space-between;gap:8px;"><span>(+) Total Revenue Earned</span><strong class="ds-num" style="color:#3b82f6;">${esc(formatCurrency(totalAcademyEarned))}</strong></div>
+                    <div style="display:flex;justify-content:space-between;gap:8px;"><span>(−) Operating Expenses</span><strong class="ds-num" style="color:#f59e0b;">${esc(formatCurrency(totalOperatingExpenses))}</strong></div>
+                    <div style="display:flex;justify-content:space-between;gap:8px;"><span>(−) Coach Salaries Paid</span><strong class="ds-num" style="color:#38bdf8;">${esc(formatCurrency(totalCoachPayouts))}</strong></div>
+                    <div style="height:1px;background:var(--ds-border);margin:2px 0;"></div>
+                    <div style="display:flex;justify-content:space-between;gap:8px;font-weight:800;"><span>(=) Cash Balance On Hand</span><span class="ds-num" style="color:${netAcademyProfit >= 0 ? '#10b981' : '#ef4444'};">${esc(formatCurrency(netAcademyProfit))}</span></div>
+                    <div style="display:flex;justify-content:space-between;gap:8px;"><span>(−) Unpaid Coach Salaries</span><strong class="ds-num" style="color:#a78bfa;">${esc(formatCurrency(unpaidCoachLiability))}</strong></div>
+                    <div style="height:1px;background:var(--ds-border);margin:2px 0;"></div>
+                    <div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:900;padding:7px 9px;border-radius:10px;background:${trueAvailableProfit >= 0 ? 'rgba(16,185,129,0.12)' : 'rgba(239,68,68,0.12)'};">
+                      <span>(=) True Available Profit</span>
+                      <span class="ds-num" style="color:${trueAvailableProfit >= 0 ? '#10b981' : '#ef4444'};">${esc(formatCurrency(trueAvailableProfit))}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            `;
+          })()}
         </section>
       ` : ''}
 
