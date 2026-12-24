@@ -201,11 +201,19 @@ export function resolveCoachLogEarning(log, branchObj = null, coach = null, mont
     ? Number(log.dailyRateLkr)
     : null;
   const baseRate = isUnpaid ? 0 : (storedRate !== null ? storedRate : currentBranchRate);
+  const grossBeforePenalty = isUnpaid || isAbsent
+    ? 0
+    : (isHalfDay ? Math.round((baseRate / 2) * 100) / 100 : (isPresent ? baseRate : 0));
+  const penaltyAmount = (isUnpaid || isAbsent) ? 0 : Math.max(0, Number(log?.penaltyAmountLkr) || 0);
+  const penaltyReason = String(log?.penaltyReason || '').trim();
+  const rawStoredEarned = (log?.earnedAmountLkr !== undefined && log?.earnedAmountLkr !== null && Number.isFinite(Number(log.earnedAmountLkr)) && (Number(log.earnedAmountLkr) > 0 || explicitRateSet))
+    ? Math.max(0, Number(log.earnedAmountLkr))
+    : null;
   const amount = isUnpaid || isAbsent
     ? 0
-    : (log?.earnedAmountLkr !== undefined && log?.earnedAmountLkr !== null && Number.isFinite(Number(log.earnedAmountLkr)) && (Number(log.earnedAmountLkr) > 0 || explicitRateSet)
-        ? Math.max(0, Number(log.earnedAmountLkr))
-        : (isHalfDay ? Math.round((baseRate / 2) * 100) / 100 : (isPresent ? baseRate : 0)));
+    : (penaltyAmount > 0
+        ? Math.max(0, Math.round((grossBeforePenalty - penaltyAmount) * 100) / 100)
+        : (rawStoredEarned !== null ? rawStoredEarned : grossBeforePenalty));
   const dayWeight = isPresent ? 1 : (isHalfDay ? 0.5 : (isUnpaid ? 1 : 0));
   const hasRateMismatch = !isUnpaid && !isAbsent && storedRate !== null && Math.abs(storedRate - currentBranchRate) > 0.01;
   return {
@@ -213,6 +221,9 @@ export function resolveCoachLogEarning(log, branchObj = null, coach = null, mont
     storedRate,
     currentBranchRate,
     hasRateMismatch,
+    grossAmount: Math.max(0, Number(grossBeforePenalty) || 0),
+    penaltyAmount,
+    penaltyReason,
     amount: Math.max(0, Number(amount) || 0),
     dayWeight,
     isPresent,
@@ -307,8 +318,11 @@ export function computeCoachWalletLedger(
       timeRange: (log.timeFrom && log.timeTo) ? `${log.timeFrom} – ${log.timeTo}` : '',
       method: isUnpaid
         ? 'Present — Unpaid (Rs. 0)'
-        : (isHalfDay ? `Half Day (Rs. ${earn.baseRate.toLocaleString()} ÷ 2)` : `Per-Day Rate (Rs. ${earn.baseRate.toLocaleString()})`),
-      status: isUnpaid ? 'Unpaid' : (isHalfDay ? 'Half Day' : 'Earned'),
+        : `${isHalfDay ? `Half Day (Rs. ${earn.baseRate.toLocaleString()} ÷ 2)` : `Per-Day Rate (Rs. ${earn.baseRate.toLocaleString()})`}${earn.penaltyAmount > 0 ? ` · Penalty −Rs. ${earn.penaltyAmount.toLocaleString()}${earn.penaltyReason ? ` (${earn.penaltyReason})` : ''}` : ''}`,
+      penaltyAmountLkr: earn.penaltyAmount,
+      penaltyReason: earn.penaltyReason,
+      grossAmountLkr: earn.grossAmount,
+      status: isUnpaid ? 'Unpaid' : (isHalfDay ? 'Half Day' : (earn.penaltyAmount > 0 ? 'Penalty Applied' : 'Earned')),
       amount: earn.amount
     });
   });

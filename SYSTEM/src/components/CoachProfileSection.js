@@ -1151,9 +1151,22 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
                       <button type="button" class="br-coa-act-btn" data-coach-id="${escapeHtml(c.id)}" data-status="Absent" data-log-id="${escapeHtml(matchedLog?.id || '')}" title="Mark Absent" aria-label="Mark ${escapeHtml(c.name)} Absent" style="width:32px;height:32px;border-radius:9999px;font-size:12px;font-weight:800;cursor:pointer;border:1px solid ${isAbs ? 'var(--danger,#c02b22)' : 'var(--border,#d0d2d7)'};background:${isAbs ? 'var(--danger,#c02b22)' : 'var(--surface-raised,#f2f3f5)'};color:${isAbs ? '#ffffff' : 'var(--text-primary,#0e0e10)'};transition:all 0.14s ease;">
                         A
                       </button>
+                      ${(() => {
+                        const penAmt = Math.max(0, Number(matchedLog?.penaltyAmountLkr) || 0);
+                        return `
+                          <button type="button" class="br-coa-penalty-btn" data-coach-id="${escapeHtml(c.id)}" data-log-id="${escapeHtml(matchedLog?.id || '')}" data-date="${escapeHtml(activeDate)}" title="${penAmt > 0 ? `Edit penalty (−Rs. ${penAmt.toLocaleString()})` : 'Apply penalty deduction for this day with reason'}" style="height:32px;padding:0 9px;border-radius:9999px;font-size:10.5px;font-weight:800;cursor:pointer;white-space:nowrap;border:1px solid ${penAmt > 0 ? '#ef4444' : 'rgba(239,68,68,0.4)'};background:${penAmt > 0 ? 'rgba(239,68,68,0.18)' : 'var(--surface-raised,#f2f3f5)'};color:${penAmt > 0 ? '#ef4444' : 'var(--text-primary,#0e0e10)'};transition:all 0.14s ease;">
+                            ${penAmt > 0 ? `−Rs. ${penAmt.toLocaleString()}` : 'Penalty'}
+                          </button>
+                        `;
+                      })()}
                     `}
                   </div>
                 </div>
+                ${Number(matchedLog?.penaltyAmountLkr) > 0 ? `
+                  <div style="padding:6px 10px;border-radius:9px;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:#ef4444;">
+                    <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;"><strong>Penalty: −Rs. ${Number(matchedLog.penaltyAmountLkr).toLocaleString()}</strong>${matchedLog.penaltyReason ? ` · ${escapeHtml(matchedLog.penaltyReason)}` : ''}</span>
+                  </div>
+                ` : ''}
               </div>
             `;
           }).join('')}

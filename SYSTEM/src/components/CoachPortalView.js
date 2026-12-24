@@ -158,6 +158,8 @@ function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoach
       status,
       dailyRateLkr: matchedLog?.dailyRateLkr,
       earnedAmountLkr: matchedLog?.earnedAmountLkr,
+      penaltyAmountLkr: matchedLog?.penaltyAmountLkr,
+      penaltyReason: matchedLog?.penaltyReason,
       logId: matchedLog?.id || ''
     });
   });
@@ -188,6 +190,8 @@ function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoach
       status,
       dailyRateLkr: matchedLog?.dailyRateLkr,
       earnedAmountLkr: matchedLog?.earnedAmountLkr,
+      penaltyAmountLkr: matchedLog?.penaltyAmountLkr,
+      penaltyReason: matchedLog?.penaltyReason,
       logId: matchedLog?.id || ''
     });
   });
@@ -213,7 +217,12 @@ function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoach
         timeFrom: l.timeFrom || rows[unmarkedIdx].timeFrom || '',
         timeTo: l.timeTo || rows[unmarkedIdx].timeTo || '',
         hours: hrs,
-        status
+        status,
+        dailyRateLkr: l.dailyRateLkr,
+        earnedAmountLkr: l.earnedAmountLkr,
+        penaltyAmountLkr: l.penaltyAmountLkr,
+        penaltyReason: l.penaltyReason,
+        logId: l.id || ''
       };
       return;
     }
@@ -231,6 +240,8 @@ function buildCoachBranchClassDays(coach, allSchedules, allAttSessions, allCoach
       status,
       dailyRateLkr: l.dailyRateLkr,
       earnedAmountLkr: l.earnedAmountLkr,
+      penaltyAmountLkr: l.penaltyAmountLkr,
+      penaltyReason: l.penaltyReason,
       logId: l.id || ''
     });
   });
@@ -1008,12 +1019,14 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
                 date: cls.date,
                 status: cls.status,
                 dailyRateLkr: cls.dailyRateLkr,
-                earnedAmountLkr: cls.earnedAmountLkr
+                earnedAmountLkr: cls.earnedAmountLkr,
+                penaltyAmountLkr: cls.penaltyAmountLkr,
+                penaltyReason: cls.penaltyReason
               }, brObj, coach, cls.ym);
-              if (cls.status === 'Present') return { amount: earn.amount, rate: earn.baseRate, statusKind: 'present' };
-              if (cls.status === 'Half Day') return { amount: earn.amount, rate: earn.baseRate, statusKind: 'half' };
-              if (cls.status === 'Present (Unpaid)') return { amount: 0, rate: 0, statusKind: 'unpaid' };
-              return { amount: 0, rate: earn.baseRate, statusKind: 'none' };
+              if (cls.status === 'Present') return { amount: earn.amount, rate: earn.baseRate, penaltyAmount: earn.penaltyAmount, penaltyReason: earn.penaltyReason, statusKind: 'present' };
+              if (cls.status === 'Half Day') return { amount: earn.amount, rate: earn.baseRate, penaltyAmount: earn.penaltyAmount, penaltyReason: earn.penaltyReason, statusKind: 'half' };
+              if (cls.status === 'Present (Unpaid)') return { amount: 0, rate: 0, penaltyAmount: 0, penaltyReason: '', statusKind: 'unpaid' };
+              return { amount: 0, rate: earn.baseRate, penaltyAmount: 0, penaltyReason: '', statusKind: 'none' };
             };
             const rowEarnedList = filteredClassDays.map(cls => ({ cls, earn: getEarnedForClassRow(cls) }));
             const totalFilteredEarned = rowEarnedList.reduce((sum, x) => sum + (Number(x.earn.amount) || 0), 0);
@@ -1064,9 +1077,9 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
                           ? `<span class="ds-badge" style="background:rgba(124,58,237,0.16);color:#8b5cf6;border:1px solid rgba(124,58,237,0.38);">Present · Unpaid (Rs. 0)</span>`
                           : renderBadge({ text: cls.status, variant: badgeVar });
                         const earnedHtml = earn.statusKind === 'present'
-                          ? `<span class="ds-num" style="font-weight:800;color:${earn.amount > 0 ? '#10b981' : 'var(--ds-text-muted)'};">${escapeHtml(formatCurrency(earn.amount, currency))}</span>`
+                          ? `<div class="ds-num" style="font-weight:800;color:${earn.amount > 0 ? '#10b981' : 'var(--ds-text-muted)'};">${escapeHtml(formatCurrency(earn.amount, currency))}</div>${earn.penaltyAmount > 0 ? `<div style="font-size:10px;font-weight:800;color:#ef4444;">Penalty −${escapeHtml(formatCurrency(earn.penaltyAmount, currency))}</div>` : ''}`
                           : earn.statusKind === 'half'
-                            ? `<span class="ds-num" style="font-weight:800;color:#f59e0b;" title="Half day (50% of ${escapeHtml(formatCurrency(earn.rate, currency))})">${escapeHtml(formatCurrency(earn.amount, currency))} <span style="font-size:10px;opacity:0.8;">(÷2)</span></span>`
+                            ? `<div class="ds-num" style="font-weight:800;color:#f59e0b;" title="Half day (50% of ${escapeHtml(formatCurrency(earn.rate, currency))})">${escapeHtml(formatCurrency(earn.amount, currency))} <span style="font-size:10px;opacity:0.8;">(÷2)</span></div>${earn.penaltyAmount > 0 ? `<div style="font-size:10px;font-weight:800;color:#ef4444;">Penalty −${escapeHtml(formatCurrency(earn.penaltyAmount, currency))}</div>` : ''}`
                             : earn.statusKind === 'unpaid'
                               ? `<span class="ds-num" style="font-weight:700;color:#8b5cf6;">${escapeHtml(formatCurrency(0, currency))}</span>`
                               : `<span style="color:var(--ds-text-muted);font-weight:600;">—</span>`;
@@ -1076,6 +1089,7 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
                             <td>
                               <div style="font-weight:700;">${escapeHtml(cls.title)}</div>
                               <div class="ds-caption">${escapeHtml(cls.branchName)}${cls.isSpecialClass ? ' · Special' : ''}${cls.hours > 0 ? ` · ${cls.hours}h` : ''}</div>
+                              ${earn.penaltyAmount > 0 ? `<div style="margin-top:4px;display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:6px;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.3);color:#ef4444;font-size:10.5px;font-weight:700;">Penalty −Rs. ${earn.penaltyAmount.toLocaleString()}${earn.penaltyReason ? `: ${escapeHtml(earn.penaltyReason)}` : ''}</div>` : ''}
                             </td>
                             <td class="ds-num" style="color:#059669;font-weight:700;">${escapeHtml(cls.timeFrom || '—')}</td>
                             <td class="ds-num" style="color:#d97706;font-weight:700;">${escapeHtml(cls.timeTo || '—')}</td>

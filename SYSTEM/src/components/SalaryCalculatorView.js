@@ -290,6 +290,7 @@ export function renderSalaryCalculatorView(container, store) {
                       </td>
                       <td class="ds-num" style="white-space:nowrap;">
                         <div>${isPresent ? `Rs. ${baseRate.toLocaleString()} × 1` : (isHalfDay ? `Rs. ${baseRate.toLocaleString()} ÷ 2` : (isUnpaid ? 'Rs. 0' : '—'))}</div>
+                        ${item.earn.penaltyAmount > 0 ? `<div class="ds-caption" style="font-size:10px;color:#dc2626;font-weight:800;">Penalty: −Rs. ${item.earn.penaltyAmount.toLocaleString()}${item.earn.penaltyReason ? ` · ${escapeHtml(item.earn.penaltyReason)}` : ''}</div>` : ''}
                         ${hasRateMismatch ? `<div class="ds-caption" style="font-size:10px;color:#d97706;font-weight:700;">Branch now: Rs. ${currentBranchRate.toLocaleString()}</div>` : ''}
                       </td>
                       <td class="ds-num" style="text-align:right;font-weight:800;white-space:nowrap;color:${item.linkInfo.isDeleted ? '#ef4444' : (amount > 0 ? 'var(--success,#137a48)' : 'var(--ds-text-muted)')};">

@@ -6027,9 +6027,11 @@ class Store {
         if (cleanMonth && String(log.date || '').slice(0, 7) !== cleanMonth) return log;
         const cid = String(log.coachId || '');
         const resolvedRate = cleanCoachRates[cid] !== undefined ? cleanCoachRates[cid] : cleanDefault;
-        const nextEarned = log.status === 'Present'
+        const grossEarned = log.status === 'Present'
           ? resolvedRate
           : (log.status === 'Half Day' ? Math.round((resolvedRate / 2) * 100) / 100 : 0);
+        const logPen = (log.status === 'Present' || log.status === 'Half Day') ? Math.max(0, Number(log.penaltyAmountLkr) || 0) : 0;
+        const nextEarned = Math.max(0, Math.round((grossEarned - logPen) * 100) / 100);
         const nextLog = {
           ...log,
           branchId: log.branchId || updatedBranch.id,
@@ -6115,9 +6117,11 @@ class Store {
         const resolvedRate = mCfg.coachRates && mCfg.coachRates[cid] !== undefined
           ? Number(mCfg.coachRates[cid])
           : (Number(mCfg.defaultRateLkr) || 0);
-        const nextEarned = log.status === 'Present'
+        const grossEarned = log.status === 'Present'
           ? resolvedRate
           : (log.status === 'Half Day' ? Math.round((resolvedRate / 2) * 100) / 100 : 0);
+        const logPen = (log.status === 'Present' || log.status === 'Half Day') ? Math.max(0, Number(log.penaltyAmountLkr) || 0) : 0;
+        const nextEarned = Math.max(0, Math.round((grossEarned - logPen) * 100) / 100);
         const nextLog = {
           ...log,
           branchId: log.branchId || brObj.id,
@@ -6532,9 +6536,11 @@ class Store {
         if (coachData.syncDailyRateMonth && logYm && logYm !== syncMonth) return log;
         const br = (this.branches || []).find(b => b && (String(b.id) === String(log.branchId || '') || String(b.name || '') === String(log.branchName || ''))) || branchObj || null;
         const resolvedRate = getCoachDailyRateForBranch(br, saved, logYm);
-        const nextEarned = log.status === 'Present'
+        const grossEarned = log.status === 'Present'
           ? resolvedRate
           : (log.status === 'Half Day' ? Math.round((resolvedRate / 2) * 100) / 100 : 0);
+        const logPen = (log.status === 'Present' || log.status === 'Half Day') ? Math.max(0, Number(log.penaltyAmountLkr) || 0) : 0;
+        const nextEarned = Math.max(0, Math.round((grossEarned - logPen) * 100) / 100);
         if (Number(log.dailyRateLkr) === resolvedRate && Number(log.earnedAmountLkr) === nextEarned) return log;
         const updLog = { ...log, dailyRateLkr: resolvedRate, earnedAmountLkr: nextEarned, updatedAt: nowIso };
         extraLogUpserts.push(updLog);
@@ -7938,7 +7944,17 @@ class Store {
     const isUnpaidPresent = status === 'Present (Unpaid)';
     const isHalfDay = status === 'Half Day';
     const halfHours = Math.round((computedHours / 2) * 10) / 10;
-    const earnedLkr = isPresent ? finalDailyRate : (isHalfDay ? Math.round((finalDailyRate / 2) * 100) / 100 : 0);
+    const prevLog = existingIdx >= 0 ? this.coachAttendanceLogs[existingIdx] : null;
+    const hasExplicitPenalty = entry.penaltyAmountLkr !== undefined && entry.penaltyAmountLkr !== null;
+    const rawPenaltyAmt = hasExplicitPenalty
+      ? Math.max(0, Number(entry.penaltyAmountLkr) || 0)
+      : Math.max(0, Number(prevLog?.penaltyAmountLkr) || 0);
+    const penaltyAmountLkr = (isPresent || isHalfDay) ? rawPenaltyAmt : 0;
+    const penaltyReason = penaltyAmountLkr > 0
+      ? String(entry.penaltyReason !== undefined ? entry.penaltyReason : (prevLog?.penaltyReason || '')).trim().slice(0, 300)
+      : '';
+    const grossEarnedLkr = isPresent ? finalDailyRate : (isHalfDay ? Math.round((finalDailyRate / 2) * 100) / 100 : 0);
+    const earnedLkr = Math.max(0, Math.round((grossEarnedLkr - penaltyAmountLkr) * 100) / 100);
     const record = {
       id: finalId,
       scheduleId,
@@ -7955,9 +7971,11 @@ class Store {
       status,
       dailyRateLkr: isUnpaidPresent ? 0 : finalDailyRate,
       earnedAmountLkr: earnedLkr,
+      penaltyAmountLkr,
+      penaltyReason,
       unpaidAttendance: isUnpaidPresent,
       notes: String(entry.notes || '').trim(),
-      createdAt: existingIdx >= 0 ? (this.coachAttendanceLogs[existingIdx].createdAt || nowIso) : nowIso,
+      createdAt: prevLog ? (prevLog.createdAt || nowIso) : nowIso,
       updatedAt: nowIso
     };
     if (existingIdx >= 0) {
@@ -7977,6 +7995,56 @@ class Store {
     });
     this.notify();
     return record;
+  }
+
+  setCoachAttendancePenalty(logId, { penaltyAmountLkr = 0, penaltyReason = '' } = {}) {
+    if (!Array.isArray(this.coachAttendanceLogs) || !logId) return null;
+    if (this.isViewer?.() || this.isStudent?.() || this.isCoach?.()) return null;
+    const idx = this.coachAttendanceLogs.findIndex(x => x && String(x.id) === String(logId));
+    if (idx < 0) return null;
+    const log = this.coachAttendanceLogs[idx];
+    const coachObj = (this.coaches || []).find(c => c && String(c.id) === String(log.coachId || '')) || {};
+    if (this.isBranchAdmin?.() && this._isTargetCoachABranchAdmin(log.coachId, coachObj)) {
+      return null;
+    }
+    const brObj = (this.branches || []).find(b => b && String(b.id) === String(log.branchId || '')) || {};
+    const ym = String(log.date || '').slice(0, 7);
+    const hasRate = log.dailyRateLkr !== undefined && log.dailyRateLkr !== null && log.dailyRateLkr !== '' && Number.isFinite(Number(log.dailyRateLkr));
+    const baseRate = hasRate ? Math.max(0, Number(log.dailyRateLkr)) : getCoachDailyRateForBranch(brObj, coachObj, ym);
+    const isPresent = log.status === 'Present';
+    const isHalfDay = log.status === 'Half Day';
+    const grossEarned = isPresent ? baseRate : (isHalfDay ? Math.round((baseRate / 2) * 100) / 100 : 0);
+    const cleanPenalty = (isPresent || isHalfDay) ? Math.max(0, Math.round((Number(penaltyAmountLkr) || 0) * 100) / 100) : 0;
+    const cleanReason = cleanPenalty > 0 ? String(penaltyReason || '').trim().slice(0, 300) : '';
+    const netEarned = Math.max(0, Math.round((grossEarned - cleanPenalty) * 100) / 100);
+    const nowIso = new Date().toISOString();
+    const updated = {
+      ...log,
+      dailyRateLkr: (isPresent || isHalfDay) ? baseRate : 0,
+      penaltyAmountLkr: cleanPenalty,
+      penaltyReason: cleanReason,
+      earnedAmountLkr: netEarned,
+      updatedAt: nowIso
+    };
+    this.coachAttendanceLogs[idx] = updated;
+    this._markOwnTimestamp?.(nowIso);
+    this.logAuditAction(
+      'SET_COACH_PENALTY',
+      cleanPenalty > 0
+        ? `${updated.coachName}: Penalty −Rs. ${cleanPenalty.toLocaleString()} on ${updated.date} (${updated.branchName})${cleanReason ? ` — ${cleanReason}` : ''}`
+        : `${updated.coachName}: Removed penalty on ${updated.date} (${updated.branchName})`,
+      'Branches & Coaches'
+    );
+    const latestAudit = Array.isArray(this.auditLogs) && this.auditLogs[0]?.id ? this.auditLogs[0] : null;
+    this.persist(true, `Coach Penalty ${updated.coachName} ${updated.date}`, false);
+    updated._cloudSyncPromise = this._pushCriticalD1Batch({
+      upserts: [
+        { collection: 'coachAttendanceLogs', id: String(updated.id), data: updated, updatedAt: nowIso },
+        latestAudit ? { collection: 'auditLogs', id: String(latestAudit.id), data: latestAudit, updatedAt: nowIso } : null
+      ]
+    });
+    this.notify();
+    return updated;
   }
 
   deleteCoachAttendance(logId) {

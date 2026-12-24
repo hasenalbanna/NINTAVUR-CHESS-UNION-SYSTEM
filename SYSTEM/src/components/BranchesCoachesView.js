@@ -3588,6 +3588,161 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         renderBranchesCoachesView(container);
       });
     });
+    container.querySelectorAll('.br-coa-penalty-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const coachId = btn.dataset.coachId || '';
+        const logId = btn.dataset.logId || '';
+        const cObj = coaches.find(x => x && String(x.id) === String(coachId));
+        if (!cObj) return;
+        const globalSchedSel = container.querySelector('#br-coa-global-sched-sel');
+        const globalOpt = globalSchedSel?.selectedOptions?.[0];
+        const globalDateInp = container.querySelector('#br-coa-global-date-inp');
+        const rawSchedId = globalSchedSel?.value || '';
+        const schedId = rawSchedId === '__custom_date__' ? '' : rawSchedId;
+        const dateVal = (rawSchedId && rawSchedId !== '__custom_date__' && globalOpt?.dataset?.date)
+          ? globalOpt.dataset.date
+          : (globalDateInp?.value || btn.dataset.date || selectedDate);
+        const timeFrom = container.querySelector('#br-coa-global-from')?.value || globalOpt?.dataset?.from || '16:00';
+        const timeTo = container.querySelector('#br-coa-global-to')?.value || globalOpt?.dataset?.to || '18:00';
+        const teaches = container.querySelector('#br-coa-global-teach')?.value?.trim() || globalOpt?.dataset?.teaches || cObj.specialization || 'Chess Coaching';
+
+        const existingLog = logId
+          ? (Array.isArray(store.coachAttendanceLogs) ? store.coachAttendanceLogs.find(x => x && String(x.id) === String(logId)) : null)
+          : null;
+        const brRate = Math.max(0, Number(getCoachDailyRateForBranch(activeBranch, cObj, String(dateVal).slice(0, 7))) || 0);
+        const curStatus = existingLog?.status || 'Present';
+        const baseRate = (existingLog && existingLog.dailyRateLkr !== undefined && existingLog.dailyRateLkr !== null && existingLog.dailyRateLkr !== '')
+          ? Math.max(0, Number(existingLog.dailyRateLkr))
+          : brRate;
+        const grossDay = curStatus === 'Half Day' ? Math.round((baseRate / 2) * 100) / 100 : (curStatus === 'Absent' || curStatus === 'Present (Unpaid)' ? 0 : baseRate);
+        const prevPen = Math.max(0, Number(existingLog?.penaltyAmountLkr) || 0);
+        const prevReason = String(existingLog?.penaltyReason || '');
+
+        if (curStatus === 'Absent' || curStatus === 'Present (Unpaid)') {
+          showToast(`Cannot apply a day penalty while ${cObj.name} is marked ${curStatus} (Rs. 0). Mark P or H first.`, 'warning');
+          return;
+        }
+
+        document.getElementById('br-coa-penalty-modal')?.remove();
+        const modal = document.createElement('div');
+        modal.id = 'br-coa-penalty-modal';
+        modal.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,0.72);backdrop-filter:blur(7px);display:flex;align-items:center;justify-content:center;padding:14px;';
+        const presets = ['Late Arrival', 'Early Departure', 'Missed Prep / Material', 'Uniform / Conduct', 'Incomplete Class'];
+        modal.innerHTML = `
+          <div class="ds-card" role="dialog" aria-modal="true" style="max-width:460px;width:100%;padding:0;overflow:hidden;border-radius:16px;border:1px solid var(--ds-border);">
+            <div style="padding:14px 18px;border-bottom:1px solid var(--ds-border);display:flex;align-items:center;justify-content:space-between;gap:10px;">
+              <div>
+                <h3 style="margin:0;font-size:15.5px;font-weight:800;">Day Penalty Deduction — ${escapeHtml(cObj.name)}</h3>
+                <div class="ds-caption">${escapeHtml(activeBranch?.name || 'Academy')} · ${escapeHtml(dateVal)} · ${escapeHtml(teaches)}</div>
+              </div>
+              <button type="button" id="pen-close" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('x', { size: 15 })}</button>
+            </div>
+            <div style="padding:16px 18px;display:flex;flex-direction:column;gap:12px;">
+              <div style="padding:10px 12px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);font-size:12.5px;display:flex;justify-content:space-between;align-items:center;">
+                <span>Day Pay (${escapeHtml(curStatus)}): <strong class="ds-num">Rs. ${grossDay.toLocaleString()}</strong></span>
+                <span id="pen-preview-net" class="ds-num" style="font-weight:800;color:#10b981;">Final: Rs. ${Math.max(0, grossDay - prevPen).toLocaleString()}</span>
+              </div>
+              <div>
+                <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Penalty Amount to Deduct (LKR)</label>
+                <input id="pen-amount" type="number" min="0" step="10" class="ds-input ds-num" value="${prevPen || ''}" placeholder="e.g. 200 or 500" style="width:100%;height:38px;font-weight:800;" />
+              </div>
+              <div>
+                <label class="ds-caption" style="display:block;font-weight:700;margin-bottom:4px;">Reason (Visible to Coach in Their Profile)</label>
+                <input id="pen-reason" type="text" maxlength="300" class="ds-input" value="${escapeHtml(prevReason)}" placeholder="Explain why money was deducted on this day..." style="width:100%;height:38px;" />
+                <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;">
+                  ${presets.map(p => `<button type="button" class="pen-preset-chip ds-btn ds-btn-secondary ds-btn-sm" data-reason="${escapeHtml(p)}" style="height:24px;padding:0 8px;font-size:10.5px;">${escapeHtml(p)}</button>`).join('')}
+                </div>
+              </div>
+            </div>
+            <div style="padding:12px 18px;border-top:1px solid var(--ds-border);background:var(--ds-surface-2);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              ${prevPen > 0 && existingLog
+                ? `<button type="button" id="pen-remove" class="ds-btn ds-btn-secondary ds-btn-sm" style="color:#dc2626;border-color:rgba(239,68,68,0.4);">Remove Penalty</button>`
+                : `<span></span>`}
+              <div style="display:flex;gap:8px;">
+                <button type="button" id="pen-cancel" class="ds-btn ds-btn-secondary ds-btn-sm">Cancel</button>
+                <button type="button" id="pen-save" class="ds-btn ds-btn-primary ds-btn-sm" style="background:#dc2626;border-color:#dc2626;">Save Penalty</button>
+              </div>
+            </div>
+          </div>
+        `;
+        document.body.appendChild(modal);
+        const close = () => modal.remove();
+        modal.querySelector('#pen-close').onclick = close;
+        modal.querySelector('#pen-cancel').onclick = close;
+        modal.onclick = (ev) => { if (ev.target === modal) close(); };
+        const amtInp = modal.querySelector('#pen-amount');
+        const reasonInp = modal.querySelector('#pen-reason');
+        const previewEl = modal.querySelector('#pen-preview-net');
+        const updatePreview = () => {
+          const val = Math.max(0, Number(amtInp?.value) || 0);
+          const net = Math.max(0, grossDay - val);
+          if (previewEl) {
+            previewEl.textContent = `Final: Rs. ${net.toLocaleString()}`;
+            previewEl.style.color = val > 0 ? '#f59e0b' : '#10b981';
+          }
+        };
+        amtInp?.addEventListener('input', updatePreview);
+        modal.querySelectorAll('.pen-preset-chip').forEach(chip => {
+          chip.onclick = () => { if (reasonInp) reasonInp.value = chip.dataset.reason || ''; };
+        });
+        modal.querySelector('#pen-remove')?.addEventListener('click', async () => {
+          if (!existingLog) return close();
+          const res = store.setCoachAttendancePenalty?.(existingLog.id, { penaltyAmountLkr: 0, penaltyReason: '' });
+          try { if (res?._cloudSyncPromise) await res._cloudSyncPromise; } catch (_) {}
+          showToast(`Removed penalty for ${cObj.name} on ${dateVal}.`, 'success');
+          close();
+          renderBranchesCoachesView(container);
+        });
+        modal.querySelector('#pen-save')?.addEventListener('click', async (ev) => {
+          const saveBtn = ev.currentTarget;
+          const penAmt = Math.max(0, Number(amtInp?.value) || 0);
+          const penReason = String(reasonInp?.value || '').trim();
+          if (penAmt <= 0) {
+            showToast('Enter a penalty amount greater than 0 (or click Remove Penalty).', 'warning');
+            return;
+          }
+          if (!penReason) {
+            showToast('Please enter a reason so the coach can see why this deduction happened.', 'warning');
+            reasonInp?.focus();
+            return;
+          }
+          saveBtn.disabled = true;
+          let res = null;
+          if (existingLog) {
+            res = store.setCoachAttendancePenalty?.(existingLog.id, { penaltyAmountLkr: penAmt, penaltyReason: penReason });
+          } else {
+            res = store.saveCoachAttendance({
+              scheduleId: schedId,
+              coachId: cObj.id,
+              coachName: cObj.name,
+              post: cObj.post,
+              branchId: activeBranch?.id || cObj.branchId || '',
+              branchName: activeBranch?.name || cObj.branchName || 'Nintavur Chess Union HQ',
+              date: dateVal,
+              timeFrom,
+              timeTo,
+              teaches,
+              status: 'Present',
+              penaltyAmountLkr: penAmt,
+              penaltyReason: penReason
+            });
+          }
+          let syncRes = { ok: true };
+          try {
+            if (res?._cloudSyncPromise) syncRes = (await res._cloudSyncPromise) || { ok: true };
+          } catch (err) {
+            syncRes = { ok: false, error: err?.message || 'Cloud sync failed' };
+          }
+          if (syncRes && syncRes.ok === false) {
+            showToast(`FAILED to save penalty to Cloud D1 (${syncRes.error || 'Sync error'}).`, 'error');
+          } else {
+            showToast(`Saved penalty −Rs. ${penAmt.toLocaleString()} for ${cObj.name} (${penReason}) — visible in coach profile!`, 'success');
+          }
+          close();
+          renderBranchesCoachesView(container);
+        });
+      });
+    });
     container.querySelector('#att-branch-select')?.addEventListener('change', (e) => {
       selectedBranchId = e.target.value;
       selectedBranchCoachScheduleMap.__global = '';
