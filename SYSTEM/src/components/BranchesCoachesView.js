@@ -1484,7 +1484,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                               <div style="display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap;">
                                 ${isPresent ? (
                                   isBrFree
-                                    ? `<span style="padding:3px 9px;border-radius:99px;font-size:10.5px;font-weight:700;border:1px solid #8b5cf6;background:rgba(139,92,246,0.14);color:#7c3aed;white-space:nowrap;">NCU CHILDS</span><span class="ds-num" style="font-size:10.5px;font-weight:700;color:#7c3aed;">Rs. 0</span>`
+                                    ? `<button type="button" class="att-branch-free-toggle-btn" data-stu="${escapeHtml(stu.id)}" data-next="Due" title="Marked NCU CHILDS in ${escapeHtml(activeBranch.name)} only — click to switch to Paid Day Rate (does not affect other branches)" style="padding:3px 9px;border-radius:99px;font-size:10.5px;font-weight:700;cursor:pointer;border:1px solid #8b5cf6;background:rgba(139,92,246,0.14);color:#7c3aed;white-space:nowrap;">NCU CHILDS · Switch to Pay</button><span class="ds-num" style="font-size:10.5px;font-weight:700;color:#7c3aed;">Rs. 0</span>`
                                     : `<button type="button" class="att-day-pay-toggle-btn" data-stu="${escapeHtml(stu.id)}" data-amount="${todayDayAmt}" data-next="${todayDayStatus === 'Paid' ? 'Due' : 'Paid'}" title="${todayDayStatus === 'Paid' ? 'Marked Paid for today — click to mark Due' : `Click to mark today's fee (Rs. ${todayDayAmt.toLocaleString()}) Paid`}" style="padding:3px 9px;border-radius:99px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid ${todayDayStatus === 'Paid' ? '#10b981' : '#ef4444'};background:${todayDayStatus === 'Paid' ? '#10b981' : 'rgba(239,68,68,0.12)'};color:${todayDayStatus === 'Paid' ? '#ffffff' : '#dc2626'};white-space:nowrap;display:inline-flex;align-items:center;gap:4px;">
                                         ${todayDayStatus === 'Paid' ? `${Icon('check', { size: 11 })}<span>Paid Today</span>` : `<span class="att-lbl-full">Due · Pay Day</span><span class="att-lbl-short">Due</span>`}
                                       </button>
@@ -5140,12 +5140,19 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         }
         modal.innerHTML = `
           <div class="ds-card" style="max-width:620px;width:100%;max-height:85vh;display:flex;flex-direction:column;overflow:hidden;padding:0;">
-            <div style="padding:16px 20px;border-bottom:1px solid var(--ds-border);display:flex;align-items:center;justify-content:space-between;gap:10px;">
+            <div style="padding:16px 20px;border-bottom:1px solid var(--ds-border);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
               <div>
                 <h3 style="margin:0;font-size:16px;font-weight:800;">Day Payment Ledger — ${escapeHtml(stu.name)}</h3>
                 <div class="ds-caption">${escapeHtml(activeBranch.name)} · Default rate: Rs. ${getStudentDailyRateForBranch(stu, activeBranch, activeSessionDayRate).toLocaleString()}/day</div>
               </div>
-              <button type="button" id="dph-close" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('x', { size: 15 })}</button>
+              <div style="display:flex;align-items:center;gap:8px;">
+                ${(() => {
+                  const curStuObj = (Array.isArray(store.customers) ? store.customers.find(x => x && x.id === stu.id) : stu) || stu;
+                  const brFreeNow = isStudentFreeForBranch(curStuObj, activeBranch);
+                  return `<button type="button" id="dph-toggle-branch-free" data-next="${brFreeNow ? 'Due' : 'Free'}" class="ds-btn ds-btn-secondary ds-btn-sm" style="height:30px;font-size:11px;font-weight:700;${brFreeNow ? 'border-color:#059669;color:#059669;' : 'border-color:#8b5cf6;color:#7c3aed;'}">${brFreeNow ? 'Charge Day Fee (This Branch)' : 'Mark NCU CHILDS (This Branch)'}</button>`;
+                })()}
+                <button type="button" id="dph-close" class="ds-btn ds-btn-secondary ds-btn-sm">${Icon('x', { size: 15 })}</button>
+              </div>
             </div>
             <div style="padding:12px 20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;border-bottom:1px solid var(--ds-border);background:var(--ds-surface-2);">
               <div><div class="ds-caption">Total Days</div><div class="ds-num" style="font-size:17px;font-weight:800;">${sum.totalDays}</div></div>
@@ -5183,6 +5190,16 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         modal.querySelector('#dph-close').onclick = close;
         modal.querySelector('#dph-done').onclick = close;
         modal.onclick = (ev) => { if (ev.target === modal) close(); };
+        modal.querySelector('#dph-toggle-branch-free')?.addEventListener('click', async (ev) => {
+          const nextSt = ev.currentTarget.dataset.next || 'Due';
+          const res = store.setStudentBranchFeeStatus?.(stu.id, activeBranch.id, nextSt, { fallbackRate: activeSessionDayRate });
+          if (res?._cloudSyncPromise) {
+            try { await res._cloudSyncPromise; } catch (_) {}
+          }
+          stu = (Array.isArray(store.customers) ? store.customers.find(x => x && x.id === stu.id) : stu) || stu;
+          showToast(`${stu.name} is now ${nextSt === 'Free' ? 'NCU CHILDS (Free)' : 'Paying (Day Rate)'} in ${activeBranch.name} only!`, 'success');
+          renderModal();
+        });
         modal.querySelectorAll('.dph-toggle-btn').forEach(b => {
           b.onclick = () => {
             store.toggleStudentDailyPayment?.(b.dataset.sessionId, stu.id, b.dataset.next, Number(b.dataset.amount) || 0, 'Cash');
@@ -5199,6 +5216,30 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       };
       renderModal();
     };
+
+    container.querySelectorAll('.att-branch-free-toggle-btn').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const stuId = btn.dataset.stu;
+        const nextSt = btn.dataset.next || 'Due';
+        const stuObj = students.find(s => s.id === stuId);
+        if (!stuObj || !activeBranch) return;
+        btn.disabled = true;
+        const res = store.setStudentBranchFeeStatus?.(stuId, activeBranch.id, nextSt, { fallbackRate: activeSessionDayRate });
+        let syncRes = { ok: true };
+        try {
+          if (res?._cloudSyncPromise) syncRes = (await res._cloudSyncPromise) || { ok: true };
+        } catch (err) {
+          syncRes = { ok: false, error: err?.message || 'Cloud sync failed' };
+        }
+        if (syncRes && syncRes.ok === false) {
+          showToast(`Failed to update ${stuObj.name} in Cloud D1: ${syncRes.error || 'Sync error'}`, 'error');
+        } else {
+          showToast(`${stuObj.name} switched to ${nextSt === 'Free' ? 'NCU CHILDS (Free)' : 'Paying (Day Rate)'} in ${activeBranch.name} only (other branches unchanged)!`, 'success');
+        }
+        renderBranchesCoachesView(container);
+      });
+    });
 
     container.querySelectorAll('.att-day-pay-history-btn').forEach(btn => {
       btn.addEventListener('click', (e) => {

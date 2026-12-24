@@ -7745,6 +7745,94 @@ class Store {
     return sessionObj;
   }
 
+  setStudentBranchFeeStatus(studentId, branchId, nextFeeStatus = 'Due', opts = {}) {
+    if (!studentId || !branchId) return null;
+    if (this.isViewer?.() || this.isStudent?.() || this.isCoach?.()) return null;
+    const stuIdx = (this.customers || []).findIndex(s => s && String(s.id) === String(studentId));
+    if (stuIdx < 0) return null;
+    const stu = this.customers[stuIdx];
+    const brObj = (this.branches || []).find(b => b && String(b.id) === String(branchId));
+    if (!brObj) return null;
+    const nowIso = new Date().toISOString();
+    const targetIdStr = String(branchId);
+    const isHome = String(stu.branchId || '') === targetIdStr;
+    const targetStatus = nextFeeStatus === 'Free' ? 'Free' : 'Due';
+
+    const existingEnrolls = Array.isArray(stu.branchEnrollments)
+      ? stu.branchEnrollments.map(e => (e ? { ...e } : e)).filter(Boolean)
+      : [];
+    let enrIdx = existingEnrolls.findIndex(e => String(e.branchId || '') === targetIdStr);
+    if (enrIdx < 0) {
+      existingEnrolls.push({
+        branchId: targetIdStr,
+        branchName: brObj.name,
+        enrolledDate: stu.enrolledDate || nowIso.slice(0, 10),
+        paymentMode: brObj.paymentMode === 'daily' ? 'daily' : 'monthly',
+        monthlyFee: isHome ? Math.max(0, Number(stu.monthlyFee) || 0) : Math.max(0, Number(brObj.defaultStudentFeeLkr) || 0),
+        dailyFee: isHome && Number(stu.dailyFee) > 0 ? Math.round(Number(stu.dailyFee)) : Math.max(0, Number(brObj.defaultDayFeeLkr) || 0),
+        feeStatus: targetStatus,
+        feePayments: isHome && Array.isArray(stu.feePayments) ? stu.feePayments : [],
+        status: stu.status || 'Active',
+        addedAt: nowIso
+      });
+    } else {
+      existingEnrolls[enrIdx] = {
+        ...existingEnrolls[enrIdx],
+        feeStatus: targetStatus,
+        ...(opts.dailyFee !== undefined ? { dailyFee: Math.max(0, Number(opts.dailyFee) || 0) } : {})
+      };
+    }
+
+    const updatedStu = {
+      ...stu,
+      ...(isHome ? { feeStatus: targetStatus } : {}),
+      branchEnrollments: existingEnrolls,
+      updatedAt: nowIso
+    };
+    this.customers[stuIdx] = updatedStu;
+
+    // Update this branch's attendanceSessions dailyPaymentStatus entries between Free <-> Due
+    const updatedSessions = [];
+    if (brObj.paymentMode === 'daily' && Array.isArray(this.attendanceSessions)) {
+      const enrNow = existingEnrolls.find(e => String(e.branchId || '') === targetIdStr);
+      const fallbackRate = Math.max(0, Number(opts.fallbackRate ?? enrNow?.dailyFee ?? brObj.defaultDayFeeLkr) || 0);
+      this.attendanceSessions = this.attendanceSessions.map(ss => {
+        if (!ss || String(ss.branchId || '') !== targetIdStr) return ss;
+        const rec = ss.records?.[stu.id];
+        if (rec !== 'Present' && rec !== 'Late') return ss;
+        const prevMap = ss.dailyPaymentStatus && typeof ss.dailyPaymentStatus === 'object' ? ss.dailyPaymentStatus : {};
+        const prevEntry = prevMap[stu.id];
+        if (targetStatus === 'Free') {
+          if (prevEntry?.status === 'Paid') return ss;
+          if (prevEntry?.status === 'Free' && Number(prevEntry.amount) === 0) return ss;
+          const updSs = { ...ss, dailyPaymentStatus: { ...prevMap, [stu.id]: { status: 'Free', amount: 0, method: '', paidAt: '' } }, updatedAt: nowIso };
+          updatedSessions.push(updSs);
+          return updSs;
+        }
+        // Switching Free -> Due: convert any Free/missing entries to Due using session rate or enrollment rate
+        if (!prevEntry || prevEntry.status === 'Free') {
+          const rate = Number(ss.dayFeeRate) > 0 ? Math.round(Number(ss.dayFeeRate)) : fallbackRate;
+          const updSs = { ...ss, dailyPaymentStatus: { ...prevMap, [stu.id]: { status: 'Due', amount: rate, method: '', paidAt: '' } }, updatedAt: nowIso };
+          updatedSessions.push(updSs);
+          return updSs;
+        }
+        return ss;
+      });
+    }
+
+    this._markOwnTimestamp?.(nowIso);
+    this.logAuditAction('SET_BRANCH_FEE_STATUS', `Set ${stu.name} as ${targetStatus === 'Free' ? 'NCU CHILDS (Free)' : 'Paying (Due)'} in ${brObj.name} only`, 'Branches & Coaches');
+    this.persist(true, `Branch Fee Status: ${stu.name} -> ${targetStatus} (${brObj.name})`, false);
+    const cloudSyncPromise = this._pushCriticalD1Batch?.({
+      upserts: [
+        { collection: 'customers', id: String(updatedStu.id), data: updatedStu, updatedAt: nowIso },
+        ...updatedSessions.map(ss => ({ collection: 'attendanceSessions', id: String(ss.id), data: ss, updatedAt: nowIso }))
+      ]
+    });
+    this.notify();
+    return { student: updatedStu, updatedSessions: updatedSessions.length, _cloudSyncPromise: cloudSyncPromise };
+  }
+
   toggleStudentDailyPayment(sessionIdOrKey, studentId, nextStatus, amount, method = 'Cash') {
     if (!Array.isArray(this.attendanceSessions)) return null;
     const nowIso = new Date().toISOString();
