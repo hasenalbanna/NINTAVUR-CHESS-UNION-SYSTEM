@@ -22,7 +22,7 @@ import {
   broadcastForceLogout
 } from '../utils/securityGuard.js';
 import { canAccessPage, canPerformAction, isAdminRole, isBranchAdminRole, isCoachRole, isStudentRole, isGuestRole, getAllowedBranchIds, getRolePreset } from '../utils/permissions.js';
-import { getStudentMonthlyAttendanceData, getStudentEnrolledYM, getStudentBranchIds } from '../utils/academyMetrics.js';
+import { getStudentMonthlyAttendanceData, getStudentEnrolledYM, getStudentBranchIds, getStudentBranchEnrollment, isStudentFreeForBranch } from '../utils/academyMetrics.js';
 import { normalizeInternationalCountries } from '../utils/internationalFlags.js';
 import { getCoachDailyRateForBranch, getPreviousMonthBranchRateConfig } from '../utils/coachPayrollEngine.js';
 // Unique Tab Session ID & User Activity Tracker for Multi-Tab Presence Deduplication
@@ -5111,7 +5111,7 @@ class Store {
         paymentMode: targetBranch.paymentMode === 'daily' ? 'daily' : 'monthly',
         monthlyFee: opts.monthlyFee !== undefined ? Math.max(0, Number(opts.monthlyFee) || 0) : Math.max(0, Number(targetBranch.defaultStudentFeeLkr ?? 0) || 0),
         dailyFee: opts.dailyFee !== undefined ? Math.max(0, Number(opts.dailyFee) || 0) : (Number(targetBranch.defaultDayFeeLkr) || 0),
-        feeStatus: stu.feeStatus === 'Free' ? 'Free' : 'Due',
+        feeStatus: 'Due',
         feePayments: [],
         status: 'Active',
         addedAt: nowIso
@@ -6214,10 +6214,10 @@ class Store {
         if (enrIdx >= 0) {
           const prevEnr = s.branchEnrollments[enrIdx];
           const nextEnr = { ...prevEnr, branchName: saved.name, paymentMode: saved.paymentMode };
-          if (branchData.applyFeeToStudents === true && nextEnr.feeStatus !== 'Free' && s.feeStatus !== 'Free' && saved.defaultStudentFeeLkr >= 0) {
+          if (branchData.applyFeeToStudents === true && nextEnr.feeStatus !== 'Free' && saved.defaultStudentFeeLkr >= 0) {
             nextEnr.monthlyFee = saved.defaultStudentFeeLkr;
           }
-          if (branchData.applyDayFeeToStudents === true && nextEnr.feeStatus !== 'Free' && s.feeStatus !== 'Free' && saved.defaultDayFeeLkr >= 0) {
+          if (branchData.applyDayFeeToStudents === true && nextEnr.feeStatus !== 'Free' && saved.defaultDayFeeLkr >= 0) {
             nextEnr.dailyFee = saved.defaultDayFeeLkr;
           }
           if (JSON.stringify(prevEnr) !== JSON.stringify(nextEnr)) {
@@ -7677,12 +7677,15 @@ class Store {
       Object.entries(records).forEach(([sid, status]) => {
         if (status === 'Present' || status === 'Late') {
           const stuObj = (this.customers || []).find(c => c.id === sid);
-          const isFree = stuObj?.feeStatus === 'Free';
+          const isFree = isStudentFreeForBranch(stuObj, branchObj);
+          const enrObj = stuObj && branchObj ? getStudentBranchEnrollment(stuObj, branchObj) : null;
           const stuRate = isFree
             ? 0
-            : (stuObj && stuObj.dailyFee !== undefined && stuObj.dailyFee !== null && stuObj.dailyFee !== ''
-                ? Math.max(0, Number(stuObj.dailyFee) || 0)
-                : resolvedDayFeeRate);
+            : (enrObj && Number(enrObj.dailyFee) > 0
+                ? Math.max(0, Number(enrObj.dailyFee) || 0)
+                : (stuObj && (!branchObj || !stuObj.branchId || String(stuObj.branchId) === String(branchObj.id)) && Number(stuObj.dailyFee) > 0
+                    ? Math.max(0, Number(stuObj.dailyFee) || 0)
+                    : resolvedDayFeeRate));
           if (!dailyPaymentStatus[sid]) {
             dailyPaymentStatus[sid] = {
               status: isFree ? 'Free' : 'Due',
@@ -7750,16 +7753,19 @@ class Store {
     const sess = this.attendanceSessions[idx];
     const stuObj = (this.customers || []).find(c => c.id === studentId);
     const branchObj = (this.branches || []).find(b => b.id === sess.branchId);
-    const isFree = stuObj?.feeStatus === 'Free';
+    const isFree = isStudentFreeForBranch(stuObj, branchObj);
+    const enrObj = stuObj && branchObj ? getStudentBranchEnrollment(stuObj, branchObj) : null;
     const baseRate = isFree
       ? 0
       : (amount !== undefined && amount !== null
           ? Math.max(0, Number(amount) || 0)
           : (sess.dailyPaymentStatus?.[studentId]?.amount !== undefined
               ? Math.max(0, Number(sess.dailyPaymentStatus[studentId].amount) || 0)
-              : (stuObj && stuObj.dailyFee !== undefined && stuObj.dailyFee !== null && stuObj.dailyFee !== ''
-                  ? Math.max(0, Number(stuObj.dailyFee) || 0)
-                  : Math.max(0, Number(sess.dayFeeRate ?? branchObj?.defaultDayFeeLkr) || 0))));
+              : (enrObj && Number(enrObj.dailyFee) > 0
+                  ? Math.max(0, Number(enrObj.dailyFee) || 0)
+                  : (stuObj && (!branchObj || !stuObj.branchId || String(stuObj.branchId) === String(branchObj.id)) && Number(stuObj.dailyFee) > 0
+                      ? Math.max(0, Number(stuObj.dailyFee) || 0)
+                      : Math.max(0, Number(sess.dayFeeRate ?? branchObj?.defaultDayFeeLkr) || 0)))));
     const finalStatus = isFree ? 'Free' : (nextStatus === 'Paid' ? 'Paid' : 'Due');
     const updatedMap = {
       ...(sess.dailyPaymentStatus && typeof sess.dailyPaymentStatus === 'object' ? sess.dailyPaymentStatus : {}),

@@ -150,8 +150,19 @@ export function renderDashboard(container, store, onNavigate) {
   const dailyBranchIds = new Set(branches.filter(b => b && b.paymentMode === 'daily').map(b => String(b.id)));
   const dailyBranchById = new Map(branches.filter(b => b && b.paymentMode === 'daily').map(b => [String(b.id), b]));
   const studentByIdMap = new Map(students.filter(Boolean).map(s => [String(s.id), s]));
+  const isStuFreeInBr = (stu, br) => {
+    if (!stu) return false;
+    const enr = Array.isArray(stu.branchEnrollments)
+      ? stu.branchEnrollments.find(e => e && String(e.branchId) === String(br?.id))
+      : null;
+    if (enr && enr.feeStatus !== undefined && enr.feeStatus !== null && String(enr.feeStatus).trim() !== '') {
+      return String(enr.feeStatus) === 'Free';
+    }
+    const isHome = !br || !stu.branchId || String(stu.branchId) === String(br.id);
+    return isHome && stu.feeStatus === 'Free';
+  };
   const getDayPaymentRate = (stu, br, sessRate) => {
-    if (!stu || stu.feeStatus === 'Free') return 0;
+    if (!stu || isStuFreeInBr(stu, br)) return 0;
     const enr = Array.isArray(stu.branchEnrollments)
       ? stu.branchEnrollments.find(e => e && String(e.branchId) === String(br?.id))
       : null;
@@ -172,7 +183,7 @@ export function renderDashboard(container, store, onNavigate) {
     Object.entries(recMap).forEach(([sid, rec]) => {
       if (rec !== 'Present' && rec !== 'Late') return;
       const stu = studentByIdMap.get(String(sid));
-      if (stu && stu.feeStatus === 'Free') return;
+      if (stu && isStuFreeInBr(stu, br)) return;
       const saved = dpMap[sid];
       if (!saved || saved.status !== 'Paid') return;
       const amt = Number(saved.amount) > 0 ? Math.max(0, Number(saved.amount)) : getDayPaymentRate(stu, br, ss.dayFeeRate);

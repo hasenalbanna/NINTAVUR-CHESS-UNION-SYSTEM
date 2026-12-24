@@ -243,6 +243,20 @@ export function getStudentBranchEnrollment(student, branch) {
   return null;
 }
 
+export function isStudentFreeForBranch(student, branch) {
+  if (!student) return false;
+  if (!branch) return student.feeStatus === 'Free';
+  const enr = getStudentBranchEnrollment(student, branch);
+  if (enr) {
+    if (enr.feeStatus !== undefined && enr.feeStatus !== null && String(enr.feeStatus).trim() !== '') {
+      return String(enr.feeStatus) === 'Free';
+    }
+    return Boolean(enr.isHome && student.feeStatus === 'Free');
+  }
+  const isHomeBranch = !student.branchId || String(student.branchId) === String(branch.id);
+  return isHomeBranch && student.feeStatus === 'Free';
+}
+
 function matchesStudentBranch(entity, student, scopeBranchId = '') {
   if (!entity || !student) return false;
   if (scopeBranchId) {

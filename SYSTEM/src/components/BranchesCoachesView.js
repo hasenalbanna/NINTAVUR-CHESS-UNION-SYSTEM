@@ -13,7 +13,7 @@ import {
   renderBranchCoachesAttendanceTabHtml,
   buildCoachAttendanceWhatsAppMessage
 } from './CoachProfileSection.js';
-import { getStudentFeeMonthEntries, getStudentMonthlyAttendanceData, formatYmLabel, studentBelongsToBranch, getStudentBranchIds, getStudentBranchEnrollment } from '../utils/academyMetrics.js';
+import { getStudentFeeMonthEntries, getStudentMonthlyAttendanceData, formatYmLabel, studentBelongsToBranch, getStudentBranchIds, getStudentBranchEnrollment, isStudentFreeForBranch } from '../utils/academyMetrics.js';
 import { openMergeStudentsModal } from './MergeStudentsModal.js';
 import { computeCoachWalletLedger, getCoachDailyRateForBranch } from '../utils/coachPayrollEngine.js';
 import { renderInternationalEditorSectionHtml, bindInternationalEditor, renderContentCreatorEditorHtml } from '../utils/internationalFlags.js';
@@ -233,7 +233,7 @@ function countUnpaidMonths(stu) {
 function getStudentDailyRateForBranch(stu, branch, sessionDayRate) {
   const fallbackRate = Math.max(0, Number(sessionDayRate) > 0 ? Number(sessionDayRate) : (Number(branch?.defaultDayFeeLkr) || 0));
   if (!stu) return fallbackRate;
-  if (stu.feeStatus === 'Free') return 0;
+  if (isStudentFreeForBranch(stu, branch)) return 0;
   // 1. Check branch-specific enrollment override first (multi-branch students have separate fees!)
   const enr = branch ? getStudentBranchEnrollment(stu, branch) : null;
   if (enr) {
@@ -254,7 +254,7 @@ function getStudentDailyPaymentSummary(stu, branch, sessions, monthYm) {
   if (!stu || !branch) {
     return { entries, monthDays: 0, monthTotal: 0, monthPaid: 0, monthDue: 0, monthDueDays: 0, totalDays: 0, totalAmount: 0, totalPaid: 0, totalDue: 0, dueDays: 0 };
   }
-  const isFree = stu.feeStatus === 'Free';
+  const isFree = isStudentFreeForBranch(stu, branch);
   (Array.isArray(sessions) ? sessions : []).forEach(s => {
     if (!s || s.branchId !== branch.id) return;
     const rec = s.records?.[stu.id];
@@ -421,7 +421,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         const st = attMap[stu.id] || '';
         if (st === 'Present' || st === 'Late') {
           acc.present += 1;
-          const isFree = stu.feeStatus === 'Free';
+          const isFree = isStudentFreeForBranch(stu, activeBranch);
           const savedEntry = existingSession?.dailyPaymentStatus?.[stu.id];
           const amt = isFree ? 0 : (Number(savedEntry?.amount) > 0 ? Math.max(0, Number(savedEntry.amount) || 0) : getStudentDailyRateForBranch(stu, activeBranch, activeSessionDayRate));
           const pStatus = isFree ? 'Free' : (savedEntry?.status === 'Paid' ? 'Paid' : 'Due');
@@ -1413,16 +1413,17 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                       return Math.max(0, Number(enr?.monthlyFee ?? stu.monthlyFee ?? activeBranch?.defaultStudentFeeLkr ?? 0) || 0);
                     })();
                     const dailySum = isDailyPaymentBranch ? studentDailyPayMap.get(stu.id) : null;
+                    const isBrFree = isStudentFreeForBranch(stu, activeBranch);
                     const stuDayRate = isDailyPaymentBranch ? getStudentDailyRateForBranch(stu, activeBranch, activeSessionDayRate) : 0;
                     const savedDayEntry = isDailyPaymentBranch ? existingSession?.dailyPaymentStatus?.[stu.id] : null;
                     const todayDayAmt = isDailyPaymentBranch
-                      ? (stu.feeStatus === 'Free' ? 0 : (Number(savedDayEntry?.amount) > 0 ? Math.max(0, Number(savedDayEntry.amount) || 0) : stuDayRate))
+                      ? (isBrFree ? 0 : (Number(savedDayEntry?.amount) > 0 ? Math.max(0, Number(savedDayEntry.amount) || 0) : stuDayRate))
                       : 0;
                     const todayDayStatus = isDailyPaymentBranch
-                      ? (stu.feeStatus === 'Free' ? 'Free' : (savedDayEntry?.status === 'Paid' ? 'Paid' : 'Due'))
+                      ? (isBrFree ? 'Free' : (savedDayEntry?.status === 'Paid' ? 'Paid' : 'Due'))
                       : '';
                     const rowFilterFeeStatus = isDailyPaymentBranch
-                      ? (stu.feeStatus === 'Free' ? 'Free' : (isPresent ? (todayDayStatus === 'Paid' ? 'Paid' : 'Due') : (dailySum?.monthDue > 0 ? 'Due' : 'Paid')))
+                      ? (isBrFree ? 'Free' : (isPresent ? (todayDayStatus === 'Paid' ? 'Paid' : 'Due') : (dailySum?.monthDue > 0 ? 'Due' : 'Paid')))
                       : feeStateStr;
                     const effectiveMoney = isDailyPaymentBranch
                       ? (dailySum?.monthTotal || 0)
@@ -1482,7 +1483,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
                             <div class="att-fee-cell-inner" style="display:flex;flex-direction:column;gap:4px;align-items:flex-start;">
                               <div style="display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap;">
                                 ${isPresent ? (
-                                  stu.feeStatus === 'Free'
+                                  isBrFree
                                     ? `<span style="padding:3px 9px;border-radius:99px;font-size:10.5px;font-weight:700;border:1px solid #8b5cf6;background:rgba(139,92,246,0.14);color:#7c3aed;white-space:nowrap;">NCU CHILDS</span><span class="ds-num" style="font-size:10.5px;font-weight:700;color:#7c3aed;">Rs. 0</span>`
                                     : `<button type="button" class="att-day-pay-toggle-btn" data-stu="${escapeHtml(stu.id)}" data-amount="${todayDayAmt}" data-next="${todayDayStatus === 'Paid' ? 'Due' : 'Paid'}" title="${todayDayStatus === 'Paid' ? 'Marked Paid for today — click to mark Due' : `Click to mark today's fee (Rs. ${todayDayAmt.toLocaleString()}) Paid`}" style="padding:3px 9px;border-radius:99px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid ${todayDayStatus === 'Paid' ? '#10b981' : '#ef4444'};background:${todayDayStatus === 'Paid' ? '#10b981' : 'rgba(239,68,68,0.12)'};color:${todayDayStatus === 'Paid' ? '#ffffff' : '#dc2626'};white-space:nowrap;display:inline-flex;align-items:center;gap:4px;">
                                         ${todayDayStatus === 'Paid' ? `${Icon('check', { size: 11 })}<span>Paid Today</span>` : `<span class="att-lbl-full">Due · Pay Day</span><span class="att-lbl-short">Due</span>`}
@@ -5067,7 +5068,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       let count = 0;
       branchStudents.forEach(s => {
         const st = attMap[s.id] || '';
-        if ((st === 'Present' || st === 'Late') && s.feeStatus !== 'Free') {
+        if ((st === 'Present' || st === 'Late') && !isStudentFreeForBranch(s, activeBranch)) {
           const prev = sess?.dailyPaymentStatus?.[s.id];
           if (prev?.status !== 'Paid') {
             const amt = Number(prev?.amount) > 0 ? Math.max(0, Number(prev.amount) || 0) : getStudentDailyRateForBranch(s, activeBranch, rateNow);
@@ -5274,7 +5275,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
       }
 
       // 2. DAY PAYMENT BRANCH (PAID RECEIPT / DUE REMINDER)
-      if (isDailyPaymentBranch && stu.feeStatus !== 'Free') {
+      if (isDailyPaymentBranch && !isStudentFreeForBranch(stu, activeBranch)) {
         const savedEntry = existingSession?.dailyPaymentStatus?.[stu.id];
         const amt = Number(savedEntry?.amount) > 0
           ? Math.round(Number(savedEntry.amount))
