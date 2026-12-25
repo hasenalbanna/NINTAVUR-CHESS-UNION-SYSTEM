@@ -158,6 +158,7 @@ const VIEW_LOADERS = {
   tournaments: () => import('./components/TournamentsView.js'),
   tournament_hosting: () => import('./components/tournaments/TournamentHostingView.js'),
   public_live: () => import('./components/tournaments/PublicLiveTournamentView.js'),
+  my_tournaments: () => import('./components/tournaments/MyTournamentProfileView.js'),
   add_purchase: () => import('./components/AddPurchaseView.js'),
   inventory: () => import('./components/InventoryView.js'),
   customers: () => import('./components/CustomersView.js'),
@@ -209,6 +210,11 @@ function getLiveTournamentParamFromHash() {
   if (!m) return null;
   const params = new URLSearchParams(m[1] || '');
   return { isLive: true, tournamentId: params.get('t') || '' };
+}
+
+function isMyTournamentsHash() {
+  if (typeof window === 'undefined') return false;
+  return /^#\/?my-tournaments(?:\?.*)?$/i.test(String(window.location.hash || ''));
 }
 
 let _preloadStarted = false;
@@ -524,7 +530,7 @@ async function initApp() {
   };
   window.addEventListener('hashchange', () => {
     const liveReq = getLiveTournamentParamFromHash();
-    if (liveReq?.isLive) {
+    if (liveReq?.isLive || isMyTournamentsHash()) {
       renderShell(true);
       return;
     }
@@ -541,7 +547,7 @@ async function initApp() {
 
   window.addEventListener('popstate', () => {
     const liveReq = getLiveTournamentParamFromHash();
-    if (liveReq?.isLive) {
+    if (liveReq?.isLive || isMyTournamentsHash()) {
       renderShell(true);
       return;
     }
@@ -1446,6 +1452,48 @@ function renderShell(forceFullRebuild = false) {
       }
     };
     renderLiveStandalone();
+    return;
+  }
+
+  // Standalone Classic Tournament Player Passport (#/my-tournaments)
+  // Accessible to external non-branch email users AND branch students/coaches/admins.
+  if (isMyTournamentsHash() && store.currentUser) {
+    unmountDashboard3D();
+    unmountPublicLiveTournament();
+    _lastPortalLinkState = '';
+    const effectiveTheme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    appRoot.innerHTML = `
+      <div style="position:relative;z-index:1;min-height:100vh;background:var(--canvas);color:var(--text-primary);font-family:var(--font-sans);">
+        <div style="max-width:1180px;margin:0 auto;padding:16px 16px 0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <a href="#/live" class="ui-btn ui-btn--secondary" style="text-decoration:none;">Live Tournaments</a>
+            <a href="#/public_explore" class="ui-btn ui-btn--secondary" style="text-decoration:none;">NCU Explorer</a>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <button type="button" id="my-trn-theme-btn" class="ui-btn ui-btn--secondary">${effectiveTheme === 'dark' ? 'Light Mode' : 'Dark Mode'}</button>
+            <button type="button" id="my-trn-logout-btn" class="ui-btn ui-btn--secondary">Sign Out</button>
+          </div>
+        </div>
+        <div id="ncu-my-trn-host"></div>
+      </div>
+    `;
+    const tBtn = appRoot.querySelector('#my-trn-theme-btn');
+    tBtn?.addEventListener('click', () => {
+      const cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      applyTheme(cur, { persist: true });
+      tBtn.textContent = cur === 'dark' ? 'Light Mode' : 'Dark Mode';
+    });
+    appRoot.querySelector('#my-trn-logout-btn')?.addEventListener('click', () => {
+      unmountPublicLiveTournament();
+      store.logoutUser?.('Signed out from player passport');
+    });
+    const host = appRoot.querySelector('#ncu-my-trn-host');
+    if (host) {
+      getViewMod('my_tournaments').then((m) => {
+        if (!host.isConnected) return;
+        _liveTournamentTeardown = m?.renderMyTournamentProfileView?.(host, {}) || null;
+      });
+    }
     return;
   }
 

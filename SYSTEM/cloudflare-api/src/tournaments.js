@@ -56,15 +56,26 @@ const toTournament = r => ({
   onePrizePerPlayer: r.one_prize_per_player === undefined || r.one_prize_per_player === null ? true : !!r.one_prize_per_player,
   revisedAt: r.revised_at || '',
   revisedNote: r.revised_note || '',
+  publishedAt: r.published_at || '',
+  hasUnpublishedChanges: !r.published_at || String(r.updated_at || '') > String(r.published_at || ''),
   isPublic: r.is_public === undefined || r.is_public === null ? true : !!r.is_public,
   updatedAt: r.updated_at
 });
+
+const sanitizePhotoUrl = (raw) => {
+  const s = String(raw ?? '').trim();
+  if (!s) return '';
+  if (/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s) && s.length <= 260000) return s;
+  if (/^https?:\/\//i.test(s) && s.length <= 500) return s;
+  return '';
+};
 
 const toPlayer = (r, isPublic = false) => {
   const p = {
     id: r.id, startNo: r.start_no, name: r.name, club: r.club,
     category: r.category || 'Open',
     gender: normalizeGender(r.gender),
+    photoUrl: sanitizePhotoUrl(r.photo_url),
     fideId: r.fide_id || '', fideRating: r.fide_rating || 0, fideTitle: r.fide_title || '',
     isStudent: !!r.student_id, rating: r.rating_before, ratingBefore: r.rating_before,
     ratingAfter: r.rating_after, ratingChange: r.rating_change, withdrawn: !!r.withdrawn
@@ -100,9 +111,13 @@ async function loadTournament(env, id, publicOnly = false) {
   };
 }
 
-async function resolveStudentRating(env, studentId) {
-  const saved = await env.DB.prepare('SELECT rating, games FROM tn_ratings WHERE student_id = ?').bind(studentId).first();
-  if (saved) return { rating: saved.rating, games: saved.games };
+async function resolveStudentRating(env, studentId, email = '') {
+  const key = studentId || (email ? `email:${String(email).trim().toLowerCase()}` : '');
+  if (key) {
+    const saved = await env.DB.prepare('SELECT rating, games FROM tn_ratings WHERE student_id = ?').bind(key).first();
+    if (saved) return { rating: saved.rating, games: saved.games };
+  }
+  if (!studentId) return { rating: INITIAL_RATING, games: 0 };
   const rec = await env.DB
     .prepare("SELECT collection, data FROM records WHERE collection IN ('customers', 'coaches') AND id = ? AND deleted = 0")
     .bind(studentId).first();
@@ -118,7 +133,7 @@ async function resolveStudentRating(env, studentId) {
 
 /* ====================================================================== */
 /* PUBLIC (no login). Register BEFORE the geo-fence so viewers worldwide   */
-/* can follow the live results.                                            */
+/* can follow PUBLISHED tournament results only.                           */
 /* ====================================================================== */
 
 export async function handlePublicTournamentRoutes(ctx) {
@@ -131,8 +146,20 @@ export async function handlePublicTournamentRoutes(ctx) {
       "SELECT t.*, (SELECT COUNT(*) FROM tn_players p WHERE p.tournament_id = t.id) AS player_count " +
       "FROM tn_tournaments t WHERE COALESCE(t.is_public, 1) != 0 ORDER BY t.start_date DESC, t.created_at DESC LIMIT 80"
     ).all();
+    // Swiss-Manager style: ONLY show tournaments that the admin has explicitly published!
+    const published = (results || []).filter(r => String(r.published_at || '').trim() !== '');
     return json({
-      tournaments: (results || []).map(r => ({ ...toTournament(r), playerCount: r.player_count }))
+      tournaments: published.map(r => {
+        try {
+          if (r.published_snapshot_json) {
+            const snap = JSON.parse(r.published_snapshot_json);
+            if (snap?.tournament) {
+              return { ...snap.tournament, publishedAt: r.published_at, playerCount: (snap.players || []).length };
+            }
+          }
+        } catch {}
+        return { ...toTournament(r), playerCount: r.player_count };
+      })
     }, 200, cacheHeaders);
   }
 
@@ -141,12 +168,33 @@ export async function handlePublicTournamentRoutes(ctx) {
       'SELECT student_id, name, rating, games FROM tn_ratings ORDER BY rating DESC, name LIMIT 300'
     ).all();
     return json({
-      ratings: (results || []).map(r => ({ studentId: r.student_id, name: r.name, rating: r.rating, games: r.games }))
+      ratings: (results || []).map(r => ({
+        isExternal: String(r.student_id || '').startsWith('email:'),
+        name: r.name,
+        rating: r.rating,
+        games: r.games
+      }))
     }, 200, cacheHeaders);
   }
 
   const m = path.match(/^\/api\/public\/tournaments\/([\w-]+)$/);
   if (m) {
+    const row = await env.DB.prepare('SELECT * FROM tn_tournaments WHERE id = ?').bind(m[1]).first();
+    if (!row || row.is_public === 0 || !String(row.published_at || '').trim()) {
+      return json({ error: 'Results have not been published yet.' }, 404, headers);
+    }
+    if (row.published_snapshot_json) {
+      try {
+        const snap = JSON.parse(row.published_snapshot_json);
+        if (snap?.tournament && Array.isArray(snap?.players) && Array.isArray(snap?.games)) {
+          return json({
+            tournament: { ...snap.tournament, publishedAt: row.published_at, hasUnpublishedChanges: false },
+            players: snap.players,
+            games: snap.games
+          }, 200, cacheHeaders);
+        }
+      } catch {}
+    }
     const data = await loadTournament(env, m[1], true);
     if (!data) return json({ error: 'Tournament not found.' }, 404, headers);
     return json(data, 200, cacheHeaders);
@@ -155,7 +203,7 @@ export async function handlePublicTournamentRoutes(ctx) {
 }
 
 /* ====================================================================== */
-/* ADMIN (login + role). Register AFTER requireAuth.                       */
+/* AUTHENTICATED (player self-service + admin). Register AFTER requireAuth.*/
 /* ====================================================================== */
 
 export async function handleTournamentRoutes(ctx) {
@@ -164,6 +212,74 @@ export async function handleTournamentRoutes(ctx) {
 
   const user = await getAuthUser();
   if (!user) return json({ error: 'Please sign in.' }, 401, headers);
+
+  /* ---- Standalone / Branch Tournament Player Profile (by verified login email!) ---- */
+  if (path === '/api/tournaments/my-profile' && method === 'GET') {
+    const email = String(user.email || '').trim().toLowerCase();
+    if (!email) return json({ email: '', name: user.name || '', isBranchMember: false, photoUrl: '', entries: [] }, 200, headers);
+
+    const { results: myRows } = await env.DB.prepare(
+      'SELECT * FROM tn_players WHERE LOWER(TRIM(email)) = ? ORDER BY rowid DESC LIMIT 40'
+    ).bind(email).all();
+
+    const entries = [];
+    let latestPhoto = '';
+    for (const pr of (myRows || [])) {
+      if (!latestPhoto && pr.photo_url) latestPhoto = sanitizePhotoUrl(pr.photo_url);
+      const data = await loadTournament(env, pr.tournament_id, false);
+      if (!data) continue;
+      // Never leak other players' email/phone/DOB/studentId in the player's self-profile!
+      const safePlayers = data.players.map(p => ({
+        id: p.id, startNo: p.startNo, name: p.name, club: p.club, category: p.category,
+        gender: normalizeGender(p.gender), photoUrl: p.photoUrl || '',
+        fideId: p.fideId, fideRating: p.fideRating, fideTitle: p.fideTitle,
+        isStudent: p.isStudent, rating: p.rating, ratingBefore: p.ratingBefore,
+        ratingAfter: p.ratingAfter, ratingChange: p.ratingChange,
+        gamesBefore: p.id === pr.id ? (pr.games_before || 0) : 0,
+        withdrawn: p.withdrawn
+      }));
+      entries.push({
+        playerId: pr.id,
+        tournament: data.tournament,
+        players: safePlayers,
+        games: data.games
+      });
+    }
+
+    const rKey = (myRows || []).find(r => r.student_id)?.student_id || `email:${email}`;
+    const savedRating = await env.DB.prepare('SELECT rating, games FROM tn_ratings WHERE student_id = ?').bind(rKey).first();
+
+    return json({
+      email,
+      name: user.name || (myRows?.[0]?.name || ''),
+      role: user.role || 'guest',
+      isBranchMember: user.role !== 'guest',
+      photoUrl: latestPhoto,
+      ncuRating: savedRating?.rating || (myRows?.[0]?.rating_after ?? myRows?.[0]?.rating_before ?? INITIAL_RATING),
+      ratedGames: savedRating?.games || (myRows?.[0]?.games_before || 0),
+      entries
+    }, 200, headers);
+  }
+
+  if (path === '/api/tournaments/my-profile/photo' && method === 'POST') {
+    const email = String(user.email || '').trim().toLowerCase();
+    if (!email) return json({ error: 'No verified email found on your account.' }, 400, headers);
+    const b = await readBody(request);
+    const rawPhoto = String(b.photoUrl ?? '').trim();
+    if (rawPhoto && !sanitizePhotoUrl(rawPhoto)) {
+      return json({ error: 'Please upload a valid JPEG, PNG or WebP photo under 200 KB.' }, 400, headers);
+    }
+    const cleanPhoto = sanitizePhotoUrl(rawPhoto);
+    const res = await env.DB.prepare(
+      'UPDATE tn_players SET photo_url = ? WHERE LOWER(TRIM(email)) = ?'
+    ).bind(cleanPhoto, email).run();
+    if (!(res.meta?.changes > 0)) {
+      return json({ error: 'No tournament player record matches your email yet. Ask the NCU admin to add your email to the tournament.' }, 404, headers);
+    }
+    await logTournamentAudit(env, { tournamentId: 'profile', user, action: 'PLAYER_PHOTO_UPDATE', oldValue: email, newValue: cleanPhoto ? 'photo_updated' : 'photo_removed' });
+    return json({ ok: true, photoUrl: cleanPhoto, updatedRows: res.meta?.changes || 0 }, 200, headers);
+  }
+
   if (!WRITE_ROLES.has(user.role)) {
     return json({ error: 'Only admins, managers and branch admins can manage tournaments.' }, 403, headers);
   }
@@ -557,7 +673,7 @@ export async function handleTournamentRoutes(ctx) {
     return json({ ok: true, restored: await loadTournament(env, tidNew) }, 200, headers);
   }
 
-  const m = path.match(/^\/api\/tournaments\/([\w-]+)(?:\/(players|rounds|games|finish|backup)(?:\/([\w-]+))?(?:\/(withdraw|edit|merge))?)?$/);
+  const m = path.match(/^\/api\/tournaments\/([\w-]+)(?:\/(players|rounds|games|finish|backup|publish|unpublish)(?:\/([\w-]+))?(?:\/(withdraw|edit|merge))?)?$/);
   if (!m) return null;
   const [, tid, part, sub, action] = m;
 
@@ -579,6 +695,32 @@ export async function handleTournamentRoutes(ctx) {
       return json({ ok: true }, 200, headers);
     }
     return null;
+  }
+
+  /* ---- Swiss-Manager style: PUBLISH / UNPUBLISH snapshot to public site ---- */
+  if (part === 'publish' && method === 'POST') {
+    const full = await loadTournament(env, tid, true);
+    if (!full) return json({ error: 'Enable "Show on Public Live Link" in Details before publishing.' }, 400, headers);
+    const ts = nowIso();
+    const snap = {
+      tournament: { ...full.tournament, publishedAt: ts, hasUnpublishedChanges: false },
+      players: full.players,
+      games: full.games
+    };
+    await env.DB.prepare(
+      'UPDATE tn_tournaments SET published_at = ?, published_snapshot_json = ?, updated_at = ? WHERE id = ?'
+    ).bind(ts, JSON.stringify(snap), ts, tid).run();
+    await logTournamentAudit(env, { tournamentId: tid, user, action: 'PUBLISH_RESULTS', oldValue: t.published_at || 'unpublished', newValue: `Round ${t.current_round} (${full.players.length} players)` });
+    return json(await loadTournament(env, tid), 200, headers);
+  }
+
+  if (part === 'unpublish' && method === 'POST') {
+    const ts = nowIso();
+    await env.DB.prepare(
+      "UPDATE tn_tournaments SET published_at = '', published_snapshot_json = '', updated_at = ? WHERE id = ?"
+    ).bind(ts, tid).run();
+    await logTournamentAudit(env, { tournamentId: tid, user, action: 'UNPUBLISH_RESULTS', oldValue: t.published_at || '', newValue: 'hidden' });
+    return json(await loadTournament(env, tid), 200, headers);
   }
 
   /* ---- full tournament backup JSON download ---- */
@@ -609,7 +751,8 @@ export async function handleTournamentRoutes(ctx) {
       if (studentId) seenStudents.add(studentId);
       let rating = int(p.ratingBefore ?? p.rating, INITIAL_RATING) || INITIAL_RATING;
       let games = int(p.gamesBefore, 0);
-      if (studentId) ({ rating, games } = await resolveStudentRating(env, studentId));
+      const emailClean = clean(p.email, 120).toLowerCase();
+      if (studentId || emailClean) ({ rating, games } = await resolveStudentRating(env, studentId, emailClean));
       rows.push({
         id: clean(p.id && !String(p.id).startsWith('tmp-') ? p.id : '', 60) || uid(),
         name, studentId, rating, games,
@@ -655,10 +798,11 @@ export async function handleTournamentRoutes(ctx) {
     const nextFideId = b.fideId !== undefined ? clean(b.fideId, 12) : existingP.fide_id;
     const nextFideRating = b.fideRating !== undefined ? Math.max(0, int(b.fideRating, 0)) : existingP.fide_rating;
     const nextFideTitle = b.fideTitle !== undefined ? clean(b.fideTitle, 3) : existingP.fide_title;
+    const nextPhoto = b.photoUrl !== undefined ? sanitizePhotoUrl(b.photoUrl) : (existingP.photo_url || '');
     const ts = nowIso();
     await env.DB.batch([
-      env.DB.prepare('UPDATE tn_players SET name=?, club=?, gender=?, birth_date=?, category=?, phone=?, email=?, fide_id=?, fide_rating=?, fide_title=? WHERE id=? AND tournament_id=?')
-        .bind(nextName, nextClub, nextGender, nextBirth, nextCat, nextPhone, nextEmail, nextFideId, nextFideRating, nextFideTitle, sub, tid),
+      env.DB.prepare('UPDATE tn_players SET name=?, club=?, gender=?, birth_date=?, category=?, phone=?, email=?, fide_id=?, fide_rating=?, fide_title=?, photo_url=? WHERE id=? AND tournament_id=?')
+        .bind(nextName, nextClub, nextGender, nextBirth, nextCat, nextPhone, nextEmail, nextFideId, nextFideRating, nextFideTitle, nextPhoto, sub, tid),
       env.DB.prepare('UPDATE tn_tournaments SET updated_at = ? WHERE id = ?').bind(ts, tid)
     ]);
     return json(await loadTournament(env, tid), 200, headers);
@@ -825,11 +969,14 @@ export async function handleTournamentRoutes(ctx) {
     for (const c of changes) {
       stmts.push(env.DB.prepare('UPDATE tn_players SET rating_after = ?, rating_change = ? WHERE id = ?').bind(c.after, c.change, c.id));
       const p = data.players.find(x => x.id === c.id);
-      if (p.studentId) {
+      const ratingKey = p.studentId || (p.email ? `email:${String(p.email).trim().toLowerCase()}` : '');
+      if (ratingKey) {
         stmts.push(env.DB.prepare(
           'INSERT INTO tn_ratings (student_id, name, rating, games, updated_at) VALUES (?,?,?,?,?) ' +
           'ON CONFLICT(student_id) DO UPDATE SET name=excluded.name, rating=excluded.rating, games=tn_ratings.games + ?, updated_at=excluded.updated_at'
-        ).bind(p.studentId, p.name, c.after, (p.gamesBefore || 0) + c.gamesAdded, ts, c.gamesAdded));
+        ).bind(ratingKey, p.name, c.after, (p.gamesBefore || 0) + c.gamesAdded, ts, c.gamesAdded));
+      }
+      if (p.studentId) {
         const memberRec = await env.DB.prepare("SELECT collection, data FROM records WHERE collection IN ('customers', 'coaches') AND id = ? AND deleted = 0").bind(p.studentId).first();
         if (memberRec) {
           try {

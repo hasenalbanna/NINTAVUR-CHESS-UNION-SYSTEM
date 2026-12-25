@@ -612,6 +612,106 @@ export function computeRatingChanges(players, games) {
   });
 }
 
+/**
+ * Chess-Results.com style detailed player card & round-by-round crosstable.
+ * Pure function: safe for Admin, Public Live, and standalone Email Player Portal.
+ */
+export function computePlayerCard(playerId, players = [], games = [], tournament = null) {
+  const standings = computeStandings(players, games);
+  const row = standings.find(r => r.player.id === playerId);
+  if (!row) return null;
+  const byId = new Map(players.map(p => [p.id, p]));
+  const onePrize = tournament?.onePrizePerPlayer !== undefined ? Boolean(tournament.onePrizePerPlayer) : true;
+  const { awardsMap } = computePrizeAssignments(standings, tournament?.awards, tournament?.tournamentMode, { onePrizePerPlayer: onePrize });
+  const prizesWon = awardsMap.get(playerId) || [];
+
+  const myGames = games
+    .filter(g => g.whiteId === playerId || g.blackId === playerId)
+    .sort((a, b) => (a.round - b.round) || (a.board - b.board));
+
+  const k = kFactor(row.player.gamesBefore || 0);
+  let running = 0;
+  let oppRtgSum = 0;
+  let oppRtgCount = 0;
+  let ratedGames = 0;
+  let estDelta = 0;
+
+  const history = myGames.map(g => {
+    const isWhite = g.whiteId === playerId;
+    const isBye = g.result === 'bye' || !g.blackId;
+    const oppId = isBye ? null : (isWhite ? g.blackId : g.whiteId);
+    const opp = oppId ? (byId.get(oppId) || null) : null;
+    const color = isBye ? '—' : (isWhite ? 'W' : 'B');
+    const isForfeit = isForfeitResult(g.result);
+    const pts = g.result ? pointsFor(g, isWhite ? 'w' : 'b') : null;
+    if (pts !== null) running += pts;
+
+    let rDelta = 0;
+    if (opp && !isBye) {
+      const oRtg = Number(opp.ratingBefore) || INITIAL_RATING;
+      if (g.result && !isForfeit) {
+        oppRtgSum += oRtg;
+        oppRtgCount += 1;
+        ratedGames += 1;
+        const ew = expectedScore(row.player.ratingBefore || INITIAL_RATING, oRtg);
+        rDelta = k * (pts - ew);
+        estDelta += rDelta;
+      }
+    }
+
+    let resultLabel = 'Pending';
+    if (isBye) resultLabel = '1 (BYE)';
+    else if (g.result) {
+      if (isForfeit) resultLabel = pts === 1 ? '+F' : '-F';
+      else resultLabel = pts === 1 ? '1' : (pts === 0.5 ? '½' : '0');
+    }
+
+    return {
+      round: g.round,
+      board: g.board,
+      color,
+      opponent: opp,
+      oppRating: opp ? (Number(opp.ratingBefore) || INITIAL_RATING) : null,
+      resultRaw: g.result || '',
+      resultLabel,
+      pts,
+      runningScore: Math.round(running * 100) / 100,
+      isBye,
+      isForfeit,
+      ratingDelta: g.result && !isBye && !isForfeit ? Math.round(rDelta * 10) / 10 : 0
+    };
+  });
+
+  const finishedGames = history.filter(h => h.pts !== null).length;
+  const scorePct = finishedGames > 0 ? Math.round((row.points / finishedGames) * 100) : 0;
+  const avgOppRating = oppRtgCount > 0 ? Math.round(oppRtgSum / oppRtgCount) : null;
+  const rBefore = Number(row.player.ratingBefore) || INITIAL_RATING;
+  const estAfter = Math.max(MIN_RATING, rBefore + Math.round(estDelta));
+
+  return {
+    player: row.player,
+    rank: row.rank,
+    catRank: row.catRank,
+    points: row.points,
+    buchholz: row.buchholz,
+    sonneborn: row.sonneborn,
+    wins: row.wins,
+    draws: row.draws,
+    losses: row.losses,
+    playedCount: finishedGames,
+    ratedGames,
+    scorePct,
+    avgOppRating,
+    kFactor: k,
+    ratingBefore: rBefore,
+    ratingAfter: row.player.ratingAfter != null ? row.player.ratingAfter : estAfter,
+    ratingChange: row.player.ratingChange != null ? row.player.ratingChange : (estAfter - rBefore),
+    isFinalRating: row.player.ratingAfter != null,
+    prizesWon,
+    history
+  };
+}
+
 /* ------------------------------------------------------------------ */
 /* TRF16 export (the file the national federation sends to FIDE)       */
 /* Uses FIDE ratings/IDs, NOT NCU ratings.                             */

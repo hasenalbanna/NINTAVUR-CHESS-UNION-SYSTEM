@@ -33,11 +33,18 @@ export const publicApi = {
   ratings: () => call('/api/public/ncu-ratings', { auth: false })
 };
 
+export const profileApi = {
+  get: () => call('/api/tournaments/my-profile'),
+  uploadPhoto: photoUrl => call('/api/tournaments/my-profile/photo', { method: 'POST', body: { photoUrl } })
+};
+
 export const adminApi = {
   list: () => call('/api/tournaments'),
   get: id => call(`/api/tournaments/${id}`),
   save: payload => call('/api/tournaments', { method: 'POST', body: payload }),
   remove: id => call(`/api/tournaments/${id}`, { method: 'DELETE' }),
+  publish: id => call(`/api/tournaments/${id}/publish`, { method: 'POST' }),
+  unpublish: id => call(`/api/tournaments/${id}/unpublish`, { method: 'POST' }),
   savePlayers: (id, players) => call(`/api/tournaments/${id}/players`, { method: 'PUT', body: { players } }),
   editPlayer: (id, playerId, payload) =>
     call(`/api/tournaments/${id}/players/${playerId}/edit`, { method: 'POST', body: payload }),

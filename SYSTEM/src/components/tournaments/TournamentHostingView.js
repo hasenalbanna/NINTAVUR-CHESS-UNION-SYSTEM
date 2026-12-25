@@ -20,6 +20,7 @@ import {
 } from '../../utils/tournamentEngine.js';
 import { parseTournamentPlayersFile, downloadTournamentPlayerTemplate } from '../../utils/tournamentExcelImport.js';
 import { exportStandingsPdf, exportRoundPairingsPdf, exportPlayersRosterPdf, exportPrizeSheetPdf, exportResultSlipsPdf } from '../../utils/tournamentPdfExport.js';
+import { playerProfileModalHtml } from './TournamentPlayerProfileModal.js';
 
 /**
  * Full-featured NCU Tournament Hosting Console.
@@ -46,6 +47,7 @@ export function renderTournamentHostingView(container, options = {}) {
     prizeEditTab: 'ALL',
     draftOnePrize: true,
     editingPlayerId: null,
+    viewingPlayerId: null,
     mergePlayerId: null,
     mergeSearch: '',
     excelPreview: null,
@@ -826,12 +828,14 @@ export function renderTournamentHostingView(container, options = {}) {
     const link = publicLink(t.id);
     return `
       <div class="tn-card">
-        <h3>Public Live Results Link</h3>
-        <p class="tn-meta" style="margin-top:0;">${t.isPublic !== false ? 'This tournament is LIVE on the public link! Anyone worldwide can view pairings, standings &amp; awards without login.' : 'Currently hidden from the public link. Enable "Show on Public Live Link" in Details.'}</p>
-        <div class="tn-row">
-          <input class="tn-input" style="max-width:500px" readonly value="${esc(link)}" id="tn-link">
+        <h3>Public Results Publishing (Swiss-Manager Control)</h3>
+        <p class="tn-meta" style="margin-top:0;">${t.publishedAt ? (t.hasUnpublishedChanges ? `Published on ${esc(new Date(t.publishedAt).toLocaleString())}, with <strong>unpublished local changes</strong> hidden from the public link.` : `Live &amp; up to date on the public link (published ${esc(new Date(t.publishedAt).toLocaleString())}).`) : 'Not published yet. All pairings, standings and edits stay PRIVATE in admin until you click <strong>Publish Results</strong>.'}</p>
+        <div class="tn-row" style="margin-bottom:10px;">
+          <button type="button" class="tn-btn publish" data-action="publish-results" ${S.busy ? 'disabled' : ''}>${t.publishedAt ? 'Publish Updated Results' : 'Publish Results'}</button>
+          ${t.publishedAt ? `<button type="button" class="tn-btn danger" data-action="unpublish-results" ${S.busy ? 'disabled' : ''}>Unpublish (Hide)</button>` : ''}
+          <input class="tn-input" style="max-width:420px" readonly value="${esc(link)}" id="tn-link">
           <button type="button" class="tn-btn" data-action="copy-link">Copy Link</button>
-          <a class="tn-btn primary" href="${esc(link)}">Open Public View</a>
+          <a class="tn-btn" href="${esc(link)}">Open Public View</a>
         </div>
       </div>
 
@@ -934,14 +938,21 @@ export function renderTournamentHostingView(container, options = {}) {
       ['details', 'Details']
     ];
     const body = { players: playersTab, rounds: roundsTab, standings: standingsTab, awards: awardsTab, arbiters: arbitersTab, finish: finishTab, details: () => detailsForm(t) }[S.tab]();
+    const pubPill = t.publishedAt
+      ? (t.hasUnpublishedChanges ? '<span class="tn-pill unpublished">Unpublished Changes</span>' : '<span class="tn-pill done">Published</span>')
+      : '<span class="tn-pill unpublished">Not Published (Private)</span>';
     return `
       <div class="tn-head">
         <div class="tn-row">
           <button type="button" class="tn-btn" data-action="back">← All Tournaments</button>
           ${statusPill(t)}
-          ${t.isPublic !== false ? `<a class="tn-btn sm" href="${esc(publicLink(t.id))}">Live Link ↗</a>` : '<span class="tn-pill">Private</span>'}
+          ${pubPill}
+          ${t.publishedAt && t.isPublic !== false ? `<a class="tn-btn sm" href="${esc(publicLink(t.id))}">Live Link ↗</a>` : ''}
         </div>
-        <button type="button" class="tn-btn sm" data-action="download-backup">Quick Backup (.json)</button>
+        <div class="tn-row">
+          <button type="button" class="tn-btn publish sm" data-action="publish-results" ${S.busy ? 'disabled' : ''}>${t.publishedAt ? (t.hasUnpublishedChanges ? 'Publish Changes' : 'Re-Publish') : 'Publish Results'}</button>
+          <button type="button" class="tn-btn sm" data-action="download-backup">Quick Backup (.json)</button>
+        </div>
       </div>
       <h1 class="tn-title">${esc(t.name)}</h1>
       <p class="tn-sub">${tournamentMeta(t)}</p>
@@ -949,7 +960,7 @@ export function renderTournamentHostingView(container, options = {}) {
       ${nextStep()}
       <div class="tn-steps" role="tablist">${tabs.map(([k, l]) =>
         `<button type="button" role="tab" data-action="tab" data-tab="${k}" aria-current="${S.tab === k}">${esc(l)}</button>`).join('')}</div>
-      ${notice()}${body}${mergeModalHtml()}`;
+      ${notice()}${body}${mergeModalHtml()}${playerProfileModalHtml(S.viewingPlayerId, S.data.players, S.data.games, t, { clickableOpponents: true, showPrivateContact: true })}`;
   }
 
   function draw() {
@@ -1434,6 +1445,25 @@ export function renderTournamentHostingView(container, options = {}) {
         run(async () => setData(await adminApi.setResult(t.id, g.id, next)));
         break;
       }
+      case 'view-player':
+        S.viewingPlayerId = el.dataset.playerId || null;
+        draw(); break;
+      case 'close-player-modal':
+        S.viewingPlayerId = null;
+        draw(); break;
+      case 'close-player-modal-bg':
+        if (e.target === el) { S.viewingPlayerId = null; draw(); }
+        break;
+      case 'publish-results':
+        if (confirm('Publish current pairings, standings and player results to the public link?')) {
+          run(async () => { setData(await adminApi.publish(t.id)); say('Results published to the public live link!', 'ok'); });
+        }
+        break;
+      case 'unpublish-results':
+        if (confirm('Hide this tournament from the public live link? It will stay safely in admin.')) {
+          run(async () => { setData(await adminApi.unpublish(t.id)); say('Tournament unpublished (now private in admin).', 'ok'); });
+        }
+        break;
       case 'prize-tab':
         S.prizeEditTab = el.dataset.tab || 'ALL';
         draw(); break;

@@ -120,14 +120,14 @@ export function boardsHtml(players, games, round, editable, opts = {}) {
       <td class="tn-col-no">${w?.startNo || ''}</td>
       <td class="tn-col-w">
         <span class="tn-p-line">
-          <span class="tn-p-name${w?.withdrawn ? ' tn-out' : ''}" title="${esc(w?.name || '')}">${esc(w?.name || '-')}${wBadge(w)}</span>
+          <span class="tn-p-name${w?.withdrawn ? ' tn-out' : ''}" title="${esc(w?.name || '')}">${w ? `<button type="button" class="tn-player-link" data-action="view-player" data-player-id="${esc(w.id)}">${esc(w.name)}${wBadge(w)}</button>` : '-'}</span>
           <span class="tn-p-meta">${w?.ratingBefore || 1200}${round > 1 ? ` · ${wPts}` : ''}</span>
         </span>
       </td>
       <td class="tn-col-res">${resCell}</td>
       <td class="tn-col-b">
         <span class="tn-p-line is-right">
-          <span class="tn-p-name${b?.withdrawn ? ' tn-out' : ''}" title="${esc(b?.name || '')}">${wBadge(b)} ${esc(b?.name || '-')}</span>
+          <span class="tn-p-name${b?.withdrawn ? ' tn-out' : ''}" title="${esc(b?.name || '')}">${b ? `<button type="button" class="tn-player-link" data-action="view-player" data-player-id="${esc(b.id)}">${wBadge(b)} ${esc(b.name)}</button>` : '-'}</span>
           <span class="tn-p-meta">${b?.ratingBefore || 1200}${round > 1 ? ` · ${bPts}` : ''}</span>
         </span>
       </td>
@@ -225,7 +225,8 @@ export function standingsHtml(players, games, finished, opts = {}) {
         <td class="num"><strong>${r.rank}</strong></td>
         <td class="num">${r.player.startNo || ''}</td>
         <td class="${r.player.withdrawn ? 'tn-out' : ''}">
-          <strong>${esc(r.player.name)}</strong>${wBadge(r.player)}
+          ${r.player.photoUrl ? `<img class="tn-avatar tn-avatar--sm" src="${esc(r.player.photoUrl)}" alt="" loading="lazy" />` : ''}
+          <button type="button" class="tn-player-link" data-action="view-player" data-player-id="${esc(r.player.id)}"><strong>${esc(r.player.name)}</strong>${wBadge(r.player)}</button>
           ${r.player.club ? ` <span class="tn-rt" style="${spec ? 'color:inherit;opacity:0.8;' : ''}">${esc(r.player.club)}</span>` : ''}
           ${r.player.fideId ? ` <span class="tn-rt" style="${spec ? 'color:inherit;opacity:0.8;' : ''}">· FIDE ${esc(r.player.fideId)}</span>` : ''}
         </td>

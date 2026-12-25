@@ -182,3 +182,46 @@ html[data-theme="dark"] .tn-revised-banner { color: #fde68a; }
 .tn-aw-field--wide { grid-column: span 2; }
 @media (max-width: 560px) { .tn-aw-field--wide { grid-column: span 1; } }
 .tn-aw-not-awarded { color: var(--text-secondary, #6b7280); font-style: italic; font-weight: 600; }
+
+/* Publish Results status & Chess-Results Player Profile / Classic Passport */
+.tn-pill.unpublished { background: rgba(245, 158, 11, 0.16); border-color: rgba(217, 119, 6, 0.45); color: #92400e; }
+html[data-theme="dark"] .tn-pill.unpublished { color: #fde68a; }
+.tn-btn.publish { background: #15803d; color: #fff; border-color: #15803d; }
+.tn-btn.publish:hover:not(:disabled) { background: #166534; border-color: #166534; }
+
+.tn-player-link { background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; font-weight: 700; text-align: left; cursor: pointer; text-decoration: none; }
+.tn-player-link:hover { text-decoration: underline; }
+.tn-avatar { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; object-fit: cover; border: 2px solid #ca8a04; background: #18181b; color: #fde68a; font-weight: 800; flex-shrink: 0; vertical-align: middle; }
+.tn-avatar--sm { width: 22px; height: 22px; font-size: 0.6rem; border-width: 1.5px; margin-right: 6px; }
+.tn-avatar--md { width: 40px; height: 40px; font-size: 0.9rem; }
+.tn-avatar--lg { width: 68px; height: 68px; font-size: 1.35rem; }
+.tn-avatar--xl { width: 88px; height: 88px; font-size: 1.75rem; border-width: 3px; }
+
+.tn-cr-modal { max-width: 760px; }
+.tn-cr-eyebrow { font-size: 0.68rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: #b45309; }
+html[data-theme="dark"] .tn-cr-eyebrow { color: #facc15; }
+.tn-cr-hero { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 14px; border-radius: 16px; background: var(--surface-raised, #f2f3f5); border: 1px solid var(--border, #d0d2d7); }
+.tn-cr-hero-info { flex: 1; min-width: 200px; }
+.tn-cr-name { margin: 0; font-size: 1.3rem; font-weight: 800; color: var(--text-primary, #0e0e10); }
+.tn-cr-meta { margin: 3px 0 0; font-size: 0.84rem; color: var(--text-secondary, #4f515a); }
+.tn-cr-title-badge { display: inline-flex; padding: 2px 7px; border-radius: 6px; background: #18181b; color: #facc15; border: 1px solid #ca8a04; font-size: 0.72rem; font-weight: 900; }
+.tn-cr-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.tn-cr-kpi { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--surface-raised, #f2f3f5); border: 1px solid var(--border, #d0d2d7); }
+.tn-cr-kpi > span { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--text-secondary, #4f515a); }
+.tn-cr-kpi > strong { font-size: 0.96rem; font-variant-numeric: tabular-nums; color: var(--text-primary, #0e0e10); }
+.tn-cr-kpi > small { font-size: 0.68rem; color: var(--text-secondary, #4f515a); }
+.tn-cr-kpi--gold { border-color: #ca8a04; background: rgba(250, 204, 21, 0.12); grid-column: span 2; }
+@media (max-width: 520px) { .tn-cr-kpi--gold { grid-column: span 1; } }
+.tn-cr-sec { margin: 6px 0 0; font-size: 0.9rem; font-weight: 800; color: var(--text-primary, #0e0e10); }
+
+.tn-cr-banner { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 18px; padding: 22px; margin-bottom: 16px; border-radius: 24px; background: linear-gradient(135deg, #121214 0%, #1c1917 65%, #2b2110 100%); color: #fafaf9; border: 1px solid rgba(250, 204, 21, 0.38); }
+.tn-cr-banner-left { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; flex: 1; min-width: 240px; }
+.tn-cr-banner-name { margin: 4px 0 2px; font-size: clamp(1.3rem, 3vw, 1.85rem); font-weight: 800; color: #ffffff !important; }
+.tn-cr-banner-sub { margin: 0; font-size: 0.88rem; color: #d6d3d1 !important; }
+.tn-cr-banner-stats { display: flex; gap: 10px; flex-wrap: wrap; }
+.tn-cr-bstat { display: flex; flex-direction: column; min-width: 118px; padding: 12px 14px; border-radius: 16px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(250, 204, 21, 0.28); }
+.tn-cr-bstat > span { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #fde68a !important; }
+.tn-cr-bstat > strong { font-size: 1.45rem; font-weight: 800; color: #ffffff !important; font-variant-numeric: tabular-nums; }
+.tn-cr-bstat > small { font-size: 0.72rem; color: #d6d3d1 !important; }
+.tn-cr-gold-btn { background: #eab308 !important; color: #1c1917 !important; border-color: #ca8a04 !important; font-weight: 800; }
+.tn-cr-banner .tn-btn:not(.tn-cr-gold-btn) { background: rgba(255, 255, 255, 0.1) !important; color: #ffffff !important; border-color: rgba(255, 255, 255, 0.22) !important; }

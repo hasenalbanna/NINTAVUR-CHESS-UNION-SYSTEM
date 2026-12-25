@@ -3,6 +3,7 @@ import { publicApi } from './tournamentApi.js';
 import { esc, statusPill, tournamentMeta, boardsHtml, standingsHtml, arbitersStripHtml } from './tournamentParts.js';
 import { exportStandingsPdf, exportRoundPairingsPdf, exportPrizeSheetPdf } from '../../utils/tournamentPdfExport.js';
 import { computeStandings, computePrizeAssignments, getAwardColorSpec, isFemalePlayer } from '../../utils/tournamentEngine.js';
+import { playerProfileModalHtml } from './TournamentPlayerProfileModal.js';
 
 const REFRESH_MS = 10000;
 
@@ -23,6 +24,7 @@ export function renderPublicLiveTournamentView(container, options = {}) {
     genderFilter: 'ALL',
     awardsFilter: 'ALL',
     roundCatFilter: 'ALL',
+    viewingPlayerId: null,
     error: '',
     updated: null,
     loading: true
@@ -103,7 +105,7 @@ export function renderPublicLiveTournamentView(container, options = {}) {
       ${cards ? `<div class="tn-list">${cards}</div>` : (S.loading ? '<div class="tn-empty">Loading...</div>' : '<div class="tn-empty">No tournaments published yet.</div>')}`;
   }
 
-  const head = (title, sub) => `<div class="tn-head"><div><h1 class="tn-title">${esc(title)}</h1><p class="tn-sub">${esc(sub)}</p></div></div>`;
+  const head = (title, sub) => `<div class="tn-head"><div><h1 class="tn-title">${esc(title)}</h1><p class="tn-sub">${esc(sub)}</p></div><a href="#/my-tournaments" class="tn-btn sm" style="text-decoration:none;">My Player Profile</a></div>`;
   const err = () => S.error ? `<div class="tn-notice error" role="alert">${esc(S.error)} Retrying automatically...</div>` : '';
 
   function detailView() {
@@ -179,13 +181,17 @@ export function renderPublicLiveTournamentView(container, options = {}) {
 
   function draw() {
     lastSig = computeSig();
-    container.innerHTML = `<div class="tn-page">${S.id ? detailView() : listView()}</div>`;
+    const modal = S.id && S.data ? playerProfileModalHtml(S.viewingPlayerId, S.data.players, S.data.games, S.data.tournament, { clickableOpponents: true, showPrivateContact: false }) : '';
+    container.innerHTML = `<div class="tn-page">${S.id ? detailView() : listView()}${modal}</div>`;
   }
 
   function onClick(e) {
     const el = e.target.closest('[data-action]');
     if (!el) return;
     const a = el.dataset.action;
+    if (a === 'view-player') { S.viewingPlayerId = el.dataset.playerId || null; draw(); return; }
+    if (a === 'close-player-modal') { S.viewingPlayerId = null; draw(); return; }
+    if (a === 'close-player-modal-bg') { if (e.target === el) { S.viewingPlayerId = null; draw(); } return; }
     if (a === 'open') { S.id = el.dataset.id; S.data = null; S.round = 0; S.tab = 'standings'; S.catFilter = 'ALL'; S.genderFilter = 'ALL'; S.awardsFilter = 'ALL'; S.roundCatFilter = 'ALL'; S.loading = true; history.replaceState(null, '', `#/live?t=${S.id}`); draw(); refresh(true); }
     if (a === 'back') { S.id = ''; S.data = null; S.tab = 'events'; S.loading = true; history.replaceState(null, '', '#/live'); draw(); refresh(true); }
     if (a === 'tab') { S.tab = el.dataset.tab; if (!S.id) { S.loading = true; refresh(true); } draw(); }
