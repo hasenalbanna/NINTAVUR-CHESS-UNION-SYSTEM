@@ -1283,7 +1283,8 @@ export function renderTournamentHostingView(container, options = {}) {
   }
 
   function settingsTab() {
-    const { tournament: t } = S.data;
+    const { tournament: t, players, games } = S.data;
+    const openGames = games.filter(g => !g.result).length;
     const subTabs = [
       ['details', 'Details'],
       ['arbiters', 'Arbiters'],
@@ -1294,6 +1295,24 @@ export function renderTournamentHostingView(container, options = {}) {
       ? arbitersTab()
       : (S.settingsSubTab === 'publish' ? finishTab() : (S.settingsSubTab === 'audit' ? auditLogTab() : detailsForm(t)));
     return `
+      <div class="tn-card" style="padding:12px 14px;">
+        <div class="tn-row" style="justify-content:space-between;margin-bottom:8px;">
+          <strong style="font-size:0.9rem;">Tournament Quick Controls</strong>
+          <span class="tn-rt">${players.length} players · Rd ${t.currentRound}/${t.roundsTotal} · ${openGames} open · ${t.pairingFormat === 'round_robin' ? 'Round Robin' : 'Swiss'} · ${t.publishedAt ? (t.hasUnpublishedChanges ? 'Unpublished changes' : 'Published') : 'Private'}</span>
+        </div>
+        <div class="tn-row" style="gap:6px;">
+          <button type="button" class="tn-btn publish sm" data-action="publish-results" ${S.busy ? 'disabled' : ''}>${t.publishedAt ? 'Publish Updates' : 'Publish Live'}</button>
+          ${t.publishedAt ? `<button type="button" class="tn-btn danger sm" data-action="unpublish-results" ${S.busy ? 'disabled' : ''}>Hide from Public</button>` : ''}
+          <button type="button" class="tn-btn sm" data-action="copy-link">Copy Public Link</button>
+          <button type="button" class="tn-btn sm" data-action="download-backup">Backup (.json)</button>
+          <button type="button" class="tn-btn sm" data-action="export-archive" ${S.busy ? 'disabled' : ''}>Archive All (.json)</button>
+          <button type="button" class="tn-btn sm" data-action="export-edit-excel" ${players.length ? '' : 'disabled'}>Export Excel (Edit)</button>
+          <button type="button" class="tn-btn sm" data-action="trf" ${games.length ? '' : 'disabled'}>TRF16 (FIDE)</button>
+          <button type="button" class="tn-btn sm" data-action="open-print-modal">Print / PDF</button>
+          ${t.status !== 'finished' && t.currentRound > 0 && openGames === 0 ? `<button type="button" class="tn-btn primary sm" data-action="finish" ${S.busy ? 'disabled' : ''}>Finish &amp; Rate</button>` : ''}
+          <button type="button" class="tn-btn danger sm" data-action="open-delete" data-id="${esc(t.id)}" data-name="${esc(t.name)}" data-status="${esc(t.status)}" data-players="${Number(players.length) || 0}">Backup &amp; Delete</button>
+        </div>
+      </div>
       <div class="tn-aw-tabs" style="margin-bottom:12px;border-bottom:1px solid var(--border);padding-bottom:10px;">
         ${subTabs.map(([k, l]) => `<button type="button" class="tn-filter-chip ${S.settingsSubTab === k ? 'is-active' : ''}" data-action="settings-subtab" data-subtab="${k}">${l}</button>`).join('')}
       </div>
@@ -1393,8 +1412,8 @@ export function renderTournamentHostingView(container, options = {}) {
           ).join('')}
           ${!t.currentRound ? `<button type="button" class="tn-sm-btn" data-action="toggle-add-players" aria-expanded="${activeTab === 'players' && (S.showAddPlayers || S.draft.length === 0)}" title="Show or hide Add Players (Dropdown, Excel, Comma-Separated & Guest)"><span class="tn-sm-ico">+</span><span>Add Players ${activeTab === 'players' && (S.showAddPlayers || S.draft.length === 0) ? '▴' : '▾'}</span></button>` : ''}
           <span class="tn-sm-sep" aria-hidden="true"></span>
-          <button type="button" class="tn-sm-btn" data-action="open-print-modal" title="Print & Export PDFs"><span class="tn-sm-ico">PRT</span><span>Print</span></button>
-          <button type="button" class="tn-sm-btn" data-action="tab" data-tab="settings" aria-current="${activeTab === 'settings'}" title="Details, Arbiters, Backup, Publish & Finish"><span class="tn-sm-ico">CFG</span><span>Settings</span></button>
+          <button type="button" class="tn-sm-btn tn-sm-print" data-action="open-print-modal" title="Print & Export PDFs"><span class="tn-sm-ico">PRT</span><span>Print</span></button>
+          <button type="button" class="tn-sm-btn tn-sm-settings" data-action="tab" data-tab="settings" aria-current="${activeTab === 'settings'}" title="Details, Arbiters, Backup, Publish & Finish"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Settings</span></button>
         </div>
       </div>
       ${notice()}${nextStep()}${body}${printModalHtml()}${mergeModalHtml()}${deleteModalHtml()}${playerProfileModalHtml(S.viewingPlayerId, S.data.players, S.data.games, t, { clickableOpponents: true, showPrivateContact: true })}`;
