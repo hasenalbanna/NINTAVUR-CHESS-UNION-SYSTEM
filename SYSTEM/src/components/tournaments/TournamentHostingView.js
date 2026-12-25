@@ -55,6 +55,7 @@ export function renderTournamentHostingView(container, options = {}) {
     prizeEditTab: 'ALL',
     showPrizeEditor: false,
     showPrintModal: false,
+    showAddPlayers: false,
     settingsSubTab: 'details',
     arbPickerOpen: false,
     arbRoleFilter: 'ALL',
@@ -65,6 +66,12 @@ export function renderTournamentHostingView(container, options = {}) {
     viewingPlayerId: null,
     mergePlayerId: null,
     mergeSearch: '',
+    mergeSelectedMid: null,
+    mergeChoices: {},
+    deleteTarget: null,
+    deleteAgree: false,
+    cloudBackups: [],
+    cloudBackupsLoading: false,
     excelPreview: null,
     draftCats: [...DEFAULT_AGE_CATEGORIES],
     draftArbiters: [],
@@ -158,6 +165,7 @@ export function renderTournamentHostingView(container, options = {}) {
       S.excelPreview = null;
       S.editingPlayerId = null;
       S.mergePlayerId = null;
+      S.showAddPlayers = false;
       syncDraftMetaFromData();
     });
   }
@@ -261,42 +269,84 @@ export function renderTournamentHostingView(container, options = {}) {
     `;
   }
 
+  async function loadCloudBackups() {
+    S.cloudBackupsLoading = true; draw();
+    try {
+      const res = await adminApi.cloudBackups();
+      S.cloudBackups = res.backups || [];
+    } catch (e) { say(e.message || 'Could not load cloud backups.'); }
+    S.cloudBackupsLoading = false; draw();
+  }
+
+  function cloudBackupsView() {
+    if (S.cloudBackupsLoading && S.cloudBackups.length === 0) return '<div class="tn-empty">Loading cloud backups...</div>';
+    if (!S.cloudBackups.length) return '<div class="tn-empty">No cloud backups yet. Whenever a tournament is deleted with <strong>Backup &amp; Delete</strong>, a full cloud snapshot is saved here automatically.</div>';
+    return `<div class="tn-card">
+      <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
+        <div>
+          <h3 style="margin:0;">Cloud Backups (${S.cloudBackups.length})</h3>
+          <p class="tn-meta" style="margin:2px 0 0;">Automatic D1 snapshots saved before deleting a tournament. Restore anytime with all rounds, players &amp; results intact.</p>
+        </div>
+        <button type="button" class="tn-btn sm" data-action="refresh-cloud-backups">Refresh</button>
+      </div>
+      <div class="tn-tablewrap"><table class="tn-table">
+        <thead><tr><th>Tournament</th><th>Status</th><th class="num">Players</th><th class="num">Games</th><th>Backed Up</th><th>Actions</th></tr></thead>
+        <tbody>${S.cloudBackups.map(b => `<tr>
+          <td><strong>${esc(b.name)}</strong><div class="tn-rt">${esc(b.city || '')}${b.startDate ? ` · ${esc(b.startDate)}` : ''}</div></td>
+          <td>${statusPill(b)}</td>
+          <td class="num">${b.playerCount}</td>
+          <td class="num">${b.gameCount}</td>
+          <td><span class="tn-rt">${b.backedUpAt ? esc(new Date(b.backedUpAt).toLocaleString()) : '—'}</span></td>
+          <td><div class="tn-row" style="gap:5px;flex-wrap:nowrap;">
+            <button type="button" class="tn-btn primary sm" data-action="restore-cloud-backup" data-snap="${esc(b.snapshotId)}" data-name="${esc(b.name)}" ${S.busy ? 'disabled' : ''}>Restore</button>
+            <button type="button" class="tn-btn sm" data-action="download-cloud-backup" data-snap="${esc(b.snapshotId)}" data-name="${esc(b.name)}" ${S.busy ? 'disabled' : ''}>Download JSON</button>
+          </div></td>
+        </tr>`).join('')}</tbody>
+      </table></div>
+    </div>`;
+  }
+
   function listView() {
     const cards = S.list.map(t => `
-      <button class="tn-item" data-action="open" data-id="${t.id}">
+      <div class="tn-item" style="cursor:pointer;" data-action="open" data-id="${t.id}">
         <div class="tn-row" style="justify-content:space-between;width:100%;">
           <strong>${esc(t.name)}</strong>
           ${statusPill(t)}
         </div>
         <span class="tn-meta">${tournamentMeta(t) || 'No dates yet'}</span>
-        <span class="tn-meta">${t.playerCount} players · round ${t.currentRound} of ${t.roundsTotal}${t.isPublic === false ? ' · Hidden' : ' · Public'}</span>
-      </button>`).join('');
+        <div class="tn-row" style="justify-content:space-between;width:100%;margin-top:4px;">
+          <span class="tn-meta">${t.playerCount} players · round ${t.currentRound} of ${t.roundsTotal}${t.publishedAt ? ' · Published' : ' · Private'}</span>
+          <button type="button" class="tn-btn danger sm" data-action="open-delete" data-id="${esc(t.id)}" data-name="${esc(t.name)}" data-status="${esc(t.status)}" data-players="${Number(t.playerCount) || 0}" title="Backup & Delete tournament">Delete</button>
+        </div>
+      </div>`).join('');
     return `
       <div class="tn-head">
         <div>
           <h1 class="tn-title">NCU Tournaments</h1>
-          <p class="tn-sub">Host Open or Age-Category tournaments with Swiss pairings, arbiters, medals, A4 FIDE PDFs, Excel import, duplicate merging &amp; backups.</p>
+          <p class="tn-sub">Host Open or Age-Category tournaments with Swiss pairings, arbiters, medals, A4 PDFs, Excel import, duplicate merging &amp; automatic backups.</p>
         </div>
         <div class="tn-row">
           <a class="tn-btn" href="#/live">Public Live Page</a>
           <label class="tn-btn" style="cursor:pointer;">
-            Restore Backup (.json)
+            Upload Tournament (.json)
             <input type="file" accept=".json,application/json" id="tn-restore-list-file" style="display:none;" />
           </label>
           <button class="tn-btn primary" data-action="new">New tournament</button>
         </div>
       </div>
       <div class="tn-steps" role="tablist">
-        <button type="button" data-action="home-tab" data-tab="events" aria-current="${S.homeTab !== 'ratings'}">Tournaments (${S.list.length})</button>
+        <button type="button" data-action="home-tab" data-tab="events" aria-current="${S.homeTab === 'events'}">Tournaments (${S.list.length})</button>
         <button type="button" data-action="home-tab" data-tab="ratings" aria-current="${S.homeTab === 'ratings'}">NCU Player Ratings (${mergedRatingsList().length})</button>
+        <button type="button" data-action="home-tab" data-tab="backups" aria-current="${S.homeTab === 'backups'}">Cloud Backups (${S.cloudBackups.length})</button>
       </div>
       ${notice()}
-      ${S.homeTab === 'ratings' ? ratingsView() : `
+      ${S.homeTab === 'ratings' ? ratingsView() : S.homeTab === 'backups' ? cloudBackupsView() : `
         ${S.editing ? detailsForm(null) : ''}
         ${S.loading ? '<div class="tn-empty">Loading...</div>'
           : cards ? `<div class="tn-list">${cards}</div>`
-          : '<div class="tn-empty">No tournaments yet. Choose New tournament to start your first one.</div>'}
-      `}`;
+          : '<div class="tn-empty">No tournaments yet. Choose New tournament or Upload Tournament (.json).</div>'}
+      `}
+      ${deleteModalHtml()}`;
   }
 
   function detailsForm(t) {
@@ -458,10 +508,12 @@ export function renderTournamentHostingView(container, options = {}) {
       const displayRating = Number(p.ratingAfter ?? p.ratingBefore ?? 1200);
       const isTmp = String(p.id || '').startsWith('tmp-');
       const roleTag = p.studentId ? (members.find(m => String(m.id) === String(p.studentId))?.memberType || 'NCU Member') : 'Guest';
-      return `<tr>
+      const dupMatch = !p.studentId ? findDuplicateCandidates(p, members, 1)[0] : null;
+      return `<tr class="${dupMatch ? 'tn-row-dup' : ''}">
         <td class="num">${p.startNo || i + 1}</td>
         <td class="${p.withdrawn ? 'tn-out' : ''}">
           <strong>${esc(p.name)}</strong>
+          ${dupMatch ? ` <button type="button" class="tn-cat-chip" style="background:#fef08a;color:#713f12;border-color:#eab308;cursor:pointer;" data-action="open-merge" data-pid="${esc(p.id)}">Match Found — Merge (${esc(dupMatch.member.name)})</button>` : ''}
           <div class="tn-rt">${esc(roleTag)}${p.club ? ` · ${esc(p.club)}` : ''}${p.fideId ? ` · FIDE ${esc(p.fideId)}` : ''}</div>
         </td>
         <td><span class="tn-cat-chip">${esc(p.category || 'Open')}</span></td>
@@ -483,9 +535,13 @@ export function renderTournamentHostingView(container, options = {}) {
       </tr>`;
     }).join('');
 
-    const adders = locked ? '' : `
+    const showAddPanel = !locked && (S.showAddPlayers || S.draft.length === 0);
+    const adders = !showAddPanel ? '' : `
       <div class="tn-card">
-        <h3>Add Players (Students, Coaches, CEO, Excel or Comma-Separated)</h3>
+        <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
+          <h3 style="margin:0;">Add Players (Students, Coaches, CEO, Excel or Comma-Separated)</h3>
+          ${S.draft.length > 0 ? `<button type="button" class="tn-btn sm" data-action="close-add-players">Close ×</button>` : ''}
+        </div>
         <div class="tn-row" style="margin-bottom:12px;">
           <select class="tn-input" id="tn-student" style="max-width:380px;"><option value="">Choose an NCU Student, Coach, CEO or Staff...</option>${options}</select>
           <button class="tn-btn primary" type="button" data-action="add-student">Add Member</button>
@@ -945,10 +1001,42 @@ export function renderTournamentHostingView(container, options = {}) {
       </div>
 
       <div class="tn-card">
-        <h3>Delete Tournament</h3>
-        <p class="tn-meta" style="margin-top:0;">Download a JSON backup above before deleting if you want to keep a permanent copy.</p>
-        <button type="button" class="tn-btn danger" data-action="delete">Delete This Tournament</button>
+        <h3>Delete Tournament (Automatic Cloud + Desktop Backup)</h3>
+        <p class="tn-meta" style="margin-top:0;">Deleting removes all matches and player rows for this tournament (and rolls back rating changes if finished). A full backup is automatically saved to <strong>both Cloud D1 and your Desktop</strong> first.</p>
+        <button type="button" class="tn-btn danger" data-action="open-delete" data-id="${esc(t.id)}" data-name="${esc(t.name)}" data-status="${esc(t.status)}" data-players="${Number(S.draft.length) || 0}">Backup &amp; Delete Tournament</button>
       </div>`;
+  }
+
+  function deleteModalHtml() {
+    if (!S.deleteTarget) return '';
+    const dt = S.deleteTarget;
+    return `
+      <div class="tn-modal-backdrop" data-action="close-delete-bg">
+        <div class="tn-modal" role="dialog" aria-modal="true" aria-label="Backup and Delete Tournament">
+          <div class="tn-row" style="justify-content:space-between;">
+            <h3 style="margin:0;color:var(--danger,#c02b22);">Backup &amp; Delete Tournament</h3>
+            <button type="button" class="tn-btn sm" data-action="close-delete">Cancel</button>
+          </div>
+          <p style="margin:0;">You are about to delete <strong>${esc(dt.name)}</strong> (${dt.playerCount} players${dt.status === 'finished' ? ' · Finished — rating updates will be rolled back' : ''}).</p>
+          <div class="tn-notice warn" style="margin:0;">
+            Before deleting, the system will automatically:
+            <ul style="margin:6px 0 0 18px;padding:0;">
+              <li>Save a full snapshot to <strong>Cloud Backups</strong> (D1)</li>
+              <li>Download a <strong>.json backup file</strong> to your Desktop</li>
+              <li>Delete all matches, pairings, and player rows of this tournament</li>
+            </ul>
+          </div>
+          <label class="tn-check" style="padding:10px 12px;border-radius:12px;background:var(--surface-raised);border:1px solid var(--border);font-weight:700;">
+            <input type="checkbox" id="tn-delete-agree" ${S.deleteAgree ? 'checked' : ''} />
+            I agree to automatically back up (Cloud + Desktop) and delete this tournament.
+          </label>
+          <div class="tn-row" style="justify-content:flex-end;">
+            <button type="button" class="tn-btn" data-action="close-delete">Cancel</button>
+            <button type="button" class="tn-btn danger primary" style="background:#b91c1c;color:#fff;border-color:#b91c1c;" data-action="confirm-delete" ${!S.deleteAgree || S.busy ? 'disabled' : ''}>Backup &amp; Delete</button>
+          </div>
+        </div>
+      </div>
+    `;
   }
 
   function mergeModalHtml() {
@@ -956,6 +1044,50 @@ export function renderTournamentHostingView(container, options = {}) {
     const p = S.draft.find(x => String(x.id) === String(S.mergePlayerId));
     if (!p) return '';
     const members = getStudents();
+    const selMember = S.mergeSelectedMid ? members.find(m => String(m.id) === String(S.mergeSelectedMid)) : null;
+
+    if (selMember) {
+      const fields = [
+        ['name', 'Name', selMember.name || '', p.name || ''],
+        ['club', 'Club / School', selMember.branchName || '', p.club || ''],
+        ['birthDate', 'Date of Birth', selMember.dob || '', p.birthDate || ''],
+        ['gender', 'Gender', selMember.gender || '', p.gender || ''],
+        ['phone', 'Phone', selMember.phone || '', p.phone || ''],
+        ['email', 'Email', selMember.email || '', p.email || ''],
+        ['fideId', 'FIDE ID', selMember.fideId || '', p.fideId || ''],
+        ['fideRating', 'FIDE Rating', selMember.fideRating ? String(selMember.fideRating) : '', p.fideRating ? String(p.fideRating) : '']
+      ];
+      return `
+        <div class="tn-modal-backdrop" id="tn-merge-backdrop">
+          <div class="tn-modal" style="max-width:720px;" role="dialog" aria-modal="true" aria-label="Compare and Merge Profiles">
+            <div class="tn-row" style="justify-content:space-between;">
+              <h3 style="margin:0;">Compare &amp; Merge Into One Profile</h3>
+              <button type="button" class="tn-btn sm" data-action="merge-back">← Pick Different</button>
+            </div>
+            <p class="tn-meta" style="margin:0;">Choose which value to keep for each field (blanks auto-fill from the other profile). Merging keeps ALL tournament games intact and never overwrites external branch profiles.</p>
+            <div class="tn-merge-compare">
+              <strong style="font-size:0.74rem;text-transform:uppercase;color:var(--text-secondary);">Field</strong>
+              <strong style="font-size:0.78rem;">Existing NCU Profile (${esc(selMember.memberType || 'Member')})</strong>
+              <strong style="font-size:0.78rem;">Tournament / Excel Profile</strong>
+              ${fields.map(([key, label, leftVal, rightVal]) => {
+                const autoSide = (!leftVal && rightVal) ? 'right' : 'left';
+                const picked = S.mergeChoices[key] || autoSide;
+                return `
+                  <span style="font-weight:700;font-size:0.8rem;">${esc(label)}</span>
+                  <button type="button" class="tn-merge-opt ${picked === 'left' ? 'is-picked' : ''}" data-action="merge-pick-field" data-key="${key}" data-side="left"><span>${leftVal ? esc(leftVal) : '<em>(blank)</em>'}</span></button>
+                  <button type="button" class="tn-merge-opt ${picked === 'right' ? 'is-picked' : ''}" data-action="merge-pick-field" data-key="${key}" data-side="right"><span>${rightVal ? esc(rightVal) : '<em>(blank)</em>'}</span></button>
+                `;
+              }).join('')}
+            </div>
+            <div class="tn-row" style="justify-content:flex-end;margin-top:8px;">
+              <button type="button" class="tn-btn" data-action="close-merge">Cancel</button>
+              <button type="button" class="tn-btn primary" data-action="do-merge" data-pid="${esc(p.id)}" data-mid="${esc(selMember.id)}" ${S.busy ? 'disabled' : ''}>Merge into One Profile</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     const q = S.mergeSearch.trim().toLowerCase();
     const autoMatches = findDuplicateCandidates(p, members, 6);
     const autoIds = new Set(autoMatches.map(m => m.member.id));
@@ -970,7 +1102,7 @@ export function renderTournamentHostingView(container, options = {}) {
             <h3 style="margin:0;">Merge "${esc(p.name)}" with NCU Member</h3>
             <button type="button" class="tn-btn sm" data-action="close-merge">Close</button>
           </div>
-          <p class="tn-meta" style="margin:0;">Linking connects this tournament player safely to an existing Student, Coach, CEO, or Staff record — keeping ALL tournament games/results intact and never changing external profiles.</p>
+          <p class="tn-meta" style="margin:0;">Select the existing Student, Coach, Teacher, Senior Player or Staff profile to compare side-by-side and fill in any blanks.</p>
           <input type="search" class="tn-input" id="tn-merge-search" value="${esc(S.mergeSearch)}" placeholder="Search by name, phone, email, FIDE ID, or branch..." />
           ${autoMatches.length ? `<div class="tn-meta" style="font-weight:700;">Recommended Matches</div>` : ''}
           ${autoMatches.map(({ member, reasons }) => `
@@ -979,7 +1111,7 @@ export function renderTournamentHostingView(container, options = {}) {
                 <strong>${esc(member.name)}</strong> <span class="tn-cat-chip">${esc(member.memberType || 'Member')}</span>
                 <div class="tn-rt">${esc(member.branchName || 'NCU')} · Rtg ${member.rating || 1200}${member.fideId ? ` · FIDE ${esc(member.fideId)}` : ''} · <strong>${esc(reasons.join(', '))}</strong></div>
               </div>
-              <button type="button" class="tn-btn primary sm" data-action="do-merge" data-pid="${esc(p.id)}" data-mid="${esc(member.id)}">Merge Here</button>
+              <button type="button" class="tn-btn primary sm" data-action="select-merge-member" data-mid="${esc(member.id)}">Compare &amp; Merge</button>
             </div>
           `).join('')}
           ${extraMatches.length ? `<div class="tn-meta" style="font-weight:700;margin-top:4px;">All NCU Members</div>` : ''}
@@ -989,7 +1121,7 @@ export function renderTournamentHostingView(container, options = {}) {
                 <strong>${esc(member.name)}</strong> <span class="tn-cat-chip">${esc(member.memberType || 'Member')}</span>
                 <div class="tn-rt">${esc(member.branchName || 'NCU')} · Rtg ${member.rating || 1200}${member.phone ? ` · ${esc(member.phone)}` : ''}</div>
               </div>
-              <button type="button" class="tn-btn sm" data-action="do-merge" data-pid="${esc(p.id)}" data-mid="${esc(member.id)}">Link &amp; Merge</button>
+              <button type="button" class="tn-btn sm" data-action="select-merge-member" data-mid="${esc(member.id)}">Compare</button>
             </div>
           `).join('')}
         </div>
@@ -1105,12 +1237,13 @@ export function renderTournamentHostingView(container, options = {}) {
           ${smNav.map(([k, ico, lbl]) =>
             `<button type="button" class="tn-sm-btn" data-action="tab" data-tab="${k}" aria-current="${activeTab === k}"><span class="tn-sm-ico">${ico}</span><span>${esc(lbl)}</span></button>`
           ).join('')}
+          ${!t.currentRound ? `<button type="button" class="tn-sm-btn" data-action="toggle-add-players" aria-expanded="${activeTab === 'players' && (S.showAddPlayers || S.draft.length === 0)}" title="Show or hide Add Players (Dropdown, Excel, Comma-Separated & Guest)"><span class="tn-sm-ico">+</span><span>Add Players ${activeTab === 'players' && (S.showAddPlayers || S.draft.length === 0) ? '▴' : '▾'}</span></button>` : ''}
           <span class="tn-sm-sep" aria-hidden="true"></span>
           <button type="button" class="tn-sm-btn" data-action="open-print-modal" title="Print & Export PDFs"><span class="tn-sm-ico">PRT</span><span>Print</span></button>
           <button type="button" class="tn-sm-btn" data-action="tab" data-tab="settings" aria-current="${activeTab === 'settings'}" title="Details, Arbiters, Backup, Publish & Finish"><span class="tn-sm-ico">CFG</span><span>Settings</span></button>
         </div>
       </div>
-      ${notice()}${body}${printModalHtml()}${mergeModalHtml()}${playerProfileModalHtml(S.viewingPlayerId, S.data.players, S.data.games, t, { clickableOpponents: true, showPrivateContact: true })}`;
+      ${notice()}${body}${printModalHtml()}${mergeModalHtml()}${deleteModalHtml()}${playerProfileModalHtml(S.viewingPlayerId, S.data.players, S.data.games, t, { clickableOpponents: true, showPrivateContact: true })}`;
   }
 
   function draw() {
@@ -1181,6 +1314,9 @@ export function renderTournamentHostingView(container, options = {}) {
     } else if (e.target?.id === 'tn-restore-overwrite-file') {
       const f = e.target.files?.[0]; e.target.value = '';
       await handleRestoreFile(f, 'overwrite', S.data?.tournament?.id);
+    } else if (e.target?.id === 'tn-delete-agree') {
+      S.deleteAgree = Boolean(e.target.checked);
+      draw();
     } else if (e.target?.id === 'tn-one-prize-toggle') {
       S.draftOnePrize = Boolean(e.target.checked);
       draw();
@@ -1219,6 +1355,9 @@ export function renderTournamentHostingView(container, options = {}) {
       draw();
       const inp = document.getElementById('tn-merge-search');
       if (inp) { inp.focus(); if (typeof pos === 'number') inp.setSelectionRange(pos, pos); }
+    } else if (e.target?.id === 'tn-delete-agree') {
+      S.deleteAgree = Boolean(e.target.checked);
+      draw();
     } else if (e.target?.id === 'tn-one-prize-toggle') {
       S.draftOnePrize = Boolean(e.target.checked);
       draw();
@@ -1332,11 +1471,39 @@ export function renderTournamentHostingView(container, options = {}) {
 
     switch (a) {
       case 'home-tab':
-        S.homeTab = el.dataset.tab === 'ratings' ? 'ratings' : 'events';
+        S.homeTab = ['ratings', 'backups'].includes(el.dataset.tab) ? el.dataset.tab : 'events';
         say(null);
         if (S.homeTab === 'ratings' && S.ratingsList.length === 0) await loadRatings();
+        else if (S.homeTab === 'backups') await loadCloudBackups();
         else draw();
         break;
+      case 'refresh-cloud-backups':
+        await loadCloudBackups(); break;
+      case 'restore-cloud-backup': {
+        const snapId = el.dataset.snap, bName = el.dataset.name || 'Tournament';
+        if (confirm(`Restore "${bName}" from Cloud Backup with all rounds, players & results?`)) {
+          await run(async () => {
+            const res = await adminApi.restoreCloudBackup(snapId);
+            if (res?.restored?.tournament?.id) {
+              setData(res.restored);
+              S.screen = 'detail';
+              S.tab = 'players';
+              syncDraftMetaFromData();
+              say(`Restored "${bName}" from Cloud Backup!`, 'ok');
+            }
+          });
+        }
+        break;
+      }
+      case 'download-cloud-backup': {
+        const snapId = el.dataset.snap, bName = String(el.dataset.name || 'NCU_Tournament').replace(/[^\w-]+/g, '_');
+        await run(async () => {
+          const snap = await adminApi.downloadCloudBackup(snapId);
+          downloadText(`${bName}_CLOUD_BACKUP.json`, JSON.stringify(snap, null, 2), 'application/json');
+          say('Cloud backup JSON downloaded!', 'ok');
+        });
+        break;
+      }
       case 'refresh-ratings': await loadRatings(); break;
       case 'boost-rating': await applyRatingChange({ studentId: el.dataset.sid, name: el.dataset.name, delta: Number(el.dataset.delta) || 10 }); break;
       case 'set-rating': {
@@ -1373,44 +1540,56 @@ export function renderTournamentHostingView(container, options = {}) {
       }
       case 'edit-tp-info': S.editingPlayerId = el.dataset.pid || null; draw(); break;
       case 'cancel-edit-tp': S.editingPlayerId = null; draw(); break;
-      case 'open-merge': S.mergePlayerId = el.dataset.pid || null; S.mergeSearch = ''; draw(); break;
-      case 'close-merge': S.mergePlayerId = null; draw(); break;
+      case 'open-merge': S.mergePlayerId = el.dataset.pid || null; S.mergeSearch = ''; S.mergeSelectedMid = null; S.mergeChoices = {}; draw(); break;
+      case 'close-merge': S.mergePlayerId = null; S.mergeSelectedMid = null; S.mergeChoices = {}; draw(); break;
+      case 'merge-back': S.mergeSelectedMid = null; S.mergeChoices = {}; draw(); break;
+      case 'select-merge-member': S.mergeSelectedMid = el.dataset.mid || null; S.mergeChoices = {}; draw(); break;
+      case 'merge-pick-field':
+        S.mergeChoices[el.dataset.key] = el.dataset.side === 'right' ? 'right' : 'left';
+        draw(); break;
       case 'do-merge': {
         const pid = el.dataset.pid, mid = el.dataset.mid;
         const member = getStudents().find(x => String(x.id) === String(mid));
-        if (!member) break;
+        const p = S.draft.find(x => String(x.id) === String(pid));
+        if (!member || !p) break;
+        const pick = (key, leftVal, rightVal) => {
+          const side = S.mergeChoices[key] || ((!leftVal && rightVal) ? 'right' : 'left');
+          return side === 'right' ? (rightVal || leftVal || '') : (leftVal || rightVal || '');
+        };
+        const merged = {
+          name: pick('name', member.name, p.name),
+          club: pick('club', member.branchName, p.club),
+          birthDate: pick('birthDate', member.dob, p.birthDate),
+          gender: pick('gender', member.gender, p.gender),
+          phone: pick('phone', member.phone, p.phone),
+          email: pick('email', member.email, p.email),
+          fideId: pick('fideId', member.fideId, p.fideId),
+          fideRating: Number(pick('fideRating', member.fideRating ? String(member.fideRating) : '', p.fideRating ? String(p.fideRating) : '')) || 0
+        };
         const isTmp = String(pid).startsWith('tmp-');
         if (isTmp) {
-          const p = S.draft.find(x => String(x.id) === String(pid));
-          if (p) {
-            p.studentId = member.id;
-            p.club = member.branchName || p.club || 'NCU';
-            p.ratingBefore = Number(member.rating) || 1200;
-            p.fideId = member.fideId || p.fideId || '';
-            p.fideRating = Number(member.fideRating) || p.fideRating || 0;
-            p.birthDate = member.dob || p.birthDate || '';
-            p.gender = member.gender || p.gender || '';
-            p.phone = member.phone || p.phone || '';
-            p.email = member.email || p.email || '';
-          }
-          S.mergePlayerId = null;
-          say(`Merged with "${member.name}" (${member.memberType || 'NCU Member'}). Click Save Players to commit.`, 'ok');
+          p.studentId = member.id;
+          Object.assign(p, merged);
+          p.ratingBefore = Number(member.rating) || 1200;
+          S.mergePlayerId = null; S.mergeSelectedMid = null; S.mergeChoices = {};
+          say(`Merged into one profile ("${merged.name}"). Click Save Players to commit.`, 'ok');
           draw();
         } else {
           await run(async () => {
             setData(await adminApi.mergePlayer(t.id, pid, {
               memberId: member.id,
-              memberName: member.name,
-              club: member.branchName || '',
-              fideId: member.fideId || '',
-              fideRating: member.fideRating || 0,
-              gender: member.gender || '',
-              birthDate: member.dob || '',
-              phone: member.phone || '',
-              email: member.email || ''
+              memberName: merged.name,
+              useMemberName: true,
+              club: merged.club,
+              fideId: merged.fideId,
+              fideRating: merged.fideRating,
+              gender: merged.gender,
+              birthDate: merged.birthDate,
+              phone: merged.phone,
+              email: merged.email
             }));
-            S.mergePlayerId = null;
-            say(`Safely merged with "${member.name}"! All games & tournament history kept intact.`, 'ok');
+            S.mergePlayerId = null; S.mergeSelectedMid = null; S.mergeChoices = {};
+            say(`Merged into one profile ("${merged.name}")! All games & details kept intact.`, 'ok');
           });
         }
         break;
@@ -1483,6 +1662,16 @@ export function renderTournamentHostingView(container, options = {}) {
       case 'open': open(el.dataset.id); break;
       case 'back': S.screen = 'list'; S.data = null; say(null); loadList(); break;
       case 'tab': S.tab = el.dataset.tab; say(null); draw(); break;
+      case 'toggle-add-players':
+        if (S.tab !== 'players') {
+          S.tab = 'players';
+          S.showAddPlayers = true;
+        } else {
+          S.showAddPlayers = !S.showAddPlayers;
+        }
+        say(null); draw(); break;
+      case 'close-add-players':
+        S.showAddPlayers = false; draw(); break;
       case 'pick-round': S.round = Number(el.dataset.round); draw(); break;
       case 'round-cat': S.roundCatFilter = el.dataset.cat || 'ALL'; draw(); break;
       case 'cat-filter': S.catFilter = el.dataset.cat || 'ALL'; draw(); break;
@@ -1792,11 +1981,37 @@ export function renderTournamentHostingView(container, options = {}) {
         say(warnings.length ? `TRF downloaded. Check: ${warnings.slice(0, 3).join('; ')}` : 'TRF file downloaded.', warnings.length ? 'warn' : 'ok');
         draw(); break;
       }
-      case 'delete':
-        if (confirm('Delete this tournament and all its games? This cannot be undone (unless you saved a backup).')) {
-          run(async () => { await adminApi.remove(t.id); S.screen = 'list'; S.data = null; await loadList(); });
-        }
+      case 'open-delete':
+        e.stopPropagation();
+        S.deleteTarget = {
+          id: el.dataset.id,
+          name: el.dataset.name || 'Tournament',
+          status: el.dataset.status || 'draft',
+          playerCount: Number(el.dataset.players) || 0
+        };
+        S.deleteAgree = false;
+        draw(); break;
+      case 'close-delete':
+        S.deleteTarget = null; S.deleteAgree = false; draw(); break;
+      case 'close-delete-bg':
+        if (e.target === el) { S.deleteTarget = null; S.deleteAgree = false; draw(); }
         break;
+      case 'confirm-delete': {
+        const dt = S.deleteTarget;
+        if (!dt || !S.deleteAgree) break;
+        await run(async () => {
+          const res = await adminApi.remove(dt.id);
+          if (res?.backup) {
+            const safe = String(dt.name || 'NCU_Tournament').replace(/[^\w-]+/g, '_');
+            downloadText(`${safe}_DELETED_BACKUP_${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(res.backup, null, 2), 'application/json');
+          }
+          S.deleteTarget = null; S.deleteAgree = false;
+          if (S.data?.tournament?.id === dt.id) { S.screen = 'list'; S.data = null; }
+          say(`Backed up (Cloud + Desktop JSON) and deleted "${dt.name}". Restore anytime from Cloud Backups or Upload Tournament (.json).`, 'ok');
+          await loadList();
+        });
+        break;
+      }
     }
   }, sig);
 

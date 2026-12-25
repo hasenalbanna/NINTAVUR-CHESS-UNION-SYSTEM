@@ -65,6 +65,9 @@ export const adminApi = {
   finish: id => call(`/api/tournaments/${id}/finish`, { method: 'POST' }),
   backup: id => call(`/api/tournaments/${id}/backup`),
   restore: payload => call('/api/tournaments/restore', { method: 'POST', body: payload }),
+  cloudBackups: () => call('/api/tournaments/cloud-backups'),
+  downloadCloudBackup: snapId => call(`/api/tournaments/cloud-backups/${encodeURIComponent(snapId)}/download`),
+  restoreCloudBackup: snapId => call(`/api/tournaments/cloud-backups/${encodeURIComponent(snapId)}/restore`, { method: 'POST' }),
   ratings: () => call('/api/tournaments/ratings'),
   adjustRating: payload => call('/api/tournaments/ratings/adjust', { method: 'POST', body: payload })
 };

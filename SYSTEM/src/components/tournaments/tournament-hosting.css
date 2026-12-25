@@ -265,6 +265,15 @@ html[data-theme="dark"] .tn-sm-btn[aria-current="true"] .tn-sm-ico { background:
 .tn-arb-picker-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 7px; max-height: 280px; overflow-y: auto; }
 .tn-arb-pick-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--surface-raised, #f2f3f5); border: 1px solid var(--border, #d0d2d7); }
 
+/* Highlighted Duplicate Match Row & Two-Profile Merge Comparison */
+.tn-row-dup td { background: rgba(250, 204, 21, 0.14) !important; }
+.tn-row-dup td:first-child { box-shadow: inset 4px 0 0 #eab308; }
+html[data-theme="dark"] .tn-row-dup td { background: rgba(234, 179, 8, 0.16) !important; }
+.tn-merge-compare { display: grid; grid-template-columns: 110px 1fr 1fr; gap: 6px 10px; align-items: center; font-size: 0.84rem; }
+.tn-merge-opt { display: flex; align-items: center; gap: 6px; padding: 6px 9px; border-radius: 9px; border: 1px solid var(--border, #d0d2d7); background: var(--input, #fff); cursor: pointer; min-width: 0; }
+.tn-merge-opt.is-picked { border-color: #16a34a; background: rgba(22, 163, 74, 0.12); font-weight: 700; }
+.tn-merge-opt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* Chess-Results.com Style Public Live Navigation & Crosstable */
 .tn-cr-navbox { background: var(--surface-raised, #f2f3f5); border: 1px solid var(--border, #d0d2d7); border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }
 .tn-cr-heading { margin: 0; font-size: clamp(1.2rem, 2.6vw, 1.65rem); font-weight: 800; color: var(--text-primary, #0e0e10); }

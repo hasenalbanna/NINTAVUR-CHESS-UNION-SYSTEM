@@ -365,6 +365,88 @@ export async function handleTournamentRoutes(ctx) {
     return json({ error: 'Only admins, managers and branch admins can manage tournaments.' }, 403, headers);
   }
 
+  /* ---- Cloud Backups (auto-saved on Delete) ---- */
+  if (path === '/api/tournaments/cloud-backups' && method === 'GET') {
+    const { results } = await env.DB.prepare(
+      "SELECT bt.*, " +
+      "(SELECT COUNT(*) FROM backup_tn_players bp WHERE bp.snapshot_id = bt.snapshot_id AND bp.tournament_id = bt.id) AS player_count, " +
+      "(SELECT COUNT(*) FROM backup_tn_games bg WHERE bg.snapshot_id = bt.snapshot_id AND bg.tournament_id = bt.id) AS game_count " +
+      "FROM backup_tn_tournaments bt ORDER BY bt.updated_at DESC LIMIT 60"
+    ).all();
+    return json({
+      backups: (results || []).map(r => ({
+        snapshotId: r.snapshot_id,
+        id: r.id,
+        name: r.name,
+        city: r.city || '',
+        startDate: r.start_date || '',
+        endDate: r.end_date || '',
+        roundsTotal: r.rounds_total,
+        currentRound: r.current_round,
+        status: r.status,
+        playerCount: r.player_count || 0,
+        gameCount: r.game_count || 0,
+        backedUpAt: r.updated_at
+      }))
+    }, 200, headers);
+  }
+
+  const cbMatch = path.match(/^\/api\/tournaments\/cloud-backups\/([\w-]+)\/(download|restore)$/);
+  if (cbMatch) {
+    const snapId = cbMatch[1];
+    const cbAction = cbMatch[2];
+    const bt = await env.DB.prepare('SELECT * FROM backup_tn_tournaments WHERE snapshot_id = ?').bind(snapId).first();
+    if (!bt) return json({ error: 'Cloud backup not found.' }, 404, headers);
+    const bp = await env.DB.prepare('SELECT * FROM backup_tn_players WHERE snapshot_id = ? AND tournament_id = ? ORDER BY start_no').bind(snapId, bt.id).all();
+    const bg = await env.DB.prepare('SELECT * FROM backup_tn_games WHERE snapshot_id = ? AND tournament_id = ? ORDER BY round, board').bind(snapId, bt.id).all();
+    const fullSnap = {
+      backupVersion: 2,
+      snapshotId: snapId,
+      exportedAt: bt.updated_at,
+      tournament: toTournament(bt),
+      players: (bp.results || []).map(r => toPlayer(r, false)),
+      games: (bg.results || []).map(toGame)
+    };
+    if (cbAction === 'download' && method === 'GET') {
+      return json(fullSnap, 200, headers);
+    }
+    if (cbAction === 'restore' && method === 'POST') {
+      const tidNew = uid();
+      const ts = nowIso();
+      const pIdMap = new Map();
+      const stmts = [env.DB.prepare(
+        'INSERT INTO tn_tournaments (id, name, venue, city, federation, start_date, end_date, rounds_total, current_round, time_control, arbiter, fide_rated, status, tournament_mode, categories_json, arbiters_json, awards_json, is_public, one_prize_per_player, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+      ).bind(
+        tidNew, bt.name, bt.venue || '', bt.city || '', bt.federation || 'SRI',
+        bt.start_date || '', bt.end_date || '', bt.rounds_total || 5, bt.current_round || 0,
+        bt.time_control || '', bt.arbiter || '', bt.fide_rated ? 1 : 0, bt.status || 'draft',
+        bt.tournament_mode || 'open', bt.categories_json || '[]', bt.arbiters_json || '[]',
+        bt.awards_json || '[]', bt.is_public === 0 ? 0 : 1, bt.one_prize_per_player === 0 ? 0 : 1,
+        String(user.id || ''), ts, ts
+      )];
+      for (const p of (bp.results || [])) {
+        const newPid = uid();
+        pIdMap.set(String(p.id), newPid);
+        stmts.push(env.DB.prepare(
+          'INSERT INTO tn_players (id, tournament_id, start_no, name, student_id, club, gender, birth_date, category, phone, email, fide_id, fide_rating, fide_title, photo_url, rating_before, games_before, rating_after, rating_change, withdrawn) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+        ).bind(newPid, tidNew, p.start_no, p.name, p.student_id || '', p.club || '', p.gender || '', p.birth_date || '', p.category || 'Open', p.phone || '', p.email || '', p.fide_id || '', p.fide_rating || 0, p.fide_title || '', p.photo_url || '', p.rating_before || INITIAL_RATING, p.games_before || 0, p.rating_after ?? null, p.rating_change ?? null, p.withdrawn ? 1 : 0));
+      }
+      for (const g of (bg.results || [])) {
+        const wId = pIdMap.get(String(g.white_id || ''));
+        if (!wId) continue;
+        const bId = g.black_id ? (pIdMap.get(String(g.black_id)) || '') : '';
+        stmts.push(env.DB.prepare(
+          'INSERT INTO tn_games (id, tournament_id, round, board, category, white_id, black_id, result, updated_at) VALUES (?,?,?,?,?,?,?,?,?)'
+        ).bind(uid(), tidNew, g.round, g.board, g.category || '', wId, bId, g.result || '', ts));
+      }
+      for (let i = 0; i < stmts.length; i += 100) {
+        await env.DB.batch(stmts.slice(i, i + 100));
+      }
+      await logTournamentAudit(env, { tournamentId: tidNew, user, action: 'RESTORE_CLOUD_BACKUP', oldValue: snapId, newValue: `${bt.name} (${(bp.results || []).length} players, ${(bg.results || []).length} games)` });
+      return json({ ok: true, restored: await loadTournament(env, tidNew) }, 200, headers);
+    }
+  }
+
   /* ---- list / create ---- */
   if (path === '/api/tournaments') {
     if (method === 'GET') {
@@ -772,12 +854,84 @@ export async function handleTournamentRoutes(ctx) {
       if (t.status === 'finished' && user.role !== 'admin') {
         return json({ error: 'Only an admin can delete a finished tournament.' }, 403, headers);
       }
-      await env.DB.batch([
+      // 1. Always take a full Cloud D1 backup snapshot BEFORE deleting anything!
+      const fullBackup = await loadTournament(env, tid, false);
+      const snapshotId = `del-${Date.now()}-${uid().slice(0, 8)}`;
+      const ts = nowIso();
+      const rawPlayers = (await env.DB.prepare('SELECT * FROM tn_players WHERE tournament_id = ? ORDER BY start_no').bind(tid).all()).results || [];
+      const rawGames = (await env.DB.prepare('SELECT * FROM tn_games WHERE tournament_id = ? ORDER BY round, board').bind(tid).all()).results || [];
+
+      const bStmts = [
+        env.DB.prepare(
+          'INSERT INTO backup_tn_tournaments (snapshot_id, id, name, venue, city, federation, start_date, end_date, rounds_total, current_round, time_control, arbiter, fide_rated, status, tournament_mode, categories_json, arbiters_json, awards_json, is_public, one_prize_per_player, revised_at, revised_note, published_at, published_snapshot_json, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+        ).bind(
+          snapshotId, t.id, t.name, t.venue || '', t.city || '', t.federation || 'SRI',
+          t.start_date || '', t.end_date || '', t.rounds_total || 5, t.current_round || 0,
+          t.time_control || '', t.arbiter || '', t.fide_rated ? 1 : 0, t.status || 'draft',
+          t.tournament_mode || 'open', t.categories_json || '[]', t.arbiters_json || '[]', t.awards_json || '[]',
+          t.is_public === 0 ? 0 : 1, t.one_prize_per_player === 0 ? 0 : 1,
+          t.revised_at || '', t.revised_note || '', t.published_at || '', t.published_snapshot_json || '',
+          t.created_by || '', t.created_at || ts, ts
+        )
+      ];
+      for (const p of rawPlayers) {
+        bStmts.push(env.DB.prepare(
+          'INSERT INTO backup_tn_players (snapshot_id, id, tournament_id, start_no, name, student_id, club, gender, birth_date, category, phone, email, fide_id, fide_rating, fide_title, photo_url, rating_before, games_before, rating_after, rating_change, withdrawn) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+        ).bind(snapshotId, p.id, p.tournament_id, p.start_no, p.name, p.student_id || '', p.club || '', p.gender || '', p.birth_date || '', p.category || 'Open', p.phone || '', p.email || '', p.fide_id || '', p.fide_rating || 0, p.fide_title || '', p.photo_url || '', p.rating_before || INITIAL_RATING, p.games_before || 0, p.rating_after ?? null, p.rating_change ?? null, p.withdrawn ? 1 : 0));
+      }
+      for (const g of rawGames) {
+        bStmts.push(env.DB.prepare(
+          'INSERT INTO backup_tn_games (snapshot_id, id, tournament_id, round, board, category, white_id, black_id, result, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)'
+        ).bind(snapshotId, g.id, g.tournament_id, g.round, g.board, g.category || '', g.white_id, g.black_id || '', g.result || '', g.updated_at || ts));
+      }
+      for (let i = 0; i < bStmts.length; i += 100) {
+        await env.DB.batch(bStmts.slice(i, i + 100));
+      }
+
+      // 2. If this tournament was finished, roll back its exact rating delta & gamesAdded from tn_ratings
+      const delStmts = [];
+      if (t.status === 'finished' && fullBackup?.players?.length && fullBackup?.games?.length) {
+        const changes = computeRatingChanges(
+          fullBackup.players.map(p => ({ id: p.id, ratingBefore: p.ratingBefore, gamesBefore: p.gamesBefore || 0 })),
+          fullBackup.games
+        );
+        for (const c of changes) {
+          const p = fullBackup.players.find(x => x.id === c.id);
+          const ratingKey = p?.studentId || (p?.email ? `email:${String(p.email).trim().toLowerCase()}` : '');
+          if (!ratingKey || (!c.change && !c.gamesAdded)) continue;
+          delStmts.push(env.DB.prepare(
+            'UPDATE tn_ratings SET rating = MAX(100, rating - ?), games = MAX(0, games - ?), updated_at = ? WHERE student_id = ?'
+          ).bind(c.change, c.gamesAdded, ts, ratingKey));
+        }
+      }
+
+      // 3. Delete all matches, players, and the tournament record
+      delStmts.push(
         env.DB.prepare('DELETE FROM tn_games WHERE tournament_id = ?').bind(tid),
         env.DB.prepare('DELETE FROM tn_players WHERE tournament_id = ?').bind(tid),
         env.DB.prepare('DELETE FROM tn_tournaments WHERE id = ?').bind(tid)
-      ]);
-      return json({ ok: true }, 200, headers);
+      );
+      await env.DB.batch(delStmts);
+
+      await logTournamentAudit(env, {
+        tournamentId: tid,
+        user,
+        action: 'DELETE_TOURNAMENT',
+        oldValue: `${t.name} (${rawPlayers.length} players, ${rawGames.length} games)`,
+        newValue: `snapshot:${snapshotId}`
+      });
+
+      return json({
+        ok: true,
+        snapshotId,
+        backup: {
+          backupVersion: 2,
+          snapshotId,
+          exportedAt: ts,
+          exportedBy: user.name || user.email || 'Admin',
+          ...fullBackup
+        }
+      }, 200, headers);
     }
     return null;
   }
