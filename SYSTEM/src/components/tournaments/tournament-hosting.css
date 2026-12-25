@@ -36,8 +36,12 @@ textarea.tn-input { min-height: 76px; padding: 9px 12px; resize: vertical; }
 .tn-filter-chip.is-gold.is-active { background: #facc15; color: #422006; border-color: #ca8a04; }
 
 .tn-next { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 18px; margin-bottom: 14px; border-radius: var(--radius-card, 20px); background: var(--action-bg, #111113); color: var(--action-text, #fff); }
-.tn-next p { margin: 0; font-size: 0.92rem; font-weight: 600; max-width: 62ch; }
+.tn-next p { margin: 0; font-size: 0.92rem; font-weight: 600; max-width: 62ch; color: inherit; }
 .tn-next .tn-btn { background: var(--action-text, #fff); color: var(--action-bg, #111113); border: 0; }
+html[data-theme="dark"] .tn-next,
+html[data-theme="dark"] .tn-next p,
+html[data-theme="dark"] .tn-next strong { color: var(--action-text, #111113) !important; }
+html[data-theme="dark"] .tn-next .tn-btn { background: var(--action-text, #111113) !important; color: var(--action-bg, #f4f4f6) !important; }
 
 .tn-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 0 10px; border-radius: 9999px; font-size: 0.76rem; font-weight: 700; background: var(--surface-raised, #f2f3f5); border: 1px solid var(--border, #d0d2d7); color: var(--text-secondary, #4f515a); }
 .tn-pill.live { background: rgba(192, 43, 34, 0.14); border-color: rgba(192, 43, 34, 0.35); color: var(--danger, #c02b22); }

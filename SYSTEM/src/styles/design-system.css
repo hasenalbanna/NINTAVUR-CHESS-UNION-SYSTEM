@@ -2579,19 +2579,19 @@ html[data-theme="dark"] .erp-viewport :not(#print-sheet-actual):not(.invoice-pag
 }
 
 /* Ensure NO inline dark text becomes invisible on dark glassy cards */
-html[data-theme="dark"] .erp-viewport :not(#print-sheet-actual):not(.invoice-page-sheet):not(.canva-page-sheet):not(.erp-btn-primary):not(.ds-btn-primary):not(.btn-primary):not(.gt-drag-box):not(.cs-drag-box)[style*="color:#0f172a"],
-html[data-theme="dark"] .erp-viewport :not(#print-sheet-actual):not(.invoice-page-sheet):not(.canva-page-sheet):not(.erp-btn-primary):not(.ds-btn-primary):not(.btn-primary):not(.gt-drag-box):not(.cs-drag-box)[style*="color: #0f172a"],
-html[data-theme="dark"] .erp-viewport :not(#print-sheet-actual):not(.invoice-page-sheet):not(.canva-page-sheet):not(.erp-btn-primary):not(.ds-btn-primary):not(.btn-primary):not(.gt-drag-box):not(.cs-drag-box)[style*="color:#1e293b"],
-html[data-theme="dark"] .erp-viewport :not(#print-sheet-actual):not(.invoice-page-sheet):not(.canva-page-sheet):not(.erp-btn-primary):not(.ds-btn-primary):not(.btn-primary):not(.gt-drag-box):not(.cs-drag-box)[style*="color: #1e293b"],
-html[data-theme="dark"] .erp-viewport :not(#print-sheet-actual):not(.invoice-page-sheet):not(.canva-page-sheet):not(.erp-btn-primary):not(.ds-btn-primary):not(.btn-primary):not(.gt-drag-box):not(.cs-drag-box)[style*="color:#334155"],
-html[data-theme="dark"] .erp-viewport :not(#print-sheet-actual):not(.invoice-page-sheet):not(.canva-page-sheet):not(.erp-btn-primary):not(.ds-btn-primary):not(.btn-primary):not(.gt-drag-box):not(.cs-drag-box)[style*="color: #334155"] {
+html[data-theme="dark"] .erp-viewport :not(#print-sheet-actual):not(.invoice-page-sheet):not(.canva-page-sheet):not(.erp-btn-primary):not(.ds-btn-primary):not(.btn-primary):not(.gt-drag-box):not(.cs-drag-box):not(.tn-award-row):not(.tn-award-badge)[style*="color:#0f172a"],
+html[data-theme="dark"] .erp-viewport :not(#print-sheet-actual):not(.invoice-page-sheet):not(.canva-page-sheet):not(.erp-btn-primary):not(.ds-btn-primary):not(.btn-primary):not(.gt-drag-box):not(.cs-drag-box):not(.tn-award-row):not(.tn-award-badge)[style*="color: #0f172a"],
+html[data-theme="dark"] .erp-viewport :not(#print-sheet-actual):not(.invoice-page-sheet):not(.canva-page-sheet):not(.erp-btn-primary):not(.ds-btn-primary):not(.btn-primary):not(.gt-drag-box):not(.cs-drag-box):not(.tn-award-row):not(.tn-award-badge)[style*="color:#1e293b"],
+html[data-theme="dark"] .erp-viewport :not(#print-sheet-actual):not(.invoice-page-sheet):not(.canva-page-sheet):not(.erp-btn-primary):not(.ds-btn-primary):not(.btn-primary):not(.gt-drag-box):not(.cs-drag-box):not(.tn-award-row):not(.tn-award-badge)[style*="color: #1e293b"],
+html[data-theme="dark"] .erp-viewport :not(#print-sheet-actual):not(.invoice-page-sheet):not(.canva-page-sheet):not(.erp-btn-primary):not(.ds-btn-primary):not(.btn-primary):not(.gt-drag-box):not(.cs-drag-box):not(.tn-award-row):not(.tn-award-badge)[style*="color:#334155"],
+html[data-theme="dark"] .erp-viewport :not(#print-sheet-actual):not(.invoice-page-sheet):not(.canva-page-sheet):not(.erp-btn-primary):not(.ds-btn-primary):not(.btn-primary):not(.gt-drag-box):not(.cs-drag-box):not(.tn-award-row):not(.tn-award-badge)[style*="color: #334155"] {
   color: #f1f5f9 !important;
 }
 
-html[data-theme="dark"] .erp-viewport :not(#print-sheet-actual):not(.invoice-page-sheet):not(.canva-page-sheet):not(.gt-drag-box):not(.cs-drag-box)[style*="color:#475569"],
-html[data-theme="dark"] .erp-viewport :not(#print-sheet-actual):not(.invoice-page-sheet):not(.canva-page-sheet):not(.gt-drag-box):not(.cs-drag-box)[style*="color: #475569"],
-html[data-theme="dark"] .erp-viewport :not(#print-sheet-actual):not(.invoice-page-sheet):not(.canva-page-sheet):not(.gt-drag-box):not(.cs-drag-box)[style*="color:#64748b"],
-html[data-theme="dark"] .erp-viewport :not(#print-sheet-actual):not(.invoice-page-sheet):not(.canva-page-sheet):not(.gt-drag-box):not(.cs-drag-box)[style*="color: #64748b"] {
+html[data-theme="dark"] .erp-viewport :not(#print-sheet-actual):not(.invoice-page-sheet):not(.canva-page-sheet):not(.gt-drag-box):not(.cs-drag-box):not(.tn-award-row):not(.tn-award-badge)[style*="color:#475569"],
+html[data-theme="dark"] .erp-viewport :not(#print-sheet-actual):not(.invoice-page-sheet):not(.canva-page-sheet):not(.gt-drag-box):not(.cs-drag-box):not(.tn-award-row):not(.tn-award-badge)[style*="color: #475569"],
+html[data-theme="dark"] .erp-viewport :not(#print-sheet-actual):not(.invoice-page-sheet):not(.canva-page-sheet):not(.gt-drag-box):not(.cs-drag-box):not(.tn-award-row):not(.tn-award-badge)[style*="color:#64748b"],
+html[data-theme="dark"] .erp-viewport :not(#print-sheet-actual):not(.invoice-page-sheet):not(.canva-page-sheet):not(.gt-drag-box):not(.cs-drag-box):not(.tn-award-row):not(.tn-award-badge)[style*="color: #64748b"] {
   color: #cbd5e1 !important;
 }
 
