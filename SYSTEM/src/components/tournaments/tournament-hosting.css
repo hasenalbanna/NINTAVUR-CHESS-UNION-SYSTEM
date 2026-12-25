@@ -149,32 +149,33 @@ html[data-theme="dark"] .tn-sq.b { border-color: rgba(244, 244, 246, 0.55); }
   .tn-next { padding: 9px 12px; margin-bottom: 10px; }
   .tn-next p { font-size: 0.8rem; }
 
-  /* Pairings: 100% single-view White | Result | Black with zero right-edge cutoff */
+  /* Pairings: 100% fluid single-view White | Result | Black across ALL phone sizes (320px-640px) */
   .tn-pair-wrap { overflow-x: hidden; }
   .tn-pair-table { width: 100% !important; min-width: 0 !important; table-layout: fixed !important; }
-  .tn-pair-table thead th { font-size: 0.6rem; padding: 5px 2px; }
-  .tn-pair-table tbody td { padding: 5px 2px; }
-  .tn-col-bo { width: 18px !important; font-size: 0.68rem; }
-  .tn-col-no { width: 18px !important; font-size: 0.62rem; }
-  .tn-col-res { width: 92px !important; }
-  .tn-col-w, .tn-col-b { width: calc(50% - 73px) !important; overflow: hidden; }
+  .tn-pair-table thead th { font-size: 0.56rem; padding: 4px 2px; letter-spacing: 0; }
+  .tn-pair-table tbody td { padding: 4px 2px; }
+  .tn-col-bo { width: 6% !important; font-size: 0.62rem; }
+  .tn-col-no { width: 6.5% !important; font-size: 0.58rem; }
+  .tn-col-res { width: 25% !important; }
+  .tn-col-w, .tn-col-b { width: 28% !important; overflow: hidden; }
   .tn-pair-desk { display: none !important; }
   .tn-pair-mob-meta { display: inline; }
-  .tn-p-name { font-size: 0.7rem; white-space: normal; word-break: break-word; line-height: 1.15; }
-  .tn-p-meta { font-size: 0.62rem; }
+  .tn-p-name { font-size: 0.64rem; white-space: normal; word-break: break-word; line-height: 1.15; }
+  .tn-p-meta { font-size: 0.56rem; }
   .tn-res-seg { max-width: 100%; }
-  .tn-res-seg button { min-width: 0 !important; min-height: 24px !important; padding: 0 4px !important; font-size: 0.62rem !important; }
-  .tn-res-forfeit-row { gap: 2px; margin-top: 3px; }
-  .tn-res-forfeit-btn { min-width: 0 !important; min-height: 17px !important; padding: 0 2.5px !important; font-size: 0.52rem !important; letter-spacing: -0.02em; }
-  .tn-res-static { font-size: 0.68rem; padding: 2px 5px; }
-  .tn-sq { width: 7px; height: 7px; margin: 0 1px; }
+  .tn-res-seg button { min-width: 0 !important; min-height: 22px !important; padding: 0 3.5px !important; font-size: 0.58rem !important; }
+  .tn-res-forfeit-row { gap: 1.5px; margin-top: 2px; }
+  .tn-res-forfeit-btn { min-width: 0 !important; min-height: 15px !important; padding: 0 2px !important; font-size: 0.48rem !important; letter-spacing: -0.02em; }
+  .tn-res-static { font-size: 0.62rem; padding: 2px 4px; }
+  .tn-sq { width: 6px; height: 6px; margin: 0 1px; }
+  .tn-btn.sm { min-height: 26px; padding: 0 8px; font-size: 0.7rem; }
 
-  /* Standings: 100% single-view (# | Player | Pts | BH-1 | BH | SB) with compact sub-info */
+  /* Standings: 100% fluid single-view (# | Player | Pts | BH-1 | BH | SB) */
   .tn-st-desk { display: none !important; }
-  .tn-st-mob-sub { display: block; }
-  .tn-standings-table { width: 100% !important; min-width: 0 !important; font-size: 0.76rem; }
-  .tn-standings-table th { padding: 6px 4px; font-size: 0.68rem; }
-  .tn-standings-table td { padding: 6px 4px; }
+  .tn-st-mob-sub { display: block; font-size: 0.6rem; }
+  .tn-standings-table { width: 100% !important; min-width: 0 !important; font-size: 0.68rem; }
+  .tn-standings-table th { padding: 5px 3px; font-size: 0.62rem; }
+  .tn-standings-table td { padding: 5px 3px; }
 }
 
 .tn-rt { color: var(--text-secondary, #4f515a); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
