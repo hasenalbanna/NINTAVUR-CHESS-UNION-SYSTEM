@@ -49,6 +49,7 @@ export function renderTournamentHostingView(container, options = {}) {
     data: null,
     tab: 'players',
     round: 1,
+    standingsRound: 0,
     catFilter: 'ALL',
     genderFilter: 'ALL',
     awardsFilter: 'ALL',
@@ -159,6 +160,7 @@ export function renderTournamentHostingView(container, options = {}) {
       S.screen = 'detail';
       S.draft = S.data.players.map(p => ({ ...p }));
       S.round = Math.max(1, S.data.tournament.currentRound);
+      S.standingsRound = 0;
       S.tab = S.data.tournament.currentRound > 0 ? 'rounds' : 'players';
       S.catFilter = 'ALL';
       S.awardsFilter = 'ALL';
@@ -637,11 +639,29 @@ export function renderTournamentHostingView(container, options = {}) {
   function standingsTab() {
     const { tournament: t, players, games } = S.data;
     const cats = getTourCategories(t);
+    const maxR = Math.max(0, Number(t.currentRound) || 0);
+    const activeRd = S.standingsRound > 0 && S.standingsRound <= maxR ? S.standingsRound : 0;
+    const gamesUpTo = activeRd ? games.filter(g => (Number(g.round) || 0) <= activeRd) : games;
+    const isFinalView = t.status === 'finished' && (!activeRd || activeRd === maxR);
+    const heading = activeRd
+      ? `Standings after Round ${activeRd}${activeRd === maxR && t.status === 'finished' ? ' (Final)' : ''}`
+      : (t.status === 'finished' ? 'Final Standings' : 'Live Standings');
+    const roundBtns = maxR > 0 ? `
+      <div class="tn-filter-bar" role="group" aria-label="Standings after round">
+        <span class="tn-rt" style="font-weight:700;margin-right:2px;">After round:</span>
+        ${Array.from({ length: maxR }, (_, i) => i + 1).map(r =>
+          `<button type="button" class="tn-filter-chip ${activeRd === r ? 'is-active' : ''}" data-action="standings-round" data-round="${r}">Rd. ${r}</button>`
+        ).join('')}
+        <button type="button" class="tn-filter-chip ${!activeRd ? 'is-active' : ''}" data-action="standings-round" data-round="0">${t.status === 'finished' ? 'Final (All)' : 'Latest (All)'}</button>
+      </div>
+    ` : '';
     return `
       <div class="tn-card">
         <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
-          <h3 style="margin:0;">${t.status === 'finished' ? 'Final Standings' : 'Live Standings'}</h3>
+          <h3 style="margin:0;">${esc(heading)}</h3>
+          ${activeRd ? `<button type="button" class="tn-btn sm" data-action="standings-round" data-round="0">Show Latest</button>` : ''}
         </div>
+        ${roundBtns}
         <div class="tn-filter-bar">
           <button type="button" class="tn-filter-chip ${S.catFilter === 'ALL' ? 'is-active' : ''}" data-action="cat-filter" data-cat="ALL">All Categories</button>
           ${cats.map(c => `<button type="button" class="tn-filter-chip ${S.catFilter === c ? 'is-active' : ''}" data-action="cat-filter" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}
@@ -658,7 +678,7 @@ export function renderTournamentHostingView(container, options = {}) {
           <button type="button" class="tn-filter-chip ${S.awardsFilter === '2' ? 'is-active' : ''}" data-action="awards-filter" data-val="2">2nd Place (Silver)</button>
           <button type="button" class="tn-filter-chip ${S.awardsFilter === '3' ? 'is-active' : ''}" data-action="awards-filter" data-val="3">3rd Place (Bronze)</button>
         </div>
-        ${standingsHtml(players, games, t.status === 'finished', { tournament: t, categoryFilter: S.catFilter, genderFilter: S.genderFilter, awardsFilter: S.awardsFilter })}
+        ${standingsHtml(players, gamesUpTo, isFinalView, { tournament: t, categoryFilter: S.catFilter, genderFilter: S.genderFilter, awardsFilter: S.awardsFilter })}
       </div>`;
   }
 
@@ -1682,6 +1702,7 @@ export function renderTournamentHostingView(container, options = {}) {
       case 'close-add-players':
         S.showAddPlayers = false; draw(); break;
       case 'pick-round': S.round = Number(el.dataset.round); draw(); break;
+      case 'standings-round': S.standingsRound = Number(el.dataset.round) || 0; draw(); break;
       case 'round-cat': S.roundCatFilter = el.dataset.cat || 'ALL'; draw(); break;
       case 'cat-filter': S.catFilter = el.dataset.cat || 'ALL'; draw(); break;
       case 'gender-filter': S.genderFilter = el.dataset.gender || 'ALL'; draw(); break;
@@ -1853,15 +1874,17 @@ export function renderTournamentHostingView(container, options = {}) {
         const pGen = container.querySelector('#tn-print-gender')?.value || S.genderFilter;
         const pRnd = Number(container.querySelector('#tn-print-round')?.value) || S.round;
         const tWithAwards = { ...t, awards: S.draftAwards, onePrizePerPlayer: S.draftOnePrize };
+        const stGames = S.standingsRound > 0 ? S.data.games.filter(g => (Number(g.round) || 0) <= S.standingsRound) : S.data.games;
+        const tForSt = S.standingsRound > 0 ? { ...tWithAwards, currentRound: S.standingsRound } : tWithAwards;
         S.showPrintModal = false;
         draw();
-        if (ch === 'standings') exportStandingsPdf(tWithAwards, S.data.players, S.data.games, { categoryFilter: pCat, genderFilter: pGen });
+        if (ch === 'standings') exportStandingsPdf(tForSt, S.data.players, stGames, { categoryFilter: pCat, genderFilter: pGen });
         if (ch === 'prize-sheet') exportPrizeSheetPdf(tWithAwards, S.data.players, S.data.games);
-        if (ch === 'winners-standings') exportStandingsPdf(tWithAwards, S.data.players, S.data.games, { categoryFilter: pCat, genderFilter: pGen, awardsOnly: true });
+        if (ch === 'winners-standings') exportStandingsPdf(tForSt, S.data.players, stGames, { categoryFilter: pCat, genderFilter: pGen, awardsOnly: true });
         if (ch === 'pairings') exportRoundPairingsPdf(t, S.data.players, S.data.games, pRnd, pCat);
         if (ch === 'slips') exportResultSlipsPdf(t, S.data.players, S.data.games, pRnd, pCat);
         if (ch === 'roster') exportPlayersRosterPdf(t, S.draft);
-        if (ch === 'standings-contacts') exportStandingsPdf(tWithAwards, S.data.players, S.data.games, { categoryFilter: pCat, genderFilter: pGen, includeContacts: true });
+        if (ch === 'standings-contacts') exportStandingsPdf(tForSt, S.data.players, stGames, { categoryFilter: pCat, genderFilter: pGen, includeContacts: true });
         break;
       }
       case 'toggle-award-more': {
