@@ -1,6 +1,7 @@
 /* NCU Tournament Hosting — Flat token-driven UI + FIDE single-view mobile tables */
 
-.tn-page { max-width: 1180px; margin: 0 auto; padding: var(--space-4, 16px) var(--space-4, 16px) var(--space-12, 48px); color: var(--text-primary, #0e0e10); font-family: var(--font-sans, 'Inter Tight Variable', system-ui, sans-serif); }
+.tn-page { max-width: 100%; width: 100%; margin: 0 auto; padding: 12px 14px var(--space-12, 48px); color: var(--text-primary, #0e0e10); font-family: var(--font-sans, 'Inter Tight Variable', system-ui, sans-serif); }
+.tn-my-profile-page { max-width: 1120px; }
 .tn-page * { box-sizing: border-box; }
 .tn-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .tn-title { margin: 0; font-size: clamp(1.45rem, 3vw, 2rem); font-weight: 700; letter-spacing: -0.025em; color: var(--text-primary, #0e0e10); }
@@ -239,8 +240,10 @@ html[data-theme="dark"] .tn-cr-eyebrow { color: #facc15; }
 .tn-sm-btn { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid transparent; background: transparent; color: var(--text-secondary, #4f515a); font: inherit; font-size: 0.8rem; font-weight: 700; cursor: pointer; white-space: nowrap; text-decoration: none; }
 .tn-sm-btn:hover:not(:disabled) { background: var(--surface-raised, #f2f3f5); color: var(--text-primary, #0e0e10); border-color: var(--border, #d0d2d7); }
 .tn-sm-btn[aria-current="true"] { background: var(--action-bg, #111113); color: var(--action-text, #fff); border-color: transparent; }
-html[data-theme="dark"] .tn-sm-btn[aria-current="true"] { color: var(--action-text, #111113) !important; }
-html[data-theme="dark"] .tn-sm-btn[aria-current="true"] .tn-sm-ico { background: rgba(17, 17, 19, 0.14); color: #111113; }
+html[data-theme="dark"] .tn-sm-btn[aria-current="true"],
+html[data-theme="dark"] .tn-sm-btn[aria-current="true"] span,
+html[data-theme="dark"] .tn-sm-btn[aria-current="true"] .tn-sm-ico { color: #111113 !important; }
+html[data-theme="dark"] .tn-sm-btn[aria-current="true"] .tn-sm-ico { background: rgba(17, 17, 19, 0.14) !important; }
 .tn-sm-ico { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 20px; padding: 0 4px; border-radius: 5px; background: rgba(128, 128, 128, 0.16); color: inherit; font-size: 0.62rem; font-weight: 900; letter-spacing: 0.02em; }
 .tn-sm-btn[aria-current="true"] .tn-sm-ico { background: rgba(255, 255, 255, 0.18); color: #fff; }
 .tn-sm-sep { width: 1px; height: 22px; background: var(--border, #d0d2d7); margin: 0 4px; flex-shrink: 0; }
