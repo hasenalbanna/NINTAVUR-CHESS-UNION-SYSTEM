@@ -89,6 +89,7 @@ export function renderPlayerCardBodyHtml(card, opts = {}) {
       <div class="tn-cr-kpi"><span>W / D / L</span><strong>${card.wins}/${card.draws}/${card.losses}</strong></div>
       <div class="tn-cr-kpi"><span>Buchholz / SB</span><strong>${card.buchholz} / ${card.sonneborn}</strong></div>
       <div class="tn-cr-kpi"><span>Avg Opp Rtg</span><strong>${card.avgOppRating ?? '—'}</strong></div>
+      <div class="tn-cr-kpi"><span>Performance (Rp)</span><strong>${card.perfRating ?? '—'}</strong></div>
       <div class="tn-cr-kpi tn-cr-kpi--gold">
         <span>NCU Rating (K=${card.kFactor})</span>
         <strong>${card.ratingBefore} → ${card.ratingAfter} <em class="${deltaCls}">(${deltaSign}${card.ratingChange})</em></strong>

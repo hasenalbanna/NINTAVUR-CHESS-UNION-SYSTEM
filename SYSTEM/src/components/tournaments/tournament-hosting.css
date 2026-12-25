@@ -264,3 +264,21 @@ html[data-theme="dark"] .tn-sm-btn[aria-current="true"] .tn-sm-ico { background:
 }
 .tn-arb-picker-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 7px; max-height: 280px; overflow-y: auto; }
 .tn-arb-pick-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--surface-raised, #f2f3f5); border: 1px solid var(--border, #d0d2d7); }
+
+/* Chess-Results.com Style Public Live Navigation & Crosstable */
+.tn-cr-navbox { background: var(--surface-raised, #f2f3f5); border: 1px solid var(--border, #d0d2d7); border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }
+.tn-cr-heading { margin: 0; font-size: clamp(1.2rem, 2.6vw, 1.65rem); font-weight: 800; color: var(--text-primary, #0e0e10); }
+.tn-cr-stamp { margin: 3px 0 10px; font-size: 0.78rem; color: var(--text-secondary, #4f515a); }
+.tn-cr-meta-grid { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.tn-cr-meta-grid th { width: 148px; text-align: left; vertical-align: top; padding: 4px 10px 4px 0; color: var(--text-primary, #0e0e10); font-weight: 700; white-space: nowrap; }
+.tn-cr-meta-grid td { padding: 4px 0; color: var(--text-secondary, #4f515a); line-height: 1.55; }
+.tn-cr-link { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: #1d4ed8; cursor: pointer; text-decoration: none; font-weight: 600; }
+.tn-cr-link:hover { text-decoration: underline; }
+html[data-theme="dark"] .tn-cr-link { color: #60a5fa; }
+.tn-cr-link.is-current { color: var(--text-primary, #0e0e10) !important; font-style: italic; font-weight: 800; text-decoration: none; }
+.tn-cr-searchbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; margin-bottom: 12px; border-radius: 12px; background: var(--surface-raised, #f2f3f5); border: 1px solid var(--border, #d0d2d7); font-size: 0.86rem; font-weight: 600; color: var(--text-secondary, #4f515a); }
+.tn-crosstable .tn-ct-cell { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; white-space: nowrap; }
+@media (max-width: 640px) {
+  .tn-cr-meta-grid th { width: auto; display: block; padding: 5px 0 1px; }
+  .tn-cr-meta-grid td { display: block; padding: 0 0 4px; }
+}

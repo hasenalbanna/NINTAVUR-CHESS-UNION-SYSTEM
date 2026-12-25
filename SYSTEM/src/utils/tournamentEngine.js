@@ -685,6 +685,17 @@ export function computePlayerCard(playerId, players = [], games = [], tournament
   const finishedGames = history.filter(h => h.pts !== null).length;
   const scorePct = finishedGames > 0 ? Math.round((row.points / finishedGames) * 100) : 0;
   const avgOppRating = oppRtgCount > 0 ? Math.round(oppRtgSum / oppRtgCount) : null;
+  const ratedPts = history.filter(h => !h.isBye && !h.isForfeit && h.pts !== null).reduce((s, h) => s + h.pts, 0);
+  const ratedScoreRatio = oppRtgCount > 0 ? Math.min(0.99, Math.max(0.01, ratedPts / oppRtgCount)) : null;
+  // Standard FIDE Elo performance rating formula: avgOppRating + dp
+  const perfDp = (p) => {
+    if (p <= 0) return -800;
+    if (p >= 1) return 800;
+    return Math.round(-400 * Math.log10((1 - p) / p));
+  };
+  const perfRating = avgOppRating !== null
+    ? (ratedPts === oppRtgCount ? avgOppRating + 800 : (ratedPts === 0 ? Math.max(MIN_RATING, avgOppRating - 800) : Math.max(MIN_RATING, avgOppRating + perfDp(ratedScoreRatio))))
+    : null;
   const rBefore = Number(row.player.ratingBefore) || INITIAL_RATING;
   const estAfter = Math.max(MIN_RATING, rBefore + Math.round(estDelta));
 
@@ -702,6 +713,7 @@ export function computePlayerCard(playerId, players = [], games = [], tournament
     ratedGames,
     scorePct,
     avgOppRating,
+    perfRating,
     kFactor: k,
     ratingBefore: rBefore,
     ratingAfter: row.player.ratingAfter != null ? row.player.ratingAfter : estAfter,
@@ -710,6 +722,41 @@ export function computePlayerCard(playerId, players = [], games = [], tournament
     prizesWon,
     history
   };
+}
+
+/**
+ * Official chess-results.com style crosstable matrix.
+ * Each round cell encodes opponent starting number + color + result (e.g., "5w1", "2b½", "BYE").
+ */
+export function computeCrosstable(players = [], games = [], upToRound = null) {
+  const maxRound = upToRound != null ? Number(upToRound) : Math.max(0, ...games.map(g => Number(g.round) || 0));
+  const filteredGames = games.filter(g => (Number(g.round) || 0) <= maxRound);
+  const standings = computeStandings(players, filteredGames);
+  const byId = new Map(players.map(p => [p.id, p]));
+  const rankById = new Map(standings.map(r => [r.player.id, r.rank]));
+
+  const rows = standings.map(r => {
+    const pid = r.player.id;
+    const roundCells = [];
+    for (let rd = 1; rd <= maxRound; rd++) {
+      const g = filteredGames.find(x => Number(x.round) === rd && (x.whiteId === pid || x.blackId === pid));
+      if (!g) { roundCells.push({ text: '—', result: '', color: '' }); continue; }
+      if (g.result === 'bye' || !g.blackId) { roundCells.push({ text: 'BYE', result: '1', color: '' }); continue; }
+      const isW = g.whiteId === pid;
+      const oppId = isW ? g.blackId : g.whiteId;
+      const opp = byId.get(oppId);
+      const oppRef = opp?.startNo || rankById.get(oppId) || '?';
+      const col = isW ? 'w' : 'b';
+      const pts = g.result ? pointsFor(g, isW ? 'w' : 'b') : null;
+      let resChar = '';
+      if (pts === null) resChar = '?';
+      else if (isForfeitResult(g.result)) resChar = pts === 1 ? '+F' : '-F';
+      else resChar = pts === 1 ? '1' : (pts === 0.5 ? '½' : '0');
+      roundCells.push({ text: `${oppRef}${col}${resChar}`, result: resChar, color: col, oppId });
+    }
+    return { ...r, roundCells };
+  });
+  return { maxRound, rows };
 }
 
 /* ------------------------------------------------------------------ */
