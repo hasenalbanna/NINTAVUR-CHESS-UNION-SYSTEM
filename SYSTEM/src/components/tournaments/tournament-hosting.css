@@ -168,6 +168,22 @@ html[data-theme="dark"] .tn-sq.b { border-color: rgba(244, 244, 246, 0.55); }
 html[data-theme="dark"] .tn-w-badge { background: rgba(244, 114, 182, 0.22); border-color: #f472b6; color: #fbcfe8; }
 .tn-award-row .tn-w-badge { background: #fff; border-color: #831843; color: #831843; }
 .tn-filter-chip.is-women.is-active { background: #be185d; border-color: #be185d; color: #fff; }
+.tn-filter-chip.is-women,
+.tn-filter-chip[data-gender="F"],
+html[data-theme="dark"] .tn-filter-chip.is-women,
+html[data-theme="dark"] .tn-filter-chip[data-gender="F"] { background: #fbcfe8 !important; border-color: #f472b6 !important; color: #831843 !important; }
+.tn-filter-chip.is-women.is-active,
+.tn-filter-chip[data-gender="F"].is-active,
+html[data-theme="dark"] .tn-filter-chip.is-women.is-active,
+html[data-theme="dark"] .tn-filter-chip[data-gender="F"].is-active { background: #be185d !important; border-color: #db2777 !important; color: #ffffff !important; box-shadow: 0 0 0 2px rgba(236, 72, 153, 0.35); }
+.tn-filter-chip.is-men,
+.tn-filter-chip[data-gender="M"],
+html[data-theme="dark"] .tn-filter-chip.is-men,
+html[data-theme="dark"] .tn-filter-chip[data-gender="M"] { background: #bae6fd !important; border-color: #38bdf8 !important; color: #0c4a6e !important; }
+.tn-filter-chip.is-men.is-active,
+.tn-filter-chip[data-gender="M"].is-active,
+html[data-theme="dark"] .tn-filter-chip.is-men.is-active,
+html[data-theme="dark"] .tn-filter-chip[data-gender="M"].is-active { background: #0284c7 !important; border-color: #0369a1 !important; color: #ffffff !important; box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35); }
 .tn-res-forfeit-row { display: inline-flex; gap: 3px; margin-top: 4px; justify-content: center; flex-wrap: nowrap; }
 .tn-res-forfeit-btn { min-height: 20px; padding: 0 5px; border-radius: 9999px; border: 1px dashed rgba(185, 28, 28, 0.45); background: transparent; color: #991b1b; font: inherit; font-size: 0.63rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .tn-res-forfeit-btn:hover { background: rgba(185, 28, 28, 0.1); border-style: solid; }
@@ -263,6 +279,24 @@ html[data-theme="dark"] .tn-cr-eyebrow { color: #facc15; }
 html[data-theme="dark"] .tn-sm-btn[aria-current="true"],
 html[data-theme="dark"] .tn-sm-btn[aria-current="true"] span,
 html[data-theme="dark"] .tn-sm-btn[aria-current="true"] .tn-sm-ico { color: #111113 !important; }
+.tn-sm-btn[data-tab="rounds"],
+.tn-sm-btn[data-tab="standings"],
+html[data-theme="dark"] .tn-sm-btn[data-tab="rounds"],
+html[data-theme="dark"] .tn-sm-btn[data-tab="standings"] { background: #e9d5ff !important; color: #111113 !important; border-color: #c084fc !important; }
+.tn-sm-btn[data-tab="rounds"] span,
+.tn-sm-btn[data-tab="standings"] span,
+html[data-theme="dark"] .tn-sm-btn[data-tab="rounds"] span,
+html[data-theme="dark"] .tn-sm-btn[data-tab="standings"] span { color: #111113 !important; }
+.tn-sm-btn[data-tab="rounds"] .tn-sm-ico,
+.tn-sm-btn[data-tab="standings"] .tn-sm-ico,
+html[data-theme="dark"] .tn-sm-btn[data-tab="rounds"] .tn-sm-ico,
+html[data-theme="dark"] .tn-sm-btn[data-tab="standings"] .tn-sm-ico { background: rgba(126, 34, 206, 0.16) !important; color: #111113 !important; }
+.tn-sm-btn[data-tab="rounds"]:hover:not(:disabled),
+.tn-sm-btn[data-tab="standings"]:hover:not(:disabled) { background: #ddd6fe !important; border-color: #a855f7 !important; color: #111113 !important; }
+.tn-sm-btn[data-tab="rounds"][aria-current="true"],
+.tn-sm-btn[data-tab="standings"][aria-current="true"],
+html[data-theme="dark"] .tn-sm-btn[data-tab="rounds"][aria-current="true"],
+html[data-theme="dark"] .tn-sm-btn[data-tab="standings"][aria-current="true"] { background: #d8b4fe !important; border-color: #7e22ce !important; color: #111113 !important; box-shadow: 0 0 0 2px rgba(168, 85, 247, 0.25); }
 html[data-theme="dark"] .tn-sm-btn[aria-current="true"] .tn-sm-ico { background: rgba(17, 17, 19, 0.14) !important; }
 .tn-sm-ico { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 20px; padding: 0 4px; border-radius: 5px; background: rgba(128, 128, 128, 0.16); color: inherit; font-size: 0.62rem; font-weight: 900; letter-spacing: 0.02em; }
 .tn-sm-btn[aria-current="true"] .tn-sm-ico { background: rgba(255, 255, 255, 0.18); color: #fff; }
