@@ -534,9 +534,11 @@ async function initApp() {
       renderShell(true);
       return;
     }
+    const wasStandalone = Boolean(appRoot.querySelector('#ncu-live-host, #ncu-my-trn-host'));
     unmountPublicLiveTournament();
     const targetTab = getTabFromHash();
-    if (!store.currentUser) {
+    if (!store.currentUser || wasStandalone) {
+      if (targetTab && canNavigateHash(targetTab)) activeTab = targetTab;
       renderShell(true);
       return;
     }
@@ -551,9 +553,11 @@ async function initApp() {
       renderShell(true);
       return;
     }
+    const wasStandalone = Boolean(appRoot.querySelector('#ncu-live-host, #ncu-my-trn-host'));
     unmountPublicLiveTournament();
     const targetTab = getTabFromHash();
-    if (!store.currentUser) {
+    if (!store.currentUser || wasStandalone) {
+      if (targetTab && canNavigateHash(targetTab)) activeTab = targetTab;
       renderShell(true);
       return;
     }
@@ -1411,14 +1415,15 @@ function renderShell(forceFullRebuild = false) {
     unmountDashboard3D();
     unmountPublicLiveTournament();
     _lastPortalLinkState = '';
+    const isAdminUser = ['admin', 'manager', 'branch_admin'].includes(String(store.currentUser?.role || '').toLowerCase());
     const renderLiveStandalone = () => {
       const effectiveTheme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
       appRoot.innerHTML = `
         <div style="position:relative;z-index:1;min-height:100vh;background:var(--canvas);color:var(--text-primary);font-family:var(--font-sans);">
           <div style="max-width:1040px;margin:0 auto;padding:16px 16px 0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <a href="#/public_explore" class="ui-btn ui-btn--secondary" style="text-decoration:none;">NCU Explorer</a>
-              ${store.currentUser ? `<a href="#/${getDefaultPageForUser(store.currentUser)}" id="live-back-app" class="ui-btn ui-btn--secondary" style="text-decoration:none;">Back to App</a>` : ''}
+              <a href="#/public_explore" id="live-explore-btn" class="ui-btn ui-btn--secondary" style="text-decoration:none;">NCU Explorer</a>
+              ${isAdminUser ? `<a href="#/${getDefaultPageForUser(store.currentUser)}" id="live-back-app" class="ui-btn ui-btn--secondary" style="text-decoration:none;">Back to App</a>` : ''}
             </div>
             <div style="display:flex;align-items:center;gap:8px;">
               <button type="button" id="live-theme-btn" class="ui-btn ui-btn--secondary">${effectiveTheme === 'dark' ? 'Light Mode' : 'Dark Mode'}</button>
@@ -1461,6 +1466,7 @@ function renderShell(forceFullRebuild = false) {
     unmountDashboard3D();
     unmountPublicLiveTournament();
     _lastPortalLinkState = '';
+    const isAdminUser = ['admin', 'manager', 'branch_admin'].includes(String(store.currentUser?.role || '').toLowerCase());
     const effectiveTheme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
     appRoot.innerHTML = `
       <div style="position:relative;z-index:1;min-height:100vh;background:var(--canvas);color:var(--text-primary);font-family:var(--font-sans);">
@@ -1468,6 +1474,7 @@ function renderShell(forceFullRebuild = false) {
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <a href="#/live" class="ui-btn ui-btn--secondary" style="text-decoration:none;">Live Tournaments</a>
             <a href="#/public_explore" class="ui-btn ui-btn--secondary" style="text-decoration:none;">NCU Explorer</a>
+            ${isAdminUser ? `<a href="#/${getDefaultPageForUser(store.currentUser)}" id="my-trn-back-app" class="ui-btn ui-btn--secondary" style="text-decoration:none;">Back to App</a>` : ''}
           </div>
           <div style="display:flex;align-items:center;gap:8px;">
             <button type="button" id="my-trn-theme-btn" class="ui-btn ui-btn--secondary">${effectiveTheme === 'dark' ? 'Light Mode' : 'Dark Mode'}</button>

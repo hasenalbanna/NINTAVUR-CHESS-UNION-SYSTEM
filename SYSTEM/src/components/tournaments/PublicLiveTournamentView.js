@@ -106,7 +106,13 @@ export function renderPublicLiveTournamentView(container, options = {}) {
   }
 
   const head = (title, sub) => `<div class="tn-head"><div><h1 class="tn-title">${esc(title)}</h1><p class="tn-sub">${esc(sub)}</p></div><a href="#/my-tournaments" class="tn-btn sm" style="text-decoration:none;">My Player Profile</a></div>`;
-  const err = () => S.error ? `<div class="tn-notice error" role="alert">${esc(S.error)} Retrying automatically...</div>` : '';
+  const err = () => {
+    if (!S.error) return '';
+    if (/not been published yet/i.test(S.error)) {
+      return `<div class="tn-notice warn" role="status">${esc(S.error)} Please check back once the admin publishes the results.</div>`;
+    }
+    return `<div class="tn-notice error" role="alert">${esc(S.error)} Retrying automatically...</div>`;
+  };
 
   function detailView() {
     if (!S.data) return `${head('Tournament', '')}${err()}<div class="tn-empty">${S.loading ? 'Loading...' : 'Tournament not found.'}</div>
