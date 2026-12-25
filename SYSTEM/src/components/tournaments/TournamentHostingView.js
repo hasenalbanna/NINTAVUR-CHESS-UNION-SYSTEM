@@ -27,6 +27,14 @@ import { playerProfileModalHtml } from './TournamentPlayerProfileModal.js';
  *   renderTournamentHostingView(container, { getStudents, isAdmin, onRatingUpdated })
  */
 export function renderTournamentHostingView(container, options = {}) {
+  // Prevent stacked listeners when re-entering NCU Tournaments (fixes duplicate PDF downloads!)
+  if (container.__tnAbort) {
+    try { container.__tnAbort.abort(); } catch {}
+  }
+  const ac = new AbortController();
+  container.__tnAbort = ac;
+  const sig = { signal: ac.signal };
+
   const getStudents = options.getStudents || (() => []);
   const canAdjustRatings = Boolean(options.isAdmin);
   const onRatingUpdated = typeof options.onRatingUpdated === 'function' ? options.onRatingUpdated : null;
@@ -45,6 +53,9 @@ export function renderTournamentHostingView(container, options = {}) {
     awardsFilter: 'ALL',
     roundCatFilter: 'ALL',
     prizeEditTab: 'ALL',
+    showPrizeEditor: false,
+    showPrintModal: false,
+    settingsSubTab: 'details',
     expandedAwardIds: [],
     draftOnePrize: true,
     editingPlayerId: null,
@@ -548,10 +559,6 @@ export function renderTournamentHostingView(container, options = {}) {
       <div class="tn-card">
         <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
           <div class="tn-row">${tabs}</div>
-          <div class="tn-row">
-            <button type="button" class="tn-btn sm" data-action="pdf-slips">Result Slips (A4)</button>
-            <button type="button" class="tn-btn sm" data-action="pdf-round">Export Round ${S.round} PDF (A4)</button>
-          </div>
         </div>
         ${catFilters}
         ${boardsHtml(players, games, S.round, t.status !== 'finished', { tournament: t, categoryFilter: S.roundCatFilter })}
@@ -566,11 +573,6 @@ export function renderTournamentHostingView(container, options = {}) {
       <div class="tn-card">
         <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
           <h3 style="margin:0;">${t.status === 'finished' ? 'Final Standings' : 'Live Standings'}</h3>
-          <div class="tn-row">
-            <button type="button" class="tn-btn sm" data-action="pdf-standings">Standings PDF (A4)</button>
-            <button type="button" class="tn-btn sm" data-action="pdf-awards">Awards PDF (A4)</button>
-            <button type="button" class="tn-btn sm" data-action="pdf-standings-contacts">PDF w/ Contacts</button>
-          </div>
         </div>
         <div class="tn-filter-bar">
           <button type="button" class="tn-filter-chip ${S.catFilter === 'ALL' ? 'is-active' : ''}" data-action="cat-filter" data-cat="ALL">All Categories</button>
@@ -627,124 +629,122 @@ export function renderTournamentHostingView(container, options = {}) {
       <div class="tn-card">
         <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
           <div>
-            <h3 style="margin:0;">Prize Setup &amp; Priority Rules</h3>
-            <p class="tn-meta" style="margin:3px 0 0;">Pick a category tab to edit prizes cleanly. <b>Order</b> decides which prize fills first (1 = highest, e.g., Open before age groups). <b>Place</b> is 1st / 2nd / 3rd within that group.</p>
+            <h3 style="margin:0;">Prize List (${winnersCount} winners${notAwardedCount ? ` · ${notAwardedCount} not awarded` : ''})</h3>
+            <p class="tn-meta" style="margin:2px 0 0;">Rule: <b>${S.draftOnePrize ? 'One main prize per player (ON)' : 'Multiple prizes allowed (OFF)'}</b>. Category Rank in standings stays unchanged.</p>
           </div>
           <div class="tn-row">
-            <label class="tn-check" style="padding:4px 10px;border-radius:9999px;background:var(--surface-raised);border:1px solid var(--border);font-size:0.8rem;font-weight:700;">
-              <input type="checkbox" id="tn-one-prize-toggle" ${S.draftOnePrize ? 'checked' : ''} /> One main prize per player
-            </label>
-            <button type="button" class="tn-btn sm" data-action="add-award-top3">+ Top 1–3 (${esc(addTargetLabel)})</button>
-            <button type="button" class="tn-btn sm" data-action="add-award">+ Add Prize</button>
-            <button type="button" class="tn-btn primary sm" data-action="save-awards" ${S.busy ? 'disabled' : ''}>Save Prizes</button>
+            <button type="button" class="tn-btn ${S.showPrizeEditor ? 'primary' : ''} sm" data-action="toggle-prize-editor">${S.showPrizeEditor ? 'Done Editing' : 'Edit Prize Rules'}</button>
+            <button type="button" class="tn-btn sm" data-action="open-print-modal">Print</button>
           </div>
         </div>
 
-        <div class="tn-aw-tabs" role="tablist" aria-label="Prize category tabs">
-          ${prizeTabs.map(pt => `<button type="button" role="tab" aria-selected="${S.prizeEditTab === pt.key}" class="tn-filter-chip ${pt.key === 'WOMEN' ? 'is-women' : ''} ${S.prizeEditTab === pt.key ? 'is-active' : ''}" data-action="prize-tab" data-tab="${esc(pt.key)}">${esc(pt.label)}</button>`).join('')}
-        </div>
+        ${S.showPrizeEditor ? `
+          <div style="margin-bottom:14px;padding:12px;border-radius:14px;background:var(--surface);border:1px solid var(--border);">
+            <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
+              <label class="tn-check" style="padding:4px 10px;border-radius:9999px;background:var(--surface-raised);border:1px solid var(--border);font-size:0.8rem;font-weight:700;">
+                <input type="checkbox" id="tn-one-prize-toggle" ${S.draftOnePrize ? 'checked' : ''} /> One main prize per player
+              </label>
+              <div class="tn-row">
+                <button type="button" class="tn-btn sm" data-action="add-award-top3">+ Top 1–3 (${esc(addTargetLabel)})</button>
+                <button type="button" class="tn-btn sm" data-action="add-award">+ Add Prize</button>
+                <button type="button" class="tn-btn primary sm" data-action="save-awards" ${S.busy ? 'disabled' : ''}>Save Prizes</button>
+              </div>
+            </div>
 
-        ${filteredDraft.length === 0 ? `<div class="tn-empty">No prizes in <strong>${esc(addTargetLabel)}</strong> yet. Click <strong>+ Top 1–3 (${esc(addTargetLabel)})</strong> or <strong>+ Add Prize</strong>.</div>` : `
-          <div style="display:flex;flex-direction:column;gap:7px;">
-            ${filteredDraft.map(({ aw, idx: i }) => {
-              const selPlayer = aw.manualPlayerId ? players.find(p => p.id === aw.manualPlayerId) : null;
-              const rowKey = String(aw.id || i);
-              const isOpen = S.expandedAwardIds.includes(rowKey) || Boolean(aw.manualPlayerId) || Boolean(aw.allowWithdrawnOverride);
-              return `
-                <div class="tn-aw-row">
-                  <div class="tn-aw-line">
-                    <label class="tn-aw-field">
-                      <span>Ord</span>
-                      <input type="number" min="1" max="99" class="tn-input" value="${Number(aw.priority) || (i + 1)}" data-aw-field="priority" data-aw-idx="${i}" title="Priority order (1 fills first)" />
-                    </label>
-                    <label class="tn-aw-field">
-                      <span>Place</span>
-                      <input type="number" min="1" max="50" class="tn-input" value="${Number(aw.place) || 1}" data-aw-field="place" data-aw-idx="${i}" title="1st, 2nd, 3rd" />
-                    </label>
-                    <label class="tn-aw-field">
-                      <span>Prize Name</span>
-                      <input type="text" class="tn-input" value="${esc(aw.label || '')}" data-aw-field="label" data-aw-idx="${i}" placeholder="e.g., 1st Place · U-11" />
-                    </label>
-                    <label class="tn-aw-field">
-                      <span>Category</span>
-                      <select class="tn-input" data-aw-field="category" data-aw-idx="${i}">
-                        <option value="">Open / All</option>
-                        ${cats.map(c => `<option value="${esc(c)}" ${aw.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
-                      </select>
-                    </label>
-                    <label class="tn-aw-field">
-                      <span>Gender</span>
-                      <select class="tn-input" data-aw-field="gender" data-aw-idx="${i}">
-                        <option value="ALL" ${(!aw.gender || aw.gender === 'ALL') ? 'selected' : ''}>Any</option>
-                        <option value="F" ${aw.gender === 'F' ? 'selected' : ''}>Women</option>
-                        <option value="M" ${aw.gender === 'M' ? 'selected' : ''}>Men</option>
-                      </select>
-                    </label>
-                    <label class="tn-aw-field">
-                      <span>Award</span>
-                      <select class="tn-input" data-aw-field="awardType" data-aw-idx="${i}">
-                        ${AWARD_TYPES.map(at => `<option value="${at.key}" ${(aw.awardType || 'trophy') === at.key ? 'selected' : ''}>${esc(at.label)}</option>`).join('')}
-                      </select>
-                    </label>
-                    <div class="tn-aw-actions">
-                      <button type="button" class="tn-btn sm" data-action="toggle-award-more" data-key="${esc(rowKey)}" title="Color, scope & special manual winner">${isOpen ? 'Less ▴' : 'More ▾'}</button>
-                      <button type="button" class="tn-btn danger sm" data-action="del-award" data-idx="${i}" title="Remove prize">×</button>
-                    </div>
-                  </div>
-                  ${isOpen ? `
-                    <div class="tn-aw-extra">
-                      <label class="tn-aw-field">
-                        <span>Row Color</span>
-                        <select class="tn-input" data-aw-field="color" data-aw-idx="${i}">
-                          ${AWARD_COLORS.map(c => `<option value="${c.key}" ${aw.color === c.key ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}
-                        </select>
-                      </label>
-                      <label class="tn-aw-field">
-                        <span>Applies To</span>
-                        <select class="tn-input" data-aw-field="scope" data-aw-idx="${i}">
-                          <option value="auto" ${(!aw.scope || aw.scope === 'auto') ? 'selected' : ''}>Auto (${t.tournamentMode === 'category' ? 'Per Category' : 'Overall'})</option>
-                          <option value="overall" ${aw.scope === 'overall' ? 'selected' : ''}>Overall Only</option>
-                          <option value="category" ${aw.scope === 'category' ? 'selected' : ''}>Per Category</option>
-                        </select>
-                      </label>
-                      <label class="tn-aw-field">
-                        <span>Special Manual Winner</span>
-                        <select class="tn-input" data-aw-field="manualPlayerId" data-aw-idx="${i}">
-                          <option value="">Auto Rank</option>
-                          ${players.map(p => `<option value="${esc(p.id)}" ${aw.manualPlayerId === p.id ? 'selected' : ''}>Manual: ${esc(p.name)}${p.withdrawn ? ' (W/D)' : ''}</option>`).join('')}
-                        </select>
-                      </label>
-                      ${selPlayer?.withdrawn ? `
+            <div class="tn-aw-tabs" role="tablist" aria-label="Prize category tabs">
+              ${prizeTabs.map(pt => `<button type="button" role="tab" aria-selected="${S.prizeEditTab === pt.key}" class="tn-filter-chip ${pt.key === 'WOMEN' ? 'is-women' : ''} ${S.prizeEditTab === pt.key ? 'is-active' : ''}" data-action="prize-tab" data-tab="${esc(pt.key)}">${esc(pt.label)}</button>`).join('')}
+            </div>
+
+            ${filteredDraft.length === 0 ? `<div class="tn-empty">No prizes in <strong>${esc(addTargetLabel)}</strong> yet. Click <strong>+ Top 1–3 (${esc(addTargetLabel)})</strong> or <strong>+ Add Prize</strong>.</div>` : `
+              <div style="display:flex;flex-direction:column;gap:7px;">
+                ${filteredDraft.map(({ aw, idx: i }) => {
+                  const selPlayer = aw.manualPlayerId ? players.find(p => p.id === aw.manualPlayerId) : null;
+                  const rowKey = String(aw.id || i);
+                  const isOpen = S.expandedAwardIds.includes(rowKey) || Boolean(aw.manualPlayerId) || Boolean(aw.allowWithdrawnOverride);
+                  return `
+                    <div class="tn-aw-row">
+                      <div class="tn-aw-line">
                         <label class="tn-aw-field">
-                          <span>Withdrawn Override Reason</span>
-                          <div class="tn-row" style="gap:6px;flex-wrap:nowrap;">
-                            <input type="checkbox" data-aw-field="allowWithdrawnOverride" data-aw-idx="${i}" ${aw.allowWithdrawnOverride ? 'checked' : ''} />
-                            <input type="text" class="tn-input" value="${esc(aw.overrideReason || '')}" data-aw-field="overrideReason" data-aw-idx="${i}" placeholder="Required reason (logged)" />
-                          </div>
+                          <span>Ord</span>
+                          <input type="number" min="1" max="99" class="tn-input" value="${Number(aw.priority) || (i + 1)}" data-aw-field="priority" data-aw-idx="${i}" title="Priority order (1 fills first)" />
                         </label>
+                        <label class="tn-aw-field">
+                          <span>Place</span>
+                          <input type="number" min="1" max="50" class="tn-input" value="${Number(aw.place) || 1}" data-aw-field="place" data-aw-idx="${i}" title="1st, 2nd, 3rd" />
+                        </label>
+                        <label class="tn-aw-field">
+                          <span>Prize Name</span>
+                          <input type="text" class="tn-input" value="${esc(aw.label || '')}" data-aw-field="label" data-aw-idx="${i}" placeholder="e.g., 1st Place · U-11" />
+                        </label>
+                        <label class="tn-aw-field">
+                          <span>Category</span>
+                          <select class="tn-input" data-aw-field="category" data-aw-idx="${i}">
+                            <option value="">Open / All</option>
+                            ${cats.map(c => `<option value="${esc(c)}" ${aw.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+                          </select>
+                        </label>
+                        <label class="tn-aw-field">
+                          <span>Gender</span>
+                          <select class="tn-input" data-aw-field="gender" data-aw-idx="${i}">
+                            <option value="ALL" ${(!aw.gender || aw.gender === 'ALL') ? 'selected' : ''}>Any</option>
+                            <option value="F" ${aw.gender === 'F' ? 'selected' : ''}>Women</option>
+                            <option value="M" ${aw.gender === 'M' ? 'selected' : ''}>Men</option>
+                          </select>
+                        </label>
+                        <label class="tn-aw-field">
+                          <span>Award</span>
+                          <select class="tn-input" data-aw-field="awardType" data-aw-idx="${i}">
+                            ${AWARD_TYPES.map(at => `<option value="${at.key}" ${(aw.awardType || 'trophy') === at.key ? 'selected' : ''}>${esc(at.label)}</option>`).join('')}
+                          </select>
+                        </label>
+                        <div class="tn-aw-actions">
+                          <button type="button" class="tn-btn sm" data-action="toggle-award-more" data-key="${esc(rowKey)}" title="Color, scope & special manual winner">${isOpen ? 'Less ▴' : 'More ▾'}</button>
+                          <button type="button" class="tn-btn danger sm" data-action="del-award" data-idx="${i}" title="Remove prize">×</button>
+                        </div>
+                      </div>
+                      ${isOpen ? `
+                        <div class="tn-aw-extra">
+                          <label class="tn-aw-field">
+                            <span>Row Color</span>
+                            <select class="tn-input" data-aw-field="color" data-aw-idx="${i}">
+                              ${AWARD_COLORS.map(c => `<option value="${c.key}" ${aw.color === c.key ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}
+                            </select>
+                          </label>
+                          <label class="tn-aw-field">
+                            <span>Applies To</span>
+                            <select class="tn-input" data-aw-field="scope" data-aw-idx="${i}">
+                              <option value="auto" ${(!aw.scope || aw.scope === 'auto') ? 'selected' : ''}>Auto (${t.tournamentMode === 'category' ? 'Per Category' : 'Overall'})</option>
+                              <option value="overall" ${aw.scope === 'overall' ? 'selected' : ''}>Overall Only</option>
+                              <option value="category" ${aw.scope === 'category' ? 'selected' : ''}>Per Category</option>
+                            </select>
+                          </label>
+                          <label class="tn-aw-field">
+                            <span>Special Manual Winner</span>
+                            <select class="tn-input" data-aw-field="manualPlayerId" data-aw-idx="${i}">
+                              <option value="">Auto Rank</option>
+                              ${players.map(p => `<option value="${esc(p.id)}" ${aw.manualPlayerId === p.id ? 'selected' : ''}>Manual: ${esc(p.name)}${p.withdrawn ? ' (W/D)' : ''}</option>`).join('')}
+                            </select>
+                          </label>
+                          ${selPlayer?.withdrawn ? `
+                            <label class="tn-aw-field">
+                              <span>Withdrawn Override Reason</span>
+                              <div class="tn-row" style="gap:6px;flex-wrap:nowrap;">
+                                <input type="checkbox" data-aw-field="allowWithdrawnOverride" data-aw-idx="${i}" ${aw.allowWithdrawnOverride ? 'checked' : ''} />
+                                <input type="text" class="tn-input" value="${esc(aw.overrideReason || '')}" data-aw-field="overrideReason" data-aw-idx="${i}" placeholder="Required reason (logged)" />
+                              </div>
+                            </label>
+                          ` : ''}
+                        </div>
                       ` : ''}
                     </div>
-                  ` : ''}
-                </div>
-              `;
-            }).join('')}
+                  `;
+                }).join('')}
+              </div>
+            `}
           </div>
-        `}
-      </div>
+        ` : ''}
 
-      <div class="tn-card">
-        <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
-          <div>
-            <h3 style="margin:0;">Ceremony Prize Sheet Preview (${winnersCount} winners${notAwardedCount ? ` · ${notAwardedCount} not awarded` : ''})</h3>
-            <p class="tn-meta" style="margin:3px 0 0;">Exact order used for the Public page, Standings PDF &amp; printable Ceremony Prize Sheet. Category Rank in standings stays unchanged.</p>
-          </div>
-          <div class="tn-row">
-            <button type="button" class="tn-btn primary sm" data-action="pdf-prize-sheet">Ceremony Prize Sheet (A4)</button>
-            <button type="button" class="tn-btn sm" data-action="pdf-awards">Winners Standings PDF (A4)</button>
-            <button type="button" class="tn-btn sm" data-action="pdf-standings">Full Standings PDF (A4)</button>
-          </div>
-        </div>
-        <div class="tn-tablewrap" style="margin-bottom:14px;">
+        <div class="tn-tablewrap">
           <table class="tn-table tn-standings-table">
             <thead>
               <tr>
@@ -775,17 +775,6 @@ export function renderTournamentHostingView(container, options = {}) {
             </tbody>
           </table>
         </div>
-
-        <h3 style="margin:0 0 8px;">Full Standings View (Category Rank Unchanged)</h3>
-        <div class="tn-filter-bar">
-          <button type="button" class="tn-filter-chip ${S.genderFilter === 'ALL' ? 'is-active' : ''}" data-action="gender-filter" data-gender="ALL">All</button>
-          <button type="button" class="tn-filter-chip is-women ${S.genderFilter === 'F' ? 'is-active' : ''}" data-action="gender-filter" data-gender="F">Women (W)</button>
-          <button type="button" class="tn-filter-chip ${S.genderFilter === 'M' ? 'is-active' : ''}" data-action="gender-filter" data-gender="M">Men</button>
-          <span style="width:1px;height:18px;background:var(--border);margin:0 2px;"></span>
-          <button type="button" class="tn-filter-chip ${S.catFilter === 'ALL' ? 'is-active' : ''}" data-action="cat-filter" data-cat="ALL">All Categories</button>
-          ${cats.map(c => `<button type="button" class="tn-filter-chip ${S.catFilter === c ? 'is-active' : ''}" data-action="cat-filter" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}
-        </div>
-        ${standingsHtml(players, games, t.status === 'finished', { tournament: { ...t, awards: S.draftAwards, onePrizePerPlayer: S.draftOnePrize }, categoryFilter: S.catFilter, genderFilter: S.genderFilter, awardsFilter: 'ALL' })}
       </div>
     `;
   }
@@ -936,18 +925,86 @@ export function renderTournamentHostingView(container, options = {}) {
     `;
   }
 
+  function settingsTab() {
+    const { tournament: t } = S.data;
+    const subTabs = [
+      ['details', 'Details'],
+      ['arbiters', 'Arbiters'],
+      ['publish', 'Publish & Backup']
+    ];
+    const subBody = S.settingsSubTab === 'arbiters'
+      ? arbitersTab()
+      : (S.settingsSubTab === 'publish' ? finishTab() : detailsForm(t));
+    return `
+      <div class="tn-aw-tabs" style="margin-bottom:12px;border-bottom:1px solid var(--border);padding-bottom:10px;">
+        ${subTabs.map(([k, l]) => `<button type="button" class="tn-filter-chip ${S.settingsSubTab === k ? 'is-active' : ''}" data-action="settings-subtab" data-subtab="${k}">${l}</button>`).join('')}
+      </div>
+      ${subBody}
+    `;
+  }
+
+  function printModalHtml() {
+    if (!S.showPrintModal || !S.data) return '';
+    const { tournament: t } = S.data;
+    const cats = getTourCategories(t);
+    const maxR = Math.max(0, Number(t.currentRound) || 0);
+    return `
+      <div class="tn-modal-backdrop" data-action="close-print-modal-bg">
+        <div class="tn-modal" role="dialog" aria-modal="true" aria-label="Print & Export">
+          <div class="tn-row" style="justify-content:space-between;align-items:center;">
+            <h3 style="margin:0;">Print &amp; Export (A4 PDF)</h3>
+            <button type="button" class="tn-btn sm" data-action="close-print-modal">Close</button>
+          </div>
+          <p class="tn-meta" style="margin:0;">Choose exactly what you want to print. Each click downloads <strong>1</strong> clean PDF.</p>
+          <div class="tn-grid" style="grid-template-columns:1fr 1fr;">
+            <label class="tn-aw-field">
+              <span>Category Filter</span>
+              <select class="tn-input" id="tn-print-cat">
+                <option value="ALL" ${S.catFilter === 'ALL' ? 'selected' : ''}>All Categories</option>
+                ${cats.map(c => `<option value="${esc(c)}" ${S.catFilter === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+              </select>
+            </label>
+            <label class="tn-aw-field">
+              <span>Gender Filter</span>
+              <select class="tn-input" id="tn-print-gender">
+                <option value="ALL" ${S.genderFilter === 'ALL' ? 'selected' : ''}>All</option>
+                <option value="F" ${S.genderFilter === 'F' ? 'selected' : ''}>Women (W)</option>
+                <option value="M" ${S.genderFilter === 'M' ? 'selected' : ''}>Men</option>
+              </select>
+            </label>
+          </div>
+          ${maxR > 0 ? `
+            <label class="tn-aw-field">
+              <span>Round (for Pairings / Result Slips)</span>
+              <select class="tn-input" id="tn-print-round">
+                ${Array.from({ length: maxR }, (_, i) => i + 1).map(r => `<option value="${r}" ${r === S.round ? 'selected' : ''}>Round ${r}</option>`).join('')}
+              </select>
+            </label>
+          ` : ''}
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <button type="button" class="tn-btn" style="justify-content:space-between;" data-action="print-choice" data-choice="standings"><span>Standings Table (A4 Landscape)</span><span class="tn-sm-ico">PDF</span></button>
+            <button type="button" class="tn-btn" style="justify-content:space-between;" data-action="print-choice" data-choice="prize-sheet"><span>Ceremony Prize Sheet (A4 Portrait)</span><span class="tn-sm-ico">PDF</span></button>
+            <button type="button" class="tn-btn" style="justify-content:space-between;" data-action="print-choice" data-choice="winners-standings"><span>Winners Standings (Highlighted)</span><span class="tn-sm-ico">PDF</span></button>
+            ${maxR > 0 ? `
+              <button type="button" class="tn-btn" style="justify-content:space-between;" data-action="print-choice" data-choice="pairings"><span>Round Pairings Sheet (A4 Landscape)</span><span class="tn-sm-ico">PDF</span></button>
+              <button type="button" class="tn-btn" style="justify-content:space-between;" data-action="print-choice" data-choice="slips"><span>Board Result Slips (8 per page, Signed)</span><span class="tn-sm-ico">PDF</span></button>
+            ` : ''}
+            <button type="button" class="tn-btn" style="justify-content:space-between;" data-action="print-choice" data-choice="roster"><span>Player List (with Contacts)</span><span class="tn-sm-ico">PDF</span></button>
+            <button type="button" class="tn-btn" style="justify-content:space-between;" data-action="print-choice" data-choice="standings-contacts"><span>Standings with Phone &amp; Email</span><span class="tn-sm-ico">PDF</span></button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   function detailView() {
     const { tournament: t } = S.data;
-    const tabs = [
-      ['players', `Players (${S.draft.length})`],
-      ['rounds', `Pairings (${t.currentRound}/${t.roundsTotal})`],
-      ['standings', 'Standings'],
-      ['awards', 'Prize List'],
-      ['arbiters', 'Arbiters'],
-      ['finish', 'Backup & Export'],
-      ['details', 'Details']
-    ];
-    const body = { players: playersTab, rounds: roundsTab, standings: standingsTab, awards: awardsTab, arbiters: arbitersTab, finish: finishTab, details: () => detailsForm(t) }[S.tab]();
+    const activeTab = (S.tab === 'arbiters' || S.tab === 'finish' || S.tab === 'details') ? 'settings' : S.tab;
+    if (S.tab === 'arbiters') S.settingsSubTab = 'arbiters';
+    if (S.tab === 'finish') S.settingsSubTab = 'publish';
+    if (S.tab === 'details') S.settingsSubTab = 'details';
+
+    const body = { players: playersTab, rounds: roundsTab, standings: standingsTab, awards: awardsTab, settings: settingsTab }[activeTab]();
     const pubPill = t.publishedAt
       ? (t.hasUnpublishedChanges ? '<span class="tn-pill unpublished">Unpublished</span>' : '<span class="tn-pill done">Published</span>')
       : '<span class="tn-pill unpublished">Private</span>';
@@ -955,8 +1012,7 @@ export function renderTournamentHostingView(container, options = {}) {
       ['players', 'SP', `Players (${S.draft.length})`],
       ['rounds', 'A↔B', `Pairings (${t.currentRound}/${t.roundsTotal})`],
       ['standings', '1:0', 'Standings'],
-      ['awards', 'PRZ', 'Prizes'],
-      ['arbiters', 'ARB', 'Arbiters']
+      ['awards', 'PRZ', 'Prizes']
     ];
     return `
       <div class="tn-sm-shell">
@@ -975,18 +1031,14 @@ export function renderTournamentHostingView(container, options = {}) {
         </div>
         <div class="tn-sm-bar" role="toolbar" aria-label="Tournament toolbar">
           ${smNav.map(([k, ico, lbl]) =>
-            `<button type="button" class="tn-sm-btn" data-action="tab" data-tab="${k}" aria-current="${S.tab === k}"><span class="tn-sm-ico">${ico}</span><span>${esc(lbl)}</span></button>`
+            `<button type="button" class="tn-sm-btn" data-action="tab" data-tab="${k}" aria-current="${activeTab === k}"><span class="tn-sm-ico">${ico}</span><span>${esc(lbl)}</span></button>`
           ).join('')}
           <span class="tn-sm-sep" aria-hidden="true"></span>
-          <button type="button" class="tn-sm-btn" data-action="pdf-standings" title="Standings PDF (A4)"><span class="tn-sm-ico">PDF</span><span>Standings</span></button>
-          <button type="button" class="tn-sm-btn" data-action="pdf-prize-sheet" title="Ceremony Prize Sheet (A4)"><span class="tn-sm-ico">AWD</span><span>Prize Sheet</span></button>
-          ${t.currentRound > 0 ? `<button type="button" class="tn-sm-btn" data-action="pdf-slips" title="Board Result Slips (A4)"><span class="tn-sm-ico">SLP</span><span>Slips</span></button>` : ''}
-          <button type="button" class="tn-sm-btn" data-action="download-backup" title="Download full JSON backup"><span class="tn-sm-ico">SAV</span><span>Backup</span></button>
-          <button type="button" class="tn-sm-btn" data-action="tab" data-tab="finish" aria-current="${S.tab === 'finish'}" title="Publish, backup & finish"><span class="tn-sm-ico">FIN</span><span>Finish</span></button>
-          <button type="button" class="tn-sm-btn" data-action="tab" data-tab="details" aria-current="${S.tab === 'details'}" title="Tournament details"><span class="tn-sm-ico">CFG</span><span>Settings</span></button>
+          <button type="button" class="tn-sm-btn" data-action="open-print-modal" title="Print & Export PDFs"><span class="tn-sm-ico">PRT</span><span>Print</span></button>
+          <button type="button" class="tn-sm-btn" data-action="tab" data-tab="settings" aria-current="${activeTab === 'settings'}" title="Details, Arbiters, Backup, Publish & Finish"><span class="tn-sm-ico">CFG</span><span>Settings</span></button>
         </div>
       </div>
-      ${notice()}${body}${mergeModalHtml()}${playerProfileModalHtml(S.viewingPlayerId, S.data.players, S.data.games, t, { clickableOpponents: true, showPrivateContact: true })}`;
+      ${notice()}${body}${printModalHtml()}${mergeModalHtml()}${playerProfileModalHtml(S.viewingPlayerId, S.data.players, S.data.games, t, { clickableOpponents: true, showPrivateContact: true })}`;
   }
 
   function draw() {
@@ -1074,7 +1126,7 @@ export function renderTournamentHostingView(container, options = {}) {
       const fld = e.target.dataset.arbField;
       if (S.draftArbiters[idx]) S.draftArbiters[idx][fld] = e.target.value;
     }
-  });
+  }, sig);
 
   container.addEventListener('input', e => {
     if (e.target?.id === 'tn-rating-search') {
@@ -1105,7 +1157,7 @@ export function renderTournamentHostingView(container, options = {}) {
       const fld = e.target.dataset.arbField;
       if (S.draftArbiters[idx]) S.draftArbiters[idx][fld] = e.target.value;
     }
-  });
+  }, sig);
 
   const formData = form => Object.fromEntries(new FormData(form).entries());
 
@@ -1191,7 +1243,7 @@ export function renderTournamentHostingView(container, options = {}) {
         });
       }
     }
-  });
+  }, sig);
 
   container.addEventListener('click', async e => {
     if (e.target?.id === 'tn-merge-backdrop') { S.mergePlayerId = null; draw(); return; }
@@ -1493,6 +1545,39 @@ export function renderTournamentHostingView(container, options = {}) {
       case 'prize-tab':
         S.prizeEditTab = el.dataset.tab || 'ALL';
         draw(); break;
+      case 'toggle-prize-editor':
+        S.showPrizeEditor = !S.showPrizeEditor;
+        draw(); break;
+      case 'settings-subtab':
+        S.settingsSubTab = el.dataset.subtab || 'details';
+        S.tab = 'settings';
+        draw(); break;
+      case 'open-print-modal':
+        S.showPrintModal = true;
+        draw(); break;
+      case 'close-print-modal':
+        S.showPrintModal = false;
+        draw(); break;
+      case 'close-print-modal-bg':
+        if (e.target === el) { S.showPrintModal = false; draw(); }
+        break;
+      case 'print-choice': {
+        const ch = el.dataset.choice;
+        const pCat = container.querySelector('#tn-print-cat')?.value || S.catFilter;
+        const pGen = container.querySelector('#tn-print-gender')?.value || S.genderFilter;
+        const pRnd = Number(container.querySelector('#tn-print-round')?.value) || S.round;
+        const tWithAwards = { ...t, awards: S.draftAwards, onePrizePerPlayer: S.draftOnePrize };
+        S.showPrintModal = false;
+        draw();
+        if (ch === 'standings') exportStandingsPdf(tWithAwards, S.data.players, S.data.games, { categoryFilter: pCat, genderFilter: pGen });
+        if (ch === 'prize-sheet') exportPrizeSheetPdf(tWithAwards, S.data.players, S.data.games);
+        if (ch === 'winners-standings') exportStandingsPdf(tWithAwards, S.data.players, S.data.games, { categoryFilter: pCat, genderFilter: pGen, awardsOnly: true });
+        if (ch === 'pairings') exportRoundPairingsPdf(t, S.data.players, S.data.games, pRnd, pCat);
+        if (ch === 'slips') exportResultSlipsPdf(t, S.data.players, S.data.games, pRnd, pCat);
+        if (ch === 'roster') exportPlayersRosterPdf(t, S.draft);
+        if (ch === 'standings-contacts') exportStandingsPdf(tWithAwards, S.data.players, S.data.games, { categoryFilter: pCat, genderFilter: pGen, includeContacts: true });
+        break;
+      }
       case 'toggle-award-more': {
         const key = String(el.dataset.key || '');
         if (S.expandedAwardIds.includes(key)) S.expandedAwardIds = S.expandedAwardIds.filter(x => x !== key);
@@ -1608,7 +1693,8 @@ export function renderTournamentHostingView(container, options = {}) {
         }
         break;
     }
-  });
+  }, sig);
 
   loadList();
+  return () => ac.abort();
 }
