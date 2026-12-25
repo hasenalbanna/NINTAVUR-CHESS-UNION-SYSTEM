@@ -169,14 +169,46 @@ export function renderTournamentHostingView(container, options = {}) {
     });
   }
 
-  async function open(id) {
+  const TN_UI_KEY = 'ncu__tn_ui_state';
+  const saveUiState = () => {
+    try {
+      if (S.screen === 'detail' && S.data?.tournament?.id) {
+        sessionStorage.setItem(TN_UI_KEY, JSON.stringify({
+          id: S.data.tournament.id,
+          tab: S.tab,
+          round: S.round,
+          standingsRound: S.standingsRound,
+          settingsSubTab: S.settingsSubTab
+        }));
+      } else {
+        sessionStorage.removeItem(TN_UI_KEY);
+      }
+    } catch {}
+  };
+  const readUiState = () => {
+    try {
+      const raw = sessionStorage.getItem(TN_UI_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      return parsed && parsed.id ? parsed : null;
+    } catch { return null; }
+  };
+  const clearUiState = () => { try { sessionStorage.removeItem(TN_UI_KEY); } catch {} };
+
+  async function open(id, restore = null) {
     await run(async () => {
       S.data = await adminApi.get(id);
       S.screen = 'detail';
       S.draft = S.data.players.map(p => ({ ...p }));
-      S.round = Math.max(1, S.data.tournament.currentRound);
-      S.standingsRound = 0;
-      S.tab = S.data.tournament.currentRound > 0 ? 'rounds' : 'players';
+      const maxR = Math.max(1, Number(S.data.tournament.currentRound) || 0);
+      S.round = restore?.round ? Math.min(maxR, Math.max(1, Number(restore.round) || 1)) : maxR;
+      S.standingsRound = restore?.standingsRound ? Math.min(Number(S.data.tournament.currentRound) || 0, Math.max(0, Number(restore.standingsRound) || 0)) : 0;
+      const validTabs = ['players', 'rounds', 'standings', 'awards', 'settings', 'arbiters', 'finish', 'details'];
+      S.tab = restore?.tab && validTabs.includes(restore.tab)
+        ? restore.tab
+        : (S.data.tournament.currentRound > 0 ? 'rounds' : 'players');
+      if (restore?.settingsSubTab && ['details', 'arbiters', 'publish', 'audit'].includes(restore.settingsSubTab)) {
+        S.settingsSubTab = restore.settingsSubTab;
+      }
       S.catFilter = 'ALL';
       S.awardsFilter = 'ALL';
       S.roundCatFilter = 'ALL';
@@ -185,6 +217,10 @@ export function renderTournamentHostingView(container, options = {}) {
       S.mergePlayerId = null;
       S.showAddPlayers = false;
       syncDraftMetaFromData();
+      saveUiState();
+      if (S.tab === 'settings' && S.settingsSubTab === 'audit') {
+        try { S.auditLogs = (await adminApi.auditLogs(id)).logs || []; } catch {}
+      }
     });
   }
 
@@ -1421,6 +1457,7 @@ export function renderTournamentHostingView(container, options = {}) {
 
   function draw() {
     container.innerHTML = `<div class="tn-page">${S.screen === 'list' ? listView() : detailView()}</div>`;
+    if (S.screen === 'detail') saveUiState();
   }
 
   /* ----------------------------- file handlers ----------------------------- */
@@ -1927,7 +1964,7 @@ export function renderTournamentHostingView(container, options = {}) {
       case 'new': S.editing = true; draw(); break;
       case 'cancel-new': S.editing = false; draw(); break;
       case 'open': open(el.dataset.id); break;
-      case 'back': S.screen = 'list'; S.data = null; say(null); loadList(); break;
+      case 'back': S.screen = 'list'; S.data = null; clearUiState(); say(null); loadList(); break;
       case 'tab': S.tab = el.dataset.tab; say(null); draw(); break;
       case 'toggle-add-players':
         if (S.tab !== 'players') {
@@ -2298,7 +2335,7 @@ export function renderTournamentHostingView(container, options = {}) {
             downloadText(`${safe}_DELETED_BACKUP_${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(res.backup, null, 2), 'application/json');
           }
           S.deleteTarget = null; S.deleteAgree = false;
-          if (S.data?.tournament?.id === dt.id) { S.screen = 'list'; S.data = null; }
+          if (S.data?.tournament?.id === dt.id) { S.screen = 'list'; S.data = null; clearUiState(); }
           say(`Backed up (Cloud + Desktop JSON) and deleted "${dt.name}". Restore anytime from Cloud Backups or Upload Tournament (.json).`, 'ok');
           await loadList();
         });
@@ -2307,6 +2344,14 @@ export function renderTournamentHostingView(container, options = {}) {
     }
   }, sig);
 
-  loadList();
+  (async () => {
+    const saved = readUiState();
+    await loadList();
+    if (saved?.id && S.list.some(item => String(item.id) === String(saved.id))) {
+      await open(saved.id, saved);
+    } else if (saved?.id) {
+      clearUiState();
+    }
+  })();
   return () => ac.abort();
 }
