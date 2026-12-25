@@ -37,6 +37,7 @@ export function renderPublicLiveTournamentView(container, options = {}) {
     search: '',
     showDetails: false,
     showQr: false,
+    mobileMenuOpen: false,
     viewingPlayerId: null,
     error: '',
     updated: null,
@@ -149,15 +150,15 @@ export function renderPublicLiveTournamentView(container, options = {}) {
     );
     if (!list.length) return '<div class="tn-empty">No players match your search/filter.</div>';
     return `<div class="tn-tablewrap"><table class="tn-table tn-cr-table">
-      <thead><tr><th class="num">No.</th><th>Name</th><th>G</th><th>Cat</th><th>FideID</th><th class="num">Rtg</th><th>Club / City</th></tr></thead>
+      <thead><tr><th class="num">No.</th><th>Name</th><th class="tn-st-desk">G</th><th>Cat</th><th class="tn-st-desk">FideID</th><th class="num">Rtg</th><th class="tn-st-desk">Club / City</th></tr></thead>
       <tbody>${list.map(p => `<tr class="${isFemalePlayer(p) ? 'tn-row-female' : ''}">
         <td class="num">${p.startNo || ''}</td>
-        <td>${fedFlagHtml(p.federation || S.data?.tournament?.federation || 'SRI')}<button type="button" class="tn-player-link" data-action="view-player" data-player-id="${esc(p.id)}"><strong>${esc(p.name)}</strong>${isFemalePlayer(p) ? ' <span class="tn-w-badge">W</span>' : ''}</button></td>
-        <td>${normalizeGender(p.gender) || '—'}</td>
+        <td>${fedFlagHtml(p.federation || S.data?.tournament?.federation || 'SRI')}<button type="button" class="tn-player-link" data-action="view-player" data-player-id="${esc(p.id)}"><strong>${esc(p.name)}</strong>${isFemalePlayer(p) ? ' <span class="tn-w-badge">W</span>' : ''}</button><div class="tn-st-mob-sub">${esc(p.club || 'NCU')}${p.fideId ? ` · FIDE ${esc(p.fideId)}` : ''}</div></td>
+        <td class="tn-st-desk">${normalizeGender(p.gender) || '—'}</td>
         <td><span class="tn-cat-chip">${esc(p.category || 'Open')}</span></td>
-        <td>${esc(p.fideId || '')}</td>
+        <td class="tn-st-desk">${esc(p.fideId || '')}</td>
         <td class="num"><strong>${p.ratingBefore || 1200}</strong></td>
-        <td>${esc(p.club || 'NCU')}</td>
+        <td class="tn-st-desk">${esc(p.club || 'NCU')}</td>
       </tr>`).join('')}</tbody></table></div>`;
   }
 
@@ -353,9 +354,17 @@ export function renderPublicLiveTournamentView(container, options = {}) {
         </div>
       </div>
 
-      <div class="tn-cr-navbox">
+      <div class="tn-cr-navbox${S.mobileMenuOpen ? ' is-mob-open' : ''}">
         <h1 class="tn-cr-heading">${esc(t.name)}</h1>
         <p class="tn-cr-stamp">Last update ${esc(fmtUpdateStamp(t.publishedAt || t.updatedAt))}${t.arbiter ? ` · Chief Arbiter: ${esc(t.arbiter)}` : ''}</p>
+        <div class="tn-cr-mob-bar" role="toolbar" aria-label="Quick views">
+          <button type="button" class="tn-filter-chip ${S.view === 'ranking' ? 'is-active' : ''}" data-action="set-view" data-view="ranking">Standings</button>
+          <button type="button" class="tn-filter-chip ${S.view === 'pairings' ? 'is-active' : ''}" data-action="pick-pair-rd" data-round="${S.round || t.currentRound || 1}">Pairings${t.currentRound ? ` R${S.round || t.currentRound}` : ''}</button>
+          <button type="button" class="tn-filter-chip is-gold ${S.view === 'prizes' ? 'is-active' : ''}" data-action="set-view" data-view="prizes">Prizes</button>
+          <button type="button" class="tn-filter-chip ${S.view === 'starting' ? 'is-active' : ''}" data-action="set-view" data-view="starting">Players</button>
+          <button type="button" class="tn-filter-chip ${S.view === 'crosstable' ? 'is-active' : ''}" data-action="set-view" data-view="crosstable">Crosstable</button>
+          <button type="button" class="tn-filter-chip ${S.mobileMenuOpen ? 'is-active' : ''}" data-action="toggle-mob-menu">${S.mobileMenuOpen ? 'Hide Menu ▴' : 'Rounds &amp; PDF ▾'}</button>
+        </div>
         <table class="tn-cr-meta-grid">
           <tbody>
             <tr>
@@ -423,8 +432,8 @@ export function renderPublicLiveTournamentView(container, options = {}) {
       ${err()}
 
       <div class="tn-cr-searchbar">
-        <label for="tn-pub-search">Search for player</label>
-        <input id="tn-pub-search" type="search" class="tn-input" style="max-width:300px;min-height:34px;" value="${esc(S.search)}" placeholder="Name, club or FIDE ID..." />
+        <label class="tn-st-desk" for="tn-pub-search">Search for player</label>
+        <input id="tn-pub-search" type="search" class="tn-input" style="max-width:300px;min-height:34px;" value="${esc(S.search)}" placeholder="Search player, club or FIDE ID..." />
         ${S.search ? `<button type="button" class="tn-btn sm" data-action="clear-search">Clear</button>` : ''}
       </div>
 
@@ -480,6 +489,7 @@ export function renderPublicLiveTournamentView(container, options = {}) {
     }
     if (a === 'pick-rank-rd') { S.view = 'ranking'; S.round = Number(el.dataset.round); draw(); }
     if (a === 'toggle-details') { S.showDetails = !S.showDetails; draw(); }
+    if (a === 'toggle-mob-menu') { S.mobileMenuOpen = !S.mobileMenuOpen; draw(); }
     if (a === 'clear-search') { S.search = ''; draw(); }
     if (a === 'cat-filter') { S.catFilter = el.dataset.cat || 'ALL'; if (S.catFilter === 'ALL') S.genderFilter = 'ALL'; draw(); }
     if (a === 'gender-filter') { S.genderFilter = el.dataset.gender || 'ALL'; draw(); }

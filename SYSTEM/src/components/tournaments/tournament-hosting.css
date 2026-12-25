@@ -404,9 +404,20 @@ html:not([data-theme="dark"]) .tn-live-shell .tn-cr-navbox,
 html:not([data-theme="dark"]) .tn-live-shell .tn-cr-searchbar { background: #ffffff; border-color: #e2e8f0; }
 html:not([data-theme="dark"]) .tn-live-shell .tn-table th { background: #f8fafc; }
 
+.tn-cr-mob-bar { display: none; }
 @media (max-width: 640px) {
-  .tn-cr-meta-grid th { width: auto; display: block; padding: 5px 0 1px; }
-  .tn-cr-meta-grid td { display: block; padding: 0 0 4px; }
+  .tn-cr-navbox { padding: 10px 12px; margin-bottom: 8px; }
+  .tn-cr-heading { font-size: 1.08rem; }
+  .tn-cr-stamp { margin: 2px 0 8px; font-size: 0.7rem; }
+  .tn-cr-mob-bar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+  .tn-cr-mob-bar .tn-filter-chip { width: 100%; justify-content: center; text-align: center; padding: 0 4px; font-size: 0.72rem; min-height: 29px; }
+  .tn-cr-navbox:not(.is-mob-open) .tn-cr-meta-grid { display: none; }
+  .tn-cr-navbox.is-mob-open .tn-cr-meta-grid { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border, #d0d2d7); }
+  .tn-cr-meta-grid th { width: auto; display: block; padding: 4px 0 1px; font-size: 0.76rem; }
+  .tn-cr-meta-grid td { display: block; padding: 0 0 4px; font-size: 0.78rem; }
+  .tn-cr-searchbar { padding: 7px 10px; margin-bottom: 8px; flex-wrap: nowrap; }
+  .tn-cr-searchbar .tn-input { max-width: none !important; min-height: 32px !important; font-size: 0.82rem; }
+  .tn-revised-banner { padding: 7px 10px; margin-bottom: 8px; font-size: 0.76rem; }
 }
 
 /* Tiebreak Accuracy Legend & Exact TIE indicator */
@@ -422,6 +433,15 @@ html[data-theme="dark"] .tn-tie-note { color: #fde68a !important; }
 /* Crisp Country Flags (works identically on Windows, Mac, iOS & Android) */
 .tn-flag { display: inline-block; width: 18px; height: 12px; object-fit: cover; border-radius: 2px; border: 1px solid rgba(0, 0, 0, 0.16); vertical-align: -1px; margin: 0 5px 0 0; flex-shrink: 0; }
 .tn-col-b .tn-flag { margin: 0 0 0 5px; }
-@media (max-width: 640px) { .tn-flag { width: 14px; height: 10px; margin-right: 3px; } .tn-col-b .tn-flag { margin: 0 0 0 3px; } }
+@media (max-width: 640px) {
+  .tn-flag { width: 14px; height: 10px; margin-right: 3px; }
+  .tn-col-b .tn-flag { margin: 0 0 0 3px; }
+  .tn-page .tn-sm-bar { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 5px !important; padding: 6px !important; overflow: visible !important; }
+  .tn-page .tn-sm-sep { display: none !important; }
+  .tn-page .tn-sm-btn { width: 100% !important; justify-content: center !important; min-height: 31px !important; padding: 4px !important; font-size: 0.72rem !important; gap: 4px !important; }
+  .tn-page .tn-sm-btn .tn-sm-ico { display: none !important; }
+  .tn-page .tn-pair-table,
+  .tn-page .tn-standings-table { width: 100% !important; min-width: 0 !important; }
+}
 .tn-attn-banner { border: 1.5px solid #dc2626; background: rgba(220, 38, 38, 0.09); border-radius: 8px; padding: 12px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px; }
 .tn-map-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin-bottom: 10px; }
