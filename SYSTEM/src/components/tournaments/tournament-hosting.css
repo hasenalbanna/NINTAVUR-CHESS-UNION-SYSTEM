@@ -278,6 +278,14 @@ html[data-theme="dark"] .tn-cr-link { color: #60a5fa; }
 .tn-cr-link.is-current { color: var(--text-primary, #0e0e10) !important; font-style: italic; font-weight: 800; text-decoration: none; }
 .tn-cr-searchbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; margin-bottom: 12px; border-radius: 12px; background: var(--surface-raised, #f2f3f5); border: 1px solid var(--border, #d0d2d7); font-size: 0.86rem; font-weight: 600; color: var(--text-secondary, #4f515a); }
 .tn-crosstable .tn-ct-cell { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; white-space: nowrap; }
+/* Public live page pure white background in Light Mode (Dark Mode stays untouched) */
+.tn-live-shell { background: #ffffff; }
+html[data-theme="dark"] .tn-live-shell { background: var(--canvas, #000000); }
+html:not([data-theme="dark"]) .tn-live-shell .tn-card,
+html:not([data-theme="dark"]) .tn-live-shell .tn-cr-navbox,
+html:not([data-theme="dark"]) .tn-live-shell .tn-cr-searchbar { background: #ffffff; border-color: #e2e8f0; }
+html:not([data-theme="dark"]) .tn-live-shell .tn-table th { background: #f8fafc; }
+
 @media (max-width: 640px) {
   .tn-cr-meta-grid th { width: auto; display: block; padding: 5px 0 1px; }
   .tn-cr-meta-grid td { display: block; padding: 0 0 4px; }

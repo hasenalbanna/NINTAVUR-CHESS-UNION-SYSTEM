@@ -1442,8 +1442,8 @@ function renderShell(forceFullRebuild = false) {
     const renderLiveStandalone = () => {
       const effectiveTheme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
       appRoot.innerHTML = `
-        <div style="position:relative;z-index:1;min-height:100vh;background:var(--canvas);color:var(--text-primary);font-family:var(--font-sans);">
-          <div style="max-width:1040px;margin:0 auto;padding:16px 16px 0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+        <div class="tn-live-shell" style="position:relative;z-index:1;min-height:100vh;color:var(--text-primary);font-family:var(--font-sans);">
+          <div style="width:100%;margin:0 auto;padding:14px 16px 0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <a href="#/public_explore" id="live-explore-btn" class="ui-btn ui-btn--secondary" style="text-decoration:none;">NCU Explorer</a>
               ${isAdminUser ? `<a href="#/${getDefaultPageForUser(store.currentUser)}" id="live-back-app" class="ui-btn ui-btn--secondary" style="text-decoration:none;">Back to App</a>` : ''}
