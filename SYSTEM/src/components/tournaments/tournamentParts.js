@@ -372,22 +372,14 @@ export function standingsHtml(players, games, finished, opts = {}) {
         <td class="tn-st-desk">${prizesHtml}</td>
       </tr>`;
     }).join('')}</tbody></table></div>
-    <div class="tn-tb-legend">
-      <strong>Tiebreak Order &amp; Point Accuracy:</strong>
-      <span><b>Pts</b> (Win=1, Draw=½, Bye=1, Loss/0F=0)</span> →
-      <span><b>DE</b> Direct Encounter (only if all tied players played each other)</span> →
-      <span><b>BH-1</b> Buchholz Cut-1 (opponents' pts minus lowest)</span> →
-      <span><b>BH</b> Buchholz (all opponents' pts)</span> →
-      <span><b>SB</b> Sonneborn-Berger</span> →
-      <span><b>W</b> Wins</span> →
-      <span><b>BW</b> Black Wins${tbOpts.includeBlackWins ? ' (active TB6)' : ''}</span> →
-      <span><b>Rtg</b></span> →
-      <span><b>No.</b> Starting No.</span>
-      <div class="tn-tb-sub">
-        <b>Rp</b> = Performance Rating (OTB games only; byes &amp; forfeits excluded from rating change). <b>BH / BH-1</b> ${tbOpts.c07Virtual ? 'use FIDE C.07 virtual-opponent adjustment for byes/forfeits' : 'sum raw opponent scores'}. Exact precision shown up to 0.25 pts. Hover any score cell (or click a player's name) to see exact opponents' scores.
-        ${hasExactTie ? ' <strong class="tn-tie-note">TIE = players are 100% level on all 5 tiebreaks (ordered by Rating / Start No. — use a play-off or shared prize for trophies).</strong>' : ''}
+    <details class="tn-tb-legend">
+      <summary><strong>Tiebreak Order &amp; Point Accuracy</strong> <span class="tn-rt">(Pts → DE → BH-1 → BH → SB → W${tbOpts.includeBlackWins ? ' → BW' : ''})</span></summary>
+      <div class="tn-tb-sub" style="margin-top:6px;">
+        <b>Pts</b> (Win=1, Draw=½, Bye=1, 0F=0) → <b>DE</b> Direct Encounter (only if all tied played each other) → <b>BH-1</b> Buchholz Cut-1 → <b>BH</b> Buchholz (${tbOpts.c07Virtual ? 'FIDE C.07 dummy opponent for unplayed rounds' : 'raw opponent scores'}) → <b>SB</b> Sonneborn-Berger → <b>W</b> Wins → <b>BW</b> Black Wins → <b>Rtg</b> → <b>No.</b> Starting No.
+        <br><b>Rp</b> = OTB Performance Rating (byes &amp; forfeits excluded). Hover any score cell or click a player's name to view opponents' scores.
+        ${hasExactTie ? ' <strong class="tn-tie-note">TIE = level on all tiebreaks (use play-off or shared prize).</strong>' : ''}
       </div>
-    </div>`;
+    </details>`;
 }
 
 export function downloadText(filename, text, mime = 'text/plain') {
