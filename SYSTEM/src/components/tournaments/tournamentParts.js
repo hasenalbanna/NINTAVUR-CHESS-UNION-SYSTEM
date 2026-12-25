@@ -266,21 +266,30 @@ export function standingsHtml(players, games, finished, opts = {}) {
     return `${p.ratingBefore} → ${p.ratingAfter} <span class="${cls}">(${sign}${p.ratingChange})</span>`;
   };
 
+  const fmtNum = (n) => {
+    const v = Math.round((Number(n) || 0) * 100) / 100;
+    return Number.isInteger(v) ? `${v}` : String(v);
+  };
   const awardTypeLabel = { trophy: 'Trophy', medal: 'Medal', cash: 'Cash', certificate: 'Cert' };
   const absent0FSet = getAllForfeitAbsentSet(games);
+  const hasExactTie = rows.some(r => r.exactTie);
 
   return `<div class="tn-tablewrap"><table class="tn-table tn-standings-table">
     <thead>
       <tr>
-        <th class="num">#</th>
-        <th class="num">No.</th>
+        <th class="num" title="Rank">#</th>
+        <th class="num" title="Starting Number">No.</th>
         <th>Player</th>
-        <th>G</th>
+        <th title="Gender">G</th>
         <th>Category</th>
-        <th class="num">Pts</th>
-        <th class="num">BH</th>
-        <th class="num">SB</th>
-        <th${finished ? '' : ' class="num"'}>NCU Rtg</th>
+        <th class="num" title="Total Points (Win=1, Draw=0.5, Loss=0, Bye=1)">Pts</th>
+        <th class="num" title="TB1: Direct Encounter (points between tied players who all played each other)">DE</th>
+        <th class="num" title="TB2: Buchholz Cut-1 (opponents' total points minus lowest opponent)">BH-1</th>
+        <th class="num" title="TB3: Buchholz (sum of all opponents' points)">BH</th>
+        <th class="num" title="TB4: Sonneborn-Berger (beaten opponents' pts + half of drawn opponents' pts)">SB</th>
+        <th class="num" title="TB5: Total Wins">W</th>
+        <th class="num" title="Performance Rating (FIDE Elo Rp from played OTB games)">Rp</th>
+        <th${finished ? '' : ' class="num"'} title="NCU Rating (1200 start, K=40 then K=20)">NCU Rtg</th>
         <th>Prize</th>
       </tr>
     </thead>
@@ -293,21 +302,27 @@ export function standingsHtml(players, games, finished, opts = {}) {
       const rowClass = [spec ? 'tn-award-row' : (r.rank <= 3 ? 'top' : ''), isFem ? 'tn-row-female' : ''].filter(Boolean).join(' ');
       const gCode = normalizeGender(r.player.gender) || '—';
       const isAbsent = Boolean(r.player.withdrawn);
+      const oppTitle = r.oppScoresSorted?.length ? `Opponents' pts: ${r.oppScoresSorted.join(', ')}` : 'No opponents yet';
       return `<tr class="${rowClass}" style="${rowStyle}">
-        <td class="num"><strong>${r.rank}</strong></td>
+        <td class="num" title="Ranked by: ${esc(r.tiebreakReason || 'Pts')}"><strong>${r.rank}</strong></td>
         <td class="num">${r.player.startNo || ''}</td>
         <td class="${isAbsent ? 'tn-out' : ''}">
           ${r.player.photoUrl ? `<img class="tn-avatar tn-avatar--sm" src="${esc(r.player.photoUrl)}" alt="" loading="lazy" />` : ''}
           <button type="button" class="tn-player-link" data-action="view-player" data-player-id="${esc(r.player.id)}"><strong>${esc(r.player.name)}</strong>${wBadge(r.player)}</button>
           ${isAbsent ? ` <span class="tn-abs-badge" title="Not paired in next rounds">${absent0FSet.has(r.player.id) ? 'ABS · 0F' : 'W/D'}</span>` : ''}
+          ${r.exactTie ? ` <span class="tn-tie-badge" title="Exact tie on Pts, DE, BH-1, BH, SB & Wins — ordered by Rating / Starting No.">TIE</span>` : ''}
           ${r.player.club ? ` <span class="tn-rt" style="${spec ? 'color:inherit;opacity:0.8;' : ''}">${esc(r.player.club)}</span>` : ''}
           ${r.player.fideId ? ` <span class="tn-rt" style="${spec ? 'color:inherit;opacity:0.8;' : ''}">· FIDE ${esc(r.player.fideId)}</span>` : ''}
         </td>
         <td style="font-weight:700;white-space:nowrap;">${esc(gCode)}</td>
         <td><span class="tn-cat-chip">${esc(r.player.category || 'Open')}${r.catRank ? ` #${r.catRank}` : ''}</span></td>
-        <td class="num"><strong>${r.points}</strong></td>
-        <td class="num">${r.buchholz}</td>
-        <td class="num">${r.sonneborn}</td>
+        <td class="num"><strong>${fmtNum(r.points)}</strong></td>
+        <td class="num" title="${r.deApplicable ? 'Head-to-head points among tied players' : 'Not applicable (not all tied players played each other)'}">${r.deApplicable ? fmtNum(r.directEncounter) : '—'}</td>
+        <td class="num" title="${esc(oppTitle)} · drop lowest">${fmtNum(r.buchholzCut1)}</td>
+        <td class="num" title="${esc(oppTitle)}">${fmtNum(r.buchholz)}</td>
+        <td class="num">${fmtNum(r.sonneborn)}</td>
+        <td class="num" title="Wins / Draws / Losses: ${r.wins}/${r.draws}/${r.losses} · Black wins: ${r.blackWins || 0}">${r.wins}</td>
+        <td class="num">${r.perfRating ?? '—'}</td>
         <td${finished ? '' : ' class="num"'}>${finished ? delta(r.player) : r.player.ratingBefore}</td>
         <td>${awList.map(a => {
           const sp = a.spec || getAwardColorSpec(a.color);
@@ -315,7 +330,22 @@ export function standingsHtml(players, games, finished, opts = {}) {
           return `<span class="tn-award-badge" style="background:${sp.bg};color:${sp.fg};border-color:${sp.border};">${esc(a.label)}${esc(typeTxt)}</span>`;
         }).join(' ')}</td>
       </tr>`;
-    }).join('')}</tbody></table></div>`;
+    }).join('')}</tbody></table></div>
+    <div class="tn-tb-legend">
+      <strong>Tiebreak Order &amp; Point Accuracy:</strong>
+      <span><b>Pts</b> (Win=1, Draw=½, Bye=1, Loss/0F=0)</span> →
+      <span><b>DE</b> Direct Encounter (only if all tied players played each other)</span> →
+      <span><b>BH-1</b> Buchholz Cut-1 (opponents' pts minus lowest)</span> →
+      <span><b>BH</b> Buchholz (all opponents' pts)</span> →
+      <span><b>SB</b> Sonneborn-Berger</span> →
+      <span><b>W</b> Wins</span> →
+      <span><b>Rtg</b></span> →
+      <span><b>No.</b> Starting No.</span>
+      <div class="tn-tb-sub">
+        <b>Rp</b> = Performance Rating (OTB games only; byes &amp; forfeits excluded from rating change). Exact precision shown up to 0.25 pts. Hover any score cell (or click a player's name) to see exact opponents' scores.
+        ${hasExactTie ? ' <strong class="tn-tie-note">TIE = players are 100% level on all 5 tiebreaks (ordered by Rating / Start No. — use a play-off or shared prize for trophies).</strong>' : ''}
+      </div>
+    </div>`;
 }
 
 export function downloadText(filename, text, mime = 'text/plain') {

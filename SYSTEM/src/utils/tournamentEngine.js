@@ -142,43 +142,160 @@ export function expectedScore(ratingA, ratingB) {
 /* ------------------------------------------------------------------ */
 
 export function computeStandings(players, games) {
-  const info = new Map(players.map(p => [p.id, { player: p, points: 0, wins: 0, draws: 0, losses: 0, played: 0, byes: 0, opps: [] }]));
+  const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
+  const info = new Map(players.map(p => [p.id, {
+    player: p,
+    points: 0, wins: 0, draws: 0, losses: 0, blackWins: 0,
+    played: 0, byes: 0, forfeits: 0,
+    opps: [], directGames: new Map(),
+    oppRtgSum: 0, oppRtgCount: 0, ratedPts: 0,
+    roundPts: new Map()
+  }]));
 
   for (const g of games) {
     if (!g.result) continue;
     const w = info.get(g.whiteId);
-    if (g.result === 'bye') { if (w) { w.points += 1; w.byes += 1; } continue; }
+    if (g.result === 'bye') {
+      if (w) {
+        w.points += 1;
+        w.byes += 1;
+        w.roundPts.set(g.round, (w.roundPts.get(g.round) || 0) + 1);
+      }
+      continue;
+    }
     const b = info.get(g.blackId);
     if (!w || !b) continue;
     const pw = pointsFor(g, 'w');
     const pb = pointsFor(g, 'b');
     w.points += pw; b.points += pb;
+    w.roundPts.set(g.round, (w.roundPts.get(g.round) || 0) + pw);
+    b.roundPts.set(g.round, (b.roundPts.get(g.round) || 0) + pb);
+
     const isForf = isForfeitResult(g.result);
-    if (!isForf) { w.played++; b.played++; }
+    if (!isForf) {
+      w.played++; b.played++;
+      const wr = Number(w.player.ratingBefore ?? w.player.rating) || INITIAL_RATING;
+      const br = Number(b.player.ratingBefore ?? b.player.rating) || INITIAL_RATING;
+      w.oppRtgSum += br; w.oppRtgCount += 1; w.ratedPts += pw;
+      b.oppRtgSum += wr; b.oppRtgCount += 1; b.ratedPts += pb;
+    } else {
+      w.forfeits++; b.forfeits++;
+    }
+
     if (g.result === '0F-0F') { w.losses++; b.losses++; }
     else if (pw === 1) { w.wins++; b.losses++; }
-    else if (pb === 1) { b.wins++; w.losses++; }
+    else if (pb === 1) { b.wins++; w.losses++; if (!isForf) b.blackWins++; }
     else { w.draws++; b.draws++; }
+
     w.opps.push({ id: b.player.id, score: pw });
     b.opps.push({ id: w.player.id, score: pb });
+    w.directGames.set(b.player.id, (w.directGames.get(b.player.id) || 0) + pw);
+    b.directGames.set(w.player.id, (b.directGames.get(w.player.id) || 0) + pb);
   }
 
   const rows = [...info.values()];
+  const perfDp = (p) => {
+    if (p <= 0) return -800;
+    if (p >= 1) return 800;
+    return Math.round(-400 * Math.log10((1 - p) / p));
+  };
+  const maxPlayedRound = Math.max(0, ...games.filter(g => g.result).map(g => Number(g.round) || 0));
+
   for (const r of rows) {
-    r.buchholz = Math.round(r.opps.reduce((s, o) => s + (info.get(o.id)?.points || 0), 0) * 100) / 100;
-    r.sonneborn = Math.round(r.opps.reduce((s, o) => s + o.score * (info.get(o.id)?.points || 0), 0) * 100) / 100;
-    r.points = Math.round(r.points * 100) / 100;
+    r.points = round2(r.points);
+    const oppScores = r.opps.map(o => info.get(o.id)?.points || 0).sort((a, b) => a - b);
+    const bhRaw = oppScores.reduce((s, x) => s + x, 0);
+    r.oppScoresSorted = oppScores.map(round2);
+    r.buchholz = round2(bhRaw);
+    r.buchholzCut1 = oppScores.length >= 1 ? round2(bhRaw - oppScores[0]) : 0;
+    r.sonneborn = round2(r.opps.reduce((s, o) => s + o.score * (info.get(o.id)?.points || 0), 0));
+    r.directEncounter = 0;
+    r.deApplicable = false;
+
+    // Progressive / cumulative score (sum of running score after each round)
+    let cum = 0, prog = 0;
+    for (let rd = 1; rd <= maxPlayedRound; rd++) {
+      cum += r.roundPts.get(rd) || 0;
+      prog += cum;
+    }
+    r.progressive = round2(prog);
+
+    // Performance Rating (Rp) from played OTB games
+    if (r.oppRtgCount > 0) {
+      const avgOpp = r.oppRtgSum / r.oppRtgCount;
+      const ratio = r.ratedPts / r.oppRtgCount;
+      r.perfRating = Math.max(MIN_RATING, Math.round(avgOpp + perfDp(ratio)));
+    } else {
+      r.perfRating = null;
+    }
   }
 
+  // TB1: Direct Encounter (FIDE C.07) — applies when ALL players inside a tied point group played each other
+  const ptGroups = new Map();
+  for (const r of rows) {
+    const k = r.points.toFixed(2);
+    if (!ptGroups.has(k)) ptGroups.set(k, []);
+    ptGroups.get(k).push(r);
+  }
+  for (const grp of ptGroups.values()) {
+    if (grp.length < 2) continue;
+    let allPlayed = true;
+    for (let i = 0; i < grp.length && allPlayed; i++) {
+      for (let j = i + 1; j < grp.length; j++) {
+        if (!grp[i].directGames.has(grp[j].player.id)) {
+          allPlayed = false;
+          break;
+        }
+      }
+    }
+    if (allPlayed) {
+      for (const r of grp) {
+        r.deApplicable = true;
+        r.directEncounter = round2(
+          grp.reduce((s, other) => other.player.id === r.player.id ? s : s + (r.directGames.get(other.player.id) || 0), 0)
+        );
+      }
+    }
+  }
+
+  // Official tiebreak order: Pts -> DE -> BH-1 -> BH -> SB -> Wins -> Rating -> Start No.
+  const cmpDE = (a, b) => (a.points === b.points && a.deApplicable && b.deApplicable) ? (b.directEncounter - a.directEncounter) : 0;
   rows.sort((a, b) =>
     (b.points - a.points) ||
+    cmpDE(a, b) ||
+    (b.buchholzCut1 - a.buchholzCut1) ||
     (b.buchholz - a.buchholz) ||
     (b.sonneborn - a.sonneborn) ||
     (b.wins - a.wins) ||
     ((b.player.rating || b.player.ratingBefore || 0) - (a.player.rating || a.player.ratingBefore || 0)) ||
     ((a.player.startNo || 0) - (b.player.startNo || 0))
   );
-  rows.forEach((r, i) => { r.rank = i + 1; });
+
+  const isExactCoreTie = (a, b) => (
+    a.points === b.points &&
+    ((a.deApplicable && b.deApplicable) ? a.directEncounter === b.directEncounter : true) &&
+    a.buchholzCut1 === b.buchholzCut1 &&
+    a.buchholz === b.buchholz &&
+    a.sonneborn === b.sonneborn &&
+    a.wins === b.wins
+  );
+
+  rows.forEach((r, i) => {
+    r.rank = i + 1;
+    const prev = i > 0 ? rows[i - 1] : null;
+    const next = i < rows.length - 1 ? rows[i + 1] : null;
+    r.exactTieWithPrev = Boolean(prev && isExactCoreTie(prev, r));
+    r.exactTie = Boolean((prev && isExactCoreTie(prev, r)) || (next && isExactCoreTie(r, next)));
+    if (!prev) r.tiebreakReason = 'Top';
+    else if (prev.points !== r.points) r.tiebreakReason = 'Pts';
+    else if (prev.deApplicable && r.deApplicable && prev.directEncounter !== r.directEncounter) r.tiebreakReason = 'DE';
+    else if (prev.buchholzCut1 !== r.buchholzCut1) r.tiebreakReason = 'BH-1';
+    else if (prev.buchholz !== r.buchholz) r.tiebreakReason = 'BH';
+    else if (prev.sonneborn !== r.sonneborn) r.tiebreakReason = 'SB';
+    else if (prev.wins !== r.wins) r.tiebreakReason = 'Wins';
+    else if ((prev.player.rating || prev.player.ratingBefore || 0) !== (r.player.rating || r.player.ratingBefore || 0)) r.tiebreakReason = 'Rtg';
+    else r.tiebreakReason = 'Exact Tie (Start No.)';
+  });
 
   // Compute rank inside each age category as well
   const catCounters = new Map();
@@ -738,8 +855,16 @@ export function computePlayerCard(playerId, players = [], games = [], tournament
     rank: row.rank,
     catRank: row.catRank,
     points: row.points,
+    directEncounter: row.directEncounter ?? 0,
+    deApplicable: Boolean(row.deApplicable),
+    buchholzCut1: row.buchholzCut1 ?? 0,
     buchholz: row.buchholz,
     sonneborn: row.sonneborn,
+    oppScoresSorted: row.oppScoresSorted || [],
+    progressive: row.progressive ?? 0,
+    blackWins: row.blackWins ?? 0,
+    exactTie: Boolean(row.exactTie),
+    tiebreakReason: row.tiebreakReason || '',
     wins: row.wins,
     draws: row.draws,
     losses: row.losses,

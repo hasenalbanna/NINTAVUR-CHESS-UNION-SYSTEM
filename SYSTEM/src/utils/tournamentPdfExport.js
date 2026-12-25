@@ -197,23 +197,24 @@ export function exportStandingsPdf(tournament, players, games, opts = {}) {
   }
 
   const cols = [
-    { label: 'Rk', w: 7, align: 'right', bold: true, get: (r) => r.rank },
-    { label: 'SNo', w: 7, align: 'right', get: r => r.player.startNo || '' },
-    { label: 'Player Name', w: 38, bold: true, maxLen: 34, get: r => `${r.player.name}${isFemalePlayer(r.player) ? ' [W]' : ''}` },
-    { label: 'G', w: 6, align: 'center', get: r => normalizeGender(r.player.gender) || '-' },
-    { label: 'Category', w: 15, align: 'center', get: r => r.player.category || 'Open' },
-    { label: 'C.Rk', w: 8, align: 'right', get: r => r.catRank },
-    { label: 'Club / Branch', w: 26, maxLen: 24, get: r => r.player.club || 'NCU' },
-    { label: 'FIDE ID', w: 16, align: 'center', get: r => r.player.fideId || '-' },
-    { label: 'NCU Rtg', w: 15, align: 'right', get: r => finished && r.player.ratingAfter != null ? `${r.player.ratingAfter} (${r.player.ratingChange >= 0 ? '+' : ''}${r.player.ratingChange})` : r.player.ratingBefore },
-    { label: 'Pts', w: 9, align: 'right', bold: true, get: r => fmtScore(r.points) },
-    { label: 'W/D/L', w: 12, align: 'center', get: r => `${r.wins}/${r.draws}/${r.losses}` },
-    { label: 'BH', w: 10, align: 'right', get: r => fmtScore(r.buchholz) },
-    { label: 'SB', w: 10, align: 'right', get: r => fmtScore(r.sonneborn) },
-    { label: 'Prize / Award', w: 24, maxLen: 24, get: r => (awardsMap.get(r.player.id) || []).map(a => a.label).join(', ') }
+    { label: 'Rk', w: 6, align: 'right', bold: true, get: (r) => r.rank },
+    { label: 'SNo', w: 6, align: 'right', get: r => r.player.startNo || '' },
+    { label: 'Player Name', w: 34, bold: true, maxLen: 32, get: r => `${r.player.name}${isFemalePlayer(r.player) ? ' [W]' : ''}${r.exactTie ? ' [TIE]' : ''}` },
+    { label: 'G', w: 5, align: 'center', get: r => normalizeGender(r.player.gender) || '-' },
+    { label: 'Cat.', w: 12, align: 'center', get: r => `${r.player.category || 'Open'}#${r.catRank}` },
+    { label: 'Club / Branch', w: 23, maxLen: 22, get: r => r.player.club || 'NCU' },
+    { label: 'NCU Rtg', w: 14, align: 'right', get: r => finished && r.player.ratingAfter != null ? `${r.player.ratingAfter} (${r.player.ratingChange >= 0 ? '+' : ''}${r.player.ratingChange})` : r.player.ratingBefore },
+    { label: 'Pts', w: 8, align: 'right', bold: true, get: r => fmtScore(r.points) },
+    { label: 'DE', w: 7, align: 'right', get: r => r.deApplicable ? fmtScore(r.directEncounter) : '-' },
+    { label: 'BH-1', w: 9, align: 'right', get: r => fmtScore(r.buchholzCut1) },
+    { label: 'BH', w: 9, align: 'right', get: r => fmtScore(r.buchholz) },
+    { label: 'SB', w: 9, align: 'right', get: r => fmtScore(r.sonneborn) },
+    { label: 'W', w: 6, align: 'right', get: r => r.wins },
+    { label: 'Rp', w: 9, align: 'right', get: r => r.perfRating ?? '-' },
+    { label: 'Prize / Award', w: 22, maxLen: 22, get: r => (awardsMap.get(r.player.id) || []).map(a => a.label).join(', ') }
   ];
   if (includeContacts) {
-    cols.push({ label: 'Phone / Email', w: 28, maxLen: 28, get: r => [r.player.phone, r.player.email].filter(Boolean).join(' ') });
+    cols.push({ label: 'Phone / Email', w: 26, maxLen: 26, get: r => [r.player.phone, r.player.email].filter(Boolean).join(' ') });
   }
 
   y = drawTable(doc, y, cols, rows, {
@@ -229,6 +230,12 @@ export function exportStandingsPdf(tournament, players, games, opts = {}) {
       return null;
     }
   });
+
+  doc.setFont(FONT, 'normal');
+  doc.setFontSize(6.6);
+  doc.setTextColor(79, 81, 90);
+  doc.text('Tiebreak order: Pts (Win=1, Draw=0.5, Bye=1, 0F=0) > DE (Direct Encounter, if all tied played each other) > BH-1 (Buchholz Cut-1) > BH (Buchholz) > SB (Sonneborn-Berger) > W (Wins) > Rtg > SNo.  [TIE] = level on all 5 tiebreaks (use play-off/shared prize).  Rp = OTB Performance Rating.', 10, y + 4);
+  y += 5;
 
   addSignatures(doc, y, tournament);
   const safeName = String(tournament.name || 'NCU_Tournament').replace(/[^\w-]+/g, '_');

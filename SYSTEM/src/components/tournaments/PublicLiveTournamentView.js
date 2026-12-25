@@ -260,7 +260,9 @@ export function renderPublicLiveTournamentView(container, options = {}) {
     const rankSheet = standings.map(r => ({
       Rank: r.rank, SNo: r.player.startNo || '', Name: r.player.name, Gender: normalizeGender(r.player.gender) || '',
       Category: r.player.category || 'Open', Cat_Rank: r.catRank, Club: r.player.club || 'NCU',
-      Pts: r.points, BH: r.buchholz, SB: r.sonneborn, Wins: r.wins, Rating: r.player.ratingAfter ?? r.player.ratingBefore
+      Pts: r.points, DE: r.deApplicable ? r.directEncounter : '', BH_Cut1: r.buchholzCut1, BH: r.buchholz,
+      SB: r.sonneborn, Wins: r.wins, Black_Wins: r.blackWins || 0, Rp: r.perfRating ?? '',
+      Exact_Tie: r.exactTie ? 'TIE' : '', Rating: r.player.ratingAfter ?? r.player.ratingBefore
     }));
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rankSheet), 'Standings');
 
