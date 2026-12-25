@@ -131,23 +131,50 @@ html[data-theme="dark"] .tn-sq.b { border-color: rgba(244, 244, 246, 0.55); }
 .tn-res-static.is-pending { color: var(--text-secondary, #4f515a); font-weight: 600; }
 .tn-res-static.is-bye { background: rgba(19, 122, 72, 0.14); color: var(--success, #137a48); }
 
-/* Mobile compact sizing: ENTIRE White | Result | Black | Bo. | No. fits in ONE phone view! */
+.tn-st-mob-sub { display: none; font-size: 0.68rem; color: var(--text-secondary, #4f515a); margin-top: 2px; line-height: 1.25; }
+
+/* Mobile compact sizing: ENTIRE toolbar (2 rows), Pairings (White | Result | Black), and Standings fit in ONE phone view! */
 @media (max-width: 640px) {
-  .tn-page { padding: 10px 8px 92px; }
-  .tn-card { padding: 12px 10px; border-radius: 8px; }
-  .tn-pair-table thead th { font-size: 0.64rem; padding: 6px 3px; }
-  .tn-pair-table tbody td { padding: 6px 3px; }
-  .tn-col-bo { width: 22px; font-size: 0.72rem; }
-  .tn-col-no { width: 21px; font-size: 0.66rem; }
-  .tn-col-res { width: 104px; }
-  .tn-col-w, .tn-col-b { width: calc(50% - 76px); }
-  .tn-pair-desk { display: none; }
+  .tn-page { padding: 8px 6px 92px; }
+  .tn-card { padding: 10px 8px; border-radius: 8px; }
+  .tn-sm-titlebar { padding: 8px 10px; gap: 6px; }
+  .tn-sm-name { font-size: 0.94rem; }
+  .tn-sm-meta { font-size: 0.7rem; white-space: normal; }
+  .tn-sm-bar { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 5px !important; padding: 6px !important; overflow: visible !important; }
+  .tn-sm-sep { display: none !important; }
+  .tn-sm-btn { width: 100% !important; justify-content: center !important; min-height: 32px !important; padding: 4px 4px !important; font-size: 0.72rem !important; gap: 4px !important; overflow: hidden; }
+  .tn-sm-btn .tn-sm-ico { display: none !important; }
+  .tn-filter-bar { gap: 4px; margin-bottom: 8px; }
+  .tn-filter-chip { min-height: 26px; padding: 0 8px; font-size: 0.72rem; }
+  .tn-next { padding: 9px 12px; margin-bottom: 10px; }
+  .tn-next p { font-size: 0.8rem; }
+
+  /* Pairings: 100% single-view White | Result | Black with zero right-edge cutoff */
+  .tn-pair-wrap { overflow-x: hidden; }
+  .tn-pair-table { width: 100% !important; min-width: 0 !important; table-layout: fixed !important; }
+  .tn-pair-table thead th { font-size: 0.6rem; padding: 5px 2px; }
+  .tn-pair-table tbody td { padding: 5px 2px; }
+  .tn-col-bo { width: 18px !important; font-size: 0.68rem; }
+  .tn-col-no { width: 18px !important; font-size: 0.62rem; }
+  .tn-col-res { width: 92px !important; }
+  .tn-col-w, .tn-col-b { width: calc(50% - 73px) !important; overflow: hidden; }
+  .tn-pair-desk { display: none !important; }
   .tn-pair-mob-meta { display: inline; }
-  .tn-p-name { font-size: 0.74rem; white-space: normal; word-break: break-word; line-height: 1.15; }
-  .tn-p-meta { font-size: 0.65rem; }
-  .tn-res-seg button { min-height: 26px; padding: 0 5px; font-size: 0.66rem; }
-  .tn-res-static { font-size: 0.7rem; padding: 2px 5px; }
-  .tn-sq { width: 8px; height: 8px; margin: 0 1px; }
+  .tn-p-name { font-size: 0.7rem; white-space: normal; word-break: break-word; line-height: 1.15; }
+  .tn-p-meta { font-size: 0.62rem; }
+  .tn-res-seg { max-width: 100%; }
+  .tn-res-seg button { min-width: 0 !important; min-height: 24px !important; padding: 0 4px !important; font-size: 0.62rem !important; }
+  .tn-res-forfeit-row { gap: 2px; margin-top: 3px; }
+  .tn-res-forfeit-btn { min-width: 0 !important; min-height: 17px !important; padding: 0 2.5px !important; font-size: 0.52rem !important; letter-spacing: -0.02em; }
+  .tn-res-static { font-size: 0.68rem; padding: 2px 5px; }
+  .tn-sq { width: 7px; height: 7px; margin: 0 1px; }
+
+  /* Standings: 100% single-view (# | Player | Pts | BH-1 | BH | SB) with compact sub-info */
+  .tn-st-desk { display: none !important; }
+  .tn-st-mob-sub { display: block; }
+  .tn-standings-table { width: 100% !important; min-width: 0 !important; font-size: 0.76rem; }
+  .tn-standings-table th { padding: 6px 4px; font-size: 0.68rem; }
+  .tn-standings-table td { padding: 6px 4px; }
 }
 
 .tn-rt { color: var(--text-secondary, #4f515a); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
