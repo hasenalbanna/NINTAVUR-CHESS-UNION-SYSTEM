@@ -52,6 +52,10 @@ export const adminApi = {
     call(`/api/tournaments/${id}/players/${playerId}/edit`, { method: 'POST', body: payload }),
   mergePlayer: (id, playerId, payload) =>
     call(`/api/tournaments/${id}/players/${playerId}/merge`, { method: 'POST', body: payload }),
+  mergeLocalPlayers: (id, keepPlayerId, payload) =>
+    call(`/api/tournaments/${id}/players/${keepPlayerId}/merge-local`, { method: 'POST', body: payload }),
+  auditLogs: id => call(`/api/tournaments/${id}/audit-logs`),
+  archiveExport: () => call('/api/tournaments/archive-export'),
   deletePlayer: (id, playerId) =>
     call(`/api/tournaments/${id}/players/${playerId}`, { method: 'DELETE' }),
   withdraw: (id, playerId, withdrawn) =>

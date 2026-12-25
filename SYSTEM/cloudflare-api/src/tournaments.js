@@ -8,10 +8,11 @@
 //   headers                      -> the Worker's existing security headers
 //   getAuthUser()                -> async, returns the signed-in user ({ id, role, ... }) or null
 
-import { computeRatingChanges, INITIAL_RATING, normalizeGender, getForfeitAbsentIds } from '../../src/utils/tournamentEngine.js';
+import { computeRatingChanges, INITIAL_RATING, normalizeGender, getForfeitAbsentIds, canMergeTournamentPlayers } from '../../src/utils/tournamentEngine.js';
 
 const WRITE_ROLES = new Set(['admin', 'manager', 'branch_admin']);
 const VALID_RESULTS = new Set(['', '1-0', '0-1', '1/2-1/2', '1F-0F', '0F-1F', '0F-0F']);
+const VALID_BYE_RESULTS = new Set(['bye', 'half-bye', 'zero-bye']);
 const uid = () => crypto.randomUUID();
 const nowIso = () => new Date().toISOString();
 const clean = (v, max = 200) => String(v ?? '').trim().slice(0, max);
@@ -57,23 +58,41 @@ const safeJsonArray = (raw, fallback = []) => {
   }
 };
 
-const toTournament = r => ({
-  id: r.id, name: r.name, venue: r.venue, city: r.city, federation: r.federation,
-  startDate: r.start_date, endDate: r.end_date, roundsTotal: r.rounds_total,
-  currentRound: r.current_round, timeControl: r.time_control, arbiter: r.arbiter,
-  fideRated: !!r.fide_rated, status: r.status,
-  tournamentMode: r.tournament_mode === 'category' ? 'category' : 'open',
-  categories: safeJsonArray(r.categories_json, []),
-  arbiters: safeJsonArray(r.arbiters_json, []),
-  awards: safeJsonArray(r.awards_json, []),
-  onePrizePerPlayer: r.one_prize_per_player === undefined || r.one_prize_per_player === null ? true : !!r.one_prize_per_player,
-  revisedAt: r.revised_at || '',
-  revisedNote: r.revised_note || '',
-  publishedAt: r.published_at || '',
-  hasUnpublishedChanges: !r.published_at || String(r.updated_at || '') > String(r.published_at || ''),
-  isPublic: r.is_public === undefined || r.is_public === null ? true : !!r.is_public,
-  updatedAt: r.updated_at
-});
+const safeJsonObj = (raw, fallback = {}) => {
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+const toTournament = r => {
+  const s = safeJsonObj(r.settings_json, {});
+  return {
+    id: r.id, name: r.name, venue: r.venue, city: r.city, federation: r.federation || 'SRI',
+    startDate: r.start_date, endDate: r.end_date, roundsTotal: r.rounds_total,
+    currentRound: r.current_round, timeControl: r.time_control, arbiter: r.arbiter,
+    fideRated: !!r.fide_rated, status: r.status,
+    tournamentMode: r.tournament_mode === 'category' ? 'category' : 'open',
+    pairingFormat: s.pairingFormat === 'round_robin' ? 'round_robin' : 'swiss',
+    tiebreakIncludeBW: Boolean(s.tiebreakIncludeBW),
+    c07Virtual: s.c07Virtual !== false,
+    tiePolicy: ['start_no', 'playoff', 'shared'].includes(s.tiePolicy) ? s.tiePolicy : 'start_no',
+    categoryRanges: Array.isArray(s.categoryRanges) ? s.categoryRanges : [],
+    requestedByes: s.requestedByes && typeof s.requestedByes === 'object' ? s.requestedByes : {},
+    categories: safeJsonArray(r.categories_json, []),
+    arbiters: safeJsonArray(r.arbiters_json, []),
+    awards: safeJsonArray(r.awards_json, []),
+    onePrizePerPlayer: r.one_prize_per_player === undefined || r.one_prize_per_player === null ? true : !!r.one_prize_per_player,
+    revisedAt: r.revised_at || '',
+    revisedNote: r.revised_note || '',
+    publishedAt: r.published_at || '',
+    hasUnpublishedChanges: !r.published_at || String(r.updated_at || '') > String(r.published_at || ''),
+    isPublic: r.is_public === undefined || r.is_public === null ? true : !!r.is_public,
+    updatedAt: r.updated_at
+  };
+};
 
 const sanitizePhotoUrl = (raw) => {
   const s = String(raw ?? '').trim();
@@ -525,13 +544,23 @@ export async function handleTournamentRoutes(ctx) {
         : (b.onePrizePerPlayer ? 1 : 0);
 
       if (existing) {
+        const prevSettings = safeJsonObj(existing.settings_json, {});
+        const nextSettings = {
+          ...prevSettings,
+          ...(b.pairingFormat !== undefined ? { pairingFormat: b.pairingFormat === 'round_robin' ? 'round_robin' : 'swiss' } : {}),
+          ...(b.tiebreakIncludeBW !== undefined ? { tiebreakIncludeBW: Boolean(b.tiebreakIncludeBW) } : {}),
+          ...(b.c07Virtual !== undefined ? { c07Virtual: Boolean(b.c07Virtual) } : {}),
+          ...(b.tiePolicy !== undefined ? { tiePolicy: ['start_no', 'playoff', 'shared'].includes(b.tiePolicy) ? b.tiePolicy : 'start_no' } : {}),
+          ...(Array.isArray(b.categoryRanges) ? { categoryRanges: b.categoryRanges.slice(0, 24).map(cr => ({ name: clean(cr?.name, 32), from: clean(cr?.from, 10), to: clean(cr?.to, 10) })).filter(cr => cr.name) } : {}),
+          ...(b.requestedByes && typeof b.requestedByes === 'object' ? { requestedByes: b.requestedByes } : {})
+        };
         await env.DB.prepare(
           'UPDATE tn_tournaments SET name=?, venue=?, city=?, federation=?, start_date=?, end_date=?, rounds_total=?, time_control=?, arbiter=?, fide_rated=?, tournament_mode=?, categories_json=?, arbiters_json=?, awards_json=?, is_public=?, updated_at=? WHERE id=?'
         ).bind(
           b.name !== undefined ? name : existing.name,
           b.venue !== undefined ? clean(b.venue) : existing.venue,
           b.city !== undefined ? clean(b.city) : existing.city,
-          b.federation !== undefined ? (clean(b.federation, 3) || 'SRI') : existing.federation,
+          b.federation !== undefined ? (clean(b.federation, 3).toUpperCase() || 'SRI') : existing.federation,
           b.startDate !== undefined ? clean(b.startDate, 10) : existing.start_date,
           b.endDate !== undefined ? clean(b.endDate, 10) : existing.end_date,
           b.roundsTotal !== undefined ? rounds : existing.rounds_total,
@@ -543,6 +572,7 @@ export async function handleTournamentRoutes(ctx) {
         if (b.onePrizePerPlayer !== undefined) {
           try { await env.DB.prepare('UPDATE tn_tournaments SET one_prize_per_player=? WHERE id=?').bind(onePrize, id).run(); } catch {}
         }
+        try { await env.DB.prepare('UPDATE tn_tournaments SET settings_json=? WHERE id=?').bind(JSON.stringify(nextSettings), id).run(); } catch {}
         await logTournamentAudit(env, { tournamentId: id, user, action: 'UPDATE_TOURNAMENT', oldValue: existing.name, newValue: b.awards ? `awards:${Array.isArray(b.awards) ? b.awards.length : 0}` : name });
         if (Array.isArray(b.awards)) {
           const overrides = b.awards.filter(a => a?.allowWithdrawnOverride && clean(a?.overrideReason, 200));
@@ -769,6 +799,23 @@ export async function handleTournamentRoutes(ctx) {
       delta: deltaApplied,
       games: curGames,
       updatedAt: ts
+    }, 200, headers);
+  }
+
+  /* ---- full archive backup of ALL tournaments ---- */
+  if (path === '/api/tournaments/archive-export' && method === 'GET') {
+    const { results: tRows } = await env.DB.prepare('SELECT * FROM tn_tournaments ORDER BY created_at DESC LIMIT 200').all();
+    const archive = [];
+    for (const tr of tRows || []) {
+      const full = await loadTournament(env, tr.id, false);
+      if (full) archive.push(full);
+    }
+    return json({
+      archiveVersion: 1,
+      exportedAt: nowIso(),
+      exportedBy: user.name || user.email || 'Admin',
+      count: archive.length,
+      tournaments: archive
     }, 200, headers);
   }
 
@@ -1068,6 +1115,67 @@ export async function handleTournamentRoutes(ctx) {
     return json(await loadTournament(env, tid), 200, headers);
   }
 
+  /* ---- audit logs viewer ---- */
+  if (part === 'audit-logs' && method === 'GET') {
+    try {
+      const { results } = await env.DB.prepare(
+        'SELECT id, tournament_id, actor, action, old_value, new_value, created_at FROM tn_audit_logs WHERE tournament_id = ? ORDER BY created_at DESC LIMIT 250'
+      ).bind(tid).all();
+      return json({
+        logs: (results || []).map(r => ({
+          id: r.id, actor: r.actor, action: r.action,
+          oldValue: r.old_value, newValue: r.new_value, createdAt: r.created_at
+        }))
+      }, 200, headers);
+    } catch {
+      return json({ logs: [] }, 200, headers);
+    }
+  }
+
+  /* ---- intra-tournament duplicate merge (moves games from dropId -> keepId safely!) ---- */
+  if (part === 'players' && sub && action === 'merge-local' && method === 'POST') {
+    const b = await readBody(request);
+    const keepId = sub;
+    const dropId = clean(b.dropPlayerId, 80);
+    if (!dropId || dropId === keepId) return json({ error: 'Select a different duplicate player to merge.' }, 400, headers);
+    const keepP = await env.DB.prepare('SELECT * FROM tn_players WHERE id = ? AND tournament_id = ?').bind(keepId, tid).first();
+    const dropP = await env.DB.prepare('SELECT * FROM tn_players WHERE id = ? AND tournament_id = ?').bind(dropId, tid).first();
+    if (!keepP || !dropP) return json({ error: 'One of the selected players was not found in this tournament.' }, 404, headers);
+
+    const { results: rawGames } = await env.DB.prepare('SELECT * FROM tn_games WHERE tournament_id = ?').bind(tid).all();
+    const gList = (rawGames || []).map(toGame);
+    const check = canMergeTournamentPlayers(gList, keepId, dropId);
+    if (!check.ok) return json({ error: check.reason }, 409, headers);
+
+    const ts = nowIso();
+    const mergedName = clean(b.name, 80) || keepP.name;
+    const mergedClub = clean(b.club, 80) || keepP.club || dropP.club || '';
+    const mergedDob = clean(b.birthDate, 10) || keepP.birth_date || dropP.birth_date || '';
+    const mergedGender = clean(b.gender, 10) || keepP.gender || dropP.gender || '';
+    const mergedPhone = clean(b.phone, 40) || keepP.phone || dropP.phone || '';
+    const mergedEmail = clean(b.email, 120) || keepP.email || dropP.email || '';
+    const mergedFideId = clean(b.fideId, 12) || keepP.fide_id || dropP.fide_id || '';
+    const mergedFideRating = Math.max(0, int(b.fideRating, 0)) || keepP.fide_rating || dropP.fide_rating || 0;
+    const mergedSid = clean(keepP.student_id || dropP.student_id, 80);
+
+    await env.DB.batch([
+      env.DB.prepare('UPDATE tn_games SET white_id = ? WHERE tournament_id = ? AND white_id = ?').bind(keepId, tid, dropId),
+      env.DB.prepare('UPDATE tn_games SET black_id = ? WHERE tournament_id = ? AND black_id = ?').bind(keepId, tid, dropId),
+      env.DB.prepare('UPDATE tn_players SET name=?, student_id=?, club=?, birth_date=?, gender=?, phone=?, email=?, fide_id=?, fide_rating=? WHERE id=? AND tournament_id=?')
+        .bind(mergedName, mergedSid, mergedClub, mergedDob, mergedGender, mergedPhone, mergedEmail, mergedFideId, mergedFideRating, keepId, tid),
+      env.DB.prepare('DELETE FROM tn_players WHERE id = ? AND tournament_id = ?').bind(dropId, tid),
+      env.DB.prepare('UPDATE tn_tournaments SET updated_at = ? WHERE id = ?').bind(ts, tid)
+    ]);
+    await logTournamentAudit(env, {
+      tournamentId: tid,
+      user,
+      action: 'MERGE_LOCAL_PLAYERS',
+      oldValue: `${dropP.name} (#${dropP.start_no}) -> ${keepP.name} (#${keepP.start_no})`,
+      newValue: `Kept "${mergedName}" (moved games safely)`
+    });
+    return json(await loadTournament(env, tid), 200, headers);
+  }
+
   /* ---- safely merge / link a tournament player with an existing NCU Student/Coach/User ---- */
   if (part === 'players' && sub && action === 'merge' && method === 'POST') {
     const existingP = await env.DB.prepare('SELECT * FROM tn_players WHERE id = ? AND tournament_id = ?').bind(sub, tid).first();
@@ -1160,9 +1268,12 @@ export async function handleTournamentRoutes(ctx) {
     if (used.size !== valid.size) return json({ error: 'Every active player must be in the round.' }, 400, headers);
 
     const ts = nowIso();
-    const stmts = pairings.map((p, i) => env.DB.prepare(
-      'INSERT INTO tn_games (id, tournament_id, round, board, category, white_id, black_id, result, updated_at) VALUES (?,?,?,?,?,?,?,?,?)'
-    ).bind(uid(), tid, round, int(p.board, i + 1), clean(p.category, 32), p.whiteId, p.blackId || '', p.blackId ? '' : 'bye', ts));
+    const stmts = pairings.map((p, i) => {
+      const byeRes = VALID_BYE_RESULTS.has(p.result) ? p.result : (p.blackId ? '' : 'bye');
+      return env.DB.prepare(
+        'INSERT INTO tn_games (id, tournament_id, round, board, category, white_id, black_id, result, updated_at) VALUES (?,?,?,?,?,?,?,?,?)'
+      ).bind(uid(), tid, round, int(p.board, i + 1), clean(p.category, 32), p.whiteId, p.blackId || '', p.blackId ? '' : byeRes, ts);
+    });
     stmts.push(env.DB.prepare("UPDATE tn_tournaments SET current_round = ?, status = 'live', updated_at = ? WHERE id = ?").bind(round, ts, tid));
     for (let i = 0; i < stmts.length; i += 100) {
       await env.DB.batch(stmts.slice(i, i + 100));

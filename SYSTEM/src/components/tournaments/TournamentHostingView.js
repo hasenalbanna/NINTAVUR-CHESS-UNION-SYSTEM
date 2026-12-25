@@ -1,14 +1,19 @@
 import './tournament-hosting.css';
 import { adminApi } from './tournamentApi.js';
-import { esc, statusPill, tournamentMeta, boardsHtml, standingsHtml, arbitersStripHtml, downloadText } from './tournamentParts.js';
+import { esc, statusPill, tournamentMeta, boardsHtml, standingsHtml, arbitersStripHtml, downloadText, fedFlagHtml } from './tournamentParts.js';
 import {
   generateSwissRound,
   generateCategorySwissRound,
+  generateRoundRobinRound,
+  roundRobinTotalRounds,
   computeStandings,
   computeAwardWinners,
   computePrizeAssignments,
   deriveAgeCategory,
   findDuplicateCandidates,
+  findIntraTournamentDuplicates,
+  canMergeTournamentPlayers,
+  checkCategoryAttention,
   getForfeitAbsentIds,
   tournamentToTRF,
   DEFAULT_AGE_CATEGORIES,
@@ -19,7 +24,13 @@ import {
   normalizeGender,
   isFemalePlayer
 } from '../../utils/tournamentEngine.js';
-import { parseTournamentPlayersFile, downloadTournamentPlayerTemplate } from '../../utils/tournamentExcelImport.js';
+import {
+  inspectTournamentPlayersFile,
+  applyExcelMapping,
+  exportPlayersForEditExcel,
+  downloadTournamentPlayerTemplate,
+  EXCEL_FIELD_OPTIONS
+} from '../../utils/tournamentExcelImport.js';
 import { exportStandingsPdf, exportRoundPairingsPdf, exportPlayersRosterPdf, exportPrizeSheetPdf, exportResultSlipsPdf } from '../../utils/tournamentPdfExport.js';
 import { playerProfileModalHtml } from './TournamentPlayerProfileModal.js';
 
@@ -74,6 +85,10 @@ export function renderTournamentHostingView(container, options = {}) {
     deleteAgree: false,
     cloudBackups: [],
     cloudBackupsLoading: false,
+    auditLogs: [],
+    auditLoading: false,
+    excelInspection: null,
+    excelDateOrder: 'DMY',
     excelPreview: null,
     draftCats: [...DEFAULT_AGE_CATEGORIES],
     draftArbiters: [],
@@ -330,6 +345,7 @@ export function renderTournamentHostingView(container, options = {}) {
         </div>
         <div class="tn-row">
           <a class="tn-btn" href="#/live">Public Live Page</a>
+          <button type="button" class="tn-btn" data-action="export-archive" ${S.busy ? 'disabled' : ''} title="Download ALL tournaments in 1 JSON archive">Archive Backup (.json)</button>
           <label class="tn-btn" style="cursor:pointer;">
             Upload Tournament (.json)
             <input type="file" accept=".json,application/json" id="tn-restore-list-file" style="display:none;" />
@@ -366,6 +382,26 @@ export function renderTournamentHostingView(container, options = {}) {
             <option value="category" ${mode === 'category' ? 'selected' : ''}>Age Category Tournament (Separate Pairings)</option>
           </select>
         </label>
+        <label class="tn-field">Pairing Format
+          <select class="tn-input" name="pairingFormat">
+            <option value="swiss" ${v.pairingFormat !== 'round_robin' ? 'selected' : ''}>Swiss System (8–128+ players)</option>
+            <option value="round_robin" ${v.pairingFormat === 'round_robin' ? 'selected' : ''}>Round Robin (All-play-all, 4–7 players)</option>
+          </select>
+        </label>
+        <label class="tn-field">Country Flag (FED)
+          <select class="tn-input" name="federation">
+            ${[['SRI', 'Sri Lanka (SRI)'], ['IND', 'India (IND)'], ['MAS', 'Malaysia (MAS)'], ['SGP', 'Singapore (SGP)'], ['PAK', 'Pakistan (PAK)'], ['BAN', 'Bangladesh (BAN)'], ['MDV', 'Maldives (MDV)'], ['UAE', 'UAE (UAE)'], ['GBR', 'United Kingdom (GBR)'], ['USA', 'USA (USA)'], ['AUS', 'Australia (AUS)'], ['CAN', 'Canada (CAN)']].map(([c, l]) =>
+              `<option value="${c}" ${(v.federation || 'SRI') === c ? 'selected' : ''}>${l}</option>`
+            ).join('')}
+          </select>
+        </label>
+        <label class="tn-field">Tie Policy (When Exact TIE)
+          <select class="tn-input" name="tiePolicy">
+            <option value="start_no" ${(v.tiePolicy || 'start_no') === 'start_no' ? 'selected' : ''}>Starting Number (Default)</option>
+            <option value="playoff" ${v.tiePolicy === 'playoff' ? 'selected' : ''}>Play-off Required</option>
+            <option value="shared" ${v.tiePolicy === 'shared' ? 'selected' : ''}>Shared Prize</option>
+          </select>
+        </label>
         <label class="tn-field">Venue / Hall<input class="tn-input" name="venue" value="${esc(v.venue)}" placeholder="NCU Main Hall"></label>
         <label class="tn-field">City<input class="tn-input" name="city" value="${esc(v.city)}" placeholder="Nintavur"></label>
         <label class="tn-field">Start Date<input class="tn-input" type="date" name="startDate" value="${esc(v.startDate)}"></label>
@@ -382,6 +418,8 @@ export function renderTournamentHostingView(container, options = {}) {
       <div class="tn-row" style="margin-top:12px;gap:16px;">
         <label class="tn-check"><input type="checkbox" name="isPublic" ${v.isPublic !== false ? 'checked' : ''}> Show on Public Live Link (<code>#/live</code>)</label>
         <label class="tn-check"><input type="checkbox" name="fideRated" ${v.fideRated ? 'checked' : ''}> FIDE-Rated Event (TRF Export)</label>
+        <label class="tn-check"><input type="checkbox" name="c07Virtual" ${v.c07Virtual !== false ? 'checked' : ''}> FIDE C.07 Virtual Opponent (Byes/Forfeits in BH)</label>
+        <label class="tn-check"><input type="checkbox" name="tiebreakIncludeBW" ${v.tiebreakIncludeBW ? 'checked' : ''}> Use Black Wins (BW) as TB6</label>
       </div>
       <div class="tn-row" style="margin-top:14px">
         <button class="tn-btn primary" type="submit" ${S.busy ? 'disabled' : ''}>${t ? 'Save Settings' : 'Create Tournament'}</button>
@@ -422,7 +460,37 @@ export function renderTournamentHostingView(container, options = {}) {
 
     const editingPlayer = S.editingPlayerId ? S.draft.find(x => String(x.id) === String(S.editingPlayerId)) : null;
 
-    const dupBanner = dupFlags.length > 0 ? `
+    // Auto-detect intra-tournament duplicates (e.g. same player entered twice inside THIS event!)
+    const intraDups = findIntraTournamentDuplicates(S.draft);
+    const intraDupBanner = intraDups.length > 0 ? `
+      <div class="tn-attn-banner" role="alert">
+        <strong>Duplicate Players Inside This Tournament (${intraDups.length})</strong>
+        <span class="tn-meta">Merge duplicates safely — games move to the kept record (blocked automatically if they played each other or in the same round).</span>
+        ${intraDups.slice(0, 6).map(({ a, b, reasons }) => {
+          const check = canMergeTournamentPlayers(S.data.games, a.id, b.id);
+          return `<div class="tn-row" style="justify-content:space-between;background:var(--input,#fff);padding:7px 10px;border-radius:10px;border:1px solid var(--border);">
+            <span style="font-size:0.83rem;"><strong>#${a.startNo || '?'} ${esc(a.name)}</strong> &amp; <strong>#${b.startNo || '?'} ${esc(b.name)}</strong> <span class="tn-rt">[${esc(reasons.join(', '))}]</span>${!check.ok ? ` <em style="color:var(--danger);font-size:0.78rem;">(${esc(check.reason)})</em>` : ''}</span>
+            <div class="tn-row" style="gap:4px;">
+              ${check.ok && !String(a.id).startsWith('tmp-') && !String(b.id).startsWith('tmp-') ? `
+                <button type="button" class="tn-btn primary sm" data-action="merge-local" data-keep="${esc(a.id)}" data-drop="${esc(b.id)}">Keep #${a.startNo || '?'} &amp; Merge</button>
+                <button type="button" class="tn-btn sm" data-action="merge-local" data-keep="${esc(b.id)}" data-drop="${esc(a.id)}">Keep #${b.startNo || '?'}</button>
+              ` : (!check.ok ? '<span class="tn-abs-badge">Blocked</span>' : '<span class="tn-rt">Save players first</span>')}
+            </div>
+          </div>`;
+        }).join('')}
+      </div>
+    ` : '';
+
+    // Strict Age Category DOB Attention Warning (only in category mode)
+    const catAttention = checkCategoryAttention(S.draft, t.categoryRanges?.length ? t.categoryRanges : cats, t.tournamentMode);
+    const catAttentionBanner = catAttention.length > 0 ? `
+      <div class="tn-attn-banner" role="status">
+        <strong>Needs Attention — Missing DOB or Category (${catAttention.length})</strong>
+        <span class="tn-meta">Fix these before creating Round 1 in Age Category mode: ${catAttention.slice(0, 6).map(x => `${esc(x.player.name)} (${esc(x.issue)})`).join(', ')}${catAttention.length > 6 ? '…' : ''}</span>
+      </div>
+    ` : '';
+
+    const dupBanner = `${intraDupBanner}${catAttentionBanner}${dupFlags.length > 0 ? `
       <div class="tn-dup-banner">
         <div class="tn-row" style="justify-content:space-between;">
           <strong>Possible Existing NCU Members Detected (${dupFlags.length})</strong>
@@ -436,36 +504,67 @@ export function renderTournamentHostingView(container, options = {}) {
           </div>`;
         }).join('')}
       </div>
+    ` : ''}`;
+
+    const excelMapperHtml = S.excelInspection && S.excelInspection.headers?.length ? `
+      <div class="tn-card tn-card--accent" style="margin-bottom:10px;">
+        <div class="tn-row" style="justify-content:space-between;margin-bottom:8px;">
+          <h3 style="margin:0;">Column Mapping — ${esc(S.excelInspection.fileName)}</h3>
+          <button type="button" class="tn-btn sm" data-action="cancel-excel">Cancel</button>
+        </div>
+        <p class="tn-meta" style="margin:0 0 8px;">Auto-detected columns (including values like emails &amp; Sri Lankan mobiles — leading <code>0</code> restored automatically). Fix any column below:</p>
+        <div class="tn-map-grid">
+          ${S.excelInspection.headers.map(h => `
+            <label class="tn-aw-field">
+              <span title="${esc(h)}">${esc(h)}</span>
+              <select class="tn-input" data-excel-col-map="${esc(h)}">
+                ${EXCEL_FIELD_OPTIONS.map(opt => `<option value="${opt.key}" ${S.excelInspection.mapping[h] === opt.key ? 'selected' : ''}>${esc(opt.label)}</option>`).join('')}
+              </select>
+            </label>
+          `).join('')}
+        </div>
+        ${S.excelInspection.ambiguousCount > 0 ? `
+          <div class="tn-row" style="padding:8px 10px;border-radius:10px;background:rgba(245,158,11,0.16);border:1px solid rgba(217,119,6,0.45);margin-bottom:8px;">
+            <strong style="font-size:0.82rem;">⚠ ${S.excelInspection.ambiguousCount} ambiguous date(s) like 03/04/2015 found — pick format:</strong>
+            <select class="tn-input" id="tn-excel-date-order" style="width:auto;min-height:30px;">
+              <option value="DMY" ${S.excelDateOrder === 'DMY' ? 'selected' : ''}>Day / Month / Year (DD/MM/YYYY)</option>
+              <option value="MDY" ${S.excelDateOrder === 'MDY' ? 'selected' : ''}>Month / Day / Year (MM/DD/YYYY)</option>
+            </select>
+          </div>
+        ` : ''}
+      </div>
     ` : '';
 
-    const excelPreviewHtml = S.excelPreview ? `
+    const excelPreviewHtml = S.excelPreview ? `${excelMapperHtml}
       <div class="tn-card tn-card--accent">
         <div class="tn-row" style="justify-content:space-between;margin-bottom:8px;">
-          <h3 style="margin:0;">Excel Import Preview (${S.excelPreview.length} Players)</h3>
+          <h3 style="margin:0;">Excel Import Preview (${S.excelPreview.length} Rows · ${S.excelPreview.filter(r => r.isUpdate).length} Updates / ${S.excelPreview.filter(r => !r.isUpdate).length} New)</h3>
           <div class="tn-row">
-            <button type="button" class="tn-btn primary sm" data-action="confirm-excel">Add All ${S.excelPreview.length} Players</button>
+            <button type="button" class="tn-btn primary sm" data-action="confirm-excel">Apply All ${S.excelPreview.length} Rows</button>
             <button type="button" class="tn-btn sm" data-action="cancel-excel">Cancel</button>
           </div>
         </div>
-        <p class="tn-meta" style="margin:0 0 8px;">Matches with existing NCU members can be linked directly before adding.</p>
+        <p class="tn-meta" style="margin:0 0 8px;">Matching <b>Player ID</b> rows update safely (missing rows stay untouched). Blank IDs create new players. Gender is never guessed from names.</p>
         <div class="tn-tablewrap">
           <table class="tn-table">
-            <thead><tr><th>Name</th><th>DOB</th><th>Cat.</th><th>Contact / Email</th><th>FIDE ID</th><th>Existing NCU Match?</th></tr></thead>
+            <thead><tr><th>Status</th><th>Name</th><th>DOB</th><th>G</th><th>Cat.</th><th>Contact / Email</th><th>FIDE ID</th><th>Match / Changes</th></tr></thead>
             <tbody>
               ${S.excelPreview.map((r, i) => `
                 <tr>
+                  <td><span class="tn-cat-chip">${r.isUpdate ? 'Update' : 'New'}</span></td>
                   <td><strong>${esc(r.name)}</strong></td>
-                  <td>${esc(r.birthDate || '—')}</td>
+                  <td>${esc(r.birthDate || '—')}${r.dateAmbiguous ? ' <span class="tn-tie-badge" title="Ambiguous date — verify DD/MM vs MM/DD">?</span>' : ''}</td>
+                  <td>${r.gender === 'female' ? 'F' : (r.gender === 'male' ? 'M' : '—')}</td>
                   <td><span class="tn-cat-chip">${esc(r.category || 'Open')}</span></td>
                   <td>${esc([r.phone, r.email].filter(Boolean).join(' · ') || '—')}</td>
                   <td>${esc(r.fideId || '—')}</td>
                   <td>
-                    ${r.duplicateMatches?.length ? `
+                    ${r.isUpdate ? `<span class="tn-rt">${esc(r.changes.length ? r.changes.join(' · ') : 'No changes')}</span>` : (r.duplicateMatches?.length ? `
                       <select class="tn-input" style="min-height:30px;padding:0 6px;font-size:0.78rem;" data-excel-match="${i}">
                         <option value="">Keep as Tournament-Only</option>
                         ${r.duplicateMatches.map(dm => `<option value="${esc(dm.member.id)}" ${r.selectedMatchId === dm.member.id ? 'selected' : ''}>Merge → ${esc(dm.member.name)} (${esc(dm.reasons.join(', '))})</option>`).join('')}
                       </select>
-                    ` : '<span class="tn-rt">New player</span>'}
+                    ` : '<span class="tn-rt">New player</span>')}
                   </td>
                 </tr>
               `).join('')}
@@ -513,10 +612,13 @@ export function renderTournamentHostingView(container, options = {}) {
       const isTmp = String(p.id || '').startsWith('tmp-');
       const roleTag = p.studentId ? (members.find(m => String(m.id) === String(p.studentId))?.memberType || 'NCU Member') : 'Guest';
       const dupMatch = !p.studentId ? findDuplicateCandidates(p, members, 1)[0] : null;
+      const nextRd = (Number(t.currentRound) || 0) + 1;
+      const reqByeVal = t.requestedByes?.[String(nextRd)]?.[p.id] || '';
       return `<tr class="${dupMatch ? 'tn-row-dup' : ''}">
         <td class="num">${p.startNo || i + 1}</td>
         <td class="${p.withdrawn ? 'tn-out' : ''}">
-          <strong>${esc(p.name)}</strong>
+          ${fedFlagHtml(p.federation || t.federation || 'SRI')}<strong>${esc(p.name)}</strong>
+          ${reqByeVal ? ` <span class="tn-cat-chip" title="Requested bye for Round ${nextRd}">Rd.${nextRd} ${reqByeVal === 'half-bye' ? '½-bye' : '0-bye'}</span>` : ''}
           ${dupMatch ? ` <button type="button" class="tn-cat-chip" style="background:#fef08a;color:#713f12;border-color:#eab308;cursor:pointer;" data-action="open-merge" data-pid="${esc(p.id)}">Match Found — Merge (${esc(dupMatch.member.name)})</button>` : ''}
           <div class="tn-rt">${esc(roleTag)}${p.club ? ` · ${esc(p.club)}` : ''}${p.fideId ? ` · FIDE ${esc(p.fideId)}` : ''}</div>
         </td>
@@ -530,6 +632,7 @@ export function renderTournamentHostingView(container, options = {}) {
               <button type="button" class="tn-btn sm" data-action="boost-tp-rating" data-pid="${esc(p.id)}" data-index="${i}" data-sid="${esc(p.studentId || '')}" data-name="${esc(p.name)}" data-delta="25" ${S.busy ? 'disabled' : ''}>+25</button>
               <button type="button" class="tn-btn sm" data-action="edit-tp-rating" data-pid="${esc(p.id)}" data-index="${i}" data-sid="${esc(p.studentId || '')}" data-cur="${displayRating}" data-name="${esc(p.name)}" ${S.busy ? 'disabled' : ''}>Set</button>
             ` : ''}
+            ${!isTmp && t.status !== 'finished' && !p.withdrawn ? `<button type="button" class="tn-btn sm" data-action="cycle-req-bye" data-pid="${esc(p.id)}" title="Request ½-pt or 0-pt bye for Round ${nextRd}">${reqByeVal === 'half-bye' ? '½ Bye' : (reqByeVal === 'zero-bye' ? '0 Bye' : 'Bye?')}</button>` : ''}
             ${!p.studentId ? `<button type="button" class="tn-btn sm" data-action="open-merge" data-pid="${esc(p.id)}" title="Find & link to existing NCU Student/Coach">Merge</button>` : ''}
             <button type="button" class="tn-btn sm" data-action="edit-tp-info" data-pid="${esc(p.id)}">Edit</button>
             ${locked ? `<button type="button" class="tn-btn sm" data-action="withdraw" data-id="${p.id}">${p.withdrawn ? 'Return' : 'Withdraw'}</button>` : ''}
@@ -594,6 +697,7 @@ export function renderTournamentHostingView(container, options = {}) {
         <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
           <h3 style="margin:0;">Players (${S.draft.length})</h3>
           <div class="tn-row">
+            ${S.draft.length ? `<button type="button" class="tn-btn sm" data-action="export-edit-excel" title="Export with Player IDs to edit in Excel & re-import">Export Excel (Edit)</button>` : ''}
             ${S.draft.length ? `<button type="button" class="tn-btn sm" data-action="pdf-players">Export Players PDF (A4)</button>` : ''}
             ${!locked ? `<button class="tn-btn primary sm" data-action="save-players" ${S.busy || S.draft.length < 2 ? 'disabled' : ''}>Save Players to Cloud</button>` : ''}
           </div>
@@ -1158,16 +1262,37 @@ export function renderTournamentHostingView(container, options = {}) {
     `;
   }
 
+  function auditLogTab() {
+    const rows = (S.auditLogs || []).map(l => `
+      <tr>
+        <td style="white-space:nowrap;font-size:0.78rem;">${esc(new Date(l.createdAt).toLocaleString())}</td>
+        <td><strong>${esc(l.actor)}</strong></td>
+        <td><span class="tn-cat-chip">${esc(l.action)}</span></td>
+        <td style="font-size:0.8rem;">${esc(l.oldValue || '—')}</td>
+        <td style="font-size:0.8rem;">${esc(l.newValue || '—')}</td>
+      </tr>
+    `).join('');
+    return `<div class="tn-card">
+      <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
+        <h3 style="margin:0;">Audit Log (${S.auditLogs.length})</h3>
+        <button type="button" class="tn-btn sm" data-action="refresh-audit" ${S.auditLoading ? 'disabled' : ''}>Refresh Log</button>
+      </div>
+      <p class="tn-meta" style="margin:0 0 10px;">Every result change, forfeit, redo, merge, publish, and override is logged with who, when, old value, and new value.</p>
+      ${S.auditLoading ? '<div class="tn-empty">Loading audit logs...</div>' : (rows ? `<div class="tn-tablewrap"><table class="tn-table"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Old Value</th><th>New Value</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="tn-empty">No audit entries logged yet.</div>')}
+    </div>`;
+  }
+
   function settingsTab() {
     const { tournament: t } = S.data;
     const subTabs = [
       ['details', 'Details'],
       ['arbiters', 'Arbiters'],
-      ['publish', 'Publish & Backup']
+      ['publish', 'Publish & Backup'],
+      ['audit', 'Audit Log']
     ];
     const subBody = S.settingsSubTab === 'arbiters'
       ? arbitersTab()
-      : (S.settingsSubTab === 'publish' ? finishTab() : detailsForm(t));
+      : (S.settingsSubTab === 'publish' ? finishTab() : (S.settingsSubTab === 'audit' ? auditLogTab() : detailsForm(t)));
     return `
       <div class="tn-aw-tabs" style="margin-bottom:12px;border-bottom:1px solid var(--border);padding-bottom:10px;">
         ${subTabs.map(([k, l]) => `<button type="button" class="tn-filter-chip ${S.settingsSubTab === k ? 'is-active' : ''}" data-action="settings-subtab" data-subtab="${k}">${l}</button>`).join('')}
@@ -1315,22 +1440,59 @@ export function renderTournamentHostingView(container, options = {}) {
       e.target.value = '';
       if (!file) return;
       try {
-        const parsed = await parseTournamentPlayersFile(file, {
-          tournamentYear: getTourYear(S.data?.tournament),
-          categories: getTourCategories(S.data?.tournament),
-          mode: S.data?.tournament?.tournamentMode || 'open',
-          existingMembers: getStudents()
-        });
-        if (!parsed.length) {
-          say('No valid player rows found in that Excel/CSV file. Check the Name column.', 'warn');
+        const insp = await inspectTournamentPlayersFile(file);
+        if (!insp.rawRows.length) {
+          say('No rows found in that Excel/CSV file.', 'warn');
         } else {
-          S.excelPreview = parsed;
-          say(`Loaded ${parsed.length} players from ${file.name}. Review duplicates and click "Add All".`, 'ok');
+          S.excelInspection = insp;
+          S.excelDateOrder = 'DMY';
+          S.excelPreview = applyExcelMapping(insp, {
+            mapping: insp.mapping,
+            dateOrder: S.excelDateOrder,
+            tournamentYear: getTourYear(S.data?.tournament),
+            categories: getTourCategories(S.data?.tournament),
+            categoryRanges: S.data?.tournament?.categoryRanges || [],
+            mode: S.data?.tournament?.tournamentMode || 'open',
+            existingMembers: getStudents(),
+            existingPlayers: S.draft
+          });
+          say(`Loaded ${S.excelPreview.length} rows from ${file.name}. Verify column mapping${insp.ambiguousCount ? ` and ${insp.ambiguousCount} date format(s)` : ''}, then click Apply All.`, 'ok');
         }
       } catch (err) {
         say(`Could not read Excel file: ${err.message}`);
       }
       draw();
+    } else if (e.target?.dataset?.excelColMap !== undefined) {
+      const hdr = e.target.dataset.excelColMap;
+      if (S.excelInspection) {
+        S.excelInspection.mapping[hdr] = e.target.value || '';
+        S.excelPreview = applyExcelMapping(S.excelInspection, {
+          mapping: S.excelInspection.mapping,
+          dateOrder: S.excelDateOrder,
+          tournamentYear: getTourYear(S.data?.tournament),
+          categories: getTourCategories(S.data?.tournament),
+          categoryRanges: S.data?.tournament?.categoryRanges || [],
+          mode: S.data?.tournament?.tournamentMode || 'open',
+          existingMembers: getStudents(),
+          existingPlayers: S.draft
+        });
+        draw();
+      }
+    } else if (e.target?.id === 'tn-excel-date-order') {
+      S.excelDateOrder = e.target.value === 'MDY' ? 'MDY' : 'DMY';
+      if (S.excelInspection) {
+        S.excelPreview = applyExcelMapping(S.excelInspection, {
+          mapping: S.excelInspection.mapping,
+          dateOrder: S.excelDateOrder,
+          tournamentYear: getTourYear(S.data?.tournament),
+          categories: getTourCategories(S.data?.tournament),
+          categoryRanges: S.data?.tournament?.categoryRanges || [],
+          mode: S.data?.tournament?.tournamentMode || 'open',
+          existingMembers: getStudents(),
+          existingPlayers: S.draft
+        });
+        draw();
+      }
     } else if (e.target?.dataset?.excelMatch !== undefined) {
       const idx = Number(e.target.dataset.excelMatch);
       if (S.excelPreview?.[idx]) S.excelPreview[idx].selectedMatchId = e.target.value || '';
@@ -1424,6 +1586,11 @@ export function renderTournamentHostingView(container, options = {}) {
           ...d,
           categories: categories.length ? categories : DEFAULT_AGE_CATEGORIES,
           tournamentMode: d.tournamentMode === 'category' ? 'category' : 'open',
+          pairingFormat: d.pairingFormat === 'round_robin' ? 'round_robin' : 'swiss',
+          federation: String(d.federation || 'SRI').toUpperCase(),
+          tiePolicy: ['start_no', 'playoff', 'shared'].includes(d.tiePolicy) ? d.tiePolicy : 'start_no',
+          c07Virtual: Boolean(form.elements.c07Virtual?.checked),
+          tiebreakIncludeBW: Boolean(form.elements.tiebreakIncludeBW?.checked),
           fideRated: Boolean(form.elements.fideRated?.checked),
           isPublic: Boolean(form.elements.isPublic?.checked),
           id: S.data?.tournament?.id
@@ -1634,11 +1801,63 @@ export function renderTournamentHostingView(container, options = {}) {
         break;
       }
       case 'download-template': downloadTournamentPlayerTemplate(); break;
-      case 'cancel-excel': S.excelPreview = null; draw(); break;
+      case 'export-edit-excel': exportPlayersForEditExcel(t, S.draft); break;
+      case 'export-archive':
+        await run(async () => {
+          const arc = await adminApi.archiveExport();
+          downloadText(`NCU_ALL_TOURNAMENTS_ARCHIVE_${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(arc, null, 2), 'application/json');
+          say(`Downloaded full archive (${arc.count || 0} tournaments)!`, 'ok');
+        });
+        break;
+      case 'refresh-audit':
+        S.auditLoading = true; draw();
+        try { S.auditLogs = (await adminApi.auditLogs(t.id)).logs || []; } catch (err) { say(err.message); }
+        S.auditLoading = false; draw(); break;
+      case 'merge-local': {
+        const keepId = el.dataset.keep, dropId = el.dataset.drop;
+        const kp = S.draft.find(x => x.id === keepId), dp = S.draft.find(x => x.id === dropId);
+        if (!kp || !dp) break;
+        if (confirm(`Merge "#${dp.startNo || '?'} ${dp.name}" into "#${kp.startNo || '?'} ${kp.name}"?\n\nAll games move cleanly to "${kp.name}". Blocked automatically if they played each other or in the same round.`)) {
+          await run(async () => {
+            setData(await adminApi.mergeLocalPlayers(t.id, keepId, { dropPlayerId: dropId }));
+            say(`Merged "${dp.name}" into "${kp.name}" safely!`, 'ok');
+          });
+        }
+        break;
+      }
+      case 'cycle-req-bye': {
+        const pid = el.dataset.pid;
+        const nextRdKey = String((Number(t.currentRound) || 0) + 1);
+        const curMap = { ...(t.requestedByes || {}) };
+        const rdMap = { ...(curMap[nextRdKey] || {}) };
+        const curVal = rdMap[pid] || '';
+        const nextVal = curVal === '' ? 'half-bye' : (curVal === 'half-bye' ? 'zero-bye' : '');
+        if (nextVal) rdMap[pid] = nextVal;
+        else delete rdMap[pid];
+        curMap[nextRdKey] = rdMap;
+        await run(async () => {
+          setData(await adminApi.save({ id: t.id, name: t.name, requestedByes: curMap }));
+          say(nextVal ? `Requested ${nextVal === 'half-bye' ? '½-point' : '0-point'} bye for Round ${nextRdKey}.` : `Cleared requested bye for Round ${nextRdKey}.`, 'ok');
+        });
+        break;
+      }
+      case 'cancel-excel': S.excelPreview = null; S.excelInspection = null; draw(); break;
       case 'confirm-excel': {
         const members = getStudents();
-        let added = 0;
+        let added = 0, updated = 0;
         for (const r of (S.excelPreview || [])) {
+          if (r.isUpdate && r.playerId) {
+            const idx = S.draft.findIndex(x => String(x.id) === String(r.playerId));
+            if (idx >= 0) {
+              Object.assign(S.draft[idx], {
+                name: r.name, category: r.category, phone: r.phone, email: r.email,
+                club: r.club, gender: r.gender, birthDate: r.birthDate,
+                fideId: r.fideId, fideRating: Number(r.fideRating) || 0
+              });
+              updated++;
+            }
+            continue;
+          }
           const matched = r.selectedMatchId ? members.find(m => String(m.id) === String(r.selectedMatchId)) : null;
           S.draft.push({
             id: `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -1656,8 +1875,8 @@ export function renderTournamentHostingView(container, options = {}) {
           });
           added++;
         }
-        S.excelPreview = null;
-        say(`Added ${added} players from Excel! Click "Save Players to Cloud" to persist.`, 'ok');
+        S.excelPreview = null; S.excelInspection = null;
+        say(`Excel applied: ${added} new player(s) added, ${updated} existing player(s) updated. Click "Save Players to Cloud" to persist.`, 'ok');
         draw();
         break;
       }
@@ -1745,14 +1964,21 @@ export function renderTournamentHostingView(container, options = {}) {
       case 'make-round':
         run(async () => {
           const round = t.currentRound + 1;
-          const res = t.tournamentMode === 'category'
-            ? generateCategorySwissRound(S.data.players, S.data.games, round, getTourCategories(t))
-            : generateSwissRound(S.data.players, S.data.games, round);
+          const catAttn = checkCategoryAttention(S.data.players, t.categoryRanges?.length ? t.categoryRanges : getTourCategories(t), t.tournamentMode);
+          if (round === 1 && catAttn.length > 0) {
+            throw new Error(`Fix ${catAttn.length} player(s) in "Needs Attention" (missing DOB / unmatched category) before pairing Round 1.`);
+          }
+          const reqByes = t.requestedByes?.[String(round)] || {};
+          const res = t.pairingFormat === 'round_robin'
+            ? generateRoundRobinRound(S.data.players, round)
+            : (t.tournamentMode === 'category'
+                ? generateCategorySwissRound(S.data.players, S.data.games, round, getTourCategories(t))
+                : generateSwissRound(S.data.players, S.data.games, round, { requestedByes: reqByes }));
           if (!res.pairings.length) throw new Error(res.warnings[0] || 'Could not create pairings.');
           setData(await adminApi.saveRound(t.id, round, res.pairings));
           S.tab = 'rounds'; S.round = round;
           if (res.warnings?.length) say(res.warnings.join(' '), 'warn');
-          else say(`Round ${round} pairings created!`, 'ok');
+          else say(`Round ${round} (${t.pairingFormat === 'round_robin' ? 'Round Robin' : 'Swiss'}) pairings created!`, 'ok');
         });
         break;
       case 'undo-round': {
@@ -1858,6 +2084,11 @@ export function renderTournamentHostingView(container, options = {}) {
       case 'settings-subtab':
         S.settingsSubTab = el.dataset.subtab || 'details';
         S.tab = 'settings';
+        if (S.settingsSubTab === 'audit' && t?.id) {
+          S.auditLoading = true; draw();
+          try { S.auditLogs = (await adminApi.auditLogs(t.id)).logs || []; } catch (err) { say(err.message); }
+          S.auditLoading = false;
+        }
         draw(); break;
       case 'open-print-modal':
         S.showPrintModal = true;

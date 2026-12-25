@@ -6,7 +6,7 @@
 
 import './tournament-hosting.css';
 import { publicApi } from './tournamentApi.js';
-import { esc, statusPill, tournamentMeta, boardsHtml, standingsHtml, arbitersStripHtml } from './tournamentParts.js';
+import { esc, statusPill, tournamentMeta, boardsHtml, standingsHtml, arbitersStripHtml, fedFlagHtml } from './tournamentParts.js';
 import { exportStandingsPdf, exportRoundPairingsPdf, exportPrizeSheetPdf } from '../../utils/tournamentPdfExport.js';
 import { computeStandings, computePrizeAssignments, computeCrosstable, getAwardColorSpec, isFemalePlayer, normalizeGender, isForfeitResult } from '../../utils/tournamentEngine.js';
 import { playerProfileModalHtml } from './TournamentPlayerProfileModal.js';
@@ -152,7 +152,7 @@ export function renderPublicLiveTournamentView(container, options = {}) {
       <thead><tr><th class="num">No.</th><th>Name</th><th>G</th><th>Cat</th><th>FideID</th><th class="num">Rtg</th><th>Club / City</th></tr></thead>
       <tbody>${list.map(p => `<tr class="${isFemalePlayer(p) ? 'tn-row-female' : ''}">
         <td class="num">${p.startNo || ''}</td>
-        <td><button type="button" class="tn-player-link" data-action="view-player" data-player-id="${esc(p.id)}"><strong>${esc(p.name)}</strong>${isFemalePlayer(p) ? ' <span class="tn-w-badge">W</span>' : ''}</button></td>
+        <td>${fedFlagHtml(p.federation || S.data?.tournament?.federation || 'SRI')}<button type="button" class="tn-player-link" data-action="view-player" data-player-id="${esc(p.id)}"><strong>${esc(p.name)}</strong>${isFemalePlayer(p) ? ' <span class="tn-w-badge">W</span>' : ''}</button></td>
         <td>${normalizeGender(p.gender) || '—'}</td>
         <td><span class="tn-cat-chip">${esc(p.category || 'Open')}</span></td>
         <td>${esc(p.fideId || '')}</td>
@@ -210,7 +210,7 @@ export function renderPublicLiveTournamentView(container, options = {}) {
       <tbody>${filtered.map(r => `<tr class="${isFemalePlayer(r.player) ? 'tn-row-female' : ''}">
         <td class="num"><strong>${r.rank}</strong></td>
         <td class="num">${r.player.startNo || ''}</td>
-        <td style="white-space:nowrap;"><button type="button" class="tn-player-link" data-action="view-player" data-player-id="${esc(r.player.id)}"><strong>${esc(r.player.name)}</strong>${isFemalePlayer(r.player) ? ' <span class="tn-w-badge">W</span>' : ''}</button></td>
+        <td style="white-space:nowrap;">${fedFlagHtml(r.player.federation || t.federation || 'SRI')}<button type="button" class="tn-player-link" data-action="view-player" data-player-id="${esc(r.player.id)}"><strong>${esc(r.player.name)}</strong>${isFemalePlayer(r.player) ? ' <span class="tn-w-badge">W</span>' : ''}</button></td>
         <td class="num">${r.player.ratingBefore || 1200}</td>
         ${r.roundCells.map(c => `<td class="num tn-ct-cell">${esc(c.text)}</td>`).join('')}
         <td class="num"><strong>${r.points}</strong></td>

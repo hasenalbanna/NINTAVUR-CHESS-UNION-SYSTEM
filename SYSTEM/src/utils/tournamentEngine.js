@@ -14,10 +14,20 @@ export const MIN_RATING = 100;
 
 export const RESULTS = ['1-0', '1/2-1/2', '0-1'];
 export const FORFEIT_RESULTS = ['1F-0F', '0F-1F', '0F-0F'];
+export const BYE_RESULTS = ['bye', 'half-bye', 'zero-bye'];
 export const ALL_GAME_RESULTS = ['1-0', '1/2-1/2', '0-1', '1F-0F', '0F-1F', '0F-0F'];
+
+export function isByeResult(result) {
+  return BYE_RESULTS.includes(String(result || '').trim());
+}
 
 export function isForfeitResult(result) {
   return FORFEIT_RESULTS.includes(String(result || '').trim());
+}
+
+export function isUnplayedResult(result) {
+  const r = String(result || '').trim();
+  return isByeResult(r) || isForfeitResult(r);
 }
 
 /**
@@ -119,6 +129,8 @@ export function deriveAgeCategory(birthDate, refYear, availableCategories = DEFA
 export function pointsFor(game, side) {
   switch (game.result) {
     case 'bye': return side === 'w' ? 1 : 0;
+    case 'half-bye': return side === 'w' ? 0.5 : 0;
+    case 'zero-bye': return 0;
     case '1-0': return side === 'w' ? 1 : 0;
     case '1F-0F': return side === 'w' ? 1 : 0;
     case '0-1': return side === 'b' ? 1 : 0;
@@ -141,25 +153,29 @@ export function expectedScore(ratingA, ratingB) {
 /* Standings                                                           */
 /* ------------------------------------------------------------------ */
 
-export function computeStandings(players, games) {
+export function computeStandings(players, games, opts = {}) {
+  const c07Virtual = opts.c07Virtual !== false;
   const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
   const info = new Map(players.map(p => [p.id, {
     player: p,
     points: 0, wins: 0, draws: 0, losses: 0, blackWins: 0,
     played: 0, byes: 0, forfeits: 0,
-    opps: [], directGames: new Map(),
+    opps: [], directGames: new Map(), unplayedRounds: [],
     oppRtgSum: 0, oppRtgCount: 0, ratedPts: 0,
-    roundPts: new Map()
+    roundPts: new Map(), unplayedScoreAdj: 0
   }]));
 
   for (const g of games) {
     if (!g.result) continue;
     const w = info.get(g.whiteId);
-    if (g.result === 'bye') {
+    if (isByeResult(g.result)) {
       if (w) {
-        w.points += 1;
+        const bp = pointsFor(g, 'w');
+        w.points += bp;
         w.byes += 1;
-        w.roundPts.set(g.round, (w.roundPts.get(g.round) || 0) + 1);
+        w.roundPts.set(g.round, (w.roundPts.get(g.round) || 0) + bp);
+        w.unplayedRounds.push({ round: Number(g.round) || 1, score: bp, kind: g.result });
+        w.unplayedScoreAdj += (0.5 - bp);
       }
       continue;
     }
@@ -180,6 +196,10 @@ export function computeStandings(players, games) {
       b.oppRtgSum += wr; b.oppRtgCount += 1; b.ratedPts += pb;
     } else {
       w.forfeits++; b.forfeits++;
+      w.unplayedRounds.push({ round: Number(g.round) || 1, score: pw, kind: g.result });
+      b.unplayedRounds.push({ round: Number(g.round) || 1, score: pb, kind: g.result });
+      w.unplayedScoreAdj += (0.5 - pw);
+      b.unplayedScoreAdj += (0.5 - pb);
     }
 
     if (g.result === '0F-0F') { w.losses++; b.losses++; }
@@ -187,8 +207,13 @@ export function computeStandings(players, games) {
     else if (pb === 1) { b.wins++; w.losses++; if (!isForf) b.blackWins++; }
     else { w.draws++; b.draws++; }
 
-    w.opps.push({ id: b.player.id, score: pw });
-    b.opps.push({ id: w.player.id, score: pb });
+    if (!isForf) {
+      w.opps.push({ id: b.player.id, score: pw, played: true });
+      b.opps.push({ id: w.player.id, score: pb, played: true });
+    } else {
+      w.opps.push({ id: b.player.id, score: pw, played: false });
+      b.opps.push({ id: w.player.id, score: pb, played: false });
+    }
     w.directGames.set(b.player.id, (w.directGames.get(b.player.id) || 0) + pw);
     b.directGames.set(w.player.id, (b.directGames.get(w.player.id) || 0) + pb);
   }
@@ -203,12 +228,38 @@ export function computeStandings(players, games) {
 
   for (const r of rows) {
     r.points = round2(r.points);
-    const oppScores = r.opps.map(o => info.get(o.id)?.points || 0).sort((a, b) => a - b);
-    const bhRaw = oppScores.reduce((s, x) => s + x, 0);
-    r.oppScoresSorted = oppScores.map(round2);
+    // Calculate Buchholz components:
+    // - Played games use opponent's adjusted score (each unplayed round of opponent contributes 0.5 per FIDE C.07).
+    // - Player's own unplayed rounds (byes & forfeits) use FIDE virtual opponent S_von = scoreBefore + (1 - score) + 0.5 * (n - R).
+    const bhValues = [];
+    const rawOppPts = [];
+    for (const o of r.opps) {
+      const opp = info.get(o.id);
+      if (!opp) continue;
+      rawOppPts.push(round2(opp.points));
+      if (o.played) {
+        bhValues.push(c07Virtual ? (opp.points + opp.unplayedScoreAdj) : opp.points);
+      }
+    }
+    if (c07Virtual) {
+      for (const ur of r.unplayedRounds) {
+        let sBefore = 0;
+        for (let rd = 1; rd < ur.round; rd++) sBefore += r.roundPts.get(rd) || 0;
+        const sVon = sBefore + (1 - ur.score) + 0.5 * Math.max(0, maxPlayedRound - ur.round);
+        bhValues.push(round2(sVon));
+      }
+    } else {
+      for (const o of r.opps) {
+        if (!o.played) bhValues.push(info.get(o.id)?.points || 0);
+      }
+    }
+    bhValues.sort((a, b) => a - b);
+    const bhRaw = bhValues.reduce((s, x) => s + x, 0);
+    r.oppScoresSorted = rawOppPts.sort((a, b) => a - b);
     r.buchholz = round2(bhRaw);
-    r.buchholzCut1 = oppScores.length >= 1 ? round2(bhRaw - oppScores[0]) : 0;
-    r.sonneborn = round2(r.opps.reduce((s, o) => s + o.score * (info.get(o.id)?.points || 0), 0));
+    r.buchholzCut1 = bhValues.length >= 1 ? round2(bhRaw - bhValues[0]) : 0;
+    r.hasVirtualOpp = r.unplayedRounds.length > 0;
+    r.sonneborn = round2(r.opps.reduce((s, o) => s + (o.played ? o.score * (info.get(o.id)?.points || 0) : 0), 0));
     r.directEncounter = 0;
     r.deApplicable = false;
 
@@ -258,7 +309,8 @@ export function computeStandings(players, games) {
     }
   }
 
-  // Official tiebreak order: Pts -> DE -> BH-1 -> BH -> SB -> Wins -> Rating -> Start No.
+  // Official tiebreak order: Pts -> DE -> BH-1 -> BH -> SB -> Wins -> (optional BW) -> Rating -> Start No.
+  const useBW = Boolean(opts.includeBlackWins);
   const cmpDE = (a, b) => (a.points === b.points && a.deApplicable && b.deApplicable) ? (b.directEncounter - a.directEncounter) : 0;
   rows.sort((a, b) =>
     (b.points - a.points) ||
@@ -267,6 +319,7 @@ export function computeStandings(players, games) {
     (b.buchholz - a.buchholz) ||
     (b.sonneborn - a.sonneborn) ||
     (b.wins - a.wins) ||
+    (useBW ? (b.blackWins - a.blackWins) : 0) ||
     ((b.player.rating || b.player.ratingBefore || 0) - (a.player.rating || a.player.ratingBefore || 0)) ||
     ((a.player.startNo || 0) - (b.player.startNo || 0))
   );
@@ -277,7 +330,8 @@ export function computeStandings(players, games) {
     a.buchholzCut1 === b.buchholzCut1 &&
     a.buchholz === b.buchholz &&
     a.sonneborn === b.sonneborn &&
-    a.wins === b.wins
+    a.wins === b.wins &&
+    (!useBW || a.blackWins === b.blackWins)
   );
 
   rows.forEach((r, i) => {
@@ -293,6 +347,7 @@ export function computeStandings(players, games) {
     else if (prev.buchholz !== r.buchholz) r.tiebreakReason = 'BH';
     else if (prev.sonneborn !== r.sonneborn) r.tiebreakReason = 'SB';
     else if (prev.wins !== r.wins) r.tiebreakReason = 'Wins';
+    else if (useBW && prev.blackWins !== r.blackWins) r.tiebreakReason = 'BW';
     else if ((prev.player.rating || prev.player.ratingBefore || 0) !== (r.player.rating || r.player.ratingBefore || 0)) r.tiebreakReason = 'Rtg';
     else r.tiebreakReason = 'Exact Tie (Start No.)';
   });
@@ -622,7 +677,13 @@ function buildHistory(players, games) {
   const ordered = [...games].sort((a, b) => a.round - b.round);
   for (const g of ordered) {
     const w = h.get(g.whiteId);
-    if (g.result === 'bye') { if (w) { w.hadBye = true; w.points += 1; } continue; }
+    if (isByeResult(g.result)) {
+      if (w) {
+        if (g.result === 'bye') w.hadBye = true;
+        w.points += pointsFor(g, 'w');
+      }
+      continue;
+    }
     const b = g.blackId ? h.get(g.blackId) : null;
     const isForf = isForfeitResult(g.result);
     // Per FIDE rules, unplayed forfeits (1F-0F / 0F-1F / 0F-0F) do not consume a color or block a later OTB rematch.
@@ -637,9 +698,18 @@ function buildHistory(players, games) {
   return h;
 }
 
+function wouldMake3Same(colors, col) {
+  return colors.length >= 2 && colors[colors.length - 1] === col && colors[colors.length - 2] === col;
+}
+
 function pickColors(a, b, hist) {
   const ca = hist.get(a.id).colors;
   const cb = hist.get(b.id).colors;
+  // Strongly avoid 3 of the same color in a row first
+  const a3W = wouldMake3Same(ca, 'w'), a3B = wouldMake3Same(ca, 'b');
+  const b3W = wouldMake3Same(cb, 'w'), b3B = wouldMake3Same(cb, 'b');
+  if ((a3W || b3B) && !(a3B || b3W)) return [b, a];
+  if ((a3B || b3W) && !(a3W || b3B)) return [a, b];
   const diff = c => c.filter(x => x === 'w').length - c.filter(x => x === 'b').length;
   const da = diff(ca), db = diff(cb);
   if (da !== db) return da > db ? [b, a] : [a, b];        // more whites so far -> gets black
@@ -671,11 +741,29 @@ function searchPairs(list, hist, budget = 30000) {
   return go() ? out : null;
 }
 
-export function generateSwissRound(players, games, roundNo) {
+export function generateSwissRound(players, games, roundNo, opts = {}) {
   const warnings = [];
   const hist = buildHistory(players, games);
-  const active = players.filter(p => !p.withdrawn);
-  if (active.length < 2) return { pairings: [], warnings: ['At least 2 active players are needed.'] };
+  const reqByes = opts.requestedByes && typeof opts.requestedByes === 'object' ? opts.requestedByes : {};
+  const requestedPairings = [];
+  const active = [];
+  for (const p of players) {
+    if (p.withdrawn) continue;
+    const rb = reqByes[p.id];
+    if (rb === 'half-bye' || rb === 'zero-bye') {
+      requestedPairings.push({ round: roundNo, board: 0, whiteId: p.id, blackId: null, result: rb });
+    } else {
+      active.push(p);
+    }
+  }
+  if (active.length < 2 && requestedPairings.length === 0) return { pairings: [], warnings: ['At least 2 active players are needed.'] };
+  if (active.length === 1) {
+    requestedPairings.push({ round: roundNo, board: 1, whiteId: active[0].id, blackId: null, result: 'bye' });
+    return { pairings: requestedPairings.map((pr, i) => ({ ...pr, board: i + 1 })), warnings: ['Only 1 active player left to pair — assigned a pairing bye.'] };
+  }
+  if (active.length === 0) {
+    return { pairings: requestedPairings.map((pr, i) => ({ ...pr, board: i + 1 })), warnings: [] };
+  }
 
   const byScore = (a, b) =>
     (hist.get(b.id).points - hist.get(a.id).points) ||
@@ -725,11 +813,137 @@ export function generateSwissRound(players, games, roundNo) {
       (Math.max(y[0].rating || 0, y[1].rating || 0) - Math.max(x[0].rating || 0, x[1].rating || 0));
   });
 
-  const pairings = pairs.map(([w, b], i) => ({
-    round: roundNo, board: i + 1, whiteId: w.id, blackId: b.id, result: ''
-  }));
+  const pairings = pairs.map(([w, b], i) => {
+    if (wouldMake3Same(hist.get(w.id).colors, 'w')) warnings.push(`Color warning: ${w.name} gets White 3 times in a row.`);
+    if (wouldMake3Same(hist.get(b.id).colors, 'b')) warnings.push(`Color warning: ${b.name} gets Black 3 times in a row.`);
+    return { round: roundNo, board: i + 1, whiteId: w.id, blackId: b.id, result: '' };
+  });
   if (byeId) pairings.push({ round: roundNo, board: pairings.length + 1, whiteId: byeId, blackId: null, result: 'bye' });
+  for (const rb of requestedPairings) pairings.push({ ...rb, board: pairings.length + 1 });
   return { pairings, warnings };
+}
+
+/* ------------------------------------------------------------------ */
+/* Round Robin (Berger / Circle Method) for small groups (4-7 players) */
+/* ------------------------------------------------------------------ */
+export function roundRobinTotalRounds(playerCount) {
+  const n = Math.max(0, Math.floor(Number(playerCount) || 0));
+  if (n < 2) return 0;
+  return n % 2 === 0 ? n - 1 : n;
+}
+
+export function generateRoundRobinRound(players, roundNo) {
+  const active = [...players].filter(p => !p.withdrawn).sort((a, b) => (a.startNo || 0) - (b.startNo || 0));
+  if (active.length < 2) return { pairings: [], warnings: ['At least 2 active players are needed for Round Robin.'] };
+  const list = [...active];
+  if (list.length % 2 === 1) list.push(null); // bye placeholder
+  const n = list.length;
+  const totalRds = n - 1;
+  const rIdx = ((Math.max(1, Number(roundNo) || 1) - 1) % totalRds);
+  const rotated = [list[0], ...list.slice(1).map((_, i) => list[1 + ((i - rIdx + (n - 1)) % (n - 1))])];
+  const pairings = [];
+  const byeOut = [];
+  for (let i = 0; i < n / 2; i++) {
+    const a = rotated[i], b = rotated[n - 1 - i];
+    if (!a && !b) continue;
+    if (!a || !b) {
+      const solo = a || b;
+      byeOut.push({ round: roundNo, board: 0, whiteId: solo.id, blackId: null, result: 'bye' });
+      continue;
+    }
+    const flip = (i === 0 && rIdx % 2 === 1) || (i > 0 && i % 2 === 1);
+    const [w, blk] = flip ? [b, a] : [a, b];
+    pairings.push({ round: roundNo, board: pairings.length + 1, whiteId: w.id, blackId: blk.id, result: '' });
+  }
+  for (const bo of byeOut) pairings.push({ ...bo, board: pairings.length + 1 });
+  return { pairings, warnings: [] };
+}
+
+/* ------------------------------------------------------------------ */
+/* Intra-tournament duplicate detection & safe merge validation        */
+/* ------------------------------------------------------------------ */
+export function findIntraTournamentDuplicates(players = []) {
+  const pairs = [];
+  for (let i = 0; i < players.length; i++) {
+    for (let j = i + 1; j < players.length; j++) {
+      const a = players[i], b = players[j];
+      const reasons = [];
+      let score = 0;
+      const af = String(a.fideId || '').replace(/\D/g, ''), bf = String(b.fideId || '').replace(/\D/g, '');
+      if (af && bf && af === bf) { score += 100; reasons.push('Same FIDE ID'); }
+      const ae = String(a.email || '').trim().toLowerCase(), be = String(b.email || '').trim().toLowerCase();
+      if (ae && be && ae === be) { score += 90; reasons.push('Same Email'); }
+      const an = normalizeMatchName(a.name), bn = normalizeMatchName(b.name);
+      if (an && bn) {
+        if (an === bn) { score += 85; reasons.push('Exact Name'); }
+        else if (Math.min(an.length, bn.length) >= 5 && (an.includes(bn) || bn.includes(an))) { score += 55; reasons.push('Similar Name'); }
+      }
+      const ap = normalizeMatchPhone(a.phone), bp = normalizeMatchPhone(b.phone);
+      if (ap && ap.length >= 7 && bp && ap === bp) {
+        // Note: siblings often share a phone — only flag alongside similar name or warn explicitly
+        if (score >= 55) { score += 25; reasons.push('Same Phone'); }
+      }
+      if (score >= 55) pairs.push({ a, b, score, reasons });
+    }
+  }
+  return pairs.sort((x, y) => y.score - x.score);
+}
+
+export function canMergeTournamentPlayers(games = [], keepId, dropId) {
+  if (!keepId || !dropId || keepId === dropId) return { ok: false, reason: 'Select two different players.' };
+  const keepRounds = new Set();
+  const dropRounds = new Set();
+  for (const g of games) {
+    const hasK = g.whiteId === keepId || g.blackId === keepId;
+    const hasD = g.whiteId === dropId || g.blackId === dropId;
+    if (hasK && hasD) return { ok: false, reason: `Cannot merge: they already played each other in Round ${g.round}.` };
+    if (hasK) keepRounds.add(g.round);
+    if (hasD) dropRounds.add(g.round);
+  }
+  for (const rd of keepRounds) {
+    if (dropRounds.has(rd)) return { ok: false, reason: `Cannot merge: both were paired in Round ${rd}.` };
+  }
+  return { ok: true, reason: '' };
+}
+
+/* ------------------------------------------------------------------ */
+/* Strict Age Category DOB Ranges & "Needs Attention" validation       */
+/* ------------------------------------------------------------------ */
+export const DEFAULT_CATEGORY_RANGES = [
+  { name: 'U-09', from: '2017-01-01', to: '' },
+  { name: 'U-11', from: '2015-01-01', to: '2016-12-31' },
+  { name: 'U-13', from: '2013-01-01', to: '2014-12-31' },
+  { name: 'Open', from: '', to: '' }
+];
+
+export function deriveCategoryFromRanges(birthDate, ranges = []) {
+  const dob = String(birthDate || '').trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dob)) return '';
+  for (const r of (Array.isArray(ranges) ? ranges : [])) {
+    const nm = String(r?.name || '').trim();
+    if (!nm || /^open$/i.test(nm)) continue;
+    const from = String(r?.from || '').trim();
+    const to = String(r?.to || '').trim();
+    if (from && dob < from) continue;
+    if (to && dob > to) continue;
+    return nm;
+  }
+  const openDef = (ranges || []).find(r => /^open$/i.test(String(r?.name || '').trim()));
+  return openDef ? openDef.name : '';
+}
+
+export function checkCategoryAttention(players = [], ranges = [], mode = 'open') {
+  if (mode !== 'category') return [];
+  const validCats = new Set((ranges || []).map(r => String(r?.name || r || '').trim()).filter(Boolean));
+  const out = [];
+  for (const p of players) {
+    if (p.withdrawn) continue;
+    const hasDob = /^\d{4}-\d{2}-\d{2}$/.test(String(p.birthDate || '').trim());
+    const cat = String(p.category || '').trim();
+    if (!hasDob && !p.categoryOverrideReason) out.push({ player: p, issue: 'Missing DOB' });
+    else if (validCats.size && !validCats.has(cat) && !p.categoryOverrideReason) out.push({ player: p, issue: `Unmatched category "${cat || 'empty'}"` });
+  }
+  return out;
 }
 
 /* ------------------------------------------------------------------ */
@@ -745,7 +959,7 @@ export function computeRatingChanges(players, games) {
   const played = new Map(players.map(p => [p.id, 0]));
 
   for (const g of games) {
-    if (!g.result || g.result === 'bye' || isForfeitResult(g.result)) continue;
+    if (!g.result || isByeResult(g.result) || isForfeitResult(g.result)) continue;
     const w = by.get(g.whiteId), b = by.get(g.blackId);
     if (!w || !b) continue;
     const sw = pointsFor(g, 'w');
@@ -789,7 +1003,7 @@ export function computePlayerCard(playerId, players = [], games = [], tournament
 
   const history = myGames.map(g => {
     const isWhite = g.whiteId === playerId;
-    const isBye = g.result === 'bye' || !g.blackId;
+    const isBye = isByeResult(g.result) || !g.blackId;
     const oppId = isBye ? null : (isWhite ? g.blackId : g.whiteId);
     const opp = oppId ? (byId.get(oppId) || null) : null;
     const color = isBye ? '—' : (isWhite ? 'W' : 'B');
@@ -811,7 +1025,7 @@ export function computePlayerCard(playerId, players = [], games = [], tournament
     }
 
     let resultLabel = 'Pending';
-    if (isBye) resultLabel = '1 (BYE)';
+    if (isBye) resultLabel = g.result === 'half-bye' ? '½ (BYE)' : (g.result === 'zero-bye' ? '0 (BYE)' : '1 (BYE)');
     else if (g.result) {
       if (isForfeit) resultLabel = pts === 1 ? '1F' : '0F';
       else resultLabel = pts === 1 ? '1' : (pts === 0.5 ? '½' : '0');
@@ -900,7 +1114,10 @@ export function computeCrosstable(players = [], games = [], upToRound = null) {
     for (let rd = 1; rd <= maxRound; rd++) {
       const g = filteredGames.find(x => Number(x.round) === rd && (x.whiteId === pid || x.blackId === pid));
       if (!g) { roundCells.push({ text: '—', result: '', color: '' }); continue; }
-      if (g.result === 'bye' || !g.blackId) { roundCells.push({ text: 'BYE', result: '1', color: '' }); continue; }
+      if (isByeResult(g.result) || !g.blackId) {
+        roundCells.push({ text: g.result === 'half-bye' ? '½BYE' : (g.result === 'zero-bye' ? '0BYE' : 'BYE'), result: g.result === 'half-bye' ? '½' : (g.result === 'zero-bye' ? '0' : '1'), color: '' });
+        continue;
+      }
       const isW = g.whiteId === pid;
       const oppId = isW ? g.blackId : g.whiteId;
       const opp = byId.get(oppId);

@@ -123,6 +123,10 @@ function drawTable(doc, startY, columns, rows, opts = {}) {
       doc.setFillColor(246, 247, 249);
       doc.rect(margin, y, usableW, rowH, 'F');
     }
+    if (rStyle?.leftBar) {
+      doc.setFillColor(rStyle.leftBar[0], rStyle.leftBar[1], rStyle.leftBar[2]);
+      doc.rect(margin, y, 1.35, rowH, 'F');
+    }
     doc.setDrawColor(218, 221, 227);
     doc.line(margin, y + rowH, margin + usableW, y + rowH);
 
@@ -209,8 +213,9 @@ export function exportStandingsPdf(tournament, players, games, opts = {}) {
     { label: 'BH-1', w: 9, align: 'right', get: r => fmtScore(r.buchholzCut1) },
     { label: 'BH', w: 9, align: 'right', get: r => fmtScore(r.buchholz) },
     { label: 'SB', w: 9, align: 'right', get: r => fmtScore(r.sonneborn) },
-    { label: 'W', w: 6, align: 'right', get: r => r.wins },
-    { label: 'Rp', w: 9, align: 'right', get: r => r.perfRating ?? '-' },
+    { label: 'W', w: 5.5, align: 'right', get: r => r.wins },
+    { label: 'BW', w: 6, align: 'right', get: r => r.blackWins || 0 },
+    { label: 'Rp', w: 8.5, align: 'right', get: r => r.perfRating ?? '-' },
     { label: 'Prize / Award', w: 22, maxLen: 22, get: r => (awardsMap.get(r.player.id) || []).map(a => a.label).join(', ') }
   ];
   if (includeContacts) {
@@ -222,12 +227,13 @@ export function exportStandingsPdf(tournament, players, games, opts = {}) {
     tournament,
     subtitle,
     rowStyleFn: (r) => {
+      const leftBar = isFemalePlayer(r.player) ? [219, 39, 119] : null;
       const aw = awardsMap.get(r.player.id);
       if (aw && aw.length > 0) {
         const spec = aw[0].spec || getAwardColorSpec(aw[0].color);
-        return { bg: spec.pdfBg, fg: spec.pdfFg, bold: true };
+        return { bg: spec.pdfBg, fg: spec.pdfFg, bold: true, leftBar };
       }
-      return null;
+      return leftBar ? { leftBar } : null;
     }
   });
 

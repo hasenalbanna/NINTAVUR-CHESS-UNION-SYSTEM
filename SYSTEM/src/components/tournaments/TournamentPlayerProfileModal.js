@@ -3,7 +3,7 @@
 // Safe for Admin, Public Live (zero private fields shown), and standalone Email Player Portal.
 
 import { computePlayerCard, getAwardColorSpec, isFemalePlayer, normalizeGender } from '../../utils/tournamentEngine.js';
-import { esc } from './tournamentParts.js';
+import { esc, fedFlagHtml } from './tournamentParts.js';
 
 function initials(name = '') {
   return String(name || 'P').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || 'P';
@@ -62,7 +62,7 @@ export function renderPlayerCardBodyHtml(card, opts = {}) {
       <div class="tn-cr-hero-info">
         <div class="tn-row" style="gap:6px;align-items:center;">
           ${p.fideTitle ? `<span class="tn-cr-title-badge">${esc(p.fideTitle)}</span>` : ''}
-          <h2 class="tn-cr-name">${esc(p.name)}${isFemalePlayer(p) ? ' <span class="tn-w-badge">W</span>' : ''}</h2>
+          <h2 class="tn-cr-name">${fedFlagHtml(p.federation || opts.federation || 'SRI')}${esc(p.name)}${isFemalePlayer(p) ? ' <span class="tn-w-badge">W</span>' : ''}</h2>
         </div>
         <p class="tn-cr-meta">
           ${esc(p.club || 'NCU Participant')}

@@ -1,4 +1,4 @@
-import { computeStandings, computeAwardWinners, getAwardColorSpec, isForfeitResult, getForfeitAbsentIds, getAllForfeitAbsentSet, isFemalePlayer, normalizeGender } from '../../utils/tournamentEngine.js';
+import { computeStandings, computeAwardWinners, getAwardColorSpec, isForfeitResult, isByeResult, getForfeitAbsentIds, getAllForfeitAbsentSet, isFemalePlayer, normalizeGender } from '../../utils/tournamentEngine.js';
 
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
@@ -7,6 +7,23 @@ export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => (
 export const RESULT_LABEL = { '1-0': '1–0', '1/2-1/2': '½–½', '0-1': '0–1', '1F-0F': '1F–0F', '0F-1F': '0F–1F', '0F-0F': '0F–0F' };
 export const RESULT_SHORT = { '1-0': '1–0', '1/2-1/2': '½', '0-1': '0–1', '1F-0F': '1F–0F', '0F-1F': '0F–1F', '0F-0F': '0F–0F' };
 const wBadge = (p) => isFemalePlayer(p) ? '<span class="tn-w-badge" title="Female player" aria-label="Woman">W</span>' : '';
+
+const FIDE_TO_ISO2 = {
+  SRI: 'lk', IND: 'in', CRC: 'cr', SVK: 'sk', USA: 'us', GBR: 'gb', ENG: 'gb-eng',
+  SCO: 'gb-sct', WLS: 'gb-wls', MAS: 'my', SGP: 'sg', PAK: 'pk', BAN: 'bd', NEP: 'np',
+  MDV: 'mv', UAE: 'ae', QAT: 'qa', KSA: 'sa', OMA: 'om', KUW: 'kw', BRN: 'bh',
+  AUS: 'au', NZL: 'nz', CAN: 'ca', GER: 'de', FRA: 'fr', ESP: 'es', ITA: 'it',
+  NED: 'nl', NOR: 'no', SWE: 'se', POL: 'pl', HUN: 'hu', UKR: 'ua', RUS: 'ru',
+  CHN: 'cn', JPN: 'jp', KOR: 'kr', VIE: 'vn', PHI: 'ph', INA: 'id', THA: 'th',
+  EGY: 'eg', RSA: 'za', ARM: 'am', AZE: 'az', GEO: 'ge', UZB: 'uz', KAZ: 'kz',
+  TUR: 'tr', IRN: 'ir', ISR: 'il', BRA: 'br', ARG: 'ar', CUB: 'cu', MEX: 'mx'
+};
+
+export function fedFlagHtml(fed = 'SRI') {
+  const code = String(fed || 'SRI').trim().toUpperCase().slice(0, 3) || 'SRI';
+  const iso2 = FIDE_TO_ISO2[code] || (code.length === 2 ? code.toLowerCase() : 'lk');
+  return `<img class="tn-flag" src="https://flagcdn.com/w40/${iso2}.png" alt="${esc(code)}" title="${esc(code)}" loading="lazy" width="18" height="12" />`;
+}
 
 export function statusPill(t) {
   if (t.status === 'live') return '<span class="tn-pill live">Live</span>';
@@ -75,6 +92,8 @@ export function boardsHtml(players, games, round, editable, opts = {}) {
   const isCatMode = tournament?.tournamentMode === 'category' || list.some(g => g.category && g.category !== 'Open');
 
   let lastCat = null;
+  const fed = tournament?.federation || 'SRI';
+  const flagOf = (p) => fedFlagHtml(p?.federation || fed);
   const rowsHtml = list.map(g => {
     const w = byId.get(g.whiteId);
     const b = g.blackId ? byId.get(g.blackId) : null;
@@ -87,16 +106,22 @@ export function boardsHtml(players, games, round, editable, opts = {}) {
       const maxB = catGames[catGames.length - 1]?.board;
       const arb = findArbiterForBoard(tournament, minB, gCat);
       const arbTxt = arb ? ` · Arbiter: ${esc(arb.title ? `${arb.title} ` : '')}${esc(arb.name)}` : '';
-      catHeader = `<tr class="tn-pair-cat-row"><td colspan="6"><strong>${esc(gCat)}</strong> <span class="tn-rt">Boards ${minB}${maxB !== minB ? `–${maxB}` : ''}${arbTxt}</span></td></tr>`;
+      catHeader = `<tr class="tn-pair-cat-row"><td colspan="10"><strong>${esc(gCat)}</strong> <span class="tn-rt">Boards ${minB}${maxB !== minB ? `–${maxB}` : ''}${arbTxt}</span></td></tr>`;
     }
 
-    if (g.result === 'bye') {
+    if (isByeResult(g.result)) {
+      const byeLabel = g.result === 'half-bye' ? '½–0 <small>REQ</small>' : (g.result === 'zero-bye' ? '0–0 <small>REQ</small>' : '1–0 <small>BYE</small>');
+      const byeDesc = g.result === 'half-bye' ? 'Requested Bye (½ pt)' : (g.result === 'zero-bye' ? 'Requested Bye (0 pt)' : 'Pairing Bye (1 pt)');
       return `${catHeader}<tr class="tn-pair-row is-bye">
         <td class="tn-col-bo">${g.board}</td>
         <td class="tn-col-no">${w?.startNo || ''}</td>
-        <td class="tn-col-w"><span class="tn-p-line"><span class="tn-p-name${w?.withdrawn ? ' tn-out' : ''}">${esc(w?.name || '-')}</span><span class="tn-p-meta">${w?.ratingBefore || 1200}</span></span></td>
-        <td class="tn-col-res"><span class="tn-res-static is-bye">1–0 <small>BYE</small></span></td>
-        <td class="tn-col-b"><span class="tn-rt">Bye (1 pt)</span></td>
+        <td class="tn-col-w"><span class="tn-p-line"><span class="tn-p-name${w?.withdrawn ? ' tn-out' : ''}">${flagOf(w)}${esc(w?.name || '-')}</span><span class="tn-p-meta tn-pair-mob-meta">${w?.ratingBefore || 1200}</span></span></td>
+        <td class="tn-col-rtg tn-pair-desk">${w?.ratingBefore || 1200}</td>
+        <td class="tn-col-pts tn-pair-desk">${fmtPts(ptsBefore.get(g.whiteId) || 0)}</td>
+        <td class="tn-col-res"><span class="tn-res-static is-bye">${byeLabel}</span></td>
+        <td class="tn-col-pts tn-pair-desk">—</td>
+        <td class="tn-col-b"><span class="tn-rt">${byeDesc}</span></td>
+        <td class="tn-col-rtg tn-pair-desk">—</td>
         <td class="tn-col-no">—</td>
       </tr>`;
     }
@@ -120,17 +145,21 @@ export function boardsHtml(players, games, round, editable, opts = {}) {
       <td class="tn-col-no">${w?.startNo || ''}</td>
       <td class="tn-col-w">
         <span class="tn-p-line">
-          <span class="tn-p-name${w?.withdrawn ? ' tn-out' : ''}" title="${esc(w?.name || '')}">${w ? `<button type="button" class="tn-player-link" data-action="view-player" data-player-id="${esc(w.id)}">${esc(w.name)}${wBadge(w)}</button>` : '-'}${g.result === '0F-1F' || g.result === '0F-0F' ? ' <span class="tn-abs-badge" title="Absent (forfeit loss 0F)">0F</span>' : ''}</span>
-          <span class="tn-p-meta">${w?.ratingBefore || 1200}${round > 1 ? ` · ${wPts}` : ''}</span>
+          <span class="tn-p-name${w?.withdrawn ? ' tn-out' : ''}" title="${esc(w?.name || '')}">${w ? `${flagOf(w)}<button type="button" class="tn-player-link" data-action="view-player" data-player-id="${esc(w.id)}">${esc(w.name)}${wBadge(w)}</button>` : '-'}${g.result === '0F-1F' || g.result === '0F-0F' ? ' <span class="tn-abs-badge" title="Absent (forfeit loss 0F)">0F</span>' : ''}</span>
+          <span class="tn-p-meta tn-pair-mob-meta">${w?.ratingBefore || 1200}${round > 1 ? ` · ${wPts}` : ''}</span>
         </span>
       </td>
+      <td class="tn-col-rtg tn-pair-desk">${w?.ratingBefore || 1200}</td>
+      <td class="tn-col-pts tn-pair-desk">${wPts}</td>
       <td class="tn-col-res">${resCell}</td>
+      <td class="tn-col-pts tn-pair-desk">${bPts}</td>
       <td class="tn-col-b">
         <span class="tn-p-line is-right">
-          <span class="tn-p-name${b?.withdrawn ? ' tn-out' : ''}" title="${esc(b?.name || '')}">${g.result === '1F-0F' || g.result === '0F-0F' ? '<span class="tn-abs-badge" title="Absent (forfeit loss 0F)">0F</span> ' : ''}${b ? `<button type="button" class="tn-player-link" data-action="view-player" data-player-id="${esc(b.id)}">${wBadge(b)} ${esc(b.name)}</button>` : '-'}</span>
-          <span class="tn-p-meta">${b?.ratingBefore || 1200}${round > 1 ? ` · ${bPts}` : ''}</span>
+          <span class="tn-p-name${b?.withdrawn ? ' tn-out' : ''}" title="${esc(b?.name || '')}">${g.result === '1F-0F' || g.result === '0F-0F' ? '<span class="tn-abs-badge" title="Absent (forfeit loss 0F)">0F</span> ' : ''}${b ? `<button type="button" class="tn-player-link" data-action="view-player" data-player-id="${esc(b.id)}">${wBadge(b)} ${esc(b.name)}</button>${flagOf(b)}` : '-'}</span>
+          <span class="tn-p-meta tn-pair-mob-meta">${b?.ratingBefore || 1200}${round > 1 ? ` · ${bPts}` : ''}</span>
         </span>
       </td>
+      <td class="tn-col-rtg tn-pair-desk">${b?.ratingBefore || 1200}</td>
       <td class="tn-col-no">${b?.startNo || ''}</td>
     </tr>`;
   }).join('');
@@ -212,8 +241,12 @@ export function boardsHtml(players, games, round, editable, opts = {}) {
           <th class="tn-col-bo">Bo.</th>
           <th class="tn-col-no">No.</th>
           <th class="tn-col-w"><span class="tn-sq w"></span> White</th>
+          <th class="tn-col-rtg tn-pair-desk">Rtg</th>
+          <th class="tn-col-pts tn-pair-desk">Pts.</th>
           <th class="tn-col-res">Result</th>
+          <th class="tn-col-pts tn-pair-desk">Pts.</th>
           <th class="tn-col-b">Black <span class="tn-sq b"></span></th>
+          <th class="tn-col-rtg tn-pair-desk">Rtg</th>
           <th class="tn-col-no">No.</th>
         </tr>
       </thead>
@@ -228,7 +261,11 @@ export function boardsHtml(players, games, round, editable, opts = {}) {
  */
 export function standingsHtml(players, games, finished, opts = {}) {
   const { tournament = null, categoryFilter = 'ALL', awardsFilter = 'ALL', genderFilter = 'ALL' } = opts;
-  const allRows = computeStandings(players, games);
+  const tbOpts = {
+    includeBlackWins: Boolean(tournament?.tiebreakIncludeBW),
+    c07Virtual: tournament?.c07Virtual !== false
+  };
+  const allRows = computeStandings(players, games, tbOpts);
   if (!allRows.length) return '<div class="tn-empty">No players yet.</div>';
 
   const onePrize = tournament?.onePrizePerPlayer !== undefined ? Boolean(tournament.onePrizePerPlayer) : true;
@@ -288,6 +325,7 @@ export function standingsHtml(players, games, finished, opts = {}) {
         <th class="num" title="TB3: Buchholz (sum of all opponents' points)">BH</th>
         <th class="num" title="TB4: Sonneborn-Berger (beaten opponents' pts + half of drawn opponents' pts)">SB</th>
         <th class="num" title="TB5: Total Wins">W</th>
+        <th class="num" title="TB6: Wins with Black pieces">BW</th>
         <th class="num" title="Performance Rating (FIDE Elo Rp from played OTB games)">Rp</th>
         <th${finished ? '' : ' class="num"'} title="NCU Rating (1200 start, K=40 then K=20)">NCU Rtg</th>
         <th>Prize</th>
@@ -307,7 +345,7 @@ export function standingsHtml(players, games, finished, opts = {}) {
         <td class="num" title="Ranked by: ${esc(r.tiebreakReason || 'Pts')}"><strong>${r.rank}</strong></td>
         <td class="num">${r.player.startNo || ''}</td>
         <td class="${isAbsent ? 'tn-out' : ''}">
-          ${r.player.photoUrl ? `<img class="tn-avatar tn-avatar--sm" src="${esc(r.player.photoUrl)}" alt="" loading="lazy" />` : ''}
+          ${r.player.photoUrl ? `<img class="tn-avatar tn-avatar--sm" src="${esc(r.player.photoUrl)}" alt="" loading="lazy" />` : ''}${fedFlagHtml(r.player.federation || tournament?.federation || 'SRI')}
           <button type="button" class="tn-player-link" data-action="view-player" data-player-id="${esc(r.player.id)}"><strong>${esc(r.player.name)}</strong>${wBadge(r.player)}</button>
           ${isAbsent ? ` <span class="tn-abs-badge" title="Not paired in next rounds">${absent0FSet.has(r.player.id) ? 'ABS · 0F' : 'W/D'}</span>` : ''}
           ${r.exactTie ? ` <span class="tn-tie-badge" title="Exact tie on Pts, DE, BH-1, BH, SB & Wins — ordered by Rating / Starting No.">TIE</span>` : ''}
@@ -322,6 +360,7 @@ export function standingsHtml(players, games, finished, opts = {}) {
         <td class="num" title="${esc(oppTitle)}">${fmtNum(r.buchholz)}</td>
         <td class="num">${fmtNum(r.sonneborn)}</td>
         <td class="num" title="Wins / Draws / Losses: ${r.wins}/${r.draws}/${r.losses} · Black wins: ${r.blackWins || 0}">${r.wins}</td>
+        <td class="num" title="Wins with Black pieces">${r.blackWins || 0}</td>
         <td class="num">${r.perfRating ?? '—'}</td>
         <td${finished ? '' : ' class="num"'}>${finished ? delta(r.player) : r.player.ratingBefore}</td>
         <td>${awList.map(a => {
@@ -339,10 +378,11 @@ export function standingsHtml(players, games, finished, opts = {}) {
       <span><b>BH</b> Buchholz (all opponents' pts)</span> →
       <span><b>SB</b> Sonneborn-Berger</span> →
       <span><b>W</b> Wins</span> →
+      <span><b>BW</b> Black Wins${tbOpts.includeBlackWins ? ' (active TB6)' : ''}</span> →
       <span><b>Rtg</b></span> →
       <span><b>No.</b> Starting No.</span>
       <div class="tn-tb-sub">
-        <b>Rp</b> = Performance Rating (OTB games only; byes &amp; forfeits excluded from rating change). Exact precision shown up to 0.25 pts. Hover any score cell (or click a player's name) to see exact opponents' scores.
+        <b>Rp</b> = Performance Rating (OTB games only; byes &amp; forfeits excluded from rating change). <b>BH / BH-1</b> ${tbOpts.c07Virtual ? 'use FIDE C.07 virtual-opponent adjustment for byes/forfeits' : 'sum raw opponent scores'}. Exact precision shown up to 0.25 pts. Hover any score cell (or click a player's name) to see exact opponents' scores.
         ${hasExactTie ? ' <strong class="tn-tie-note">TIE = players are 100% level on all 5 tiebreaks (ordered by Rating / Start No. — use a play-off or shared prize for trophies).</strong>' : ''}
       </div>
     </div>`;

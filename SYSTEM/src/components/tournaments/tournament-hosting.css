@@ -105,9 +105,12 @@ html[data-theme="dark"] .tn-standings-table tbody tr.tn-award-row .tn-down { col
 
 .tn-col-bo { width: 34px; text-align: center; font-weight: 700; font-size: 0.82rem; color: var(--text-secondary, #4f515a); }
 .tn-col-no { width: 32px; text-align: center; font-size: 0.78rem; color: var(--text-secondary, #4f515a); }
-.tn-col-w { width: calc(50% - 122px); text-align: left; }
-.tn-col-b { width: calc(50% - 122px); text-align: right; }
-.tn-col-res { width: 142px; text-align: center; }
+.tn-col-rtg { width: 46px; text-align: center; font-size: 0.78rem; color: var(--text-secondary, #4f515a); font-variant-numeric: tabular-nums; }
+.tn-col-pts { width: 40px; text-align: center; font-size: 0.8rem; font-weight: 700; color: var(--text-primary, #0e0e10); font-variant-numeric: tabular-nums; }
+.tn-col-w { width: calc(50% - 190px); text-align: left; }
+.tn-col-b { width: calc(50% - 190px); text-align: right; }
+.tn-col-res { width: 152px; text-align: center; }
+.tn-pair-mob-meta { display: none; }
 
 .tn-p-line { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
 .tn-p-line.is-right { align-items: flex-end; text-align: right; }
@@ -138,6 +141,8 @@ html[data-theme="dark"] .tn-sq.b { border-color: rgba(244, 244, 246, 0.55); }
   .tn-col-no { width: 21px; font-size: 0.66rem; }
   .tn-col-res { width: 104px; }
   .tn-col-w, .tn-col-b { width: calc(50% - 76px); }
+  .tn-pair-desk { display: none; }
+  .tn-pair-mob-meta { display: inline; }
   .tn-p-name { font-size: 0.74rem; white-space: normal; word-break: break-word; line-height: 1.15; }
   .tn-p-meta { font-size: 0.65rem; }
   .tn-res-seg button { min-height: 26px; padding: 0 5px; font-size: 0.66rem; }
@@ -324,3 +329,10 @@ html[data-theme="dark"] .tn-tie-badge { background: rgba(245, 158, 11, 0.25); bo
 .tn-tb-sub { margin-top: 4px; font-size: 0.74rem; }
 .tn-tie-note { color: #92400e !important; }
 html[data-theme="dark"] .tn-tie-note { color: #fde68a !important; }
+
+/* Crisp Country Flags (works identically on Windows, Mac, iOS & Android) */
+.tn-flag { display: inline-block; width: 18px; height: 12px; object-fit: cover; border-radius: 2px; border: 1px solid rgba(0, 0, 0, 0.16); vertical-align: -1px; margin: 0 5px 0 0; flex-shrink: 0; }
+.tn-col-b .tn-flag { margin: 0 0 0 5px; }
+@media (max-width: 640px) { .tn-flag { width: 14px; height: 10px; margin-right: 3px; } .tn-col-b .tn-flag { margin: 0 0 0 3px; } }
+.tn-attn-banner { border: 1.5px solid #dc2626; background: rgba(220, 38, 38, 0.09); border-radius: 14px; padding: 12px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px; }
+.tn-map-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin-bottom: 10px; }
