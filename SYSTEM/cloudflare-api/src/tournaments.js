@@ -253,6 +253,9 @@ export async function handleTournamentRoutes(ctx) {
           clean(b.arbiter, 100), b.fideRated ? 1 : 0, tMode, catsJson, arbsJson, awardsJson, isPub,
           String(user.id || ''), ts, ts
         ).run();
+        if (b.onePrizePerPlayer !== undefined) {
+          try { await env.DB.prepare('UPDATE tn_tournaments SET one_prize_per_player=? WHERE id=?').bind(onePrize, id).run(); } catch {}
+        }
       }
       return json(await loadTournament(env, id), 200, headers);
     }

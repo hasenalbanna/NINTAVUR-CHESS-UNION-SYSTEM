@@ -1422,10 +1422,11 @@ function renderShell(forceFullRebuild = false) {
           <div id="ncu-live-host"></div>
         </div>
       `;
-      appRoot.querySelector('#live-theme-btn')?.addEventListener('click', () => {
+      const themeBtn = appRoot.querySelector('#live-theme-btn');
+      themeBtn?.addEventListener('click', () => {
         const cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
         applyTheme(cur, { persist: true });
-        renderLiveStandalone();
+        themeBtn.textContent = cur === 'dark' ? 'Light Mode' : 'Dark Mode';
       });
       appRoot.querySelector('#live-signin-btn')?.addEventListener('click', (e) => {
         e.preventDefault();

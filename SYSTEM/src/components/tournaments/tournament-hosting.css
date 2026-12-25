@@ -53,8 +53,18 @@ textarea.tn-input { min-height: 76px; padding: 9px 12px; resize: vertical; }
 .tn-cat-chip { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 9999px; background: var(--surface-raised, #f2f3f5); border: 1px solid var(--border, #d0d2d7); font-size: 0.75rem; font-weight: 700; white-space: nowrap; color: var(--text-primary, #0e0e10); }
 .tn-award-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 9999px; border: 1px solid transparent; font-size: 0.72rem; font-weight: 700; white-space: nowrap; }
 .tn-award-row td { border-bottom-color: rgba(0, 0, 0, 0.1) !important; }
-.tn-award-row .tn-cat-chip { background: rgba(255, 255, 255, 0.65); color: #0e0e10; border-color: rgba(0, 0, 0, 0.14); }
-html[data-theme="dark"] .tn-award-row .tn-cat-chip { color: #0e0e10; }
+.tn-award-row .tn-cat-chip { background: rgba(255, 255, 255, 0.72) !important; color: #0e0e10 !important; border-color: rgba(0, 0, 0, 0.16) !important; }
+html[data-theme="dark"] .tn-standings-table tbody tr.tn-award-row td,
+html[data-theme="dark"] .tn-standings-table tbody tr.tn-award-row td strong,
+html[data-theme="dark"] .tn-standings-table tbody tr.tn-award-row td b,
+html[data-theme="dark"] .tn-standings-table tbody tr.tn-award-row td span:not(.tn-award-badge):not(.tn-w-badge):not(.tn-up):not(.tn-down):not(.tn-cat-chip) { color: inherit !important; }
+html[data-theme="dark"] .tn-standings-table tbody tr.tn-award-row:hover td { background: transparent !important; }
+html[data-theme="dark"] .tn-standings-table tbody tr.tn-award-row:hover { filter: brightness(0.96); }
+html[data-theme="dark"] .tn-standings-table tbody tr.tn-award-row .tn-cat-chip { background: rgba(255, 255, 255, 0.72) !important; color: #0e0e10 !important; }
+html[data-theme="dark"] .tn-standings-table tbody tr.tn-award-row .tn-w-badge { background: #fff !important; border-color: #831843 !important; color: #831843 !important; }
+html[data-theme="dark"] .tn-standings-table tbody tr.tn-award-row td { border-bottom-color: rgba(0, 0, 0, 0.12) !important; }
+html[data-theme="dark"] .tn-standings-table tbody tr.tn-award-row .tn-up { color: #14532d !important; }
+html[data-theme="dark"] .tn-standings-table tbody tr.tn-award-row .tn-down { color: #991b1b !important; }
 
 .tn-list { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
 .tn-item { text-align: left; width: 100%; display: flex; flex-direction: column; gap: 7px; padding: 16px 18px; border: 1px solid var(--border, #d0d2d7); border-radius: var(--radius-card, 20px); background: var(--surface-raised, #f2f3f5); color: inherit; font: inherit; cursor: pointer; }
