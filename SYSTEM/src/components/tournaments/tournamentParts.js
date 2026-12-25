@@ -1,11 +1,11 @@
-import { computeStandings, computeAwardWinners, getAwardColorSpec, isForfeitResult, isFemalePlayer, normalizeGender } from '../../utils/tournamentEngine.js';
+import { computeStandings, computeAwardWinners, getAwardColorSpec, isForfeitResult, getForfeitAbsentIds, getAllForfeitAbsentSet, isFemalePlayer, normalizeGender } from '../../utils/tournamentEngine.js';
 
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
 ));
 
 export const RESULT_LABEL = { '1-0': '1–0', '1/2-1/2': '½–½', '0-1': '0–1', '1F-0F': '1F–0F', '0F-1F': '0F–1F', '0F-0F': '0F–0F' };
-export const RESULT_SHORT = { '1-0': '1–0', '1/2-1/2': '½', '0-1': '0–1', '1F-0F': '1F', '0F-1F': '0F', '0F-0F': '0F–0F' };
+export const RESULT_SHORT = { '1-0': '1–0', '1/2-1/2': '½', '0-1': '0–1', '1F-0F': '1F–0F', '0F-1F': '0F–1F', '0F-0F': '0F–0F' };
 const wBadge = (p) => isFemalePlayer(p) ? '<span class="tn-w-badge" title="Female player" aria-label="Woman">W</span>' : '';
 
 export function statusPill(t) {
@@ -115,25 +115,95 @@ export function boardsHtml(players, games, round, editable, opts = {}) {
         </div>`
       : `<span class="tn-res-static${g.result ? (isForfeit ? ' is-forfeit' : '') : ' is-pending'}">${g.result ? (RESULT_LABEL[g.result] || g.result) : '– : –'}</span>`;
 
-    return `${catHeader}<tr class="tn-pair-row">
+    return `${catHeader}<tr class="tn-pair-row${isForfeit ? ' is-forfeit-row' : ''}">
       <td class="tn-col-bo">${g.board}</td>
       <td class="tn-col-no">${w?.startNo || ''}</td>
       <td class="tn-col-w">
         <span class="tn-p-line">
-          <span class="tn-p-name${w?.withdrawn ? ' tn-out' : ''}" title="${esc(w?.name || '')}">${w ? `<button type="button" class="tn-player-link" data-action="view-player" data-player-id="${esc(w.id)}">${esc(w.name)}${wBadge(w)}</button>` : '-'}</span>
+          <span class="tn-p-name${w?.withdrawn ? ' tn-out' : ''}" title="${esc(w?.name || '')}">${w ? `<button type="button" class="tn-player-link" data-action="view-player" data-player-id="${esc(w.id)}">${esc(w.name)}${wBadge(w)}</button>` : '-'}${g.result === '0F-1F' || g.result === '0F-0F' ? ' <span class="tn-abs-badge" title="Absent (forfeit loss 0F)">0F</span>' : ''}</span>
           <span class="tn-p-meta">${w?.ratingBefore || 1200}${round > 1 ? ` · ${wPts}` : ''}</span>
         </span>
       </td>
       <td class="tn-col-res">${resCell}</td>
       <td class="tn-col-b">
         <span class="tn-p-line is-right">
-          <span class="tn-p-name${b?.withdrawn ? ' tn-out' : ''}" title="${esc(b?.name || '')}">${b ? `<button type="button" class="tn-player-link" data-action="view-player" data-player-id="${esc(b.id)}">${wBadge(b)} ${esc(b.name)}</button>` : '-'}</span>
+          <span class="tn-p-name${b?.withdrawn ? ' tn-out' : ''}" title="${esc(b?.name || '')}">${g.result === '1F-0F' || g.result === '0F-0F' ? '<span class="tn-abs-badge" title="Absent (forfeit loss 0F)">0F</span> ' : ''}${b ? `<button type="button" class="tn-player-link" data-action="view-player" data-player-id="${esc(b.id)}">${wBadge(b)} ${esc(b.name)}</button>` : '-'}</span>
           <span class="tn-p-meta">${b?.ratingBefore || 1200}${round > 1 ? ` · ${bPts}` : ''}</span>
         </span>
       </td>
       <td class="tn-col-no">${b?.startNo || ''}</td>
     </tr>`;
   }).join('');
+
+  // Chess-Results.com style "Not paired" / Absent (0F) table directly below the round pairings
+  const pairedIds = new Set();
+  for (const g of games.filter(x => x.round === round)) {
+    if (g.whiteId) pairedIds.add(g.whiteId);
+    if (g.blackId) pairedIds.add(g.blackId);
+  }
+  const absentAllSet = getAllForfeitAbsentSet(games, round);
+  const absentThisRoundSet = new Set();
+  for (const g of list) {
+    if (isForfeitResult(g.result)) {
+      for (const pid of getForfeitAbsentIds(g, g.result)) absentThisRoundSet.add(pid);
+    }
+  }
+  const unpairedPlayers = players
+    .filter(p => !pairedIds.has(p.id) && (categoryFilter === 'ALL' || !categoryFilter || (p.category || 'Open') === categoryFilter))
+    .sort((a, b) => (a.startNo || 0) - (b.startNo || 0));
+  const markedAbsentThisRound = players
+    .filter(p => absentThisRoundSet.has(p.id) && (categoryFilter === 'ALL' || !categoryFilter || (p.category || 'Open') === categoryFilter))
+    .sort((a, b) => (a.startNo || 0) - (b.startNo || 0));
+
+  const notPairedSection = (unpairedPlayers.length || markedAbsentThisRound.length) ? `
+    <div class="tn-not-paired" id="tn-not-paired">
+      ${unpairedPlayers.length ? `
+        <div class="tn-not-paired-head">
+          <strong>Not paired — Round ${round} (${unpairedPlayers.length})</strong>
+          <span class="tn-rt">Absent / withdrawn players excluded from pairings</span>
+        </div>
+        <div class="tn-tablewrap">
+          <table class="tn-table tn-np-table">
+            <thead><tr><th class="num">No.</th><th>Player</th><th>Category</th><th class="num">Rtg</th><th>Status</th>${editable ? '<th></th>' : ''}</tr></thead>
+            <tbody>
+              ${unpairedPlayers.map(p => {
+                const is0F = absentAllSet.has(p.id);
+                return `<tr>
+                  <td class="num">${p.startNo || ''}</td>
+                  <td><button type="button" class="tn-player-link tn-out" data-action="view-player" data-player-id="${esc(p.id)}"><strong>${esc(p.name)}</strong>${wBadge(p)}</button></td>
+                  <td><span class="tn-cat-chip">${esc(p.category || 'Open')}</span></td>
+                  <td class="num">${p.ratingBefore || 1200}</td>
+                  <td><span class="tn-abs-badge">${is0F ? 'Absent (0F)' : 'Withdrawn'}</span></td>
+                  ${editable ? `<td class="num"><button type="button" class="tn-btn sm" data-action="withdraw" data-id="${esc(p.id)}">${p.withdrawn ? 'Return' : 'Withdraw'}</button></td>` : ''}
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      ` : ''}
+      ${markedAbsentThisRound.length ? `
+        <div class="tn-not-paired-head" style="${unpairedPlayers.length ? 'margin-top:10px;' : ''}">
+          <strong>Absent by forfeit (0F) in Round ${round} (${markedAbsentThisRound.length})</strong>
+          <span class="tn-rt">Automatically moved to Not paired for the next round</span>
+        </div>
+        <div class="tn-tablewrap">
+          <table class="tn-table tn-np-table">
+            <thead><tr><th class="num">No.</th><th>Player</th><th>Category</th><th class="num">Rtg</th><th>Status</th>${editable ? '<th></th>' : ''}</tr></thead>
+            <tbody>
+              ${markedAbsentThisRound.map(p => `<tr>
+                <td class="num">${p.startNo || ''}</td>
+                <td><button type="button" class="tn-player-link${p.withdrawn ? ' tn-out' : ''}" data-action="view-player" data-player-id="${esc(p.id)}"><strong>${esc(p.name)}</strong>${wBadge(p)}</button></td>
+                <td><span class="tn-cat-chip">${esc(p.category || 'Open')}</span></td>
+                <td class="num">${p.ratingBefore || 1200}</td>
+                <td><span class="tn-abs-badge">${p.withdrawn ? '0F · Absent' : '0F · Returned'}</span></td>
+                ${editable ? `<td class="num"><button type="button" class="tn-btn sm" data-action="withdraw" data-id="${esc(p.id)}">${p.withdrawn ? 'Return' : 'Mark Absent'}</button></td>` : ''}
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      ` : ''}
+    </div>
+  ` : '';
 
   return `<div class="tn-pair-wrap">
     <table class="tn-pair-table" aria-label="Round ${round} Pairings">
@@ -149,7 +219,7 @@ export function boardsHtml(players, games, round, editable, opts = {}) {
       </thead>
       <tbody>${rowsHtml}</tbody>
     </table>
-  </div>`;
+  </div>${notPairedSection}`;
 }
 
 /**
@@ -197,6 +267,7 @@ export function standingsHtml(players, games, finished, opts = {}) {
   };
 
   const awardTypeLabel = { trophy: 'Trophy', medal: 'Medal', cash: 'Cash', certificate: 'Cert' };
+  const absent0FSet = getAllForfeitAbsentSet(games);
 
   return `<div class="tn-tablewrap"><table class="tn-table tn-standings-table">
     <thead>
@@ -221,12 +292,14 @@ export function standingsHtml(players, games, finished, opts = {}) {
       const rowStyle = spec ? `background:${spec.bg};color:${spec.fg};` : '';
       const rowClass = [spec ? 'tn-award-row' : (r.rank <= 3 ? 'top' : ''), isFem ? 'tn-row-female' : ''].filter(Boolean).join(' ');
       const gCode = normalizeGender(r.player.gender) || '—';
+      const isAbsent = Boolean(r.player.withdrawn);
       return `<tr class="${rowClass}" style="${rowStyle}">
         <td class="num"><strong>${r.rank}</strong></td>
         <td class="num">${r.player.startNo || ''}</td>
-        <td class="${r.player.withdrawn ? 'tn-out' : ''}">
+        <td class="${isAbsent ? 'tn-out' : ''}">
           ${r.player.photoUrl ? `<img class="tn-avatar tn-avatar--sm" src="${esc(r.player.photoUrl)}" alt="" loading="lazy" />` : ''}
           <button type="button" class="tn-player-link" data-action="view-player" data-player-id="${esc(r.player.id)}"><strong>${esc(r.player.name)}</strong>${wBadge(r.player)}</button>
+          ${isAbsent ? ` <span class="tn-abs-badge" title="Not paired in next rounds">${absent0FSet.has(r.player.id) ? 'ABS · 0F' : 'W/D'}</span>` : ''}
           ${r.player.club ? ` <span class="tn-rt" style="${spec ? 'color:inherit;opacity:0.8;' : ''}">${esc(r.player.club)}</span>` : ''}
           ${r.player.fideId ? ` <span class="tn-rt" style="${spec ? 'color:inherit;opacity:0.8;' : ''}">· FIDE ${esc(r.player.fideId)}</span>` : ''}
         </td>

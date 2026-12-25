@@ -4,7 +4,7 @@
 // Category Columns, Arbiters Board Table, Pairings & Results Table.
 // ==========================================================================
 import { jsPDF } from 'jspdf';
-import { computeStandings, computeAwardWinners, computePrizeAssignments, getAwardColorSpec, normalizeGender, isFemalePlayer } from './tournamentEngine.js';
+import { computeStandings, computeAwardWinners, computePrizeAssignments, getAwardColorSpec, getAllForfeitAbsentSet, normalizeGender, isFemalePlayer } from './tournamentEngine.js';
 
 const FONT = 'helvetica';
 
@@ -265,6 +265,34 @@ export function exportRoundPairingsPdf(tournament, players, games, round, catego
   ];
 
   y = drawTable(doc, y, cols, list, { landscape, tournament, subtitle });
+
+  // Chess-Results.com style "Not paired" section below pairings table
+  const pairedIds = new Set();
+  for (const g of games.filter(x => x.round === round)) {
+    if (g.whiteId) pairedIds.add(g.whiteId);
+    if (g.blackId) pairedIds.add(g.blackId);
+  }
+  const absSet = getAllForfeitAbsentSet(games, round);
+  const notPaired = players
+    .filter(p => !pairedIds.has(p.id) && (categoryFilter === 'ALL' || !categoryFilter || (p.category || 'Open') === categoryFilter))
+    .sort((a, b) => (a.startNo || 0) - (b.startNo || 0));
+  if (notPaired.length) {
+    y += 5;
+    doc.setFont(FONT, 'bold');
+    doc.setFontSize(8.2);
+    doc.setTextColor(153, 27, 27);
+    doc.text(`Not paired — Absent / Withdrawn (${notPaired.length})`, 10, y);
+    y += 2;
+    const npCols = [
+      { label: 'No.', w: 10, align: 'right', get: p => p.startNo || '' },
+      { label: 'Player', w: 62, bold: true, maxLen: 44, get: p => p.name },
+      { label: 'Cat.', w: 20, align: 'center', get: p => p.category || 'Open' },
+      { label: 'NCU Rtg', w: 18, align: 'right', get: p => p.ratingBefore || 1200 },
+      { label: 'Status', w: 30, align: 'center', get: p => absSet.has(p.id) ? 'Absent (0F)' : 'Withdrawn' }
+    ];
+    y = drawTable(doc, y, npCols, notPaired, { landscape, tournament, subtitle, rowH: 6 });
+  }
+
   addSignatures(doc, y, tournament);
   const safeName = String(tournament.name || 'NCU_Tournament').replace(/[^\w-]+/g, '_');
   finalizePages(doc, `${safeName}_Round_${round}_Pairings.pdf`);

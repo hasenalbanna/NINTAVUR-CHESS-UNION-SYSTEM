@@ -383,7 +383,7 @@ export function renderPublicLiveTournamentView(container, options = {}) {
             ${rounds.length ? `
               <tr>
                 <th>Board Pairings</th>
-                <td>${rounds.map(r => `<button type="button" class="${linkCls(S.view === 'pairings' && S.round === r)}" data-action="pick-pair-rd" data-round="${r}">Rd.${r}${r === t.currentRound ? `/${t.roundsTotal}` : ''}</button>`).join(', ')}</td>
+                <td>${rounds.map(r => `<button type="button" class="${linkCls(S.view === 'pairings' && S.round === r)}" data-action="pick-pair-rd" data-round="${r}">Rd.${r}${r === t.currentRound ? `/${t.roundsTotal}` : ''}</button>`).join(', ')}, <button type="button" class="tn-cr-link" data-action="jump-not-paired">not paired</button></td>
               </tr>
               <tr>
                 <th>Ranking list after</th>
@@ -469,6 +469,13 @@ export function renderPublicLiveTournamentView(container, options = {}) {
     if (a === 'tab') { S.tab = el.dataset.tab; if (!S.id) { S.loading = true; refresh(true); } draw(); }
     if (a === 'set-view') { S.view = el.dataset.view; draw(); }
     if (a === 'pick-pair-rd') { S.view = 'pairings'; S.round = Number(el.dataset.round); draw(); }
+    if (a === 'jump-not-paired') {
+      S.view = 'pairings';
+      S.round = S.round || S.data?.tournament?.currentRound || 1;
+      draw();
+      setTimeout(() => document.getElementById('tn-not-paired')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
+      return;
+    }
     if (a === 'pick-rank-rd') { S.view = 'ranking'; S.round = Number(el.dataset.round); draw(); }
     if (a === 'toggle-details') { S.showDetails = !S.showDetails; draw(); }
     if (a === 'clear-search') { S.search = ''; draw(); }

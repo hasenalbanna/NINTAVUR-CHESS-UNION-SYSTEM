@@ -8,7 +8,7 @@
 //   headers                      -> the Worker's existing security headers
 //   getAuthUser()                -> async, returns the signed-in user ({ id, role, ... }) or null
 
-import { computeRatingChanges, INITIAL_RATING, normalizeGender } from '../../src/utils/tournamentEngine.js';
+import { computeRatingChanges, INITIAL_RATING, normalizeGender, getForfeitAbsentIds } from '../../src/utils/tournamentEngine.js';
 
 const WRITE_ROLES = new Set(['admin', 'manager', 'branch_admin']);
 const VALID_RESULTS = new Set(['', '1-0', '0-1', '1/2-1/2', '1F-0F', '0F-1F', '0F-0F']);
@@ -334,12 +334,27 @@ export async function handleTournamentRoutes(ctx) {
     }
 
     const ts = nowIso();
-    await env.DB.batch([
+    const gShape = { whiteId: g.white_id, blackId: g.black_id };
+    const prevAbsent = getForfeitAbsentIds(gShape, g.result);
+    const nextAbsent = getForfeitAbsentIds(gShape, result);
+    const stmts = [
       env.DB.prepare('UPDATE tn_games SET result = ?, updated_at = ? WHERE id = ?').bind(result, ts, gameId),
       env.DB.prepare('UPDATE tn_tournaments SET updated_at = ? WHERE id = ?').bind(ts, tid)
-    ]);
-    await logTournamentAudit(env, { tournamentId: tid, user, action: 'ARBITER_SET_RESULT', oldValue: `R${g.round} B${g.board}: ${g.result || 'pending'}`, newValue: `R${g.round} B${g.board}: ${result || 'pending'}` });
-    return json({ ok: true, gameId, result }, 200, headers);
+    ];
+    for (const pid of nextAbsent) {
+      stmts.push(env.DB.prepare('UPDATE tn_players SET withdrawn = 1 WHERE id = ? AND tournament_id = ?').bind(pid, tid));
+    }
+    const restoredIds = prevAbsent.filter(pid => !nextAbsent.includes(pid));
+    if (restoredIds.length) {
+      const { results: otherGames } = await env.DB.prepare("SELECT id, white_id, black_id, result FROM tn_games WHERE tournament_id = ? AND id != ? AND result IN ('1F-0F','0F-1F','0F-0F')").bind(tid, gameId).all();
+      for (const pid of restoredIds) {
+        const stillAbsent = (otherGames || []).some(og => getForfeitAbsentIds({ whiteId: og.white_id, blackId: og.black_id }, og.result).includes(pid));
+        if (!stillAbsent) stmts.push(env.DB.prepare('UPDATE tn_players SET withdrawn = 0 WHERE id = ? AND tournament_id = ?').bind(pid, tid));
+      }
+    }
+    await env.DB.batch(stmts);
+    await logTournamentAudit(env, { tournamentId: tid, user, action: 'ARBITER_SET_RESULT', oldValue: `R${g.round} B${g.board}: ${g.result || 'pending'}`, newValue: `R${g.round} B${g.board}: ${result || 'pending'}${nextAbsent.length ? ` (auto-absent: ${nextAbsent.length})` : ''}` });
+    return json({ ok: true, gameId, result, autoAbsentIds: nextAbsent }, 200, headers);
   }
 
   if (path === '/api/tournaments/my-profile/photo' && method === 'POST') {
@@ -1186,15 +1201,31 @@ export async function handleTournamentRoutes(ctx) {
     if (!g) return json({ error: 'Game not found.' }, 404, headers);
     if (g.result === 'bye') return json({ error: 'A bye has no result to change.' }, 409, headers);
     const ts = nowIso();
-    await env.DB.batch([
+    const gShape = { whiteId: g.white_id, blackId: g.black_id };
+    const prevAbsent = getForfeitAbsentIds(gShape, g.result);
+    const nextAbsent = getForfeitAbsentIds(gShape, result);
+    const stmts = [
       env.DB.prepare('UPDATE tn_games SET result = ?, updated_at = ? WHERE id = ?').bind(result, ts, sub),
       env.DB.prepare('UPDATE tn_tournaments SET updated_at = ? WHERE id = ?').bind(ts, tid)
-    ]);
+    ];
+    // Auto-mark players who received a 0F (absent / forfeit loss) as not paired for upcoming rounds
+    for (const pid of nextAbsent) {
+      stmts.push(env.DB.prepare('UPDATE tn_players SET withdrawn = 1 WHERE id = ? AND tournament_id = ?').bind(pid, tid));
+    }
+    const restoredIds = prevAbsent.filter(pid => !nextAbsent.includes(pid));
+    if (restoredIds.length) {
+      const { results: otherGames } = await env.DB.prepare("SELECT id, white_id, black_id, result FROM tn_games WHERE tournament_id = ? AND id != ? AND result IN ('1F-0F','0F-1F','0F-0F')").bind(tid, sub).all();
+      for (const pid of restoredIds) {
+        const stillAbsent = (otherGames || []).some(og => getForfeitAbsentIds({ whiteId: og.white_id, blackId: og.black_id }, og.result).includes(pid));
+        if (!stillAbsent) stmts.push(env.DB.prepare('UPDATE tn_players SET withdrawn = 0 WHERE id = ? AND tournament_id = ?').bind(pid, tid));
+      }
+    }
+    await env.DB.batch(stmts);
     if (g.round < t.current_round || b.revisedNote) {
       const note = clean(b.revisedNote || `Result corrected in Round ${g.round}`, 160);
       try { await env.DB.prepare('UPDATE tn_tournaments SET revised_at=?, revised_note=? WHERE id=?').bind(ts, note, tid).run(); } catch {}
     }
-    await logTournamentAudit(env, { tournamentId: tid, user, action: 'SET_RESULT', oldValue: `R${g.round} B${g.board}: ${g.result || 'pending'}`, newValue: `R${g.round} B${g.board}: ${result || 'pending'}` });
+    await logTournamentAudit(env, { tournamentId: tid, user, action: 'SET_RESULT', oldValue: `R${g.round} B${g.board}: ${g.result || 'pending'}`, newValue: `R${g.round} B${g.board}: ${result || 'pending'}${nextAbsent.length ? ` (auto-absent: ${nextAbsent.length})` : ''}` });
     return json(await loadTournament(env, tid), 200, headers);
   }
 

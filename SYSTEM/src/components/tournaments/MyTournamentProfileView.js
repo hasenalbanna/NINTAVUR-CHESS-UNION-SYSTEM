@@ -125,8 +125,8 @@ export function renderMyTournamentProfileView(container, options = {}) {
                   <td style="text-align:center;">
                     ${t.status === 'finished' ? `<strong>${esc(g.result || '—')}</strong>` : `
                       <div class="tn-res-seg">
-                        ${[['1-0', '1–0'], ['1/2-1/2', '½'], ['0-1', '0–1'], ['1F-0F', '1F'], ['0F-0F', '0F'], ['0F-1F', '0–1F']].map(([rv, rl]) =>
-                          `<button type="button" data-action="arb-set-res" data-tid="${esc(t.id)}" data-gid="${esc(g.id)}" data-res="${rv}" aria-pressed="${g.result === rv}">${rl}</button>`
+                        ${[['1-0', '1–0'], ['1/2-1/2', '½'], ['0-1', '0–1'], ['1F-0F', '1F–0F'], ['0F-0F', '0F–0F'], ['0F-1F', '0F–1F']].map(([rv, rl]) =>
+                          `<button type="button" data-action="arb-set-res" data-tid="${esc(t.id)}" data-gid="${esc(g.id)}" data-res="${rv}" aria-pressed="${g.result === rv}" title="${rv.includes('F') ? 'Forfeit — 0F marks player absent (not paired next round)' : rv}">${rl}</button>`
                         ).join('')}
                       </div>
                     `}

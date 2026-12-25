@@ -20,6 +20,36 @@ export function isForfeitResult(result) {
   return FORFEIT_RESULTS.includes(String(result || '').trim());
 }
 
+/**
+ * Returns the player ID(s) who received a 0F (absent / forfeit loss) in a game.
+ * - '0F-1F' -> [whiteId]
+ * - '1F-0F' -> [blackId]
+ * - '0F-0F' -> [whiteId, blackId]
+ */
+export function getForfeitAbsentIds(game, result = game?.result) {
+  if (!game) return [];
+  const r = String(result || '').trim();
+  const out = [];
+  if (r === '0F-1F' && game.whiteId) out.push(game.whiteId);
+  else if (r === '1F-0F' && game.blackId) out.push(game.blackId);
+  else if (r === '0F-0F') {
+    if (game.whiteId) out.push(game.whiteId);
+    if (game.blackId) out.push(game.blackId);
+  }
+  return out;
+}
+
+/** Returns a Set of all player IDs who have at least one 0F forfeit loss (up to optional round). */
+export function getAllForfeitAbsentSet(games = [], upToRound = null) {
+  const s = new Set();
+  for (const g of games || []) {
+    if (upToRound != null && (Number(g.round) || 0) > upToRound) continue;
+    if (!isForfeitResult(g.result)) continue;
+    for (const id of getForfeitAbsentIds(g, g.result)) s.add(id);
+  }
+  return s;
+}
+
 export function normalizeGender(raw) {
   const s = String(raw ?? '').trim().toUpperCase();
   if (s === 'F' || s === 'FEMALE' || s === 'WOMAN' || s === 'WOMEN' || s === 'GIRL' || s === 'W') return 'F';
@@ -123,8 +153,10 @@ export function computeStandings(players, games) {
     const pw = pointsFor(g, 'w');
     const pb = pointsFor(g, 'b');
     w.points += pw; b.points += pb;
-    w.played++; b.played++;
-    if (pw === 1) { w.wins++; b.losses++; }
+    const isForf = isForfeitResult(g.result);
+    if (!isForf) { w.played++; b.played++; }
+    if (g.result === '0F-0F') { w.losses++; b.losses++; }
+    else if (pw === 1) { w.wins++; b.losses++; }
     else if (pb === 1) { b.wins++; w.losses++; }
     else { w.draws++; b.draws++; }
     w.opps.push({ id: b.player.id, score: pw });
@@ -475,7 +507,9 @@ function buildHistory(players, games) {
     const w = h.get(g.whiteId);
     if (g.result === 'bye') { if (w) { w.hadBye = true; w.points += 1; } continue; }
     const b = g.blackId ? h.get(g.blackId) : null;
-    if (w && b) {
+    const isForf = isForfeitResult(g.result);
+    // Per FIDE rules, unplayed forfeits (1F-0F / 0F-1F / 0F-0F) do not consume a color or block a later OTB rematch.
+    if (w && b && !isForf) {
       w.opps.add(g.blackId); b.opps.add(g.whiteId);
       w.colors.push('w'); b.colors.push('b');
     }
@@ -662,7 +696,7 @@ export function computePlayerCard(playerId, players = [], games = [], tournament
     let resultLabel = 'Pending';
     if (isBye) resultLabel = '1 (BYE)';
     else if (g.result) {
-      if (isForfeit) resultLabel = pts === 1 ? '+F' : '-F';
+      if (isForfeit) resultLabel = pts === 1 ? '1F' : '0F';
       else resultLabel = pts === 1 ? '1' : (pts === 0.5 ? '½' : '0');
     }
 
@@ -750,7 +784,7 @@ export function computeCrosstable(players = [], games = [], upToRound = null) {
       const pts = g.result ? pointsFor(g, isW ? 'w' : 'b') : null;
       let resChar = '';
       if (pts === null) resChar = '?';
-      else if (isForfeitResult(g.result)) resChar = pts === 1 ? '+F' : '-F';
+      else if (isForfeitResult(g.result)) resChar = pts === 1 ? '1F' : '0F';
       else resChar = pts === 1 ? '1' : (pts === 0.5 ? '½' : '0');
       roundCells.push({ text: `${oppRef}${col}${resChar}`, result: resChar, color: col, oppId });
     }
@@ -822,7 +856,8 @@ export function tournamentToTRF(tournament, players, games) {
         opp = fit(startOf.get(white ? g.blackId : g.whiteId), 4, true);
         colour = white ? 'w' : 'b';
         const pts = pointsFor(g, white ? 'w' : 'b');
-        res = pts === 1 ? '1' : pts === 0.5 ? '=' : '0';
+        if (isForfeitResult(g.result)) res = pts === 1 ? '+' : '-';
+        else res = pts === 1 ? '1' : pts === 0.5 ? '=' : '0';
       } else if (g) {
         warnings.push(`Round ${r}: a game of ${p.name} has no result yet`);
       }

@@ -9,6 +9,7 @@ import {
   computePrizeAssignments,
   deriveAgeCategory,
   findDuplicateCandidates,
+  getForfeitAbsentIds,
   tournamentToTRF,
   DEFAULT_AGE_CATEGORIES,
   DEFAULT_AWARDS,
@@ -1795,7 +1796,17 @@ export function renderTournamentHostingView(container, options = {}) {
           });
           break;
         }
-        run(async () => setData(await adminApi.setResult(t.id, g.id, next)));
+        run(async () => {
+          const updated = await adminApi.setResult(t.id, g.id, next);
+          setData(updated);
+          const absIds = getForfeitAbsentIds(g, next);
+          if (absIds.length) {
+            const absNames = absIds.map(id => updated.players.find(x => x.id === id)?.name || 'Player').join(' & ');
+            say(`Recorded ${next.replace('-', '–')}. Marked ${absNames} as Absent — moved to "Not paired" for upcoming rounds. Click "Return" if they arrive later.`, 'warn');
+          } else if (getForfeitAbsentIds(g, g.result).length && !absIds.length) {
+            say(`Forfeit cleared/updated — player restored to active pairings.`, 'ok');
+          }
+        });
         break;
       }
       case 'view-player':
