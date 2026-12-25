@@ -37,7 +37,6 @@ export function renderPublicLiveTournamentView(container, options = {}) {
     search: '',
     showDetails: false,
     showQr: false,
-    mobileMenuOpen: false,
     viewingPlayerId: null,
     error: '',
     updated: null,
@@ -354,17 +353,9 @@ export function renderPublicLiveTournamentView(container, options = {}) {
         </div>
       </div>
 
-      <div class="tn-cr-navbox${S.mobileMenuOpen ? ' is-mob-open' : ''}">
+      <div class="tn-cr-navbox">
         <h1 class="tn-cr-heading">${esc(t.name)}</h1>
         <p class="tn-cr-stamp">Last update ${esc(fmtUpdateStamp(t.publishedAt || t.updatedAt))}${t.arbiter ? ` · Chief Arbiter: ${esc(t.arbiter)}` : ''}</p>
-        <div class="tn-cr-mob-bar" role="toolbar" aria-label="Quick views">
-          <button type="button" class="tn-filter-chip ${S.view === 'ranking' ? 'is-active' : ''}" data-action="set-view" data-view="ranking">Standings</button>
-          <button type="button" class="tn-filter-chip ${S.view === 'pairings' ? 'is-active' : ''}" data-action="pick-pair-rd" data-round="${S.round || t.currentRound || 1}">Pairings${t.currentRound ? ` R${S.round || t.currentRound}` : ''}</button>
-          <button type="button" class="tn-filter-chip is-gold ${S.view === 'prizes' ? 'is-active' : ''}" data-action="set-view" data-view="prizes">Prizes</button>
-          <button type="button" class="tn-filter-chip ${S.view === 'starting' ? 'is-active' : ''}" data-action="set-view" data-view="starting">Players</button>
-          <button type="button" class="tn-filter-chip ${S.view === 'crosstable' ? 'is-active' : ''}" data-action="set-view" data-view="crosstable">Crosstable</button>
-          <button type="button" class="tn-filter-chip ${S.mobileMenuOpen ? 'is-active' : ''}" data-action="toggle-mob-menu">${S.mobileMenuOpen ? 'Hide Menu ▴' : 'Rounds &amp; PDF ▾'}</button>
-        </div>
         <table class="tn-cr-meta-grid">
           <tbody>
             <tr>
@@ -489,7 +480,6 @@ export function renderPublicLiveTournamentView(container, options = {}) {
     }
     if (a === 'pick-rank-rd') { S.view = 'ranking'; S.round = Number(el.dataset.round); draw(); }
     if (a === 'toggle-details') { S.showDetails = !S.showDetails; draw(); }
-    if (a === 'toggle-mob-menu') { S.mobileMenuOpen = !S.mobileMenuOpen; draw(); }
     if (a === 'clear-search') { S.search = ''; draw(); }
     if (a === 'cat-filter') { S.catFilter = el.dataset.cat || 'ALL'; if (S.catFilter === 'ALL') S.genderFilter = 'ALL'; draw(); }
     if (a === 'gender-filter') { S.genderFilter = el.dataset.gender || 'ALL'; draw(); }
