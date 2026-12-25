@@ -45,6 +45,7 @@ export function renderTournamentHostingView(container, options = {}) {
     awardsFilter: 'ALL',
     roundCatFilter: 'ALL',
     prizeEditTab: 'ALL',
+    expandedAwardIds: [],
     draftOnePrize: true,
     editingPlayerId: null,
     viewingPlayerId: null,
@@ -644,77 +645,86 @@ export function renderTournamentHostingView(container, options = {}) {
         </div>
 
         ${filteredDraft.length === 0 ? `<div class="tn-empty">No prizes in <strong>${esc(addTargetLabel)}</strong> yet. Click <strong>+ Top 1–3 (${esc(addTargetLabel)})</strong> or <strong>+ Add Prize</strong>.</div>` : `
-          <div style="display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;flex-direction:column;gap:7px;">
             ${filteredDraft.map(({ aw, idx: i }) => {
               const selPlayer = aw.manualPlayerId ? players.find(p => p.id === aw.manualPlayerId) : null;
+              const rowKey = String(aw.id || i);
+              const isOpen = S.expandedAwardIds.includes(rowKey) || Boolean(aw.manualPlayerId) || Boolean(aw.allowWithdrawnOverride);
               return `
-                <div class="tn-aw-card">
-                  <label class="tn-aw-field">
-                    <span>Order (1=first)</span>
-                    <input type="number" min="1" max="99" class="tn-input" value="${Number(aw.priority) || (i + 1)}" data-aw-field="priority" data-aw-idx="${i}" />
-                  </label>
-                  <label class="tn-aw-field">
-                    <span>Place (1st/2nd…)</span>
-                    <input type="number" min="1" max="50" class="tn-input" value="${Number(aw.place) || 1}" data-aw-field="place" data-aw-idx="${i}" />
-                  </label>
-                  <label class="tn-aw-field tn-aw-field--wide">
-                    <span>Prize Name</span>
-                    <input type="text" class="tn-input" value="${esc(aw.label || '')}" data-aw-field="label" data-aw-idx="${i}" placeholder="e.g., 1st Place · U-11" />
-                  </label>
-                  <label class="tn-aw-field">
-                    <span>Gender</span>
-                    <select class="tn-input" data-aw-field="gender" data-aw-idx="${i}">
-                      <option value="ALL" ${(!aw.gender || aw.gender === 'ALL') ? 'selected' : ''}>Any Gender</option>
-                      <option value="F" ${aw.gender === 'F' ? 'selected' : ''}>Women (F)</option>
-                      <option value="M" ${aw.gender === 'M' ? 'selected' : ''}>Men (M)</option>
-                    </select>
-                  </label>
-                  <label class="tn-aw-field">
-                    <span>Award Type</span>
-                    <select class="tn-input" data-aw-field="awardType" data-aw-idx="${i}">
-                      ${AWARD_TYPES.map(at => `<option value="${at.key}" ${(aw.awardType || 'trophy') === at.key ? 'selected' : ''}>${esc(at.label)}</option>`).join('')}
-                    </select>
-                  </label>
-                  <label class="tn-aw-field">
-                    <span>Row Color</span>
-                    <select class="tn-input" data-aw-field="color" data-aw-idx="${i}">
-                      ${AWARD_COLORS.map(c => `<option value="${c.key}" ${aw.color === c.key ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}
-                    </select>
-                  </label>
-                  <label class="tn-aw-field">
-                    <span>Applies To</span>
-                    <select class="tn-input" data-aw-field="scope" data-aw-idx="${i}">
-                      <option value="auto" ${(!aw.scope || aw.scope === 'auto') ? 'selected' : ''}>Auto (${t.tournamentMode === 'category' ? 'Per Category' : 'Overall'})</option>
-                      <option value="overall" ${aw.scope === 'overall' ? 'selected' : ''}>Overall Only</option>
-                      <option value="category" ${aw.scope === 'category' ? 'selected' : ''}>Per Category</option>
-                    </select>
-                  </label>
-                  <label class="tn-aw-field">
-                    <span>Category</span>
-                    <select class="tn-input" data-aw-field="category" data-aw-idx="${i}">
-                      <option value="">All Categories</option>
-                      ${cats.map(c => `<option value="${esc(c)}" ${aw.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
-                    </select>
-                  </label>
-                  <label class="tn-aw-field tn-aw-field--wide">
-                    <span>Winner (Auto Rank or Manual Special)</span>
-                    <select class="tn-input" data-aw-field="manualPlayerId" data-aw-idx="${i}">
-                      <option value="">Auto Rank (by standings)</option>
-                      ${players.map(p => `<option value="${esc(p.id)}" ${aw.manualPlayerId === p.id ? 'selected' : ''}>Manual: ${esc(p.name)}${p.withdrawn ? ' (Withdrawn)' : ''}</option>`).join('')}
-                    </select>
-                  </label>
-                  ${selPlayer?.withdrawn ? `
-                    <label class="tn-aw-field tn-aw-field--wide">
-                      <span>Withdrawn Override (required reason, logged)</span>
-                      <div class="tn-row" style="gap:6px;flex-wrap:nowrap;">
-                        <input type="checkbox" data-aw-field="allowWithdrawnOverride" data-aw-idx="${i}" ${aw.allowWithdrawnOverride ? 'checked' : ''} />
-                        <input type="text" class="tn-input" value="${esc(aw.overrideReason || '')}" data-aw-field="overrideReason" data-aw-idx="${i}" placeholder="Reason to allow withdrawn player" />
-                      </div>
+                <div class="tn-aw-row">
+                  <div class="tn-aw-line">
+                    <label class="tn-aw-field">
+                      <span>Ord</span>
+                      <input type="number" min="1" max="99" class="tn-input" value="${Number(aw.priority) || (i + 1)}" data-aw-field="priority" data-aw-idx="${i}" title="Priority order (1 fills first)" />
                     </label>
-                  ` : ''}
-                  <div style="display:flex;justify-content:flex-end;align-items:end;">
-                    <button type="button" class="tn-btn danger sm" data-action="del-award" data-idx="${i}">Remove</button>
+                    <label class="tn-aw-field">
+                      <span>Place</span>
+                      <input type="number" min="1" max="50" class="tn-input" value="${Number(aw.place) || 1}" data-aw-field="place" data-aw-idx="${i}" title="1st, 2nd, 3rd" />
+                    </label>
+                    <label class="tn-aw-field">
+                      <span>Prize Name</span>
+                      <input type="text" class="tn-input" value="${esc(aw.label || '')}" data-aw-field="label" data-aw-idx="${i}" placeholder="e.g., 1st Place · U-11" />
+                    </label>
+                    <label class="tn-aw-field">
+                      <span>Category</span>
+                      <select class="tn-input" data-aw-field="category" data-aw-idx="${i}">
+                        <option value="">Open / All</option>
+                        ${cats.map(c => `<option value="${esc(c)}" ${aw.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+                      </select>
+                    </label>
+                    <label class="tn-aw-field">
+                      <span>Gender</span>
+                      <select class="tn-input" data-aw-field="gender" data-aw-idx="${i}">
+                        <option value="ALL" ${(!aw.gender || aw.gender === 'ALL') ? 'selected' : ''}>Any</option>
+                        <option value="F" ${aw.gender === 'F' ? 'selected' : ''}>Women</option>
+                        <option value="M" ${aw.gender === 'M' ? 'selected' : ''}>Men</option>
+                      </select>
+                    </label>
+                    <label class="tn-aw-field">
+                      <span>Award</span>
+                      <select class="tn-input" data-aw-field="awardType" data-aw-idx="${i}">
+                        ${AWARD_TYPES.map(at => `<option value="${at.key}" ${(aw.awardType || 'trophy') === at.key ? 'selected' : ''}>${esc(at.label)}</option>`).join('')}
+                      </select>
+                    </label>
+                    <div class="tn-aw-actions">
+                      <button type="button" class="tn-btn sm" data-action="toggle-award-more" data-key="${esc(rowKey)}" title="Color, scope & special manual winner">${isOpen ? 'Less ▴' : 'More ▾'}</button>
+                      <button type="button" class="tn-btn danger sm" data-action="del-award" data-idx="${i}" title="Remove prize">×</button>
+                    </div>
                   </div>
+                  ${isOpen ? `
+                    <div class="tn-aw-extra">
+                      <label class="tn-aw-field">
+                        <span>Row Color</span>
+                        <select class="tn-input" data-aw-field="color" data-aw-idx="${i}">
+                          ${AWARD_COLORS.map(c => `<option value="${c.key}" ${aw.color === c.key ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}
+                        </select>
+                      </label>
+                      <label class="tn-aw-field">
+                        <span>Applies To</span>
+                        <select class="tn-input" data-aw-field="scope" data-aw-idx="${i}">
+                          <option value="auto" ${(!aw.scope || aw.scope === 'auto') ? 'selected' : ''}>Auto (${t.tournamentMode === 'category' ? 'Per Category' : 'Overall'})</option>
+                          <option value="overall" ${aw.scope === 'overall' ? 'selected' : ''}>Overall Only</option>
+                          <option value="category" ${aw.scope === 'category' ? 'selected' : ''}>Per Category</option>
+                        </select>
+                      </label>
+                      <label class="tn-aw-field">
+                        <span>Special Manual Winner</span>
+                        <select class="tn-input" data-aw-field="manualPlayerId" data-aw-idx="${i}">
+                          <option value="">Auto Rank</option>
+                          ${players.map(p => `<option value="${esc(p.id)}" ${aw.manualPlayerId === p.id ? 'selected' : ''}>Manual: ${esc(p.name)}${p.withdrawn ? ' (W/D)' : ''}</option>`).join('')}
+                        </select>
+                      </label>
+                      ${selPlayer?.withdrawn ? `
+                        <label class="tn-aw-field">
+                          <span>Withdrawn Override Reason</span>
+                          <div class="tn-row" style="gap:6px;flex-wrap:nowrap;">
+                            <input type="checkbox" data-aw-field="allowWithdrawnOverride" data-aw-idx="${i}" ${aw.allowWithdrawnOverride ? 'checked' : ''} />
+                            <input type="text" class="tn-input" value="${esc(aw.overrideReason || '')}" data-aw-field="overrideReason" data-aw-idx="${i}" placeholder="Required reason (logged)" />
+                          </div>
+                        </label>
+                      ` : ''}
+                    </div>
+                  ` : ''}
                 </div>
               `;
             }).join('')}
@@ -939,27 +949,43 @@ export function renderTournamentHostingView(container, options = {}) {
     ];
     const body = { players: playersTab, rounds: roundsTab, standings: standingsTab, awards: awardsTab, arbiters: arbitersTab, finish: finishTab, details: () => detailsForm(t) }[S.tab]();
     const pubPill = t.publishedAt
-      ? (t.hasUnpublishedChanges ? '<span class="tn-pill unpublished">Unpublished Changes</span>' : '<span class="tn-pill done">Published</span>')
-      : '<span class="tn-pill unpublished">Not Published (Private)</span>';
+      ? (t.hasUnpublishedChanges ? '<span class="tn-pill unpublished">Unpublished</span>' : '<span class="tn-pill done">Published</span>')
+      : '<span class="tn-pill unpublished">Private</span>';
+    const smNav = [
+      ['players', 'SP', `Players (${S.draft.length})`],
+      ['rounds', 'A↔B', `Pairings (${t.currentRound}/${t.roundsTotal})`],
+      ['standings', '1:0', 'Standings'],
+      ['awards', 'PRZ', 'Prizes'],
+      ['arbiters', 'ARB', 'Arbiters']
+    ];
     return `
-      <div class="tn-head">
-        <div class="tn-row">
-          <button type="button" class="tn-btn" data-action="back">← All Tournaments</button>
-          ${statusPill(t)}
-          ${pubPill}
-          ${t.publishedAt && t.isPublic !== false ? `<a class="tn-btn sm" href="${esc(publicLink(t.id))}">Live Link ↗</a>` : ''}
+      <div class="tn-sm-shell">
+        <div class="tn-sm-titlebar">
+          <div class="tn-sm-titleleft">
+            <button type="button" class="tn-btn sm" data-action="back">← Events</button>
+            <span class="tn-sm-name">${esc(t.name)}</span>
+            <span class="tn-sm-meta">${tournamentMeta(t)}</span>
+            ${statusPill(t)}
+            ${pubPill}
+          </div>
+          <div class="tn-row" style="gap:6px;">
+            ${t.publishedAt && t.isPublic !== false ? `<a class="tn-btn sm" href="${esc(publicLink(t.id))}">Live ↗</a>` : ''}
+            <button type="button" class="tn-btn publish sm" data-action="publish-results" ${S.busy ? 'disabled' : ''}>${t.publishedAt ? (t.hasUnpublishedChanges ? 'Publish Changes' : 'Re-Publish') : 'Publish Results'}</button>
+          </div>
         </div>
-        <div class="tn-row">
-          <button type="button" class="tn-btn publish sm" data-action="publish-results" ${S.busy ? 'disabled' : ''}>${t.publishedAt ? (t.hasUnpublishedChanges ? 'Publish Changes' : 'Re-Publish') : 'Publish Results'}</button>
-          <button type="button" class="tn-btn sm" data-action="download-backup">Quick Backup (.json)</button>
+        <div class="tn-sm-bar" role="toolbar" aria-label="Tournament toolbar">
+          ${smNav.map(([k, ico, lbl]) =>
+            `<button type="button" class="tn-sm-btn" data-action="tab" data-tab="${k}" aria-current="${S.tab === k}"><span class="tn-sm-ico">${ico}</span><span>${esc(lbl)}</span></button>`
+          ).join('')}
+          <span class="tn-sm-sep" aria-hidden="true"></span>
+          <button type="button" class="tn-sm-btn" data-action="pdf-standings" title="Standings PDF (A4)"><span class="tn-sm-ico">PDF</span><span>Standings</span></button>
+          <button type="button" class="tn-sm-btn" data-action="pdf-prize-sheet" title="Ceremony Prize Sheet (A4)"><span class="tn-sm-ico">AWD</span><span>Prize Sheet</span></button>
+          ${t.currentRound > 0 ? `<button type="button" class="tn-sm-btn" data-action="pdf-slips" title="Board Result Slips (A4)"><span class="tn-sm-ico">SLP</span><span>Slips</span></button>` : ''}
+          <button type="button" class="tn-sm-btn" data-action="download-backup" title="Download full JSON backup"><span class="tn-sm-ico">SAV</span><span>Backup</span></button>
+          <button type="button" class="tn-sm-btn" data-action="tab" data-tab="finish" aria-current="${S.tab === 'finish'}" title="Publish, backup & finish"><span class="tn-sm-ico">FIN</span><span>Finish</span></button>
+          <button type="button" class="tn-sm-btn" data-action="tab" data-tab="details" aria-current="${S.tab === 'details'}" title="Tournament details"><span class="tn-sm-ico">CFG</span><span>Settings</span></button>
         </div>
       </div>
-      <h1 class="tn-title">${esc(t.name)}</h1>
-      <p class="tn-sub">${tournamentMeta(t)}</p>
-      <div style="height:12px"></div>
-      ${nextStep()}
-      <div class="tn-steps" role="tablist">${tabs.map(([k, l]) =>
-        `<button type="button" role="tab" data-action="tab" data-tab="${k}" aria-current="${S.tab === k}">${esc(l)}</button>`).join('')}</div>
       ${notice()}${body}${mergeModalHtml()}${playerProfileModalHtml(S.viewingPlayerId, S.data.players, S.data.games, t, { clickableOpponents: true, showPrivateContact: true })}`;
   }
 
@@ -1467,6 +1493,12 @@ export function renderTournamentHostingView(container, options = {}) {
       case 'prize-tab':
         S.prizeEditTab = el.dataset.tab || 'ALL';
         draw(); break;
+      case 'toggle-award-more': {
+        const key = String(el.dataset.key || '');
+        if (S.expandedAwardIds.includes(key)) S.expandedAwardIds = S.expandedAwardIds.filter(x => x !== key);
+        else S.expandedAwardIds.push(key);
+        draw(); break;
+      }
       case 'add-award-top3': {
         const isOver = S.prizeEditTab === 'ALL' || S.prizeEditTab === 'OVERALL';
         const isWomen = S.prizeEditTab === 'WOMEN';

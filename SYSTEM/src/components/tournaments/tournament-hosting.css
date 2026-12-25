@@ -225,3 +225,33 @@ html[data-theme="dark"] .tn-cr-eyebrow { color: #facc15; }
 .tn-cr-bstat > small { font-size: 0.72rem; color: #d6d3d1 !important; }
 .tn-cr-gold-btn { background: #eab308 !important; color: #1c1917 !important; border-color: #ca8a04 !important; font-weight: 800; }
 .tn-cr-banner .tn-btn:not(.tn-cr-gold-btn) { background: rgba(255, 255, 255, 0.1) !important; color: #ffffff !important; border-color: rgba(255, 255, 255, 0.22) !important; }
+
+/* =========================================================================
+   SWISS-MANAGER CLEAN HEADER & TOOLBAR + COMPACT SINGLE-LINE PRIZE ROWS
+   ========================================================================= */
+.tn-sm-shell { border: 1px solid var(--border, #d0d2d7); border-radius: 16px; background: var(--surface, #e6e7ea); overflow: hidden; margin-bottom: 14px; }
+.tn-sm-titlebar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--border, #d0d2d7); background: var(--surface-raised, #f2f3f5); }
+.tn-sm-titleleft { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.tn-sm-name { font-size: 1.05rem; font-weight: 800; color: var(--text-primary, #0e0e10); letter-spacing: -0.015em; }
+.tn-sm-meta { font-size: 0.78rem; color: var(--text-secondary, #4f515a); white-space: nowrap; }
+.tn-sm-bar { display: flex; align-items: center; gap: 4px; padding: 6px 8px; overflow-x: auto; scrollbar-width: none; background: var(--surface, #e6e7ea); }
+.tn-sm-bar::-webkit-scrollbar { display: none; }
+.tn-sm-btn { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid transparent; background: transparent; color: var(--text-secondary, #4f515a); font: inherit; font-size: 0.8rem; font-weight: 700; cursor: pointer; white-space: nowrap; text-decoration: none; }
+.tn-sm-btn:hover:not(:disabled) { background: var(--surface-raised, #f2f3f5); color: var(--text-primary, #0e0e10); border-color: var(--border, #d0d2d7); }
+.tn-sm-btn[aria-current="true"] { background: var(--action-bg, #111113); color: var(--action-text, #fff); border-color: transparent; }
+html[data-theme="dark"] .tn-sm-btn[aria-current="true"] { color: var(--action-text, #111113) !important; }
+html[data-theme="dark"] .tn-sm-btn[aria-current="true"] .tn-sm-ico { background: rgba(17, 17, 19, 0.14); color: #111113; }
+.tn-sm-ico { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 20px; padding: 0 4px; border-radius: 5px; background: rgba(128, 128, 128, 0.16); color: inherit; font-size: 0.62rem; font-weight: 900; letter-spacing: 0.02em; }
+.tn-sm-btn[aria-current="true"] .tn-sm-ico { background: rgba(255, 255, 255, 0.18); color: #fff; }
+.tn-sm-sep { width: 1px; height: 22px; background: var(--border, #d0d2d7); margin: 0 4px; flex-shrink: 0; }
+
+/* Compact single-line prize rule row */
+.tn-aw-row { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; border-radius: 12px; background: var(--surface-raised, #f2f3f5); border: 1px solid var(--border, #d0d2d7); }
+.tn-aw-line { display: grid; grid-template-columns: 54px 54px minmax(150px, 1.5fr) minmax(96px, 0.8fr) minmax(88px, 0.7fr) minmax(92px, 0.75fr) auto; gap: 6px; align-items: end; }
+.tn-aw-extra { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; padding-top: 8px; border-top: 1px dashed var(--border, #d0d2d7); align-items: end; }
+.tn-aw-actions { display: flex; gap: 4px; align-items: center; }
+.tn-aw-row .tn-aw-field > span { font-size: 0.62rem; letter-spacing: 0.03em; }
+.tn-aw-row .tn-aw-field .tn-input { min-height: 32px; font-size: 0.82rem; padding: 0 7px; }
+@media (max-width: 820px) {
+  .tn-aw-line { grid-template-columns: 54px 54px 1fr; }
+}
