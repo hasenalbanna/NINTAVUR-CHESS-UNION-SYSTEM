@@ -35,7 +35,9 @@ export const publicApi = {
 
 export const profileApi = {
   get: () => call('/api/tournaments/my-profile'),
-  uploadPhoto: photoUrl => call('/api/tournaments/my-profile/photo', { method: 'POST', body: { photoUrl } })
+  uploadPhoto: photoUrl => call('/api/tournaments/my-profile/photo', { method: 'POST', body: { photoUrl } }),
+  arbiterSetResult: (tournamentId, gameId, result) =>
+    call(`/api/tournaments/${encodeURIComponent(tournamentId)}/arbiter-result`, { method: 'POST', body: { gameId, result } })
 };
 
 export const adminApi = {

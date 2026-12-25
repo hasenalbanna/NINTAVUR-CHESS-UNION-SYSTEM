@@ -17,6 +17,19 @@ const nowIso = () => new Date().toISOString();
 const clean = (v, max = 200) => String(v ?? '').trim().slice(0, max);
 const int = (v, d = 0) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? n : d; };
 
+const gameMatchesArbiter = (arb, g, playerCatById) => {
+  const f = int(arb?.boardFrom, 0);
+  const to = int(arb?.boardTo, 0) || f;
+  const cat = String(arb?.category || '').trim().toLowerCase();
+  const hasRange = f > 0;
+  const hasCat = Boolean(cat);
+  if (!hasRange && !hasCat) return true;
+  const gCat = String(g.category || playerCatById?.get(g.whiteId) || '').trim().toLowerCase();
+  const inRange = !hasRange || (g.board >= f && g.board <= to);
+  const inCat = !hasCat || gCat === cat;
+  return inRange && inCat;
+};
+
 async function logTournamentAudit(env, { tournamentId, user, action, oldValue = '', newValue = '' }) {
   try {
     await env.DB.prepare(
@@ -249,6 +262,34 @@ export async function handleTournamentRoutes(ctx) {
     const rKey = (myRows || []).find(r => r.student_id)?.student_id || `email:${email}`;
     const savedRating = await env.DB.prepare('SELECT rating, games FROM tn_ratings WHERE student_id = ?').bind(rKey).first();
 
+    // Also find tournaments where this signed-in email is assigned as an Arbiter
+    const { results: allTourRows } = await env.DB.prepare(
+      'SELECT * FROM tn_tournaments ORDER BY start_date DESC, created_at DESC LIMIT 80'
+    ).all();
+    const arbiterAssignments = [];
+    for (const tr of (allTourRows || [])) {
+      const arbs = safeJsonArray(tr.arbiters_json, []);
+      const mine = arbs.filter(a => String(a?.email || '').trim().toLowerCase() === email);
+      if (!mine.length) continue;
+      const full = await loadTournament(env, tr.id, true);
+      if (!full) continue;
+      const catById = new Map(full.players.map(p => [p.id, p.category || 'Open']));
+      const nameById = new Map(full.players.map(p => [p.id, { name: p.name, startNo: p.startNo, ratingBefore: p.ratingBefore, gender: p.gender }]));
+      const assignedGames = full.games
+        .filter(g => g.round === full.tournament.currentRound && g.result !== 'bye' && mine.some(a => gameMatchesArbiter(a, g, catById)))
+        .map(g => ({
+          id: g.id, round: g.round, board: g.board, category: g.category || catById.get(g.whiteId) || 'Open',
+          white: nameById.get(g.whiteId) || { name: '—' },
+          black: g.blackId ? (nameById.get(g.blackId) || { name: '—' }) : null,
+          result: g.result || ''
+        }));
+      arbiterAssignments.push({
+        tournament: { ...full.tournament, arbiters: mine.map(a => ({ name: a.name, title: a.title, role: a.role, category: a.category, boardFrom: a.boardFrom, boardTo: a.boardTo, memberType: a.memberType || '' })) },
+        arbiters: mine,
+        games: assignedGames
+      });
+    }
+
     return json({
       email,
       name: user.name || (myRows?.[0]?.name || ''),
@@ -257,8 +298,48 @@ export async function handleTournamentRoutes(ctx) {
       photoUrl: latestPhoto,
       ncuRating: savedRating?.rating || (myRows?.[0]?.rating_after ?? myRows?.[0]?.rating_before ?? INITIAL_RATING),
       ratedGames: savedRating?.games || (myRows?.[0]?.games_before || 0),
-      entries
+      entries,
+      arbiterAssignments
     }, 200, headers);
+  }
+
+  /* ---- Board-scoped Arbiter Result Entry (by verified email matching arbiters_json!) ---- */
+  const arbResMatch = path.match(/^\/api\/tournaments\/([\w-]+)\/arbiter-result$/);
+  if (arbResMatch && method === 'POST') {
+    const email = String(user.email || '').trim().toLowerCase();
+    if (!email) return json({ error: 'No verified email found on your account.' }, 403, headers);
+    const tid = arbResMatch[1];
+    const tRow = await env.DB.prepare('SELECT * FROM tn_tournaments WHERE id = ?').bind(tid).first();
+    if (!tRow) return json({ error: 'Tournament not found.' }, 404, headers);
+    if (tRow.status === 'finished') return json({ error: 'This tournament is finished.' }, 409, headers);
+
+    const arbs = safeJsonArray(tRow.arbiters_json, []);
+    const myArbs = arbs.filter(a => String(a?.email || '').trim().toLowerCase() === email);
+    if (!myArbs.length) return json({ error: 'You are not assigned as an arbiter for this tournament.' }, 403, headers);
+
+    const b = await readBody(request);
+    const gameId = clean(b.gameId, 80);
+    const result = String(b.result ?? '');
+    if (!VALID_RESULTS.has(result)) return json({ error: 'Invalid result.' }, 400, headers);
+
+    const g = await env.DB.prepare('SELECT * FROM tn_games WHERE id = ? AND tournament_id = ?').bind(gameId, tid).first();
+    if (!g) return json({ error: 'Game not found.' }, 404, headers);
+    if (g.result === 'bye') return json({ error: 'Cannot change a bye result.' }, 409, headers);
+    if (g.round !== tRow.current_round) return json({ error: 'Arbiters can only enter results for the current round.' }, 409, headers);
+
+    const wp = await env.DB.prepare('SELECT category FROM tn_players WHERE id = ?').bind(g.white_id).first();
+    const catMap = new Map([[g.white_id, wp?.category || 'Open']]);
+    if (!myArbs.some(a => gameMatchesArbiter(a, { ...g, whiteId: g.white_id }, catMap))) {
+      return json({ error: `Board ${g.board} is outside your assigned arbiter range.` }, 403, headers);
+    }
+
+    const ts = nowIso();
+    await env.DB.batch([
+      env.DB.prepare('UPDATE tn_games SET result = ?, updated_at = ? WHERE id = ?').bind(result, ts, gameId),
+      env.DB.prepare('UPDATE tn_tournaments SET updated_at = ? WHERE id = ?').bind(ts, tid)
+    ]);
+    await logTournamentAudit(env, { tournamentId: tid, user, action: 'ARBITER_SET_RESULT', oldValue: `R${g.round} B${g.board}: ${g.result || 'pending'}`, newValue: `R${g.round} B${g.board}: ${result || 'pending'}` });
+    return json({ ok: true, gameId, result }, 200, headers);
   }
 
   if (path === '/api/tournaments/my-profile/photo' && method === 'POST') {
@@ -311,6 +392,10 @@ export async function handleTournamentRoutes(ctx) {
         Array.isArray(b.arbiters)
           ? b.arbiters.slice(0, 40).map(a => ({
               name: clean(a?.name, 80),
+              email: clean(a?.email, 120).toLowerCase(),
+              memberId: clean(a?.memberId, 80),
+              memberType: clean(a?.memberType, 32),
+              photoUrl: sanitizePhotoUrl(a?.photoUrl),
               title: clean(a?.title, 20),
               role: clean(a?.role, 40),
               category: clean(a?.category, 32),
@@ -702,8 +787,14 @@ export async function handleTournamentRoutes(ctx) {
     const full = await loadTournament(env, tid, true);
     if (!full) return json({ error: 'Enable "Show on Public Live Link" in Details before publishing.' }, 400, headers);
     const ts = nowIso();
+    const publicTournament = {
+      ...full.tournament,
+      arbiters: (full.tournament.arbiters || []).map(({ email: _omit, ...rest }) => rest),
+      publishedAt: ts,
+      hasUnpublishedChanges: false
+    };
     const snap = {
-      tournament: { ...full.tournament, publishedAt: ts, hasUnpublishedChanges: false },
+      tournament: publicTournament,
       players: full.players,
       games: full.games
     };

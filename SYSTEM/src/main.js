@@ -1203,10 +1203,19 @@ function renderActiveView() {
             if (!id) return;
             const em = String(s.email || '').toLowerCase().trim();
             if (em) seenEmails.add(em);
+            const isSenior = Boolean(s.isSeniorPlayer || /senior/i.test(String(s.roleTitle || s.tier || '')));
+            const isTeacher = Boolean(s.isTeacher || /teacher/i.test(String(s.roleTitle || '')));
+            const roles = ['student'];
+            if (isSenior) roles.push('senior_player');
+            if (isTeacher) roles.push('teacher');
             byId.set(id, {
               id,
               name: String(s.name || ''),
-              memberType: 'Student',
+              memberType: isSenior ? 'Senior Player' : (isTeacher ? 'Teacher' : 'Student'),
+              roles,
+              email: em,
+              phone: String(s.phone || s.whatsapp || ''),
+              photoUrl: String(s.photoUrl || s.avatar || ''),
               studentNo: String(s.studentNo || ''),
               branchName: String(s.branchName || brMap.get(String(s.branchId || '')) || 'NCU'),
               gender: String(s.gender || ''),
@@ -1220,14 +1229,24 @@ function renderActiveView() {
           (store.coaches || []).filter(c => c && !c.deleted).forEach(c => {
             const id = String(c.id || '');
             if (!id) return;
-            const em = String(c.email || '').toLowerCase().trim();
+            const em = String(c.email || (Array.isArray(c.accessEmails) ? c.accessEmails[0] : '') || '').toLowerCase().trim();
             if (em) seenEmails.add(em);
             if (Array.isArray(c.accessEmails)) c.accessEmails.forEach(ae => { const s = String(ae || '').toLowerCase().trim(); if (s) seenEmails.add(s); });
-            const roleLabel = /ceo/i.test(String(c.post || c.roleTitle || '')) ? 'CEO / Coach' : 'Coach';
+            const postStr = String(c.post || c.roleTitle || '');
+            const isTeacher = Boolean(c.isTeacher || /teacher/i.test(postStr));
+            const isSenior = Boolean(c.isSeniorPlayer || /senior/i.test(postStr));
+            const roles = ['coach'];
+            if (isTeacher) roles.push('teacher');
+            if (isSenior) roles.push('senior_player');
+            const roleLabel = /ceo/i.test(postStr) ? 'CEO / Coach' : (isTeacher ? 'Teacher / Coach' : (isSenior ? 'Senior Coach' : 'Coach'));
             byId.set(id, {
               id,
               name: String(c.name || ''),
               memberType: roleLabel,
+              roles,
+              email: em,
+              phone: String(c.phone || c.whatsapp || ''),
+              photoUrl: String(c.photoUrl || c.avatar || ''),
               studentNo: String(c.post || c.fideTitle || 'Coach'),
               branchName: String(c.branchName || brMap.get(String(c.branchId || '')) || 'Nintavur Chess Union'),
               gender: String(c.gender || ''),
@@ -1249,6 +1268,10 @@ function renderActiveView() {
               id,
               name: String(u.name || u.email || 'Member'),
               memberType: roleLabel,
+              roles: [r === 'admin' ? 'staff' : (r || 'staff')],
+              email: em,
+              phone: '',
+              photoUrl: '',
               studentNo: roleLabel,
               branchName: 'Nintavur Chess Union HQ',
               gender: '',

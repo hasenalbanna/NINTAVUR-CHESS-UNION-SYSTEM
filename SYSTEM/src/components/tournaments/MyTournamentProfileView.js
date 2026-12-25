@@ -69,6 +69,7 @@ export function renderMyTournamentProfileView(container, options = {}) {
 
     const p = S.profile || {};
     const entries = Array.isArray(p.entries) ? p.entries : [];
+    const arbList = Array.isArray(p.arbiterAssignments) ? p.arbiterAssignments : [];
     const kNow = (Number(p.ratedGames) || 0) < SETTLE_AFTER ? K_NEW : 20;
     const totalPrizes = entries.reduce((sum, ent) => {
       const card = computePlayerCard(ent.playerId, ent.players, ent.games, ent.tournament);
@@ -107,12 +108,52 @@ export function renderMyTournamentProfileView(container, options = {}) {
         ${S.error ? `<div class="tn-notice error">${esc(S.error)}</div>` : ''}
         ${S.notice ? `<div class="tn-notice ok">${esc(S.notice)}</div>` : ''}
 
-        ${entries.length === 0 ? `
+        ${arbList.length ? `
+          <div class="tn-card">
+            <h3 style="margin:0 0 8px;">My Arbiter Assignments (Board-Scoped Result Entry)</h3>
+            ${arbList.map(ar => {
+              const t = ar.tournament;
+              const arbChips = (ar.arbiters || []).map(a => {
+                const rng = a.boardFrom ? `Boards ${a.boardFrom}${a.boardTo && Number(a.boardTo) !== Number(a.boardFrom) ? `–${a.boardTo}` : ''}` : 'All Boards';
+                return `<span class="tn-arb-chip"><strong>${esc(a.title ? `${a.title} ` : '')}${esc(a.name)}</strong> ${esc(a.role || 'Arbiter')} · ${esc(a.category || 'All')} · ${esc(rng)}</span>`;
+              }).join(' ');
+              const gRows = (ar.games || []).map(g => `
+                <tr>
+                  <td class="num"><strong>${g.board}</strong></td>
+                  <td><span class="tn-cat-chip">${esc(g.category || 'Open')}</span></td>
+                  <td><strong>${esc(g.white?.name || '-')}</strong></td>
+                  <td style="text-align:center;">
+                    ${t.status === 'finished' ? `<strong>${esc(g.result || '—')}</strong>` : `
+                      <div class="tn-res-seg">
+                        ${[['1-0', '1–0'], ['1/2-1/2', '½'], ['0-1', '0–1'], ['1F-0F', '1F'], ['0F-0F', '0F'], ['0F-1F', '0–1F']].map(([rv, rl]) =>
+                          `<button type="button" data-action="arb-set-res" data-tid="${esc(t.id)}" data-gid="${esc(g.id)}" data-res="${rv}" aria-pressed="${g.result === rv}">${rl}</button>`
+                        ).join('')}
+                      </div>
+                    `}
+                  </td>
+                  <td><strong>${esc(g.black?.name || '-')}</strong></td>
+                </tr>
+              `).join('');
+              return `
+                <div style="margin-bottom:14px;padding:12px;border-radius:14px;background:var(--surface-raised);border:1px solid var(--border);">
+                  <div class="tn-row" style="justify-content:space-between;margin-bottom:8px;">
+                    <div><strong>${esc(t.name)}</strong> <span class="tn-meta">· Round ${t.currentRound}/${t.roundsTotal}</span></div>
+                    ${statusPill(t)}
+                  </div>
+                  <div class="tn-arb-strip">${arbChips}</div>
+                  ${gRows ? `<div class="tn-tablewrap"><table class="tn-table"><thead><tr><th class="num">Bo.</th><th>Cat</th><th>White</th><th style="text-align:center;">Result</th><th>Black</th></tr></thead><tbody>${gRows}</tbody></table></div>` : '<div class="tn-empty">No assigned boards in the current round yet.</div>'}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : ''}
+
+        ${entries.length === 0 && arbList.length === 0 ? `
           <div class="tn-card">
             <h3>No tournament registrations linked to ${esc(p.email)} yet</h3>
             <p class="tn-meta">When the Nintavur Chess Union admin registers you in a tournament using <strong>${esc(p.email)}</strong>, your official player passport, opponents history, prizes, and NCU rating progress (starting from 1200 with FIDE K=40 / K=20) will appear here automatically.</p>
           </div>
-        ` : `
+        ` : (entries.length ? `
           <div class="tn-steps" role="tablist" aria-label="My tournaments">
             ${entries.map((ent, idx) => `<button type="button" role="tab" data-action="select-entry" data-idx="${idx}" aria-current="${idx === S.selectedIdx}">${esc(ent.tournament?.name || 'Tournament')}</button>`).join('')}
           </div>
@@ -131,7 +172,7 @@ export function renderMyTournamentProfileView(container, options = {}) {
               ${renderPlayerCardBodyHtml(activeCard, { clickableOpponents: false })}
             </div>
           ` : ''}
-        `}
+        ` : '')}
       </div>
     `;
   }
@@ -158,6 +199,22 @@ export function renderMyTournamentProfileView(container, options = {}) {
     if (!el) return;
     const a = el.dataset.action;
     if (a === 'select-entry') { S.selectedIdx = Number(el.dataset.idx) || 0; draw(); }
+    if (a === 'arb-set-res') {
+      const tid = el.dataset.tid;
+      const gid = el.dataset.gid;
+      const resVal = el.dataset.res;
+      S.busy = true; S.error = ''; S.notice = '';
+      try {
+        await profileApi.arbiterSetResult(tid, gid, resVal);
+        S.notice = 'Result saved & logged!';
+        await load();
+      } catch (err) {
+        S.error = err.message || 'Could not save result.';
+        S.busy = false;
+        if (!stopped) draw();
+      }
+      return;
+    }
     if (a === 'back' && typeof options.onBack === 'function') options.onBack();
     if (a === 'remove-photo') {
       if (!confirm('Remove your tournament profile photo?')) return;
