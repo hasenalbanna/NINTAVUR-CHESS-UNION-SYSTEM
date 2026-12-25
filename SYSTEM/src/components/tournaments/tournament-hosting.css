@@ -141,3 +141,20 @@ html[data-theme="dark"] .tn-sq.b { border-color: rgba(244, 244, 246, 0.55); }
 .tn-dup-banner { border: 1.5px solid #eab308; background: rgba(250, 204, 21, 0.12); border-radius: 14px; padding: 12px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 8px; }
 .tn-modal-backdrop { position: fixed; inset: 0; z-index: 10150; background: rgba(12, 12, 14, 0.68); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 14px; }
 .tn-modal { width: 100%; max-width: 600px; max-height: 88vh; overflow-y: auto; background: var(--surface, #e6e7ea); color: var(--text-primary, #0e0e10); border: 1px solid var(--border, #d0d2d7); border-radius: 22px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+
+/* Phase 1: Women highlight (pink left stripe + B&W-readable W badge), forfeits & revised notice */
+.tn-row-female td:first-child { box-shadow: inset 4px 0 0 #ec4899; }
+.tn-w-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 17px; padding: 0 4px; margin-left: 4px; border-radius: 4px; background: rgba(236, 72, 153, 0.16); border: 1.5px solid #be185d; color: #9d174d; font-size: 0.65rem; font-weight: 900; line-height: 1; vertical-align: middle; }
+html[data-theme="dark"] .tn-w-badge { background: rgba(244, 114, 182, 0.22); border-color: #f472b6; color: #fbcfe8; }
+.tn-award-row .tn-w-badge { background: #fff; border-color: #831843; color: #831843; }
+.tn-filter-chip.is-women.is-active { background: #be185d; border-color: #be185d; color: #fff; }
+.tn-res-forfeit-row { display: inline-flex; gap: 3px; margin-top: 3px; justify-content: center; flex-wrap: nowrap; }
+.tn-res-forfeit-btn { min-height: 19px; padding: 0 5px; border-radius: 9999px; border: 1px dashed var(--border, #d0d2d7); background: transparent; color: var(--text-secondary, #4f515a); font: inherit; font-size: 0.62rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.tn-res-forfeit-btn[aria-pressed="true"] { background: #b91c1c; border-style: solid; border-color: #b91c1c; color: #fff; }
+.tn-res-static.is-forfeit { background: rgba(185, 28, 28, 0.14); color: #991b1b; border: 1px solid rgba(185, 28, 28, 0.35); }
+.tn-revised-banner { padding: 9px 13px; border-radius: 12px; margin-bottom: 12px; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45); color: #92400e; font-size: 0.84rem; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+html[data-theme="dark"] .tn-revised-banner { color: #fde68a; }
+@media print {
+  .tn-row-female td:first-child { box-shadow: inset 4px 0 0 #000; }
+  .tn-w-badge { background: #fff !important; border: 1.5px solid #000 !important; color: #000 !important; }
+}

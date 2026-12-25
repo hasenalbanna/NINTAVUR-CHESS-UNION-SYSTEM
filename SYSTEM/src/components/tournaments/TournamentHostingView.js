@@ -12,6 +12,7 @@ import {
   DEFAULT_AGE_CATEGORIES,
   DEFAULT_AWARDS,
   AWARD_COLORS,
+  AWARD_TYPES,
   getAwardColorSpec
 } from '../../utils/tournamentEngine.js';
 import { parseTournamentPlayersFile, downloadTournamentPlayerTemplate } from '../../utils/tournamentExcelImport.js';
@@ -36,8 +37,10 @@ export function renderTournamentHostingView(container, options = {}) {
     tab: 'players',
     round: 1,
     catFilter: 'ALL',
+    genderFilter: 'ALL',
     awardsFilter: 'ALL',
     roundCatFilter: 'ALL',
+    draftOnePrize: true,
     editingPlayerId: null,
     mergePlayerId: null,
     mergeSearch: '',
@@ -80,6 +83,7 @@ export function renderTournamentHostingView(container, options = {}) {
     S.draftCats = Array.isArray(t.categories) && t.categories.length ? [...t.categories] : [...DEFAULT_AGE_CATEGORIES];
     S.draftArbiters = Array.isArray(t.arbiters) ? t.arbiters.map(a => ({ ...a })) : [];
     S.draftAwards = Array.isArray(t.awards) && t.awards.length ? t.awards.map(a => ({ ...a })) : DEFAULT_AWARDS.map(a => ({ ...a }));
+    S.draftOnePrize = t.onePrizePerPlayer !== undefined ? Boolean(t.onePrizePerPlayer) : true;
   }
 
   async function run(fn) {
@@ -563,13 +567,18 @@ export function renderTournamentHostingView(container, options = {}) {
           ${cats.map(c => `<button type="button" class="tn-filter-chip ${S.catFilter === c ? 'is-active' : ''}" data-action="cat-filter" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}
         </div>
         <div class="tn-filter-bar">
+          <button type="button" class="tn-filter-chip ${S.genderFilter === 'ALL' ? 'is-active' : ''}" data-action="gender-filter" data-gender="ALL">All</button>
+          <button type="button" class="tn-filter-chip is-women ${S.genderFilter === 'F' ? 'is-active' : ''}" data-action="gender-filter" data-gender="F">Women (W)</button>
+          <button type="button" class="tn-filter-chip ${S.genderFilter === 'M' ? 'is-active' : ''}" data-action="gender-filter" data-gender="M">Men</button>
+        </div>
+        <div class="tn-filter-bar">
           <button type="button" class="tn-filter-chip ${S.awardsFilter === 'ALL' ? 'is-active' : ''}" data-action="awards-filter" data-val="ALL">All Players</button>
-          <button type="button" class="tn-filter-chip is-gold ${S.awardsFilter === 'TOP3' ? 'is-active' : ''}" data-action="awards-filter" data-val="TOP3">Top 1–3 Medal Winners</button>
+          <button type="button" class="tn-filter-chip is-gold ${S.awardsFilter === 'TOP3' ? 'is-active' : ''}" data-action="awards-filter" data-val="TOP3">Top 1–3 Prize Winners</button>
           <button type="button" class="tn-filter-chip is-gold ${S.awardsFilter === '1' ? 'is-active' : ''}" data-action="awards-filter" data-val="1">1st Place (Gold)</button>
           <button type="button" class="tn-filter-chip ${S.awardsFilter === '2' ? 'is-active' : ''}" data-action="awards-filter" data-val="2">2nd Place (Silver)</button>
           <button type="button" class="tn-filter-chip ${S.awardsFilter === '3' ? 'is-active' : ''}" data-action="awards-filter" data-val="3">3rd Place (Bronze)</button>
         </div>
-        ${standingsHtml(players, games, t.status === 'finished', { tournament: t, categoryFilter: S.catFilter, awardsFilter: S.awardsFilter })}
+        ${standingsHtml(players, games, t.status === 'finished', { tournament: t, categoryFilter: S.catFilter, genderFilter: S.genderFilter, awardsFilter: S.awardsFilter })}
       </div>`;
   }
 
@@ -577,25 +586,37 @@ export function renderTournamentHostingView(container, options = {}) {
     const { tournament: t, players, games } = S.data;
     const cats = getTourCategories(t);
     const allStandings = computeStandings(players, games);
-    const awardsMap = computeAwardWinners(allStandings, S.draftAwards, t.tournamentMode);
+    const awardsMap = computeAwardWinners(allStandings, S.draftAwards, t.tournamentMode, { onePrizePerPlayer: S.draftOnePrize });
     const winners = allStandings.filter(r => (awardsMap.get(r.player.id) || []).length > 0);
     return `
       <div class="tn-card">
         <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
           <div>
-            <h3 style="margin:0;">Awards, Medals &amp; Highlight Colors</h3>
-            <p class="tn-meta" style="margin:3px 0 0;">Configure prize places &amp; colors. Winners are automatically highlighted in Standings, Public Live page &amp; A4 PDFs.</p>
+            <h3 style="margin:0;">Prize Setup &amp; Priority Rules</h3>
+            <p class="tn-meta" style="margin:3px 0 0;">Configure Open, Age Category, Women’s &amp; Special prizes. Lower priority number fills first. Female players show a pink left stripe + <b>W</b> badge (readable in B&amp;W print).</p>
           </div>
           <div class="tn-row">
-            <button type="button" class="tn-btn sm" data-action="add-award">+ Add Award</button>
-            <button type="button" class="tn-btn primary sm" data-action="save-awards" ${S.busy ? 'disabled' : ''}>Save Awards</button>
+            <label class="tn-check" style="padding:4px 10px;border-radius:9999px;background:var(--surface-raised);border:1px solid var(--border);font-size:0.8rem;font-weight:700;">
+              <input type="checkbox" id="tn-one-prize-toggle" ${S.draftOnePrize ? 'checked' : ''} /> One main prize per player
+            </label>
+            <button type="button" class="tn-btn sm" data-action="add-award">+ Add Prize</button>
+            <button type="button" class="tn-btn primary sm" data-action="save-awards" ${S.busy ? 'disabled' : ''}>Save Prizes</button>
           </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;">
           ${S.draftAwards.map((aw, i) => `
             <div class="tn-row" style="padding:8px 10px;border-radius:12px;background:var(--surface-raised);border:1px solid var(--border);">
-              <input type="number" min="1" max="50" class="tn-input" style="width:66px;min-height:34px;" value="${Number(aw.place) || 1}" data-aw-field="place" data-aw-idx="${i}" title="Place" />
-              <input type="text" class="tn-input" style="flex:1;min-width:140px;min-height:34px;" value="${esc(aw.label || '')}" data-aw-field="label" data-aw-idx="${i}" placeholder="e.g., 1st Place · Gold Trophy" />
+              <input type="number" min="1" max="99" class="tn-input" style="width:62px;min-height:34px;" value="${Number(aw.priority) || (i + 1)}" data-aw-field="priority" data-aw-idx="${i}" title="Priority (1 = highest)" />
+              <input type="number" min="1" max="50" class="tn-input" style="width:58px;min-height:34px;" value="${Number(aw.place) || 1}" data-aw-field="place" data-aw-idx="${i}" title="Place" />
+              <input type="text" class="tn-input" style="flex:1;min-width:140px;min-height:34px;" value="${esc(aw.label || '')}" data-aw-field="label" data-aw-idx="${i}" placeholder="e.g., Best Female U-13" />
+              <select class="tn-input" style="width:auto;min-height:34px;" data-aw-field="gender" data-aw-idx="${i}" title="Gender Filter">
+                <option value="ALL" ${(!aw.gender || aw.gender === 'ALL') ? 'selected' : ''}>Any Gender</option>
+                <option value="F" ${aw.gender === 'F' ? 'selected' : ''}>Women (F)</option>
+                <option value="M" ${aw.gender === 'M' ? 'selected' : ''}>Men (M)</option>
+              </select>
+              <select class="tn-input" style="width:auto;min-height:34px;" data-aw-field="awardType" data-aw-idx="${i}" title="Award Type">
+                ${AWARD_TYPES.map(at => `<option value="${at.key}" ${(aw.awardType || 'trophy') === at.key ? 'selected' : ''}>${esc(at.label)}</option>`).join('')}
+              </select>
               <select class="tn-input" style="width:auto;min-height:34px;" data-aw-field="color" data-aw-idx="${i}">
                 ${AWARD_COLORS.map(c => `<option value="${c.key}" ${aw.color === c.key ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}
               </select>
@@ -608,6 +629,10 @@ export function renderTournamentHostingView(container, options = {}) {
                 <option value="">All Categories</option>
                 ${cats.map(c => `<option value="${esc(c)}" ${aw.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
               </select>
+              <select class="tn-input" style="width:auto;max-width:165px;min-height:34px;" data-aw-field="manualPlayerId" data-aw-idx="${i}" title="Optional: pick special prize winner manually (e.g., Youngest Player)">
+                <option value="">Auto Rank</option>
+                ${players.map(p => `<option value="${esc(p.id)}" ${aw.manualPlayerId === p.id ? 'selected' : ''}>Manual: ${esc(p.name)}</option>`).join('')}
+              </select>
               <button type="button" class="tn-btn danger sm" data-action="del-award" data-idx="${i}">Remove</button>
             </div>
           `).join('')}
@@ -616,10 +641,21 @@ export function renderTournamentHostingView(container, options = {}) {
 
       <div class="tn-card">
         <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
-          <h3 style="margin:0;">Current Award Winners (${winners.length})</h3>
-          <button type="button" class="tn-btn sm" data-action="pdf-awards">Print Prize List PDF (A4)</button>
+          <h3 style="margin:0;">Prize List Preview (${winners.length} winners)</h3>
+          <div class="tn-row">
+            <button type="button" class="tn-btn sm" data-action="pdf-awards">Print Prize List PDF (A4)</button>
+            <button type="button" class="tn-btn sm" data-action="pdf-standings">Full Standings PDF (A4)</button>
+          </div>
         </div>
-        ${standingsHtml(players, games, t.status === 'finished', { tournament: { ...t, awards: S.draftAwards }, awardsFilter: 'TOP3' })}
+        <div class="tn-filter-bar">
+          <button type="button" class="tn-filter-chip ${S.genderFilter === 'ALL' ? 'is-active' : ''}" data-action="gender-filter" data-gender="ALL">All</button>
+          <button type="button" class="tn-filter-chip is-women ${S.genderFilter === 'F' ? 'is-active' : ''}" data-action="gender-filter" data-gender="F">Women (W)</button>
+          <button type="button" class="tn-filter-chip ${S.genderFilter === 'M' ? 'is-active' : ''}" data-action="gender-filter" data-gender="M">Men</button>
+          <span style="width:1px;height:18px;background:var(--border);margin:0 2px;"></span>
+          <button type="button" class="tn-filter-chip ${S.catFilter === 'ALL' ? 'is-active' : ''}" data-action="cat-filter" data-cat="ALL">All Categories</button>
+          ${cats.map(c => `<button type="button" class="tn-filter-chip ${S.catFilter === c ? 'is-active' : ''}" data-action="cat-filter" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}
+        </div>
+        ${standingsHtml(players, games, t.status === 'finished', { tournament: { ...t, awards: S.draftAwards, onePrizePerPlayer: S.draftOnePrize }, categoryFilter: S.catFilter, genderFilter: S.genderFilter, awardsFilter: 'ALL' })}
       </div>
     `;
   }
@@ -774,7 +810,7 @@ export function renderTournamentHostingView(container, options = {}) {
       ['players', `Players (${S.draft.length})`],
       ['rounds', `Pairings (${t.currentRound}/${t.roundsTotal})`],
       ['standings', 'Standings'],
-      ['awards', 'Awards'],
+      ['awards', 'Prize List'],
       ['arbiters', 'Arbiters'],
       ['finish', 'Backup & Export'],
       ['details', 'Details']
@@ -866,10 +902,13 @@ export function renderTournamentHostingView(container, options = {}) {
     } else if (e.target?.id === 'tn-restore-overwrite-file') {
       const f = e.target.files?.[0]; e.target.value = '';
       await handleRestoreFile(f, 'overwrite', S.data?.tournament?.id);
+    } else if (e.target?.id === 'tn-one-prize-toggle') {
+      S.draftOnePrize = Boolean(e.target.checked);
+      draw();
     } else if (e.target?.dataset?.awField) {
       const idx = Number(e.target.dataset.awIdx);
       const fld = e.target.dataset.awField;
-      if (S.draftAwards[idx]) S.draftAwards[idx][fld] = fld === 'place' ? (Number(e.target.value) || 1) : e.target.value;
+      if (S.draftAwards[idx]) S.draftAwards[idx][fld] = (fld === 'place' || fld === 'priority') ? (Number(e.target.value) || 1) : e.target.value;
     } else if (e.target?.dataset?.arbField) {
       const idx = Number(e.target.dataset.arbIdx);
       const fld = e.target.dataset.arbField;
@@ -890,10 +929,13 @@ export function renderTournamentHostingView(container, options = {}) {
       draw();
       const inp = document.getElementById('tn-merge-search');
       if (inp) { inp.focus(); if (typeof pos === 'number') inp.setSelectionRange(pos, pos); }
+    } else if (e.target?.id === 'tn-one-prize-toggle') {
+      S.draftOnePrize = Boolean(e.target.checked);
+      draw();
     } else if (e.target?.dataset?.awField) {
       const idx = Number(e.target.dataset.awIdx);
       const fld = e.target.dataset.awField;
-      if (S.draftAwards[idx]) S.draftAwards[idx][fld] = fld === 'place' ? (Number(e.target.value) || 1) : e.target.value;
+      if (S.draftAwards[idx]) S.draftAwards[idx][fld] = (fld === 'place' || fld === 'priority') ? (Number(e.target.value) || 1) : e.target.value;
     } else if (e.target?.dataset?.arbField) {
       const idx = Number(e.target.dataset.arbIdx);
       const fld = e.target.dataset.arbField;
@@ -1150,6 +1192,7 @@ export function renderTournamentHostingView(container, options = {}) {
       case 'pick-round': S.round = Number(el.dataset.round); draw(); break;
       case 'round-cat': S.roundCatFilter = el.dataset.cat || 'ALL'; draw(); break;
       case 'cat-filter': S.catFilter = el.dataset.cat || 'ALL'; draw(); break;
+      case 'gender-filter': S.genderFilter = el.dataset.gender || 'ALL'; draw(); break;
       case 'awards-filter': S.awardsFilter = el.dataset.val || 'ALL'; draw(); break;
       case 'go-finish': S.tab = 'finish'; draw(); break;
       case 'copy-link':
@@ -1199,25 +1242,79 @@ export function renderTournamentHostingView(container, options = {}) {
           else say(`Round ${round} pairings created!`, 'ok');
         });
         break;
-      case 'undo-round':
-        if (confirm(`Delete round ${S.round}? Pairings will be removed so you can pair again.`)) {
-          run(async () => { setData(await adminApi.removeRound(t.id, S.round)); S.round = Math.max(1, S.data.tournament.currentRound); });
+      case 'undo-round': {
+        const typed = prompt(`To redo Round ${S.round}, a backup JSON will download first.\nType REDO to confirm deleting Round ${S.round} pairings:`);
+        if (String(typed || '').trim().toUpperCase() !== 'REDO') {
+          if (typed !== null) say('Cancelled: you must type REDO exactly to delete a round.', 'warn');
+          draw(); break;
         }
+        run(async () => {
+          try {
+            const snap = await adminApi.backup(t.id);
+            const safe = String(t.name || 'NCU_Tournament').replace(/[^\w-]+/g, '_');
+            downloadText(`${safe}_BEFORE_REDO_R${S.round}.json`, JSON.stringify(snap, null, 2), 'application/json');
+          } catch (_) {}
+          setData(await adminApi.removeRound(t.id, S.round, { note: `Pairings revised (Round ${S.round} redone)` }));
+          S.round = Math.max(1, S.data.tournament.currentRound);
+          say(`Round ${t.currentRound} removed after backup. Public page shows "Pairings revised".`, 'ok');
+        });
         break;
+      }
       case 'result': {
         const g = S.data.games.find(x => x.id === el.dataset.game);
         const next = g.result === el.dataset.result ? '' : el.dataset.result;
+        if (g.round < t.currentRound) {
+          const latestRound = t.currentRound;
+          const nextRoundStarted = S.data.games.some(x => x.round === latestRound && x.result && x.result !== 'bye');
+          if (!nextRoundStarted) {
+            const wantRepair = confirm(
+              `Round ${latestRound} is already paired, and NO game in Round ${latestRound} has started yet.\n\n` +
+              `Click OK to "Correct & Re-Pair Round ${latestRound}" (downloads backup first, updates Round ${g.round}, deletes Round ${latestRound}, and pairs again).\n` +
+              `Click Cancel to keep Round ${latestRound} pairings and only update this result.`
+            );
+            if (wantRepair) {
+              run(async () => {
+                try {
+                  const snap = await adminApi.backup(t.id);
+                  const safe = String(t.name || 'NCU_Tournament').replace(/[^\w-]+/g, '_');
+                  downloadText(`${safe}_BEFORE_REPAIR_R${latestRound}.json`, JSON.stringify(snap, null, 2), 'application/json');
+                } catch (_) {}
+                await adminApi.removeRound(t.id, latestRound, { note: `Pairings revised after Round ${g.round} correction` });
+                const afterRes = await adminApi.setResult(t.id, g.id, next, { revisedNote: `Result corrected in Round ${g.round} — Round ${latestRound} re-paired` });
+                const pairRes = afterRes.tournament.tournamentMode === 'category'
+                  ? generateCategorySwissRound(afterRes.players, afterRes.games, latestRound, getTourCategories(afterRes.tournament))
+                  : generateSwissRound(afterRes.players, afterRes.games, latestRound);
+                if (!pairRes.pairings.length) {
+                  setData(afterRes);
+                  say(`Updated Round ${g.round} & deleted Round ${latestRound}, but could not auto-pair: ${pairRes.warnings?.[0] || 'Check results.'}`, 'warn');
+                  return;
+                }
+                setData(await adminApi.saveRound(t.id, latestRound, pairRes.pairings));
+                S.round = latestRound;
+                say(`Corrected Round ${g.round} and re-paired Round ${latestRound}! Public page shows "Pairings revised".`, 'ok');
+              });
+              break;
+            }
+          } else {
+            if (!confirm(`Round ${latestRound} has ALREADY started.\n\nCorrect Round ${g.round} result and KEEP Round ${latestRound} pairings?`)) break;
+          }
+          run(async () => {
+            setData(await adminApi.setResult(t.id, g.id, next, { revisedNote: `Result corrected in Round ${g.round} (pairings kept)` }));
+            say(`Result updated in Round ${g.round}; Round ${latestRound} pairings kept.`, 'ok');
+          });
+          break;
+        }
         run(async () => setData(await adminApi.setResult(t.id, g.id, next)));
         break;
       }
       case 'add-award':
-        S.draftAwards.push({ id: `aw-${Date.now()}`, place: S.draftAwards.length + 1, label: `${S.draftAwards.length + 1} Place`, color: 'gold', scope: 'auto', category: '' });
+        S.draftAwards.push({ id: `aw-${Date.now()}`, place: S.draftAwards.length + 1, priority: S.draftAwards.length + 1, label: `${S.draftAwards.length + 1} Place`, color: 'gold', scope: 'auto', category: '', gender: 'ALL', awardType: 'trophy', manualPlayerId: '' });
         draw(); break;
       case 'del-award':
         S.draftAwards.splice(Number(el.dataset.idx), 1);
         draw(); break;
       case 'save-awards':
-        run(async () => { setData(await adminApi.save({ id: t.id, name: t.name, awards: S.draftAwards })); say('Awards saved!', 'ok'); });
+        run(async () => { setData(await adminApi.save({ id: t.id, name: t.name, awards: S.draftAwards, onePrizePerPlayer: S.draftOnePrize })); say('Prize rules saved!', 'ok'); });
         break;
       case 'add-arbiter':
         S.draftArbiters.push({ name: '', title: 'FA', role: 'Sector Arbiter', category: '', boardFrom: '', boardTo: '' });
@@ -1229,13 +1326,13 @@ export function renderTournamentHostingView(container, options = {}) {
         run(async () => { setData(await adminApi.save({ id: t.id, name: t.name, arbiters: S.draftArbiters.filter(a => a.name.trim()) })); say('Arbiters saved!', 'ok'); });
         break;
       case 'pdf-standings':
-        exportStandingsPdf(t, S.data.players, S.data.games, { categoryFilter: S.catFilter });
+        exportStandingsPdf(t, S.data.players, S.data.games, { categoryFilter: S.catFilter, genderFilter: S.genderFilter });
         break;
       case 'pdf-awards':
-        exportStandingsPdf(t, S.data.players, S.data.games, { categoryFilter: S.catFilter, awardsOnly: true });
+        exportStandingsPdf({ ...t, awards: S.draftAwards, onePrizePerPlayer: S.draftOnePrize }, S.data.players, S.data.games, { categoryFilter: S.catFilter, genderFilter: S.genderFilter, awardsOnly: true });
         break;
       case 'pdf-standings-contacts':
-        exportStandingsPdf(t, S.data.players, S.data.games, { categoryFilter: S.catFilter, includeContacts: true });
+        exportStandingsPdf(t, S.data.players, S.data.games, { categoryFilter: S.catFilter, genderFilter: S.genderFilter, includeContacts: true });
         break;
       case 'pdf-round':
         exportRoundPairingsPdf(t, S.data.players, S.data.games, S.round, S.roundCatFilter);

@@ -1,11 +1,12 @@
-import { computeStandings, computeAwardWinners, getAwardColorSpec } from '../../utils/tournamentEngine.js';
+import { computeStandings, computeAwardWinners, getAwardColorSpec, isForfeitResult, isFemalePlayer, normalizeGender } from '../../utils/tournamentEngine.js';
 
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
 ));
 
-export const RESULT_LABEL = { '1-0': '1–0', '1/2-1/2': '½–½', '0-1': '0–1' };
-export const RESULT_SHORT = { '1-0': '1–0', '1/2-1/2': '½', '0-1': '0–1' };
+export const RESULT_LABEL = { '1-0': '1–0', '1/2-1/2': '½–½', '0-1': '0–1', '1F-0F': '1F–0F', '0F-1F': '0F–1F', '0F-0F': '0F–0F' };
+export const RESULT_SHORT = { '1-0': '1–0', '1/2-1/2': '½', '0-1': '0–1', '1F-0F': '1F', '0F-1F': '0F', '0F-0F': '0F–0F' };
+const wBadge = (p) => isFemalePlayer(p) ? '<span class="tn-w-badge" title="Female player" aria-label="Woman">W</span>' : '';
 
 export function statusPill(t) {
   if (t.status === 'live') return '<span class="tn-pill live">Live</span>';
@@ -102,25 +103,31 @@ export function boardsHtml(players, games, round, editable, opts = {}) {
 
     const wPts = fmtPts(ptsBefore.get(g.whiteId) || 0);
     const bPts = b ? fmtPts(ptsBefore.get(g.blackId) || 0) : '';
+    const isForfeit = isForfeitResult(g.result);
     const resCell = editable
-      ? `<div class="tn-res-seg" role="group" aria-label="Result for board ${g.board}">${['1-0', '1/2-1/2', '0-1'].map(r =>
-          `<button type="button" data-action="result" data-game="${g.id}" data-result="${r}" aria-pressed="${g.result === r}" title="${RESULT_LABEL[r]}">${RESULT_SHORT[r]}</button>`
-        ).join('')}</div>`
-      : `<span class="tn-res-static${g.result ? '' : ' is-pending'}">${g.result ? RESULT_LABEL[g.result] : '– : –'}</span>`;
+      ? `<div style="display:flex;flex-direction:column;align-items:center;">
+          <div class="tn-res-seg" role="group" aria-label="Result for board ${g.board}">${['1-0', '1/2-1/2', '0-1'].map(r =>
+            `<button type="button" data-action="result" data-game="${g.id}" data-result="${r}" aria-pressed="${g.result === r}" title="${RESULT_LABEL[r]}">${RESULT_SHORT[r]}</button>`
+          ).join('')}</div>
+          <div class="tn-res-forfeit-row" role="group" aria-label="Forfeit results for board ${g.board}">${['1F-0F', '0F-0F', '0F-1F'].map(r =>
+            `<button type="button" class="tn-res-forfeit-btn" data-action="result" data-game="${g.id}" data-result="${r}" aria-pressed="${g.result === r}" title="Forfeit ${RESULT_LABEL[r]} (no rating change)">${RESULT_SHORT[r]}</button>`
+          ).join('')}</div>
+        </div>`
+      : `<span class="tn-res-static${g.result ? (isForfeit ? ' is-forfeit' : '') : ' is-pending'}">${g.result ? (RESULT_LABEL[g.result] || g.result) : '– : –'}</span>`;
 
     return `${catHeader}<tr class="tn-pair-row">
       <td class="tn-col-bo">${g.board}</td>
       <td class="tn-col-no">${w?.startNo || ''}</td>
       <td class="tn-col-w">
         <span class="tn-p-line">
-          <span class="tn-p-name${w?.withdrawn ? ' tn-out' : ''}" title="${esc(w?.name || '')}">${esc(w?.name || '-')}</span>
+          <span class="tn-p-name${w?.withdrawn ? ' tn-out' : ''}" title="${esc(w?.name || '')}">${esc(w?.name || '-')}${wBadge(w)}</span>
           <span class="tn-p-meta">${w?.ratingBefore || 1200}${round > 1 ? ` · ${wPts}` : ''}</span>
         </span>
       </td>
       <td class="tn-col-res">${resCell}</td>
       <td class="tn-col-b">
         <span class="tn-p-line is-right">
-          <span class="tn-p-name${b?.withdrawn ? ' tn-out' : ''}" title="${esc(b?.name || '')}">${esc(b?.name || '-')}</span>
+          <span class="tn-p-name${b?.withdrawn ? ' tn-out' : ''}" title="${esc(b?.name || '')}">${wBadge(b)} ${esc(b?.name || '-')}</span>
           <span class="tn-p-meta">${b?.ratingBefore || 1200}${round > 1 ? ` · ${bPts}` : ''}</span>
         </span>
       </td>
@@ -150,26 +157,31 @@ export function boardsHtml(players, games, round, editable, opts = {}) {
  * NCU Rating movement, and Gold/Silver/Bronze Award Highlights.
  */
 export function standingsHtml(players, games, finished, opts = {}) {
-  const { tournament = null, categoryFilter = 'ALL', awardsFilter = 'ALL' } = opts;
+  const { tournament = null, categoryFilter = 'ALL', awardsFilter = 'ALL', genderFilter = 'ALL' } = opts;
   const allRows = computeStandings(players, games);
   if (!allRows.length) return '<div class="tn-empty">No players yet.</div>';
 
-  const awardsMap = computeAwardWinners(allRows, tournament?.awards, tournament?.tournamentMode);
+  const onePrize = tournament?.onePrizePerPlayer !== undefined ? Boolean(tournament.onePrizePerPlayer) : true;
+  const awardsMap = computeAwardWinners(allRows, tournament?.awards, tournament?.tournamentMode, { onePrizePerPlayer: onePrize });
 
   let rows = allRows;
   if (categoryFilter && categoryFilter !== 'ALL') {
     rows = rows.filter(r => (String(r.player.category || 'Open').trim() || 'Open') === categoryFilter);
   }
+  const gNorm = normalizeGender(genderFilter);
+  if (gNorm) {
+    rows = rows.filter(r => normalizeGender(r.player.gender) === gNorm);
+  }
   if (awardsFilter === 'TOP3') {
     rows = rows.filter(r => {
       const aw = awardsMap.get(r.player.id) || [];
-      return aw.some(a => a.place <= 3) || (categoryFilter !== 'ALL' ? rows.indexOf(r) < 3 : r.catRank <= 3);
+      return aw.some(a => a.place <= 3 || a.manual);
     });
   } else if (['1', '2', '3'].includes(String(awardsFilter))) {
     const placeNum = Number(awardsFilter);
     rows = rows.filter(r => {
       const aw = awardsMap.get(r.player.id) || [];
-      return aw.some(a => a.place === placeNum) || (categoryFilter === 'ALL' ? r.catRank === placeNum : false);
+      return aw.some(a => a.place === placeNum) || (categoryFilter === 'ALL' && !gNorm ? r.catRank === placeNum : false);
     });
   }
 
@@ -184,35 +196,40 @@ export function standingsHtml(players, games, finished, opts = {}) {
     return `${p.ratingBefore} → ${p.ratingAfter} <span class="${cls}">(${sign}${p.ratingChange})</span>`;
   };
 
+  const awardTypeLabel = { trophy: 'Trophy', medal: 'Medal', cash: 'Cash', certificate: 'Cert' };
+
   return `<div class="tn-tablewrap"><table class="tn-table tn-standings-table">
     <thead>
       <tr>
         <th class="num">#</th>
         <th class="num">No.</th>
         <th>Player</th>
+        <th>G</th>
         <th>Category</th>
         <th class="num">Pts</th>
         <th class="num">BH</th>
         <th class="num">SB</th>
         <th${finished ? '' : ' class="num"'}>NCU Rtg</th>
-        <th>Award</th>
+        <th>Prize</th>
       </tr>
     </thead>
-    <tbody>${rows.map((r, idx) => {
+    <tbody>${rows.map((r) => {
       const awList = awardsMap.get(r.player.id) || [];
       const topAw = awList[0] || null;
       const spec = topAw ? (topAw.spec || getAwardColorSpec(topAw.color)) : null;
+      const isFem = isFemalePlayer(r.player);
       const rowStyle = spec ? `background:${spec.bg};color:${spec.fg};` : '';
-      const rowClass = spec ? 'tn-award-row' : (r.rank <= 3 ? 'top' : '');
-      const displayRank = categoryFilter !== 'ALL' ? idx + 1 : r.rank;
+      const rowClass = [spec ? 'tn-award-row' : (r.rank <= 3 ? 'top' : ''), isFem ? 'tn-row-female' : ''].filter(Boolean).join(' ');
+      const gCode = normalizeGender(r.player.gender) || '—';
       return `<tr class="${rowClass}" style="${rowStyle}">
-        <td class="num"><strong>${displayRank}</strong></td>
+        <td class="num"><strong>${r.rank}</strong></td>
         <td class="num">${r.player.startNo || ''}</td>
         <td class="${r.player.withdrawn ? 'tn-out' : ''}">
-          <strong>${esc(r.player.name)}</strong>
+          <strong>${esc(r.player.name)}</strong>${wBadge(r.player)}
           ${r.player.club ? ` <span class="tn-rt" style="${spec ? 'color:inherit;opacity:0.8;' : ''}">${esc(r.player.club)}</span>` : ''}
           ${r.player.fideId ? ` <span class="tn-rt" style="${spec ? 'color:inherit;opacity:0.8;' : ''}">· FIDE ${esc(r.player.fideId)}</span>` : ''}
         </td>
+        <td style="font-weight:700;white-space:nowrap;">${esc(gCode)}</td>
         <td><span class="tn-cat-chip">${esc(r.player.category || 'Open')}${r.catRank ? ` #${r.catRank}` : ''}</span></td>
         <td class="num"><strong>${r.points}</strong></td>
         <td class="num">${r.buchholz}</td>
@@ -220,7 +237,8 @@ export function standingsHtml(players, games, finished, opts = {}) {
         <td${finished ? '' : ' class="num"'}>${finished ? delta(r.player) : r.player.ratingBefore}</td>
         <td>${awList.map(a => {
           const sp = a.spec || getAwardColorSpec(a.color);
-          return `<span class="tn-award-badge" style="background:${sp.bg};color:${sp.fg};border-color:${sp.border};">${esc(a.label)}</span>`;
+          const typeTxt = a.awardType && awardTypeLabel[a.awardType] ? ` · ${awardTypeLabel[a.awardType]}` : '';
+          return `<span class="tn-award-badge" style="background:${sp.bg};color:${sp.fg};border-color:${sp.border};">${esc(a.label)}${esc(typeTxt)}</span>`;
         }).join(' ')}</td>
       </tr>`;
     }).join('')}</tbody></table></div>`;

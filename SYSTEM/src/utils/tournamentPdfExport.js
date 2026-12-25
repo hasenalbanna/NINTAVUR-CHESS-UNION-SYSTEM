@@ -4,7 +4,7 @@
 // Category Columns, Arbiters Board Table, Pairings & Results Table.
 // ==========================================================================
 import { jsPDF } from 'jspdf';
-import { computeStandings, computeAwardWinners, getAwardColorSpec } from './tournamentEngine.js';
+import { computeStandings, computeAwardWinners, getAwardColorSpec, normalizeGender, isFemalePlayer } from './tournamentEngine.js';
 
 const FONT = 'helvetica';
 
@@ -157,24 +157,29 @@ function finalizePages(doc, filename) {
 }
 
 export function exportStandingsPdf(tournament, players, games, opts = {}) {
-  const { categoryFilter = 'ALL', awardsOnly = false, includeContacts = false } = opts;
+  const { categoryFilter = 'ALL', awardsOnly = false, includeContacts = false, genderFilter = 'ALL' } = opts;
   const landscape = true;
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   const standings = computeStandings(players, games);
-  const awardsMap = computeAwardWinners(standings, tournament.awards, tournament.tournamentMode);
+  const onePrize = tournament.onePrizePerPlayer !== undefined ? Boolean(tournament.onePrizePerPlayer) : true;
+  const awardsMap = computeAwardWinners(standings, tournament.awards, tournament.tournamentMode, { onePrizePerPlayer: onePrize });
   const finished = tournament.status === 'finished';
 
   let rows = standings;
   if (categoryFilter && categoryFilter !== 'ALL') {
     rows = rows.filter(r => (r.player.category || 'Open') === categoryFilter);
   }
+  const gNorm = normalizeGender(genderFilter);
+  if (gNorm) {
+    rows = rows.filter(r => normalizeGender(r.player.gender) === gNorm);
+  }
   if (awardsOnly) {
     rows = rows.filter(r => (awardsMap.get(r.player.id) || []).length > 0);
   }
 
   const subtitle = awardsOnly
-    ? 'Awards & Medal Winners'
-    : (categoryFilter !== 'ALL' ? `Standings — ${categoryFilter}` : (finished ? 'Final Standings' : `Standings · Rd ${tournament.currentRound}`));
+    ? 'Prize List & Award Winners'
+    : (categoryFilter !== 'ALL' ? `Standings — ${categoryFilter}` : (gNorm === 'F' ? 'Standings — Women' : (gNorm === 'M' ? 'Standings — Men' : (finished ? 'Final Standings' : `Standings · Rd ${tournament.currentRound}`))));
 
   let y = drawHeader(doc, tournament, subtitle, landscape);
 
@@ -192,19 +197,20 @@ export function exportStandingsPdf(tournament, players, games, opts = {}) {
   }
 
   const cols = [
-    { label: 'Rk', w: 7, align: 'right', bold: true, get: (r, i) => categoryFilter !== 'ALL' ? i + 1 : r.rank },
+    { label: 'Rk', w: 7, align: 'right', bold: true, get: (r) => r.rank },
     { label: 'SNo', w: 7, align: 'right', get: r => r.player.startNo || '' },
-    { label: 'Player Name', w: 40, bold: true, maxLen: 36, get: r => r.player.name },
-    { label: 'Category', w: 16, align: 'center', get: r => r.player.category || 'Open' },
+    { label: 'Player Name', w: 38, bold: true, maxLen: 34, get: r => `${r.player.name}${isFemalePlayer(r.player) ? ' [W]' : ''}` },
+    { label: 'G', w: 6, align: 'center', get: r => normalizeGender(r.player.gender) || '-' },
+    { label: 'Category', w: 15, align: 'center', get: r => r.player.category || 'Open' },
     { label: 'C.Rk', w: 8, align: 'right', get: r => r.catRank },
-    { label: 'Club / Branch', w: 28, maxLen: 26, get: r => r.player.club || 'NCU' },
-    { label: 'FIDE ID', w: 17, align: 'center', get: r => r.player.fideId || '-' },
-    { label: 'NCU Rtg', w: 16, align: 'right', get: r => finished && r.player.ratingAfter != null ? `${r.player.ratingAfter} (${r.player.ratingChange >= 0 ? '+' : ''}${r.player.ratingChange})` : r.player.ratingBefore },
-    { label: 'Pts', w: 10, align: 'right', bold: true, get: r => fmtScore(r.points) },
-    { label: 'W/D/L', w: 13, align: 'center', get: r => `${r.wins}/${r.draws}/${r.losses}` },
+    { label: 'Club / Branch', w: 26, maxLen: 24, get: r => r.player.club || 'NCU' },
+    { label: 'FIDE ID', w: 16, align: 'center', get: r => r.player.fideId || '-' },
+    { label: 'NCU Rtg', w: 15, align: 'right', get: r => finished && r.player.ratingAfter != null ? `${r.player.ratingAfter} (${r.player.ratingChange >= 0 ? '+' : ''}${r.player.ratingChange})` : r.player.ratingBefore },
+    { label: 'Pts', w: 9, align: 'right', bold: true, get: r => fmtScore(r.points) },
+    { label: 'W/D/L', w: 12, align: 'center', get: r => `${r.wins}/${r.draws}/${r.losses}` },
     { label: 'BH', w: 10, align: 'right', get: r => fmtScore(r.buchholz) },
-    { label: 'SB', w: 11, align: 'right', get: r => fmtScore(r.sonneborn) },
-    { label: 'Award / Medal', w: 24, maxLen: 24, get: r => (awardsMap.get(r.player.id) || []).map(a => a.label).join(', ') }
+    { label: 'SB', w: 10, align: 'right', get: r => fmtScore(r.sonneborn) },
+    { label: 'Prize / Award', w: 24, maxLen: 24, get: r => (awardsMap.get(r.player.id) || []).map(a => a.label).join(', ') }
   ];
   if (includeContacts) {
     cols.push({ label: 'Phone / Email', w: 28, maxLen: 28, get: r => [r.player.phone, r.player.email].filter(Boolean).join(' ') });
