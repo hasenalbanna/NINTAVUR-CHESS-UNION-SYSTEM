@@ -400,6 +400,21 @@ html[data-theme="dark"] .tn-cr-link { color: #60a5fa; }
 /* Public live page pure white background in Light Mode (Dark Mode stays untouched) */
 .tn-live-shell { background: #ffffff; }
 html[data-theme="dark"] .tn-live-shell { background: var(--canvas, #000000); }
+
+/* Compact standalone icon buttons + White/Black Chess Knight theme toggle switch */
+.tn-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 6px; border: 1px solid var(--border, #d0d2d7); background: var(--surface-raised, #f2f3f5); color: var(--text-primary, #0e0e10); text-decoration: none; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+.tn-icon-btn:hover { border-color: var(--text-primary, #0e0e10); background: var(--input, #fff); }
+.tn-icon-btn.is-primary { background: var(--action-bg, #111113); color: var(--action-text, #fff); border-color: transparent; }
+.tn-knight-switch { position: relative; display: inline-flex; align-items: center; justify-content: space-between; width: 62px; height: 32px; padding: 0 7px; border-radius: 9999px; border: 1.5px solid #cbd5e1; background: linear-gradient(90deg, #f8fafc 0%, #e2e8f0 100%); cursor: pointer; font-family: "Segoe UI Symbol", "Apple Symbols", system-ui, sans-serif; transition: background 0.22s, border-color 0.22s; }
+.tn-knight-switch.is-dark { border-color: #ca8a04; background: linear-gradient(90deg, #18181b 0%, #27272a 100%); }
+.tn-ks-piece { font-size: 1rem; line-height: 1; z-index: 1; user-select: none; transition: opacity 0.2s; }
+.tn-ks-piece.is-w { color: #334155; opacity: 0.4; }
+.tn-ks-piece.is-b { color: #0f172a; opacity: 0.55; }
+.tn-knight-switch.is-dark .tn-ks-piece.is-w { color: #e2e8f0; opacity: 0.55; }
+.tn-knight-switch.is-dark .tn-ks-piece.is-b { color: #fde68a; opacity: 0.35; }
+.tn-ks-thumb { position: absolute; top: 2px; left: 2px; width: 25px; height: 25px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.05rem; line-height: 1; background: #ffffff; color: #0f172a !important; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28); transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background 0.22s, color 0.22s; z-index: 2; }
+.tn-knight-switch.is-dark .tn-ks-thumb,
+html[data-theme="dark"] .tn-knight-switch.is-dark .tn-ks-thumb { transform: translateX(30px); background: #111113; color: #facc15 !important; border: 1px solid #ca8a04; }
 html:not([data-theme="dark"]) .tn-live-shell .tn-card,
 html:not([data-theme="dark"]) .tn-live-shell .tn-cr-navbox,
 html:not([data-theme="dark"]) .tn-live-shell .tn-cr-searchbar { background: #ffffff; border-color: #e2e8f0; }

@@ -1439,18 +1439,27 @@ function renderShell(forceFullRebuild = false) {
     unmountPublicLiveTournament();
     _lastPortalLinkState = '';
     const isAdminUser = ['admin', 'manager', 'branch_admin'].includes(String(store.currentUser?.role || '').toLowerCase());
+    const iconExplore = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>';
+    const iconBackApp = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>';
+    const iconSignIn = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>';
+    const knightToggleHtml = (id, isDark) => `
+      <button type="button" id="${id}" class="tn-knight-switch${isDark ? ' is-dark' : ''}" role="switch" aria-checked="${isDark}" title="${isDark ? 'Switch to Light Mode (White Knight)' : 'Switch to Dark Mode (Black Knight)'}" aria-label="Toggle Light / Dark Theme">
+        <span class="tn-ks-piece is-w" aria-hidden="true">♘</span>
+        <span class="tn-ks-piece is-b" aria-hidden="true">♞</span>
+        <span class="tn-ks-thumb" aria-hidden="true">${isDark ? '♞' : '♘'}</span>
+      </button>`;
     const renderLiveStandalone = () => {
       const effectiveTheme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
       appRoot.innerHTML = `
         <div class="tn-live-shell" style="position:relative;z-index:1;min-height:100vh;color:var(--text-primary);font-family:var(--font-sans);">
-          <div style="width:100%;margin:0 auto;padding:14px 16px 0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <a href="#/public_explore" id="live-explore-btn" class="ui-btn ui-btn--secondary" style="text-decoration:none;">NCU Explorer</a>
-              ${isAdminUser ? `<a href="#/${getDefaultPageForUser(store.currentUser)}" id="live-back-app" class="ui-btn ui-btn--secondary" style="text-decoration:none;">Back to App</a>` : ''}
+          <div style="width:100%;margin:0 auto;padding:10px 14px 0;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <a href="#/public_explore" id="live-explore-btn" class="tn-icon-btn" title="NCU Explorer" aria-label="NCU Explorer">${iconExplore}</a>
+              ${isAdminUser ? `<a href="#/${getDefaultPageForUser(store.currentUser)}" id="live-back-app" class="tn-icon-btn" title="Back to Admin App" aria-label="Back to Admin App">${iconBackApp}</a>` : ''}
             </div>
-            <div style="display:flex;align-items:center;gap:8px;">
-              <button type="button" id="live-theme-btn" class="ui-btn ui-btn--secondary">${effectiveTheme === 'dark' ? 'Light Mode' : 'Dark Mode'}</button>
-              ${!store.currentUser ? `<a href="#/dashboard" id="live-signin-btn" class="ui-btn ui-btn--primary" style="text-decoration:none;">Member Sign-In</a>` : ''}
+            <div style="display:flex;align-items:center;gap:6px;">
+              ${knightToggleHtml('live-theme-btn', effectiveTheme === 'dark')}
+              ${!store.currentUser ? `<a href="#/dashboard" id="live-signin-btn" class="tn-icon-btn is-primary" title="Member Sign-In" aria-label="Member Sign-In">${iconSignIn}</a>` : ''}
             </div>
           </div>
           <div id="ncu-live-host"></div>
@@ -1460,7 +1469,12 @@ function renderShell(forceFullRebuild = false) {
       themeBtn?.addEventListener('click', () => {
         const cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
         applyTheme(cur, { persist: true });
-        themeBtn.textContent = cur === 'dark' ? 'Light Mode' : 'Dark Mode';
+        const dark = cur === 'dark';
+        themeBtn.classList.toggle('is-dark', dark);
+        themeBtn.setAttribute('aria-checked', String(dark));
+        themeBtn.title = dark ? 'Switch to Light Mode (White Knight)' : 'Switch to Dark Mode (Black Knight)';
+        const th = themeBtn.querySelector('.tn-ks-thumb');
+        if (th) th.textContent = dark ? '♞' : '♘';
       });
       appRoot.querySelector('#live-signin-btn')?.addEventListener('click', (e) => {
         e.preventDefault();
@@ -1491,17 +1505,22 @@ function renderShell(forceFullRebuild = false) {
     _lastPortalLinkState = '';
     const isAdminUser = ['admin', 'manager', 'branch_admin'].includes(String(store.currentUser?.role || '').toLowerCase());
     const effectiveTheme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    const isDk = effectiveTheme === 'dark';
     appRoot.innerHTML = `
       <div style="position:relative;z-index:1;min-height:100vh;background:var(--canvas);color:var(--text-primary);font-family:var(--font-sans);">
-        <div style="max-width:1180px;margin:0 auto;padding:16px 16px 0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <a href="#/live" class="ui-btn ui-btn--secondary" style="text-decoration:none;">Live Tournaments</a>
-            <a href="#/public_explore" class="ui-btn ui-btn--secondary" style="text-decoration:none;">NCU Explorer</a>
-            ${isAdminUser ? `<a href="#/${getDefaultPageForUser(store.currentUser)}" id="my-trn-back-app" class="ui-btn ui-btn--secondary" style="text-decoration:none;">Back to App</a>` : ''}
+        <div style="max-width:1180px;margin:0 auto;padding:10px 14px 0;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <a href="#/live" class="tn-icon-btn" title="Live Tournaments" aria-label="Live Tournaments"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg></a>
+            <a href="#/public_explore" class="tn-icon-btn" title="NCU Explorer" aria-label="NCU Explorer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg></a>
+            ${isAdminUser ? `<a href="#/${getDefaultPageForUser(store.currentUser)}" id="my-trn-back-app" class="tn-icon-btn" title="Back to Admin App" aria-label="Back to Admin App"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg></a>` : ''}
           </div>
-          <div style="display:flex;align-items:center;gap:8px;">
-            <button type="button" id="my-trn-theme-btn" class="ui-btn ui-btn--secondary">${effectiveTheme === 'dark' ? 'Light Mode' : 'Dark Mode'}</button>
-            <button type="button" id="my-trn-logout-btn" class="ui-btn ui-btn--secondary">Sign Out</button>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button type="button" id="my-trn-theme-btn" class="tn-knight-switch${isDk ? ' is-dark' : ''}" role="switch" aria-checked="${isDk}" title="${isDk ? 'Switch to Light Mode (White Knight)' : 'Switch to Dark Mode (Black Knight)'}" aria-label="Toggle Light / Dark Theme">
+              <span class="tn-ks-piece is-w" aria-hidden="true">♘</span>
+              <span class="tn-ks-piece is-b" aria-hidden="true">♞</span>
+              <span class="tn-ks-thumb" aria-hidden="true">${isDk ? '♞' : '♘'}</span>
+            </button>
+            <button type="button" id="my-trn-logout-btn" class="tn-icon-btn" title="Sign Out" aria-label="Sign Out"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></button>
           </div>
         </div>
         <div id="ncu-my-trn-host"></div>
@@ -1511,7 +1530,12 @@ function renderShell(forceFullRebuild = false) {
     tBtn?.addEventListener('click', () => {
       const cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
       applyTheme(cur, { persist: true });
-      tBtn.textContent = cur === 'dark' ? 'Light Mode' : 'Dark Mode';
+      const dark = cur === 'dark';
+      tBtn.classList.toggle('is-dark', dark);
+      tBtn.setAttribute('aria-checked', String(dark));
+      tBtn.title = dark ? 'Switch to Light Mode (White Knight)' : 'Switch to Dark Mode (Black Knight)';
+      const th = tBtn.querySelector('.tn-ks-thumb');
+      if (th) th.textContent = dark ? '♞' : '♘';
     });
     appRoot.querySelector('#my-trn-logout-btn')?.addEventListener('click', () => {
       unmountPublicLiveTournament();
