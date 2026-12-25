@@ -14,6 +14,7 @@ import {
   findIntraTournamentDuplicates,
   canMergeTournamentPlayers,
   checkCategoryAttention,
+  auditTournamentHealth,
   getForfeitAbsentIds,
   tournamentToTRF,
   DEFAULT_AGE_CATEGORIES,
@@ -69,6 +70,7 @@ export function renderTournamentHostingView(container, options = {}) {
     showPrizeEditor: false,
     showPrintModal: false,
     showAddPlayers: false,
+    healthExpanded: false,
     settingsSubTab: 'details',
     arbPickerOpen: false,
     arbRoleFilter: 'ALL',
@@ -1410,6 +1412,37 @@ export function renderTournamentHostingView(container, options = {}) {
     `;
   }
 
+  function healthStripHtml() {
+    if (!S.data?.tournament) return '';
+    const { tournament: t, players, games } = S.data;
+    const h = auditTournamentHealth(t, players, games, getStudents(), S.draft);
+    if (h.ok) return '';
+    const hasBlockers = h.blockers.length > 0;
+    const total = h.blockers.length + h.warnings.length;
+    const open = S.healthExpanded || hasBlockers;
+    const cls = hasBlockers ? 'tn-attn-banner' : 'tn-dup-banner';
+    const items = [...h.blockers.map(x => ({ ...x, sev: 'BLOCKER' })), ...h.warnings.map(x => ({ ...x, sev: 'REVIEW' }))];
+    return `
+      <div class="${cls}" role="status" style="margin-bottom:12px;">
+        <div class="tn-row" style="justify-content:space-between;align-items:center;">
+          <strong style="font-size:0.86rem;">
+            ${hasBlockers ? `⚠ Action Required Before Round 1 (${h.blockers.length} blocker${h.blockers.length > 1 ? 's' : ''}${h.warnings.length ? `, ${h.warnings.length} review` : ''})` : `Admin Review Check (${total} item${total > 1 ? 's' : ''} detected)`}
+          </strong>
+          <button type="button" class="tn-btn sm" data-action="toggle-health">${open ? 'Hide Details ▴' : 'Review Issues ▾'}</button>
+        </div>
+        ${open ? items.map(it => `
+          <div class="tn-row" style="justify-content:space-between;background:var(--input,#fff);padding:7px 10px;border-radius:6px;border:1px solid var(--border);">
+            <div style="font-size:0.82rem;">
+              <span class="${it.sev === 'BLOCKER' ? 'tn-abs-badge' : 'tn-tie-badge'}" style="margin-right:6px;">${it.sev}</span>
+              <strong>${esc(it.title)}</strong> — <span class="tn-rt">${esc(it.detail)}</span>
+            </div>
+            <button type="button" class="tn-btn sm ${it.sev === 'BLOCKER' ? 'primary' : ''}" data-action="tab" data-tab="${esc(it.fixTab || 'players')}">Review &amp; Fix</button>
+          </div>
+        `).join('') : ''}
+      </div>
+    `;
+  }
+
   function detailView() {
     const { tournament: t } = S.data;
     const activeTab = (S.tab === 'arbiters' || S.tab === 'finish' || S.tab === 'details') ? 'settings' : S.tab;
@@ -1452,7 +1485,7 @@ export function renderTournamentHostingView(container, options = {}) {
           <button type="button" class="tn-sm-btn tn-sm-settings" data-action="tab" data-tab="settings" aria-current="${activeTab === 'settings'}" title="Details, Arbiters, Backup, Publish & Finish"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Settings</span></button>
         </div>
       </div>
-      ${notice()}${nextStep()}${body}${printModalHtml()}${mergeModalHtml()}${deleteModalHtml()}${playerProfileModalHtml(S.viewingPlayerId, S.data.players, S.data.games, t, { clickableOpponents: true, showPrivateContact: true })}`;
+      ${notice()}${nextStep()}${healthStripHtml()}${body}${printModalHtml()}${mergeModalHtml()}${deleteModalHtml()}${playerProfileModalHtml(S.viewingPlayerId, S.data.players, S.data.games, t, { clickableOpponents: true, showPrivateContact: true })}`;
   }
 
   function draw() {
@@ -2017,12 +2050,17 @@ export function renderTournamentHostingView(container, options = {}) {
         run(async () => setData(await adminApi.withdraw(t.id, p.id, !p.withdrawn)));
         break;
       }
+      case 'toggle-health': S.healthExpanded = !S.healthExpanded; draw(); break;
       case 'make-round':
         run(async () => {
           const round = t.currentRound + 1;
-          const catAttn = checkCategoryAttention(S.data.players, t.categoryRanges?.length ? t.categoryRanges : getTourCategories(t), t.tournamentMode);
-          if (round === 1 && catAttn.length > 0) {
-            throw new Error(`Fix ${catAttn.length} player(s) in "Needs Attention" (missing DOB / unmatched category) before pairing Round 1.`);
+          if (round === 1) {
+            const h = auditTournamentHealth(t, S.data.players, S.data.games, getStudents(), S.draft);
+            if (h.blockers.length > 0) {
+              S.tab = 'players';
+              S.healthExpanded = true;
+              throw new Error(`Cannot start Round 1 yet — fix ${h.blockers.length} blocker(s) first: ${h.blockers.map(b => b.title).join(' · ')}`);
+            }
           }
           const reqByes = t.requestedByes?.[String(round)] || {};
           const res = t.pairingFormat === 'round_robin'
@@ -2121,11 +2159,17 @@ export function renderTournamentHostingView(container, options = {}) {
       case 'close-player-modal-bg':
         if (e.target === el) { S.viewingPlayerId = null; draw(); }
         break;
-      case 'publish-results':
-        if (confirm('Publish current pairings, standings and player results to the public link?')) {
+      case 'publish-results': {
+        const h = auditTournamentHealth(t, S.data.players, S.data.games, getStudents(), S.draft);
+        const warnLines = [...h.blockers, ...h.warnings].map(x => `• ${x.title}`).join('\n');
+        const msg = warnLines
+          ? `Admin Review Alerts detected:\n${warnLines}\n\nPublish current pairings, standings and player results to the public link anyway?`
+          : 'Publish current pairings, standings and player results to the public link?';
+        if (confirm(msg)) {
           run(async () => { setData(await adminApi.publish(t.id)); say('Results published to the public live link!', 'ok'); });
         }
         break;
+      }
       case 'unpublish-results':
         if (confirm('Hide this tournament from the public live link? It will stay safely in admin.')) {
           run(async () => { setData(await adminApi.unpublish(t.id)); say('Tournament unpublished (now private in admin).', 'ok'); });
@@ -2298,11 +2342,17 @@ export function renderTournamentHostingView(container, options = {}) {
           say('Full tournament backup downloaded!', 'ok');
         });
         break;
-      case 'finish':
-        if (confirm('Finish this tournament? Results are locked and NCU ratings are updated.')) {
+      case 'finish': {
+        const h = auditTournamentHealth(t, S.data.players, S.data.games, getStudents(), S.draft);
+        const warnLines = [...h.blockers, ...h.warnings].map(x => `• ${x.title}`).join('\n');
+        const msg = warnLines
+          ? `Admin Review Alerts detected:\n${warnLines}\n\nFinish this tournament anyway? Results will be locked and NCU ratings updated.`
+          : 'Finish this tournament? Results are locked and NCU ratings are updated.';
+        if (confirm(msg)) {
           run(async () => { setData(await adminApi.finish(t.id)); S.tab = 'standings'; say('Tournament finished! NCU ratings updated.', 'ok'); });
         }
         break;
+      }
       case 'trf': {
         const { text, warnings } = tournamentToTRF(t, S.data.players, S.data.games);
         const file = `${String(t.name || 'NCU').replace(/[^\w-]+/g, '_')}.trf`;

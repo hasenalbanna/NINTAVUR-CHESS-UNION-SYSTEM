@@ -228,9 +228,9 @@ export function computeStandings(players, games, opts = {}) {
 
   for (const r of rows) {
     r.points = round2(r.points);
-    // Calculate Buchholz components:
-    // - Played games use opponent's adjusted score (each unplayed round of opponent contributes 0.5 per FIDE C.07).
-    // - Player's own unplayed rounds (byes & forfeits) use FIDE virtual opponent S_von = scoreBefore + (1 - score) + 0.5 * (n - R).
+    // Calculate Buchholz components per modern FIDE C.07 (2024/2026):
+    // - Played games use each opponent's actual score (1F/bye=+1, half-bye=+0.5, 0F=0 per Art. 16.3).
+    // - Player's own unplayed rounds (byes & forfeits) use the FIDE C.07 Dummy Opponent = player's own final score (r.points).
     const bhValues = [];
     const rawOppPts = [];
     for (const o of r.opps) {
@@ -238,19 +238,16 @@ export function computeStandings(players, games, opts = {}) {
       if (!opp) continue;
       rawOppPts.push(round2(opp.points));
       if (o.played) {
-        bhValues.push(c07Virtual ? (opp.points + opp.unplayedScoreAdj) : opp.points);
+        bhValues.push(round2(opp.points));
       }
     }
     if (c07Virtual) {
-      for (const ur of r.unplayedRounds) {
-        let sBefore = 0;
-        for (let rd = 1; rd < ur.round; rd++) sBefore += r.roundPts.get(rd) || 0;
-        const sVon = sBefore + (1 - ur.score) + 0.5 * Math.max(0, maxPlayedRound - ur.round);
-        bhValues.push(round2(sVon));
+      for (let u = 0; u < r.unplayedRounds.length; u++) {
+        bhValues.push(r.points);
       }
     } else {
       for (const o of r.opps) {
-        if (!o.played) bhValues.push(info.get(o.id)?.points || 0);
+        if (!o.played) bhValues.push(round2(info.get(o.id)?.points || 0));
       }
     }
     bhValues.sort((a, b) => a - b);
@@ -271,8 +268,8 @@ export function computeStandings(players, games, opts = {}) {
     }
     r.progressive = round2(prog);
 
-    // Performance Rating (Rp) from played OTB games
-    if (r.oppRtgCount > 0) {
+    // Performance Rating (Rp) from played OTB games only; show null ("—") when 0 OTB points scored
+    if (r.oppRtgCount > 0 && r.ratedPts > 0) {
       const avgOpp = r.oppRtgSum / r.oppRtgCount;
       const ratio = r.ratedPts / r.oppRtgCount;
       r.perfRating = Math.max(MIN_RATING, Math.round(avgOpp + perfDp(ratio)));
@@ -947,6 +944,121 @@ export function checkCategoryAttention(players = [], ranges = [], mode = 'open')
 }
 
 /* ------------------------------------------------------------------ */
+/* Automatic Tournament Health & Pre-Round / Pre-Publish Audit         */
+/* Runs automatically for EVERY tournament to catch mistakes early!    */
+/* ------------------------------------------------------------------ */
+export function auditTournamentHealth(tournament = {}, players = [], games = [], existingMembers = [], draftPlayers = null) {
+  const activeList = Array.isArray(draftPlayers) ? draftPlayers : (players || []);
+  const blockers = [];
+  const warnings = [];
+  const roundStarted = (Number(tournament?.currentRound) || 0) > 0;
+
+  // 1. Duplicate players INSIDE this tournament (blocks Round 1; warns loudly if already started)
+  const intraDups = findIntraTournamentDuplicates(activeList);
+  if (intraDups.length > 0) {
+    const names = intraDups.slice(0, 4).map(d => `#${d.a.startNo || '?'} & #${d.b.startNo || '?'} ${d.a.name}`).join('; ');
+    const item = {
+      code: 'DUPLICATE_PLAYERS',
+      title: `${intraDups.length} Duplicate Player Pair${intraDups.length > 1 ? 's' : ''} Detected`,
+      detail: `${names}${intraDups.length > 4 ? ` (+${intraDups.length - 4} more)` : ''}. Merge or delete duplicates before pairing.`,
+      count: intraDups.length,
+      pairs: intraDups,
+      fixTab: 'players'
+    };
+    if (!roundStarted) blockers.push(item);
+    else warnings.push({ ...item, title: `${intraDups.length} Duplicate Player Pair${intraDups.length > 1 ? 's' : ''} Inside Running Event` });
+  }
+
+  // 2. Unsaved draft players before Round 1
+  if (!roundStarted && Array.isArray(draftPlayers)) {
+    const hasTmp = draftPlayers.some(p => String(p.id || '').startsWith('tmp-'));
+    if (hasTmp || draftPlayers.length !== (players || []).length) {
+      blockers.push({
+        code: 'UNSAVED_PLAYERS',
+        title: 'Unsaved Player Changes',
+        detail: `You have ${draftPlayers.length} players in draft (${(players || []).length} saved in Cloud D1). Click "Save Players to Cloud" first.`,
+        count: Math.abs(draftPlayers.length - (players || []).length) || 1,
+        fixTab: 'players'
+      });
+    }
+  }
+
+  // 3. Missing DOB / unmatched category in Age Category mode
+  const ranges = tournament?.categoryRanges?.length ? tournament.categoryRanges : (tournament?.categories || []);
+  const catIssues = checkCategoryAttention(activeList, ranges, tournament?.tournamentMode || 'open');
+  if (catIssues.length > 0) {
+    const item = {
+      code: 'CATEGORY_ATTENTION',
+      title: `${catIssues.length} Player${catIssues.length > 1 ? 's' : ''} Missing DOB / Category`,
+      detail: catIssues.slice(0, 4).map(x => `${x.player.name} (${x.issue})`).join(', '),
+      count: catIssues.length,
+      fixTab: 'players'
+    };
+    if (!roundStarted) blockers.push(item);
+    else warnings.push(item);
+  }
+
+  // 4. Unlinked NCU system members (prevents creating duplicate rating profiles)
+  const takenSids = new Set(activeList.map(p => p.studentId).filter(Boolean));
+  const unlinked = activeList
+    .filter(p => !p.studentId)
+    .map(p => ({ player: p, matches: findDuplicateCandidates(p, existingMembers, 1) }))
+    .filter(x => x.matches.length > 0 && !takenSids.has(x.matches[0].member.id));
+  if (unlinked.length > 0) {
+    warnings.push({
+      code: 'UNLINKED_MEMBERS',
+      title: `${unlinked.length} Player${unlinked.length > 1 ? 's' : ''} Match Existing NCU Profiles`,
+      detail: `${unlinked.slice(0, 3).map(x => x.player.name).join(', ')}${unlinked.length > 3 ? ` (+${unlinked.length - 3} more)` : ''}. Link/Merge so their NCU rating updates properly.`,
+      count: unlinked.length,
+      fixTab: 'players'
+    });
+  }
+
+  // 5. Missing Gender when Women's prizes exist
+  const hasWomenPrize = (tournament?.awards || []).some(a => normalizeGender(a?.gender) === 'F');
+  const missingGender = activeList.filter(p => !normalizeGender(p.gender));
+  if (hasWomenPrize && missingGender.length > 0) {
+    warnings.push({
+      code: 'MISSING_GENDER',
+      title: `${missingGender.length} Player${missingGender.length > 1 ? 's' : ''} Missing Gender (M / F)`,
+      detail: `Women's prizes are configured, so set Gender on players before awarding prizes.`,
+      count: missingGender.length,
+      fixTab: 'players'
+    });
+  }
+
+  // 6. Live standings integrity checks (exact Top-3 TIE & 0-win players on >=1.5 pts)
+  if (roundStarted && (games || []).length > 0) {
+    const st = computeStandings(players, games, {
+      includeBlackWins: Boolean(tournament?.tiebreakIncludeBW),
+      c07Virtual: tournament?.c07Virtual !== false
+    });
+    const topTies = st.filter(r => r.rank <= 3 && r.exactTie);
+    if (topTies.length > 0) {
+      warnings.push({
+        code: 'EXACT_TOP_TIE',
+        title: `Exact Tie in Top 3 (${topTies.map(r => r.player.name).join(' & ')})`,
+        detail: `Level on every tiebreak — decide by play-off or shared prize before awarding trophies.`,
+        count: topTies.length,
+        fixTab: 'standings'
+      });
+    }
+    const zeroWinHigh = st.filter(r => r.points >= 1.5 && r.wins === 0);
+    if (zeroWinHigh.length > 0) {
+      warnings.push({
+        code: 'ZERO_WIN_HIGH_PTS',
+        title: `${zeroWinHigh.length} Player${zeroWinHigh.length > 1 ? 's' : ''} with ≥1.5 pts & 0 Wins`,
+        detail: `${zeroWinHigh.slice(0, 3).map(r => `${r.player.name} (${r.points})`).join(', ')} — verify draws/byes in Pairings.`,
+        count: zeroWinHigh.length,
+        fixTab: 'rounds'
+      });
+    }
+  }
+
+  return { ok: blockers.length === 0 && warnings.length === 0, blockers, warnings };
+}
+
+/* ------------------------------------------------------------------ */
 /* NCU rating                                                          */
 /* Every player starts at 1200. K = 40 until 30 rated games, then 20.  */
 /* Opponent ratings are the ratings BEFORE the tournament.             */
@@ -1058,8 +1170,8 @@ export function computePlayerCard(playerId, players = [], games = [], tournament
     if (p >= 1) return 800;
     return Math.round(-400 * Math.log10((1 - p) / p));
   };
-  const perfRating = avgOppRating !== null
-    ? (ratedPts === oppRtgCount ? avgOppRating + 800 : (ratedPts === 0 ? Math.max(MIN_RATING, avgOppRating - 800) : Math.max(MIN_RATING, avgOppRating + perfDp(ratedScoreRatio))))
+  const perfRating = (avgOppRating !== null && ratedPts > 0)
+    ? (ratedPts === oppRtgCount ? avgOppRating + 800 : Math.max(MIN_RATING, avgOppRating + perfDp(ratedScoreRatio)))
     : null;
   const rBefore = Number(row.player.ratingBefore) || INITIAL_RATING;
   const estAfter = Math.max(MIN_RATING, rBefore + Math.round(estDelta));

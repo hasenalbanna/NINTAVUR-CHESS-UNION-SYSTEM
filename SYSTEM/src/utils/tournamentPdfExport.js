@@ -237,11 +237,15 @@ export function exportStandingsPdf(tournament, players, games, opts = {}) {
     }
   });
 
+  const pw = doc.internal.pageSize.getWidth();
   doc.setFont(FONT, 'normal');
   doc.setFontSize(6.6);
   doc.setTextColor(79, 81, 90);
-  doc.text('Tiebreak order: Pts (Win=1, Draw=0.5, Bye=1, 0F=0) > DE (Direct Encounter, if all tied played each other) > BH-1 (Buchholz Cut-1) > BH (Buchholz) > SB (Sonneborn-Berger) > W (Wins) > Rtg > SNo.  [TIE] = level on all 5 tiebreaks (use play-off/shared prize).  Rp = OTB Performance Rating.', 10, y + 4);
-  y += 5;
+  const bwNote = tournament.tiebreakIncludeBW ? ' > BW (Black Wins)' : ' (BW = Black Wins)';
+  const legendTxt = `Tiebreak order: Pts (Win=1, Draw=0.5, Bye=1, 0F=0) > DE (Direct Encounter, if all tied played each other) > BH-1 (Buchholz Cut-1) > BH (Buchholz, FIDE C.07 dummy opponent for unplayed rounds) > SB (Sonneborn-Berger) > W (Wins)${bwNote} > Rtg > SNo. [TIE] = level on all tiebreaks (use play-off/shared prize). Rp = OTB Performance Rating.`;
+  const wrappedLegend = doc.splitTextToSize(legendTxt, pw - 20);
+  doc.text(wrappedLegend, 10, y + 4);
+  y += 3 + wrappedLegend.length * 3.2;
 
   addSignatures(doc, y, tournament);
   const safeName = String(tournament.name || 'NCU_Tournament').replace(/[^\w-]+/g, '_');
