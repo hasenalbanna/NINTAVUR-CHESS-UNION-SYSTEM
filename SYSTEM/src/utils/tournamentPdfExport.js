@@ -4,7 +4,7 @@
 // Category Columns, Arbiters Board Table, Pairings & Results Table.
 // ==========================================================================
 import { jsPDF } from 'jspdf';
-import { computeStandings, computeAwardWinners, getAwardColorSpec, normalizeGender, isFemalePlayer } from './tournamentEngine.js';
+import { computeStandings, computeAwardWinners, computePrizeAssignments, getAwardColorSpec, normalizeGender, isFemalePlayer } from './tournamentEngine.js';
 
 const FONT = 'helvetica';
 
@@ -291,4 +291,165 @@ export function exportPlayersRosterPdf(tournament, players) {
   addSignatures(doc, y, tournament);
   const safeName = String(tournament.name || 'NCU_Tournament').replace(/[^\w-]+/g, '_');
   finalizePages(doc, `${safeName}_Players_List.pdf`);
+}
+
+/**
+ * One printable A4 Portrait ceremony Prize Sheet listing every prize rule
+ * in priority order and its winner (or "Not awarded").
+ */
+export function exportPrizeSheetPdf(tournament, players, games) {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const standings = computeStandings(players, games);
+  const onePrize = tournament.onePrizePerPlayer !== undefined ? Boolean(tournament.onePrizePerPlayer) : true;
+  const { assignments } = computePrizeAssignments(standings, tournament.awards, tournament.tournamentMode, { onePrizePerPlayer: onePrize });
+  const subtitle = 'Official Prize Sheet';
+  let y = drawHeader(doc, tournament, subtitle, false);
+
+  doc.setFont(FONT, 'normal');
+  doc.setFontSize(7.6);
+  doc.setTextColor(79, 81, 90);
+  doc.text(`Rule: ${onePrize ? 'One main prize per player (ON — skips already awarded players & cascades)' : 'Multiple prizes per player allowed (OFF)'}`, 10, y + 2.5);
+  y += 6;
+
+  const awardTypeLabel = { trophy: 'Trophy', medal: 'Medal', cash: 'Cash', certificate: 'Certificate' };
+  const cols = [
+    { label: 'Ord', w: 7, align: 'center', get: a => a.priority },
+    { label: 'Prize', w: 34, bold: true, maxLen: 32, get: a => a.label },
+    { label: 'Category', w: 18, align: 'center', get: a => a.category || 'Overall' },
+    { label: 'Award', w: 16, align: 'center', get: a => awardTypeLabel[a.awardType] || 'Trophy' },
+    { label: 'Winner', w: 46, bold: true, maxLen: 40, get: a => a.winner ? `${a.winner.player.name}${isFemalePlayer(a.winner.player) ? ' [W]' : ''}${a.withdrawnOverride ? ' *' : ''}` : 'Not awarded' },
+    { label: 'Open Rk', w: 11, align: 'right', get: a => a.winner ? a.winner.rank : '—' },
+    { label: 'Pts', w: 10, align: 'right', get: a => a.winner ? fmtScore(a.winner.points) : '—' },
+    { label: 'Notes', w: 28, maxLen: 26, get: a => a.withdrawnOverride ? `Override: ${a.overrideReason}` : (a.status === 'not_awarded' ? (a.reason || 'Unfilled') : (a.manual ? 'Manual / Special' : '')) }
+  ];
+
+  y = drawTable(doc, y, cols, assignments, {
+    landscape: false,
+    tournament,
+    subtitle,
+    rowH: 7.2,
+    rowStyleFn: (a) => {
+      if (a.status === 'not_awarded') return { bg: [243, 244, 246], fg: [107, 114, 128], bold: false };
+      const spec = a.spec || getAwardColorSpec(a.color);
+      return { bg: spec.pdfBg, fg: spec.pdfFg, bold: true };
+    }
+  });
+
+  if (assignments.some(a => a.withdrawnOverride)) {
+    doc.setFont(FONT, 'italic');
+    doc.setFontSize(6.8);
+    doc.setTextColor(120, 53, 15);
+    doc.text('* Withdrawn player override applied with admin-logged reason.', 10, y + 4.5);
+    y += 5;
+  }
+
+  addSignatures(doc, y, tournament);
+  const safeName = String(tournament.name || 'NCU_Tournament').replace(/[^\w-]+/g, '_');
+  finalizePages(doc, `${safeName}_Prize_Sheet.pdf`);
+}
+
+/**
+ * Printable A4 Portrait board Result Slips (8 slips per page, 2x4 grid)
+ * as signed dispute proof for players & arbiters.
+ */
+export function exportResultSlipsPdf(tournament, players, games, round, categoryFilter = 'ALL') {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const byId = new Map(players.map(p => [p.id, p]));
+  let list = games.filter(g => g.round === round && g.blackId).sort((a, b) => a.board - b.board);
+  if (categoryFilter && categoryFilter !== 'ALL') {
+    list = list.filter(g => (g.category || byId.get(g.whiteId)?.category || 'Open') === categoryFilter);
+  }
+  const margin = 8;
+  const gapX = 5;
+  const gapY = 5;
+  const slipW = (210 - margin * 2 - gapX) / 2;
+  const slipH = (297 - margin * 2 - gapY * 3) / 4;
+
+  if (!list.length) {
+    drawHeader(doc, tournament, `Round ${round} Result Slips`, false);
+    doc.setFont(FONT, 'normal');
+    doc.setFontSize(10);
+    doc.text('No played/paired boards in this round yet.', 14, 42);
+    finalizePages(doc, `${String(tournament.name || 'NCU').replace(/[^\w-]+/g, '_')}_R${round}_Result_Slips.pdf`);
+    return;
+  }
+
+  list.forEach((g, idx) => {
+    const onPage = idx % 8;
+    if (idx > 0 && onPage === 0) doc.addPage();
+    const col = onPage % 2;
+    const row = Math.floor(onPage / 2);
+    const x = margin + col * (slipW + gapX);
+    const y = margin + row * (slipH + gapY);
+
+    const w = byId.get(g.whiteId);
+    const b = byId.get(g.blackId);
+
+    doc.setDrawColor(40, 44, 52);
+    doc.setLineWidth(0.35);
+    doc.rect(x, y, slipW, slipH);
+
+    // Slip header bar
+    doc.setFillColor(17, 17, 19);
+    doc.rect(x, y, slipW, 10, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont(FONT, 'bold');
+    doc.setFontSize(8.5);
+    doc.text(`ROUND ${round}  •  BOARD ${g.board}`, x + 3, y + 6.5);
+    doc.setFontSize(7);
+    doc.text(String(g.category || w?.category || 'Open'), x + slipW - 3, y + 6.5, { align: 'right' });
+
+    doc.setTextColor(14, 14, 16);
+    doc.setFont(FONT, 'normal');
+    doc.setFontSize(6.5);
+    doc.text(String(tournament.name || 'NCU Chess Tournament').slice(0, 48), x + 3, y + 14.5);
+
+    // Players
+    doc.setFont(FONT, 'bold');
+    doc.setFontSize(8);
+    doc.text(`W (#${w?.startNo || ''}): ${String(w?.name || '-').slice(0, 28)}`, x + 3, y + 22);
+    doc.text(`B (#${b?.startNo || ''}): ${String(b?.name || '-').slice(0, 28)}`, x + 3, y + 28.5);
+    doc.setFont(FONT, 'normal');
+    doc.setFontSize(6.8);
+    doc.text(`Rtg: ${w?.ratingBefore || 1200}`, x + slipW - 3, y + 22, { align: 'right' });
+    doc.text(`Rtg: ${b?.ratingBefore || 1200}`, x + slipW - 3, y + 28.5, { align: 'right' });
+
+    // Result checkboxes
+    doc.setDrawColor(100, 116, 139);
+    doc.setLineWidth(0.25);
+    const optsRow1 = ['1 - 0', '½ - ½', '0 - 1'];
+    const optsRow2 = ['1F - 0F', '0F - 0F', '0F - 1F'];
+    optsRow1.forEach((lbl, i) => {
+      const bx = x + 4 + i * 30;
+      doc.rect(bx, y + 34, 3.6, 3.6);
+      doc.setFont(FONT, 'bold');
+      doc.setFontSize(7.2);
+      doc.text(lbl, bx + 5, y + 37);
+    });
+    optsRow2.forEach((lbl, i) => {
+      const bx = x + 4 + i * 30;
+      doc.rect(bx, y + 40.5, 3.6, 3.6);
+      doc.setFont(FONT, 'normal');
+      doc.setFontSize(6.6);
+      doc.text(lbl, bx + 5, y + 43.3);
+    });
+
+    // Signatures
+    doc.setDrawColor(148, 163, 184);
+    doc.line(x + 3, y + 56, x + 30, y + 56);
+    doc.line(x + 33, y + 56, x + 60, y + 56);
+    doc.line(x + 63, y + 56, x + slipW - 3, y + 56);
+    doc.setFont(FONT, 'normal');
+    doc.setFontSize(6);
+    doc.setTextColor(79, 81, 90);
+    doc.text('White Sign', x + 16.5, y + 59.5, { align: 'center' });
+    doc.text('Black Sign', x + 46.5, y + 59.5, { align: 'center' });
+    doc.text('Arbiter Sign', x + (63 + slipW - 3) / 2, y + 59.5, { align: 'center' });
+
+    doc.setFontSize(5.8);
+    doc.text('Time finished: __________', x + 3, y + 64.5);
+  });
+
+  const safeName = String(tournament.name || 'NCU_Tournament').replace(/[^\w-]+/g, '_');
+  finalizePages(doc, `${safeName}_Round_${round}_Result_Slips.pdf`);
 }

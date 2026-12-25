@@ -6,6 +6,7 @@ import {
   generateCategorySwissRound,
   computeStandings,
   computeAwardWinners,
+  computePrizeAssignments,
   deriveAgeCategory,
   findDuplicateCandidates,
   tournamentToTRF,
@@ -13,10 +14,12 @@ import {
   DEFAULT_AWARDS,
   AWARD_COLORS,
   AWARD_TYPES,
-  getAwardColorSpec
+  getAwardColorSpec,
+  normalizeGender,
+  isFemalePlayer
 } from '../../utils/tournamentEngine.js';
 import { parseTournamentPlayersFile, downloadTournamentPlayerTemplate } from '../../utils/tournamentExcelImport.js';
-import { exportStandingsPdf, exportRoundPairingsPdf, exportPlayersRosterPdf } from '../../utils/tournamentPdfExport.js';
+import { exportStandingsPdf, exportRoundPairingsPdf, exportPlayersRosterPdf, exportPrizeSheetPdf, exportResultSlipsPdf } from '../../utils/tournamentPdfExport.js';
 
 /**
  * Full-featured NCU Tournament Hosting Console.
@@ -40,6 +43,7 @@ export function renderTournamentHostingView(container, options = {}) {
     genderFilter: 'ALL',
     awardsFilter: 'ALL',
     roundCatFilter: 'ALL',
+    prizeEditTab: 'ALL',
     draftOnePrize: true,
     editingPlayerId: null,
     mergePlayerId: null,
@@ -541,7 +545,10 @@ export function renderTournamentHostingView(container, options = {}) {
       <div class="tn-card">
         <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
           <div class="tn-row">${tabs}</div>
-          <button type="button" class="tn-btn sm" data-action="pdf-round">Export Round ${S.round} PDF (A4)</button>
+          <div class="tn-row">
+            <button type="button" class="tn-btn sm" data-action="pdf-slips">Result Slips (A4)</button>
+            <button type="button" class="tn-btn sm" data-action="pdf-round">Export Round ${S.round} PDF (A4)</button>
+          </div>
         </div>
         ${catFilters}
         ${boardsHtml(players, games, S.round, t.status !== 'finished', { tournament: t, categoryFilter: S.roundCatFilter })}
@@ -586,67 +593,178 @@ export function renderTournamentHostingView(container, options = {}) {
     const { tournament: t, players, games } = S.data;
     const cats = getTourCategories(t);
     const allStandings = computeStandings(players, games);
-    const awardsMap = computeAwardWinners(allStandings, S.draftAwards, t.tournamentMode, { onePrizePerPlayer: S.draftOnePrize });
-    const winners = allStandings.filter(r => (awardsMap.get(r.player.id) || []).length > 0);
+    const { awardsMap, assignments } = computePrizeAssignments(allStandings, S.draftAwards, t.tournamentMode, { onePrizePerPlayer: S.draftOnePrize });
+    const winnersCount = allStandings.filter(r => (awardsMap.get(r.player.id) || []).length > 0).length;
+    const notAwardedCount = assignments.filter(a => a.status === 'not_awarded').length;
+    const awardTypeLabel = { trophy: 'Trophy', medal: 'Medal', cash: 'Cash', certificate: 'Cert' };
+
+    const prizeTabs = [
+      { key: 'ALL', label: `All Prizes (${S.draftAwards.length})` },
+      { key: 'OVERALL', label: 'Open / Overall' },
+      ...cats.map(c => ({ key: c, label: c })),
+      { key: 'WOMEN', label: 'Women (F)' },
+      { key: 'SPECIAL', label: 'Special' }
+    ];
+
+    const filteredDraft = S.draftAwards
+      .map((aw, idx) => ({ aw, idx }))
+      .filter(({ aw }) => {
+        if (S.prizeEditTab === 'ALL') return true;
+        if (S.prizeEditTab === 'OVERALL') return !aw.manualPlayerId && !aw.category && (aw.scope === 'overall' || (!aw.scope || aw.scope === 'auto') && t.tournamentMode !== 'category');
+        if (S.prizeEditTab === 'WOMEN') return normalizeGender(aw.gender) === 'F';
+        if (S.prizeEditTab === 'SPECIAL') return Boolean(String(aw.manualPlayerId || '').trim());
+        return String(aw.category || '').trim() === S.prizeEditTab;
+      });
+
+    const addTargetLabel = S.prizeEditTab === 'ALL' || S.prizeEditTab === 'OVERALL'
+      ? 'Open'
+      : (S.prizeEditTab === 'WOMEN' ? 'Best Female' : (S.prizeEditTab === 'SPECIAL' ? 'Special Prize' : S.prizeEditTab));
+
     return `
       <div class="tn-card">
         <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
           <div>
             <h3 style="margin:0;">Prize Setup &amp; Priority Rules</h3>
-            <p class="tn-meta" style="margin:3px 0 0;">Configure Open, Age Category, Women’s &amp; Special prizes. Lower priority number fills first. Female players show a pink left stripe + <b>W</b> badge (readable in B&amp;W print).</p>
+            <p class="tn-meta" style="margin:3px 0 0;">Pick a category tab to edit prizes cleanly. <b>Order</b> decides which prize fills first (1 = highest, e.g., Open before age groups). <b>Place</b> is 1st / 2nd / 3rd within that group.</p>
           </div>
           <div class="tn-row">
             <label class="tn-check" style="padding:4px 10px;border-radius:9999px;background:var(--surface-raised);border:1px solid var(--border);font-size:0.8rem;font-weight:700;">
               <input type="checkbox" id="tn-one-prize-toggle" ${S.draftOnePrize ? 'checked' : ''} /> One main prize per player
             </label>
+            <button type="button" class="tn-btn sm" data-action="add-award-top3">+ Top 1–3 (${esc(addTargetLabel)})</button>
             <button type="button" class="tn-btn sm" data-action="add-award">+ Add Prize</button>
             <button type="button" class="tn-btn primary sm" data-action="save-awards" ${S.busy ? 'disabled' : ''}>Save Prizes</button>
           </div>
         </div>
-        <div style="display:flex;flex-direction:column;gap:8px;">
-          ${S.draftAwards.map((aw, i) => `
-            <div class="tn-row" style="padding:8px 10px;border-radius:12px;background:var(--surface-raised);border:1px solid var(--border);">
-              <input type="number" min="1" max="99" class="tn-input" style="width:62px;min-height:34px;" value="${Number(aw.priority) || (i + 1)}" data-aw-field="priority" data-aw-idx="${i}" title="Priority (1 = highest)" />
-              <input type="number" min="1" max="50" class="tn-input" style="width:58px;min-height:34px;" value="${Number(aw.place) || 1}" data-aw-field="place" data-aw-idx="${i}" title="Place" />
-              <input type="text" class="tn-input" style="flex:1;min-width:140px;min-height:34px;" value="${esc(aw.label || '')}" data-aw-field="label" data-aw-idx="${i}" placeholder="e.g., Best Female U-13" />
-              <select class="tn-input" style="width:auto;min-height:34px;" data-aw-field="gender" data-aw-idx="${i}" title="Gender Filter">
-                <option value="ALL" ${(!aw.gender || aw.gender === 'ALL') ? 'selected' : ''}>Any Gender</option>
-                <option value="F" ${aw.gender === 'F' ? 'selected' : ''}>Women (F)</option>
-                <option value="M" ${aw.gender === 'M' ? 'selected' : ''}>Men (M)</option>
-              </select>
-              <select class="tn-input" style="width:auto;min-height:34px;" data-aw-field="awardType" data-aw-idx="${i}" title="Award Type">
-                ${AWARD_TYPES.map(at => `<option value="${at.key}" ${(aw.awardType || 'trophy') === at.key ? 'selected' : ''}>${esc(at.label)}</option>`).join('')}
-              </select>
-              <select class="tn-input" style="width:auto;min-height:34px;" data-aw-field="color" data-aw-idx="${i}">
-                ${AWARD_COLORS.map(c => `<option value="${c.key}" ${aw.color === c.key ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}
-              </select>
-              <select class="tn-input" style="width:auto;min-height:34px;" data-aw-field="scope" data-aw-idx="${i}">
-                <option value="auto" ${(!aw.scope || aw.scope === 'auto') ? 'selected' : ''}>Auto (${t.tournamentMode === 'category' ? 'Per Category' : 'Overall'})</option>
-                <option value="overall" ${aw.scope === 'overall' ? 'selected' : ''}>Overall Only</option>
-                <option value="category" ${aw.scope === 'category' ? 'selected' : ''}>Per Category</option>
-              </select>
-              <select class="tn-input" style="width:auto;min-height:34px;" data-aw-field="category" data-aw-idx="${i}">
-                <option value="">All Categories</option>
-                ${cats.map(c => `<option value="${esc(c)}" ${aw.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
-              </select>
-              <select class="tn-input" style="width:auto;max-width:165px;min-height:34px;" data-aw-field="manualPlayerId" data-aw-idx="${i}" title="Optional: pick special prize winner manually (e.g., Youngest Player)">
-                <option value="">Auto Rank</option>
-                ${players.map(p => `<option value="${esc(p.id)}" ${aw.manualPlayerId === p.id ? 'selected' : ''}>Manual: ${esc(p.name)}</option>`).join('')}
-              </select>
-              <button type="button" class="tn-btn danger sm" data-action="del-award" data-idx="${i}">Remove</button>
-            </div>
-          `).join('')}
+
+        <div class="tn-aw-tabs" role="tablist" aria-label="Prize category tabs">
+          ${prizeTabs.map(pt => `<button type="button" role="tab" aria-selected="${S.prizeEditTab === pt.key}" class="tn-filter-chip ${pt.key === 'WOMEN' ? 'is-women' : ''} ${S.prizeEditTab === pt.key ? 'is-active' : ''}" data-action="prize-tab" data-tab="${esc(pt.key)}">${esc(pt.label)}</button>`).join('')}
         </div>
+
+        ${filteredDraft.length === 0 ? `<div class="tn-empty">No prizes in <strong>${esc(addTargetLabel)}</strong> yet. Click <strong>+ Top 1–3 (${esc(addTargetLabel)})</strong> or <strong>+ Add Prize</strong>.</div>` : `
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            ${filteredDraft.map(({ aw, idx: i }) => {
+              const selPlayer = aw.manualPlayerId ? players.find(p => p.id === aw.manualPlayerId) : null;
+              return `
+                <div class="tn-aw-card">
+                  <label class="tn-aw-field">
+                    <span>Order (1=first)</span>
+                    <input type="number" min="1" max="99" class="tn-input" value="${Number(aw.priority) || (i + 1)}" data-aw-field="priority" data-aw-idx="${i}" />
+                  </label>
+                  <label class="tn-aw-field">
+                    <span>Place (1st/2nd…)</span>
+                    <input type="number" min="1" max="50" class="tn-input" value="${Number(aw.place) || 1}" data-aw-field="place" data-aw-idx="${i}" />
+                  </label>
+                  <label class="tn-aw-field tn-aw-field--wide">
+                    <span>Prize Name</span>
+                    <input type="text" class="tn-input" value="${esc(aw.label || '')}" data-aw-field="label" data-aw-idx="${i}" placeholder="e.g., 1st Place · U-11" />
+                  </label>
+                  <label class="tn-aw-field">
+                    <span>Gender</span>
+                    <select class="tn-input" data-aw-field="gender" data-aw-idx="${i}">
+                      <option value="ALL" ${(!aw.gender || aw.gender === 'ALL') ? 'selected' : ''}>Any Gender</option>
+                      <option value="F" ${aw.gender === 'F' ? 'selected' : ''}>Women (F)</option>
+                      <option value="M" ${aw.gender === 'M' ? 'selected' : ''}>Men (M)</option>
+                    </select>
+                  </label>
+                  <label class="tn-aw-field">
+                    <span>Award Type</span>
+                    <select class="tn-input" data-aw-field="awardType" data-aw-idx="${i}">
+                      ${AWARD_TYPES.map(at => `<option value="${at.key}" ${(aw.awardType || 'trophy') === at.key ? 'selected' : ''}>${esc(at.label)}</option>`).join('')}
+                    </select>
+                  </label>
+                  <label class="tn-aw-field">
+                    <span>Row Color</span>
+                    <select class="tn-input" data-aw-field="color" data-aw-idx="${i}">
+                      ${AWARD_COLORS.map(c => `<option value="${c.key}" ${aw.color === c.key ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}
+                    </select>
+                  </label>
+                  <label class="tn-aw-field">
+                    <span>Applies To</span>
+                    <select class="tn-input" data-aw-field="scope" data-aw-idx="${i}">
+                      <option value="auto" ${(!aw.scope || aw.scope === 'auto') ? 'selected' : ''}>Auto (${t.tournamentMode === 'category' ? 'Per Category' : 'Overall'})</option>
+                      <option value="overall" ${aw.scope === 'overall' ? 'selected' : ''}>Overall Only</option>
+                      <option value="category" ${aw.scope === 'category' ? 'selected' : ''}>Per Category</option>
+                    </select>
+                  </label>
+                  <label class="tn-aw-field">
+                    <span>Category</span>
+                    <select class="tn-input" data-aw-field="category" data-aw-idx="${i}">
+                      <option value="">All Categories</option>
+                      ${cats.map(c => `<option value="${esc(c)}" ${aw.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+                    </select>
+                  </label>
+                  <label class="tn-aw-field tn-aw-field--wide">
+                    <span>Winner (Auto Rank or Manual Special)</span>
+                    <select class="tn-input" data-aw-field="manualPlayerId" data-aw-idx="${i}">
+                      <option value="">Auto Rank (by standings)</option>
+                      ${players.map(p => `<option value="${esc(p.id)}" ${aw.manualPlayerId === p.id ? 'selected' : ''}>Manual: ${esc(p.name)}${p.withdrawn ? ' (Withdrawn)' : ''}</option>`).join('')}
+                    </select>
+                  </label>
+                  ${selPlayer?.withdrawn ? `
+                    <label class="tn-aw-field tn-aw-field--wide">
+                      <span>Withdrawn Override (required reason, logged)</span>
+                      <div class="tn-row" style="gap:6px;flex-wrap:nowrap;">
+                        <input type="checkbox" data-aw-field="allowWithdrawnOverride" data-aw-idx="${i}" ${aw.allowWithdrawnOverride ? 'checked' : ''} />
+                        <input type="text" class="tn-input" value="${esc(aw.overrideReason || '')}" data-aw-field="overrideReason" data-aw-idx="${i}" placeholder="Reason to allow withdrawn player" />
+                      </div>
+                    </label>
+                  ` : ''}
+                  <div style="display:flex;justify-content:flex-end;align-items:end;">
+                    <button type="button" class="tn-btn danger sm" data-action="del-award" data-idx="${i}">Remove</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
       </div>
 
       <div class="tn-card">
         <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
-          <h3 style="margin:0;">Prize List Preview (${winners.length} winners)</h3>
+          <div>
+            <h3 style="margin:0;">Ceremony Prize Sheet Preview (${winnersCount} winners${notAwardedCount ? ` · ${notAwardedCount} not awarded` : ''})</h3>
+            <p class="tn-meta" style="margin:3px 0 0;">Exact order used for the Public page, Standings PDF &amp; printable Ceremony Prize Sheet. Category Rank in standings stays unchanged.</p>
+          </div>
           <div class="tn-row">
-            <button type="button" class="tn-btn sm" data-action="pdf-awards">Print Prize List PDF (A4)</button>
+            <button type="button" class="tn-btn primary sm" data-action="pdf-prize-sheet">Ceremony Prize Sheet (A4)</button>
+            <button type="button" class="tn-btn sm" data-action="pdf-awards">Winners Standings PDF (A4)</button>
             <button type="button" class="tn-btn sm" data-action="pdf-standings">Full Standings PDF (A4)</button>
           </div>
         </div>
+        <div class="tn-tablewrap" style="margin-bottom:14px;">
+          <table class="tn-table tn-standings-table">
+            <thead>
+              <tr>
+                <th class="num">Ord</th>
+                <th>Prize</th>
+                <th>Category</th>
+                <th>Award</th>
+                <th>Winner</th>
+                <th class="num">Open Rk</th>
+                <th class="num">Pts</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${assignments.map(a => {
+                const sp = a.spec || getAwardColorSpec(a.color);
+                const rowCls = a.status === 'awarded' ? 'tn-award-row' : '';
+                const rowSty = a.status === 'awarded' ? `background:${sp.bg};color:${sp.fg};` : '';
+                return `<tr class="${rowCls}" style="${rowSty}">
+                  <td class="num">${a.priority}</td>
+                  <td><strong>${esc(a.label)}</strong></td>
+                  <td><span class="tn-cat-chip">${esc(a.category || 'Overall')}</span></td>
+                  <td>${esc(awardTypeLabel[a.awardType] || 'Trophy')}</td>
+                  <td>${a.winner ? `<strong>${esc(a.winner.player.name)}</strong>${isFemalePlayer(a.winner.player) ? ' <span class="tn-w-badge">W</span>' : ''}${a.withdrawnOverride ? ` <span class="tn-rt">(Override: ${esc(a.overrideReason)})</span>` : ''}` : `<span class="tn-aw-not-awarded">Not awarded${a.reason ? ` · ${esc(a.reason)}` : ''}</span>`}</td>
+                  <td class="num">${a.winner ? a.winner.rank : '—'}</td>
+                  <td class="num">${a.winner ? a.winner.points : '—'}</td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+
+        <h3 style="margin:0 0 8px;">Full Standings View (Category Rank Unchanged)</h3>
         <div class="tn-filter-bar">
           <button type="button" class="tn-filter-chip ${S.genderFilter === 'ALL' ? 'is-active' : ''}" data-action="gender-filter" data-gender="ALL">All</button>
           <button type="button" class="tn-filter-chip is-women ${S.genderFilter === 'F' ? 'is-active' : ''}" data-action="gender-filter" data-gender="F">Women (W)</button>
@@ -908,7 +1026,12 @@ export function renderTournamentHostingView(container, options = {}) {
     } else if (e.target?.dataset?.awField) {
       const idx = Number(e.target.dataset.awIdx);
       const fld = e.target.dataset.awField;
-      if (S.draftAwards[idx]) S.draftAwards[idx][fld] = (fld === 'place' || fld === 'priority') ? (Number(e.target.value) || 1) : e.target.value;
+      if (S.draftAwards[idx]) {
+        if (fld === 'place' || fld === 'priority') S.draftAwards[idx][fld] = Number(e.target.value) || 1;
+        else if (fld === 'allowWithdrawnOverride') S.draftAwards[idx][fld] = Boolean(e.target.checked);
+        else S.draftAwards[idx][fld] = e.target.value;
+        draw();
+      }
     } else if (e.target?.dataset?.arbField) {
       const idx = Number(e.target.dataset.arbIdx);
       const fld = e.target.dataset.arbField;
@@ -935,7 +1058,11 @@ export function renderTournamentHostingView(container, options = {}) {
     } else if (e.target?.dataset?.awField) {
       const idx = Number(e.target.dataset.awIdx);
       const fld = e.target.dataset.awField;
-      if (S.draftAwards[idx]) S.draftAwards[idx][fld] = (fld === 'place' || fld === 'priority') ? (Number(e.target.value) || 1) : e.target.value;
+      if (S.draftAwards[idx]) {
+        if (fld === 'place' || fld === 'priority') S.draftAwards[idx][fld] = Number(e.target.value) || 1;
+        else if (fld === 'allowWithdrawnOverride') S.draftAwards[idx][fld] = Boolean(e.target.checked);
+        else S.draftAwards[idx][fld] = e.target.value;
+      }
     } else if (e.target?.dataset?.arbField) {
       const idx = Number(e.target.dataset.arbIdx);
       const fld = e.target.dataset.arbField;
@@ -1307,14 +1434,67 @@ export function renderTournamentHostingView(container, options = {}) {
         run(async () => setData(await adminApi.setResult(t.id, g.id, next)));
         break;
       }
-      case 'add-award':
-        S.draftAwards.push({ id: `aw-${Date.now()}`, place: S.draftAwards.length + 1, priority: S.draftAwards.length + 1, label: `${S.draftAwards.length + 1} Place`, color: 'gold', scope: 'auto', category: '', gender: 'ALL', awardType: 'trophy', manualPlayerId: '' });
+      case 'prize-tab':
+        S.prizeEditTab = el.dataset.tab || 'ALL';
         draw(); break;
+      case 'add-award-top3': {
+        const isOver = S.prizeEditTab === 'ALL' || S.prizeEditTab === 'OVERALL';
+        const isWomen = S.prizeEditTab === 'WOMEN';
+        const catName = (!isOver && !isWomen && S.prizeEditTab !== 'SPECIAL') ? S.prizeEditTab : '';
+        const basePrio = S.draftAwards.reduce((m, a) => Math.max(m, Number(a.priority) || 0), 0);
+        const colors = ['gold', 'silver', 'bronze'];
+        const ords = ['1st', '2nd', '3rd'];
+        for (let k = 0; k < 3; k++) {
+          const lbl = isWomen ? `${ords[k]} Best Female` : (catName ? `${ords[k]} Place · ${catName}` : `${ords[k]} Place · Open`);
+          S.draftAwards.push({
+            id: `aw-${Date.now()}-${k}`,
+            place: k + 1,
+            priority: basePrio + k + 1,
+            label: lbl,
+            color: colors[k],
+            scope: catName ? 'category' : 'overall',
+            category: catName,
+            gender: isWomen ? 'F' : 'ALL',
+            awardType: 'trophy',
+            manualPlayerId: '',
+            allowWithdrawnOverride: false,
+            overrideReason: ''
+          });
+        }
+        draw(); break;
+      }
+      case 'add-award': {
+        const isOver = S.prizeEditTab === 'ALL' || S.prizeEditTab === 'OVERALL';
+        const isWomen = S.prizeEditTab === 'WOMEN';
+        const catName = (!isOver && !isWomen && S.prizeEditTab !== 'SPECIAL') ? S.prizeEditTab : '';
+        const basePrio = S.draftAwards.reduce((m, a) => Math.max(m, Number(a.priority) || 0), 0);
+        S.draftAwards.push({
+          id: `aw-${Date.now()}`,
+          place: 1,
+          priority: basePrio + 1,
+          label: isWomen ? 'Best Female' : (catName ? `1st Place · ${catName}` : (S.prizeEditTab === 'SPECIAL' ? 'Special Prize' : 'Winner')),
+          color: isWomen ? 'purple' : 'gold',
+          scope: catName ? 'category' : 'overall',
+          category: catName,
+          gender: isWomen ? 'F' : 'ALL',
+          awardType: 'trophy',
+          manualPlayerId: '',
+          allowWithdrawnOverride: false,
+          overrideReason: ''
+        });
+        draw(); break;
+      }
       case 'del-award':
         S.draftAwards.splice(Number(el.dataset.idx), 1);
         draw(); break;
       case 'save-awards':
         run(async () => { setData(await adminApi.save({ id: t.id, name: t.name, awards: S.draftAwards, onePrizePerPlayer: S.draftOnePrize })); say('Prize rules saved!', 'ok'); });
+        break;
+      case 'pdf-prize-sheet':
+        exportPrizeSheetPdf({ ...t, awards: S.draftAwards, onePrizePerPlayer: S.draftOnePrize }, S.data.players, S.data.games);
+        break;
+      case 'pdf-slips':
+        exportResultSlipsPdf(t, S.data.players, S.data.games, S.round, S.roundCatFilter);
         break;
       case 'add-arbiter':
         S.draftArbiters.push({ name: '', title: 'FA', role: 'Sector Arbiter', category: '', boardFrom: '', boardTo: '' });

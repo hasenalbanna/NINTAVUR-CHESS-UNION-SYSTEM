@@ -172,3 +172,13 @@ html[data-theme="dark"] .tn-revised-banner { color: #fde68a; }
   .tn-row-female td:first-child { box-shadow: inset 4px 0 0 #000; }
   .tn-w-badge { background: #fff !important; border: 1.5px solid #000 !important; color: #000 !important; }
 }
+
+/* Prize Setup labeled cards & category tabs */
+.tn-aw-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border, #d0d2d7); }
+.tn-aw-card { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 8px 10px; align-items: end; padding: 11px 12px; border-radius: 14px; background: var(--surface-raised, #f2f3f5); border: 1px solid var(--border, #d0d2d7); }
+.tn-aw-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.tn-aw-field > span { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--text-secondary, #4f515a); white-space: nowrap; }
+.tn-aw-field .tn-input { min-height: 34px; font-size: 0.84rem; padding: 0 9px; }
+.tn-aw-field--wide { grid-column: span 2; }
+@media (max-width: 560px) { .tn-aw-field--wide { grid-column: span 1; } }
+.tn-aw-not-awarded { color: var(--text-secondary, #6b7280); font-style: italic; font-weight: 600; }

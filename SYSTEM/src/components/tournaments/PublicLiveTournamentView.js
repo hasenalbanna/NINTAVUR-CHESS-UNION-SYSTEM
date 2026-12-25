@@ -1,7 +1,8 @@
 import './tournament-hosting.css';
 import { publicApi } from './tournamentApi.js';
 import { esc, statusPill, tournamentMeta, boardsHtml, standingsHtml, arbitersStripHtml } from './tournamentParts.js';
-import { exportStandingsPdf, exportRoundPairingsPdf } from '../../utils/tournamentPdfExport.js';
+import { exportStandingsPdf, exportRoundPairingsPdf, exportPrizeSheetPdf } from '../../utils/tournamentPdfExport.js';
+import { computeStandings, computePrizeAssignments, getAwardColorSpec, isFemalePlayer } from '../../utils/tournamentEngine.js';
 
 const REFRESH_MS = 10000;
 
@@ -113,6 +114,10 @@ export function renderPublicLiveTournamentView(container, options = {}) {
     const cats = getCats(t, players);
     const finished = t.status === 'finished';
 
+    const onePrize = t.onePrizePerPlayer !== undefined ? Boolean(t.onePrizePerPlayer) : true;
+    const allStandings = computeStandings(players, games);
+    const { assignments: prizeSlots } = computePrizeAssignments(allStandings, t.awards, t.tournamentMode, { onePrizePerPlayer: onePrize });
+    const hasNotAwarded = prizeSlots.some(a => a.status === 'not_awarded');
     const body = S.tab === 'boards'
       ? `<div class="tn-card">
           <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
@@ -130,6 +135,7 @@ export function renderPublicLiveTournamentView(container, options = {}) {
           <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
             <h3 style="margin:0;">${finished ? 'Final Standings' : `Standings${t.currentRound ? ` after Round ${t.currentRound}` : ''}`}</h3>
             <div class="tn-row">
+              <button type="button" class="tn-btn sm" data-action="pdf-prize-sheet">Prize Sheet PDF (A4)</button>
               <button type="button" class="tn-btn sm" data-action="pdf-standings">Standings PDF (A4)</button>
               <button type="button" class="tn-btn sm" data-action="pdf-awards">Awards PDF (A4)</button>
             </div>
@@ -151,6 +157,10 @@ export function renderPublicLiveTournamentView(container, options = {}) {
             <button type="button" class="tn-filter-chip ${S.awardsFilter === '3' ? 'is-active' : ''}" data-action="awards-filter" data-val="3">3rd Bronze</button>
           </div>
           ${standingsHtml(players, games, finished, { tournament: t, categoryFilter: S.catFilter, genderFilter: S.genderFilter, awardsFilter: S.awardsFilter })}
+          ${hasNotAwarded ? `<div style="margin-top:12px;">
+            <div class="tn-meta" style="margin-bottom:6px;font-weight:700;">Unfilled prize slots (not awarded):</div>
+            <div class="tn-row">${prizeSlots.filter(a => a.status === 'not_awarded').map(a => `<span class="tn-cat-chip tn-aw-not-awarded">${esc(a.label)} (${esc(a.category || 'Overall')}) — Not awarded</span>`).join('')}</div>
+          </div>` : ''}
         </div>`;
 
     return `
@@ -184,6 +194,7 @@ export function renderPublicLiveTournamentView(container, options = {}) {
     if (a === 'gender-filter') { S.genderFilter = el.dataset.gender || 'ALL'; draw(); }
     if (a === 'round-cat') { S.roundCatFilter = el.dataset.cat || 'ALL'; draw(); }
     if (a === 'awards-filter') { S.awardsFilter = el.dataset.val || 'ALL'; draw(); }
+    if (a === 'pdf-prize-sheet' && S.data) exportPrizeSheetPdf(S.data.tournament, S.data.players, S.data.games);
     if (a === 'pdf-standings' && S.data) exportStandingsPdf(S.data.tournament, S.data.players, S.data.games, { categoryFilter: S.catFilter, genderFilter: S.genderFilter });
     if (a === 'pdf-awards' && S.data) exportStandingsPdf(S.data.tournament, S.data.players, S.data.games, { categoryFilter: S.catFilter, genderFilter: S.genderFilter, awardsOnly: true });
     if (a === 'pdf-round' && S.data) exportRoundPairingsPdf(S.data.tournament, S.data.players, S.data.games, S.round, S.roundCatFilter);

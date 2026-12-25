@@ -215,7 +215,9 @@ export async function handleTournamentRoutes(ctx) {
               category: clean(a?.category, 32),
               gender: normalizeGender(a?.gender) || 'ALL',
               awardType: ['trophy', 'medal', 'cash', 'certificate'].includes(String(a?.awardType || '').toLowerCase()) ? String(a.awardType).toLowerCase() : 'trophy',
-              manualPlayerId: clean(a?.manualPlayerId, 80)
+              manualPlayerId: clean(a?.manualPlayerId, 80),
+              allowWithdrawnOverride: Boolean(a?.allowWithdrawnOverride) && Boolean(clean(a?.overrideReason, 200)),
+              overrideReason: clean(a?.overrideReason, 200)
             }))
           : safeJsonArray(existing?.awards_json, [])
       );
@@ -244,6 +246,18 @@ export async function handleTournamentRoutes(ctx) {
           try { await env.DB.prepare('UPDATE tn_tournaments SET one_prize_per_player=? WHERE id=?').bind(onePrize, id).run(); } catch {}
         }
         await logTournamentAudit(env, { tournamentId: id, user, action: 'UPDATE_TOURNAMENT', oldValue: existing.name, newValue: b.awards ? `awards:${Array.isArray(b.awards) ? b.awards.length : 0}` : name });
+        if (Array.isArray(b.awards)) {
+          const overrides = b.awards.filter(a => a?.allowWithdrawnOverride && clean(a?.overrideReason, 200));
+          for (const ov of overrides) {
+            await logTournamentAudit(env, {
+              tournamentId: id,
+              user,
+              action: 'WITHDRAWN_PRIZE_OVERRIDE',
+              oldValue: `${clean(ov.label, 60)} (${clean(ov.category, 32) || 'Overall'})`,
+              newValue: `Reason: ${clean(ov.overrideReason, 200)}`
+            });
+          }
+        }
       } else {
         await env.DB.prepare(
           "INSERT INTO tn_tournaments (id, name, venue, city, federation, start_date, end_date, rounds_total, current_round, time_control, arbiter, fide_rated, status, tournament_mode, categories_json, arbiters_json, awards_json, is_public, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,0,?,?,?, 'draft', ?,?,?,?,?, ?, ?, ?)"
@@ -829,8 +843,12 @@ export async function handleTournamentRoutes(ctx) {
         }
       }
     }
-    stmts.push(env.DB.prepare("UPDATE tn_tournaments SET status = 'finished', updated_at = ? WHERE id = ?").bind(ts, tid));
+    stmts.push(env.DB.prepare("UPDATE tn_tournaments SET status = 'finished', updated_at = ? WHERE id = ? AND status != 'finished'").bind(ts, tid));
+    // Re-check status immediately before committing to guarantee ratings are applied only once
+    const fresh = await env.DB.prepare('SELECT status FROM tn_tournaments WHERE id = ?').bind(tid).first();
+    if (!fresh || fresh.status === 'finished') return json({ error: 'Already finished.' }, 409, headers);
     await env.DB.batch(stmts);
+    await logTournamentAudit(env, { tournamentId: tid, user, action: 'FINISH_TOURNAMENT', oldValue: t.status, newValue: `finished (${changes.length} players rated)` });
     return json(await loadTournament(env, tid), 200, headers);
   }
 

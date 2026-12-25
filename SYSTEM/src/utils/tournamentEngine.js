@@ -159,21 +159,51 @@ export function computeStandings(players, games) {
   return rows;
 }
 
-export function computeAwardWinners(standings, awardsConfig = DEFAULT_AWARDS, tournamentMode = 'open', opts = {}) {
+function getRuleGroupOrder(rule, tournamentMode = 'open') {
+  if (String(rule?.manualPlayerId || '').trim()) return 4; // Special (manual) prizes last
+  const g = normalizeGender(rule?.gender) || 'ALL';
+  const scope = rule?.scope === 'overall' || rule?.scope === 'category'
+    ? rule.scope
+    : (tournamentMode === 'category' ? 'category' : 'overall');
+  if (g === 'F') return 3; // Female prizes after age categories
+  if (scope === 'category' || String(rule?.category || '').trim()) return 2; // Age categories after Open
+  return 1; // Open / Overall first
+}
+
+/**
+ * Single source of truth for Prize List Preview, Standings, Public Page,
+ * Standings PDF & Ceremony Prize Sheet PDF.
+ * - Priority order: explicit rule.priority first; ties fall back to Open -> Age Category -> Female -> Special.
+ * - When onePrizePerPlayer is ON, players who already hold a main prize are skipped and
+ *   the prize cascades to the next eligible player (1st -> 2nd -> 3rd).
+ * - Category Rank (r.catRank) on standings is NEVER altered by prize allocation.
+ * - Withdrawn players get NO prize unless allowWithdrawnOverride is true AND overrideReason is non-empty.
+ * - Unfilled prize slots are explicitly returned with status: 'not_awarded' and winner: null.
+ */
+export function computePrizeAssignments(standings, awardsConfig = DEFAULT_AWARDS, tournamentMode = 'open', opts = {}) {
   const onePrizePerPlayer = opts.onePrizePerPlayer !== undefined ? Boolean(opts.onePrizePerPlayer) : true;
   const rules = (Array.isArray(awardsConfig) && awardsConfig.length ? awardsConfig : DEFAULT_AWARDS)
     .map((rule, idx) => ({
       ...rule,
       _priority: Number.isFinite(Number(rule?.priority)) && Number(rule.priority) > 0 ? Number(rule.priority) : (idx + 1),
+      _group: getRuleGroupOrder(rule, tournamentMode),
       _idx: idx
     }))
-    .sort((a, b) => (a._priority - b._priority) || (a._idx - b._idx));
+    .sort((a, b) =>
+      (a._priority - b._priority) ||
+      (a._group - b._group) ||
+      ((Number(a?.place) || 1) - (Number(b?.place) || 1)) ||
+      (a._idx - b._idx)
+    );
 
-  const map = new Map();
+  const awardsMap = new Map();
+  const assignments = [];
   const claimedMain = new Set();
+  const assignedInBucket = new Map(); // tracks players already assigned inside each (scope, cat, gender) bucket
+
   const pushAward = (playerId, entry, consumeMain = true) => {
-    if (!map.has(playerId)) map.set(playerId, []);
-    map.get(playerId).push(entry);
+    if (!awardsMap.has(playerId)) awardsMap.set(playerId, []);
+    awardsMap.get(playerId).push(entry);
     if (consumeMain) claimedMain.add(playerId);
   };
 
@@ -185,61 +215,127 @@ export function computeAwardWinners(standings, awardsConfig = DEFAULT_AWARDS, to
     const awardType = String(rule?.awardType || 'trophy').toLowerCase();
     const genderFilter = normalizeGender(rule?.gender) || 'ALL';
     const manualPid = String(rule?.manualPlayerId || '').trim();
+    const overrideReason = String(rule?.overrideReason || '').trim();
+    const allowWithdrawnOverride = Boolean(rule?.allowWithdrawnOverride) && Boolean(overrideReason);
     const scope = rule?.scope === 'overall' || rule?.scope === 'category'
       ? rule.scope
       : (tournamentMode === 'category' ? 'category' : 'overall');
     const targetCat = String(rule?.category || '').trim();
 
-    // Special prizes chosen by hand (e.g. Youngest Player)
+    const baseSlot = {
+      id: rule?.id || `aw-${rule._idx}`,
+      priority: rule._priority,
+      place,
+      label,
+      color,
+      spec,
+      awardType,
+      scope: manualPid ? 'manual' : scope,
+      category: manualPid ? 'Special' : (scope === 'overall' ? (targetCat || 'Overall') : (targetCat || 'All')),
+      gender: genderFilter,
+      manual: Boolean(manualPid),
+      withdrawnOverride: false,
+      overrideReason: ''
+    };
+
+    // Special prizes chosen manually (e.g., Youngest Player)
     if (manualPid) {
-      const target = standings.find(r => r.player.id === manualPid && !r.player.withdrawn);
-      if (target) {
-        pushAward(target.player.id, {
-          place, label, color, spec, awardType, scope: 'manual', category: 'Special', gender: genderFilter, manual: true, priority: rule._priority
-        }, false);
+      const target = standings.find(r => r.player.id === manualPid);
+      if (target && (!target.player.withdrawn || allowWithdrawnOverride)) {
+        const usedOverride = Boolean(target.player.withdrawn && allowWithdrawnOverride);
+        const entry = {
+          place, label, color, spec, awardType, scope: 'manual', category: 'Special',
+          gender: genderFilter, manual: true, priority: rule._priority,
+          withdrawnOverride: usedOverride, overrideReason: usedOverride ? overrideReason : ''
+        };
+        pushAward(target.player.id, entry, false);
+        assignments.push({ ...baseSlot, winner: target, withdrawnOverride: usedOverride, overrideReason: entry.overrideReason, status: 'awarded' });
+      } else {
+        assignments.push({
+          ...baseSlot,
+          winner: null,
+          status: 'not_awarded',
+          reason: target?.player?.withdrawn ? 'Withdrawn (no override reason)' : 'No eligible player'
+        });
       }
       continue;
     }
 
     const matchesGender = (r) => genderFilter === 'ALL' ? true : normalizeGender(r.player.gender) === genderFilter;
-    const isEligible = (r) => !r.player.withdrawn && matchesGender(r) && (!onePrizePerPlayer || !claimedMain.has(r.player.id));
 
     if (scope === 'overall') {
-      const rawPool = standings.filter(r => !r.player.withdrawn && matchesGender(r));
-      const eligible = rawPool.filter(r => !onePrizePerPlayer || !claimedMain.has(r.player.id));
+      const rawPool = standings.filter(r => (!r.player.withdrawn || allowWithdrawnOverride) && matchesGender(r));
+      const bKey = `overall|${genderFilter}`;
+      if (!assignedInBucket.has(bKey)) assignedInBucket.set(bKey, new Set());
+      const bucketUsed = assignedInBucket.get(bKey);
+
+      const eligible = rawPool.filter(r =>
+        (!onePrizePerPlayer || !claimedMain.has(r.player.id)) && !bucketUsed.has(r.player.id)
+      );
       const exactIdx = rawPool[place - 1];
-      const resolvedWinner = onePrizePerPlayer
-        ? ((exactIdx && !claimedMain.has(exactIdx.player.id)) ? exactIdx : (eligible[0] || null))
+      const winner = onePrizePerPlayer
+        ? ((exactIdx && !claimedMain.has(exactIdx.player.id) && !bucketUsed.has(exactIdx.player.id)) ? exactIdx : (eligible[0] || null))
         : (exactIdx || null);
-      if (resolvedWinner) {
-        pushAward(resolvedWinner.player.id, {
-          place, label, color, spec, awardType, scope: 'overall', category: targetCat || 'Overall', gender: genderFilter, priority: rule._priority
-        }, true);
+
+      if (winner) {
+        bucketUsed.add(winner.player.id);
+        const usedOverride = Boolean(winner.player.withdrawn && allowWithdrawnOverride);
+        const entry = {
+          place, label, color, spec, awardType, scope: 'overall', category: targetCat || 'Overall',
+          gender: genderFilter, priority: rule._priority,
+          withdrawnOverride: usedOverride, overrideReason: usedOverride ? overrideReason : ''
+        };
+        pushAward(winner.player.id, entry, true);
+        assignments.push({ ...baseSlot, category: targetCat || 'Overall', winner, withdrawnOverride: usedOverride, overrideReason: entry.overrideReason, status: 'awarded' });
+      } else {
+        assignments.push({ ...baseSlot, category: targetCat || 'Overall', winner: null, status: 'not_awarded', reason: 'No eligible player left' });
       }
     } else {
       const cats = targetCat
         ? [targetCat]
         : [...new Set(standings.map(r => String(r.player.category || 'Open').trim() || 'Open'))];
+      if (!cats.length) {
+        assignments.push({ ...baseSlot, winner: null, status: 'not_awarded', reason: 'No categories yet' });
+      }
       for (const cat of cats) {
         const catPool = standings.filter(r =>
           (String(r.player.category || 'Open').trim() || 'Open') === cat &&
-          !r.player.withdrawn &&
+          (!r.player.withdrawn || allowWithdrawnOverride) &&
           matchesGender(r)
         );
-        const eligible = catPool.filter(r => !onePrizePerPlayer || !claimedMain.has(r.player.id));
+        const bKey = `cat|${cat}|${genderFilter}`;
+        if (!assignedInBucket.has(bKey)) assignedInBucket.set(bKey, new Set());
+        const bucketUsed = assignedInBucket.get(bKey);
+
+        const eligible = catPool.filter(r =>
+          (!onePrizePerPlayer || !claimedMain.has(r.player.id)) && !bucketUsed.has(r.player.id)
+        );
         const exactIdx = catPool[place - 1];
         const winner = onePrizePerPlayer
-          ? ((exactIdx && !claimedMain.has(exactIdx.player.id)) ? exactIdx : (eligible[0] || null))
+          ? ((exactIdx && !claimedMain.has(exactIdx.player.id) && !bucketUsed.has(exactIdx.player.id)) ? exactIdx : (eligible[0] || null))
           : (exactIdx || null);
+
         if (winner) {
-          pushAward(winner.player.id, {
-            place, label, color, spec, awardType, scope: 'category', category: cat, gender: genderFilter, priority: rule._priority
-          }, true);
+          bucketUsed.add(winner.player.id);
+          const usedOverride = Boolean(winner.player.withdrawn && allowWithdrawnOverride);
+          const entry = {
+            place, label, color, spec, awardType, scope: 'category', category: cat,
+            gender: genderFilter, priority: rule._priority,
+            withdrawnOverride: usedOverride, overrideReason: usedOverride ? overrideReason : ''
+          };
+          pushAward(winner.player.id, entry, true);
+          assignments.push({ ...baseSlot, category: cat, winner, withdrawnOverride: usedOverride, overrideReason: entry.overrideReason, status: 'awarded' });
+        } else {
+          assignments.push({ ...baseSlot, category: cat, winner: null, status: 'not_awarded', reason: 'No eligible player left' });
         }
       }
     }
   }
-  return map;
+  return { awardsMap, assignments };
+}
+
+export function computeAwardWinners(standings, awardsConfig = DEFAULT_AWARDS, tournamentMode = 'open', opts = {}) {
+  return computePrizeAssignments(standings, awardsConfig, tournamentMode, opts).awardsMap;
 }
 
 export function generateCategorySwissRound(players, games, roundNo, categories = []) {
