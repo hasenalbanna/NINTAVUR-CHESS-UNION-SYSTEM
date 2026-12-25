@@ -392,6 +392,7 @@ export function renderTournamentHostingView(container, options = {}) {
     const pending = roundGames.filter(g => !g.result).length;
     let text = '', action = '', label = '';
     if (t.status === 'finished') text = 'Tournament finished. Export FIDE-style A4 PDFs, check Awards, or download a JSON backup.';
+    else if (players.length < 2 && S.draft.length >= 2) { text = `${S.draft.length} players ready to save. Click "Save Players to Cloud" first to unlock Round 1 pairings.`; action = 'save-players'; label = 'Save Players to Cloud'; }
     else if (players.length < 2) text = 'Step 1: Add players (Dropdown, Excel/CSV import, Comma-separated names, or External form).';
     else if (t.currentRound === 0) { text = `Players saved (${players.length}). Create ${t.tournamentMode === 'category' ? 'category-wise ' : ''}pairings for Round 1.`; action = 'make-round'; label = 'Create Round 1'; }
     else if (pending > 0) text = `Round ${t.currentRound}: enter results (${pending} game${pending > 1 ? 's' : ''} open).`;
@@ -601,10 +602,16 @@ export function renderTournamentHostingView(container, options = {}) {
 
   function roundsTab() {
     const { tournament: t, players, games } = S.data;
-    if (t.currentRound === 0) return '<div class="tn-empty">No rounds yet. Save players, then click <strong>Create Round 1</strong> above.</div>';
+    if (t.currentRound === 0) {
+      return players.length >= 2
+        ? `<div class="tn-empty">No rounds yet. <strong>${players.length}</strong> players saved and ready.<div style="margin-top:12px;"><button type="button" class="tn-btn primary" data-action="make-round" ${S.busy ? 'disabled' : ''}>Create Round 1 Pairings</button></div></div>`
+        : '<div class="tn-empty">No rounds yet. Save at least 2 players, then click <strong>Create Round 1</strong> above.</div>';
+    }
     const cats = getTourCategories(t);
     const tabs = Array.from({ length: t.currentRound }, (_, i) => i + 1).map(r =>
       `<button type="button" class="tn-btn sm ${r === S.round ? 'primary' : ''}" data-action="pick-round" data-round="${r}">Round ${r}</button>`).join('');
+    const currentPending = games.filter(g => g.round === t.currentRound && !g.result).length;
+    const canPairNext = t.status !== 'finished' && currentPending === 0 && t.currentRound < t.roundsTotal;
     const catFilters = t.tournamentMode === 'category' || cats.length > 1 ? `
       <div class="tn-filter-bar">
         <button type="button" class="tn-filter-chip ${S.roundCatFilter === 'ALL' ? 'is-active' : ''}" data-action="round-cat" data-cat="ALL">All Categories</button>
@@ -618,6 +625,7 @@ export function renderTournamentHostingView(container, options = {}) {
       <div class="tn-card">
         <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
           <div class="tn-row">${tabs}</div>
+          ${canPairNext ? `<button type="button" class="tn-btn primary sm" data-action="make-round" ${S.busy ? 'disabled' : ''}>Create Round ${t.currentRound + 1}</button>` : ''}
         </div>
         ${catFilters}
         ${boardsHtml(players, games, S.round, t.status !== 'finished', { tournament: t, categoryFilter: S.roundCatFilter })}
@@ -1243,7 +1251,7 @@ export function renderTournamentHostingView(container, options = {}) {
           <button type="button" class="tn-sm-btn" data-action="tab" data-tab="settings" aria-current="${activeTab === 'settings'}" title="Details, Arbiters, Backup, Publish & Finish"><span class="tn-sm-ico">CFG</span><span>Settings</span></button>
         </div>
       </div>
-      ${notice()}${body}${printModalHtml()}${mergeModalHtml()}${deleteModalHtml()}${playerProfileModalHtml(S.viewingPlayerId, S.data.players, S.data.games, t, { clickableOpponents: true, showPrivateContact: true })}`;
+      ${notice()}${nextStep()}${body}${printModalHtml()}${mergeModalHtml()}${deleteModalHtml()}${playerProfileModalHtml(S.viewingPlayerId, S.data.players, S.data.games, t, { clickableOpponents: true, showPrivateContact: true })}`;
   }
 
   function draw() {
