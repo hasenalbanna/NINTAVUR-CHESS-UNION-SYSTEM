@@ -826,18 +826,21 @@ export function renderTournamentHostingView(container, options = {}) {
         ${cats.map(c => `<button type="button" class="tn-filter-chip ${S.roundCatFilter === c ? 'is-active' : ''}" data-action="round-cat" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}
       </div>
     ` : '';
-    const canUndo = S.round === t.currentRound && t.status !== 'finished' &&
-      !games.some(g => g.round === S.round && g.result && g.result !== 'bye');
+    const isLatestRound = S.round === t.currentRound && t.status !== 'finished';
+    const roundResultsEntered = games.filter(g => g.round === S.round && g.result && !['bye', 'half-bye', 'zero-bye'].includes(g.result)).length;
     return `
       ${arbitersStripHtml(t)}
       <div class="tn-card">
         <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
           <div class="tn-row">${tabs}</div>
-          ${canPairNext ? `<button type="button" class="tn-btn primary sm" data-action="make-round" ${S.busy ? 'disabled' : ''}>Create Round ${t.currentRound + 1}</button>` : ''}
+          <div class="tn-row" style="gap:6px;">
+            ${canPairNext ? `<button type="button" class="tn-btn primary sm" data-action="make-round" ${S.busy ? 'disabled' : ''}>Create Round ${t.currentRound + 1}</button>` : ''}
+            ${isLatestRound ? `<button type="button" class="tn-btn danger sm" data-action="undo-round" ${S.busy ? 'disabled' : ''} title="Delete Round ${S.round} (downloads backup first) so you can fix previous round results and re-pair">${roundResultsEntered > 0 ? `Delete Round ${S.round} (${roundResultsEntered} results)` : `Delete Round ${S.round}`}</button>` : ''}
+          </div>
         </div>
         ${catFilters}
         ${boardsHtml(players, games, S.round, t.status !== 'finished', { tournament: t, categoryFilter: S.roundCatFilter })}
-        ${canUndo ? '<div style="margin-top:12px"><button type="button" class="tn-btn danger sm" data-action="undo-round">Delete this round and pair again</button></div>' : ''}
+        ${isLatestRound ? `<div style="margin-top:12px"><button type="button" class="tn-btn danger sm" data-action="undo-round" ${S.busy ? 'disabled' : ''}>Delete Round ${S.round} &amp; Pair Again</button></div>` : ''}
       </div>`;
   }
 
@@ -2285,20 +2288,32 @@ export function renderTournamentHostingView(container, options = {}) {
         });
         break;
       case 'undo-round': {
-        const typed = prompt(`To redo Round ${S.round}, a backup JSON will download first.\nType REDO to confirm deleting Round ${S.round} pairings:`);
+        const enteredCount = S.data.games.filter(g => g.round === S.round && g.result && !['bye', 'half-bye', 'zero-bye'].includes(g.result)).length;
+        const warnExtra = enteredCount > 0
+          ? `\nWARNING: Round ${S.round} already has ${enteredCount} result(s) entered — they will be cleared.\n`
+          : '\n';
+        const typed = prompt(
+          `Delete Round ${S.round} (works even after publishing).\n` +
+          `A full backup JSON will download automatically first.${warnExtra}` +
+          `Type REDO to confirm deleting Round ${S.round}:`
+        );
         if (String(typed || '').trim().toUpperCase() !== 'REDO') {
           if (typed !== null) say('Cancelled: you must type REDO exactly to delete a round.', 'warn');
           draw(); break;
         }
         run(async () => {
+          const removedRd = S.round;
           try {
             const snap = await adminApi.backup(t.id);
             const safe = String(t.name || 'NCU_Tournament').replace(/[^\w-]+/g, '_');
-            downloadText(`${safe}_BEFORE_REDO_R${S.round}.json`, JSON.stringify(snap, null, 2), 'application/json');
+            downloadText(`${safe}_BEFORE_REDO_R${removedRd}.json`, JSON.stringify(snap, null, 2), 'application/json');
           } catch (_) {}
-          setData(await adminApi.removeRound(t.id, S.round, { note: `Pairings revised (Round ${S.round} redone)` }));
+          setData(await adminApi.removeRound(t.id, removedRd, {
+            note: `Pairings revised (Round ${removedRd} redone)`,
+            force: enteredCount > 0
+          }));
           S.round = Math.max(1, S.data.tournament.currentRound);
-          say(`Round ${t.currentRound} removed after backup. Public page shows "Pairings revised".`, 'ok');
+          say(`Round ${removedRd} deleted (backup downloaded). Edit Round ${S.round} results if needed, click Create Round ${removedRd}, then click Publish Changes to update the live link.`, 'ok');
         });
         break;
       }

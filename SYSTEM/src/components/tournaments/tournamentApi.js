@@ -62,8 +62,13 @@ export const adminApi = {
     call(`/api/tournaments/${id}/players/${playerId}/withdraw`, { method: 'POST', body: { withdrawn } }),
   saveRound: (id, round, pairings) =>
     call(`/api/tournaments/${id}/rounds`, { method: 'POST', body: { round, pairings } }),
-  removeRound: (id, round, opts = {}) =>
-    call(`/api/tournaments/${id}/rounds/${round}${opts.note ? `?note=${encodeURIComponent(opts.note)}` : ''}`, { method: 'DELETE' }),
+  removeRound: (id, round, opts = {}) => {
+    const qs = new URLSearchParams();
+    if (opts.note) qs.set('note', opts.note);
+    if (opts.force) qs.set('force', '1');
+    const q = qs.toString();
+    return call(`/api/tournaments/${id}/rounds/${round}${q ? `?${q}` : ''}`, { method: 'DELETE' });
+  },
   setResult: (id, gameId, result, opts = {}) =>
     call(`/api/tournaments/${id}/games/${gameId}`, { method: 'POST', body: { result, revisedNote: opts.revisedNote || '' } }),
   finish: id => call(`/api/tournaments/${id}/finish`, { method: 'POST' }),

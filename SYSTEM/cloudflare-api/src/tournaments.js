@@ -1315,11 +1315,12 @@ export async function handleTournamentRoutes(ctx) {
     const round = int(sub);
     if (t.status === 'finished') return json({ error: 'This tournament is finished.' }, 409, headers);
     if (round !== t.current_round) return json({ error: 'Only the latest round can be removed.' }, 409, headers);
-    const played = await env.DB.prepare(
-      "SELECT COUNT(*) AS c FROM tn_games WHERE tournament_id = ? AND round = ? AND result NOT IN ('', 'bye')"
-    ).bind(tid, round).first();
-    if (played.c > 0) return json({ error: 'This round already has results. Clear them first.' }, 409, headers);
     const reqUrl = new URL(request.url);
+    const force = reqUrl.searchParams.get('force') === '1';
+    const played = await env.DB.prepare(
+      "SELECT COUNT(*) AS c FROM tn_games WHERE tournament_id = ? AND round = ? AND result NOT IN ('', 'bye', 'half-bye', 'zero-bye')"
+    ).bind(tid, round).first();
+    if (played.c > 0 && !force) return json({ error: 'This round already has results. Confirm force-delete to clear and remove it.' }, 409, headers);
     const note = clean(reqUrl.searchParams.get('note') || `Pairings revised (Round ${round} removed)`, 160);
     const ts = nowIso();
     await env.DB.batch([
@@ -1328,7 +1329,7 @@ export async function handleTournamentRoutes(ctx) {
         .bind(round - 1, round - 1 === 0 ? 'draft' : 'live', ts, tid)
     ]);
     try { await env.DB.prepare('UPDATE tn_tournaments SET revised_at=?, revised_note=? WHERE id=?').bind(ts, note, tid).run(); } catch {}
-    await logTournamentAudit(env, { tournamentId: tid, user, action: 'DELETE_ROUND', oldValue: `Round ${round}`, newValue: `Current round -> ${round - 1} (${note})` });
+    await logTournamentAudit(env, { tournamentId: tid, user, action: 'DELETE_ROUND', oldValue: `Round ${round}${played.c > 0 ? ` (${played.c} results cleared)` : ''}`, newValue: `Current round -> ${round - 1} (${note})` });
     return json(await loadTournament(env, tid), 200, headers);
   }
 
