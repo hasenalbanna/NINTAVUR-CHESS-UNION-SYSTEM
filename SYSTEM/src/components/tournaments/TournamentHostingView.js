@@ -78,6 +78,10 @@ export function renderTournamentHostingView(container, options = {}) {
     genderFilter: 'ALL',
     awardsFilter: 'ALL',
     roundCatFilter: 'ALL',
+    playerSearch: '',
+    letterFilter: 'ALL',
+    playerSort: 'sno',
+    standingsSort: 'rank',
     prizeEditTab: 'ALL',
     showPrizeEditor: false,
     showPrintModal: false,
@@ -250,6 +254,32 @@ export function renderTournamentHostingView(container, options = {}) {
     S.data = d;
     S.draft = d.players.map(p => ({ ...p }));
     syncDraftMetaFromData();
+  };
+
+  const playerSearchBarHtml = (list, { sortOptions = null, sortVal = '', sortId = '' } = {}) => {
+    const letters = [...new Set((list || [])
+      .map(p => String(p?.name || '').trim().charAt(0).toUpperCase())
+      .filter(ch => /^[A-Z0-9]$/.test(ch))
+    )].sort();
+    return `
+      <div style="display:flex;flex-direction:column;gap:6px;margin:8px 0 10px;">
+        <div class="tn-row" style="gap:6px;align-items:center;flex-wrap:wrap;">
+          <input type="search" id="tn-player-search" class="tn-input" style="flex:1;min-width:190px;max-width:340px;min-height:34px;" value="${esc(S.playerSearch)}" placeholder="Search player by name, #, school, FIDE ID..." />
+          ${sortOptions ? `
+            <select id="${esc(sortId)}" class="tn-input" style="width:auto;min-height:34px;">
+              ${sortOptions.map(([v, l]) => `<option value="${esc(v)}" ${sortVal === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}
+            </select>
+          ` : ''}
+          ${(S.playerSearch || S.letterFilter !== 'ALL') ? `<button type="button" class="tn-btn sm" data-action="clear-player-search">Clear</button>` : ''}
+        </div>
+        ${letters.length > 1 ? `
+          <div class="tn-filter-bar" role="group" aria-label="Filter by first letter" style="margin:0;gap:3px;">
+            <button type="button" class="tn-filter-chip ${S.letterFilter === 'ALL' ? 'is-active' : ''}" data-action="letter-filter" data-letter="ALL" style="padding:2px 8px;min-height:26px;font-size:0.74rem;">All</button>
+            ${letters.map(ch => `<button type="button" class="tn-filter-chip ${S.letterFilter === ch ? 'is-active' : ''}" data-action="letter-filter" data-letter="${ch}" style="padding:2px 7px;min-height:26px;font-size:0.74rem;min-width:26px;">${ch}</button>`).join('')}
+          </div>
+        ` : ''}
+      </div>
+    `;
   };
 
   function notice() {
@@ -707,7 +737,24 @@ export function renderTournamentHostingView(container, options = {}) {
       </form>
     ` : '';
 
-    const rows = S.draft.map((p, i) => {
+    const qP = String(S.playerSearch || '').trim().toLowerCase();
+    const lP = String(S.letterFilter || 'ALL').toUpperCase();
+    const visibleDraft = S.draft
+      .map((p, origIdx) => ({ p, origIdx }))
+      .filter(({ p }) => {
+        if (lP !== 'ALL' && String(p.name || '').trim().charAt(0).toUpperCase() !== lP) return false;
+        if (qP && !`${p.name || ''} ${p.startNo || ''} ${p.club || ''} ${p.fideId || ''} ${p.category || ''}`.toLowerCase().includes(qP)) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        if (S.playerSort === 'name_asc') return String(a.p.name || '').localeCompare(String(b.p.name || ''));
+        if (S.playerSort === 'name_desc') return String(b.p.name || '').localeCompare(String(a.p.name || ''));
+        if (S.playerSort === 'cat') return String(a.p.category || 'Open').localeCompare(String(b.p.category || 'Open')) || String(a.p.name || '').localeCompare(String(b.p.name || ''));
+        if (S.playerSort === 'rtg_desc') return (Number(b.p.ratingAfter ?? b.p.ratingBefore ?? 1200)) - (Number(a.p.ratingAfter ?? a.p.ratingBefore ?? 1200));
+        return (Number(a.p.startNo) || a.origIdx + 1) - (Number(b.p.startNo) || b.origIdx + 1);
+      });
+
+    const rows = visibleDraft.map(({ p, origIdx: i }) => {
       const displayRating = Number(p.ratingAfter ?? p.ratingBefore ?? 1200);
       const isTmp = String(p.id || '').startsWith('tmp-');
       const roleTag = p.studentId ? (members.find(m => String(m.id) === String(p.studentId))?.memberType || 'NCU Member') : 'Guest';
@@ -804,8 +851,19 @@ export function renderTournamentHostingView(container, options = {}) {
             ${!locked ? `<button class="tn-btn primary sm" data-action="save-players" ${S.busy || S.draft.length < 2 ? 'disabled' : ''}>Save Players to Cloud</button>` : ''}
           </div>
         </div>
+        ${playerSearchBarHtml(S.draft, {
+          sortId: 'tn-player-sort',
+          sortVal: S.playerSort,
+          sortOptions: [
+            ['sno', 'Sort: Start No. (1→N)'],
+            ['name_asc', 'Sort: Name (A → Z)'],
+            ['name_desc', 'Sort: Name (Z → A)'],
+            ['cat', 'Sort: Category'],
+            ['rtg_desc', 'Sort: Rating (High → Low)']
+          ]
+        })}
         ${rows ? `<div class="tn-tablewrap"><table class="tn-table"><thead><tr><th class="num">#</th><th>Player / School</th><th>DOB</th><th>G</th><th>Category</th><th class="num">NCU Rtg</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
-          : '<div class="tn-empty">No players yet.</div>'}
+          : '<div class="tn-empty">No matching players.</div>'}
       </div>`;
   }
 
@@ -835,6 +893,7 @@ export function renderTournamentHostingView(container, options = {}) {
         <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
           <div class="tn-row">${tabs}</div>
           <div class="tn-row" style="gap:6px;">
+            <button type="button" class="tn-btn sm" data-action="pdf-round" ${S.busy ? 'disabled' : ''} title="Download Round ${S.round} Pairings PDF (A4)">Pairings PDF</button>
             <button type="button" class="tn-btn sm" data-action="pdf-arbiter-sheet" ${S.busy ? 'disabled' : ''} title="Print blank black-and-white Arbiter Result Marking Sheet PDF for Round ${S.round}">Arbiter Sheet PDF</button>
             <button type="button" class="tn-btn sm" data-action="excel-round" ${S.busy ? 'disabled' : ''} title="Export Round ${S.round} pairings as Excel (.xlsx)">Round ${S.round} Excel</button>
             ${canPairNext ? `<button type="button" class="tn-btn primary sm" data-action="make-round" ${S.busy ? 'disabled' : ''}>Create Round ${t.currentRound + 1}</button>` : ''}
@@ -842,7 +901,8 @@ export function renderTournamentHostingView(container, options = {}) {
           </div>
         </div>
         ${catFilters}
-        ${boardsHtml(players, games, S.round, t.status !== 'finished', { tournament: t, categoryFilter: S.roundCatFilter })}
+        ${playerSearchBarHtml(players)}
+        ${boardsHtml(players, games, S.round, t.status !== 'finished', { tournament: t, categoryFilter: S.roundCatFilter, searchQuery: S.playerSearch, letterFilter: S.letterFilter })}
         ${isLatestRound ? `<div style="margin-top:12px"><button type="button" class="tn-btn danger sm" data-action="undo-round" ${S.busy ? 'disabled' : ''}>Delete Round ${S.round} &amp; Pair Again</button></div>` : ''}
       </div>`;
   }
@@ -885,6 +945,7 @@ export function renderTournamentHostingView(container, options = {}) {
         <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
           <h3 style="margin:0;">${esc(heading)}</h3>
           <div class="tn-row" style="gap:6px;">
+            <button type="button" class="tn-btn sm" data-action="pdf-standings" title="Export Standings as A4 PDF">Standings PDF</button>
             <button type="button" class="tn-btn sm" data-action="excel-ranking" title="Export Ranking List as Excel (.xlsx)">Ranking Excel (.xlsx)</button>
             ${activeRd ? `<button type="button" class="tn-btn sm" data-action="standings-round" data-round="0">Show Latest</button>` : ''}
           </div>
@@ -911,7 +972,17 @@ export function renderTournamentHostingView(container, options = {}) {
           <button type="button" class="tn-filter-chip ${S.awardsFilter === '2' ? 'is-active' : ''}" data-action="awards-filter" data-val="2">2nd Place (Silver)</button>
           <button type="button" class="tn-filter-chip ${S.awardsFilter === '3' ? 'is-active' : ''}" data-action="awards-filter" data-val="3">3rd Place (Bronze)</button>
         </div>
-        ${standingsHtml(players, gamesUpTo, isFinalView, { tournament: t, categoryFilter: S.catFilter, genderFilter: S.genderFilter, awardsFilter: S.awardsFilter })}
+        ${playerSearchBarHtml(players, {
+          sortId: 'tn-standings-sort',
+          sortVal: S.standingsSort,
+          sortOptions: [
+            ['rank', 'Sort: Official Rank'],
+            ['name_asc', 'Sort: Name (A → Z)'],
+            ['name_desc', 'Sort: Name (Z → A)'],
+            ['sno', 'Sort: Start No. (1→N)']
+          ]
+        })}
+        ${standingsHtml(players, gamesUpTo, isFinalView, { tournament: t, categoryFilter: S.catFilter, genderFilter: S.genderFilter, awardsFilter: S.awardsFilter, searchQuery: S.playerSearch, letterFilter: S.letterFilter, sortBy: S.standingsSort })}
       </div>`;
   }
 
@@ -967,6 +1038,7 @@ export function renderTournamentHostingView(container, options = {}) {
           </div>
           <div class="tn-row">
             <button type="button" class="tn-btn ${S.showPrizeEditor ? 'primary' : ''} sm" data-action="toggle-prize-editor">${S.showPrizeEditor ? 'Done Editing' : 'Edit Prize Rules'}</button>
+            <button type="button" class="tn-btn sm" data-action="pdf-prize-sheet">Prize Sheet PDF</button>
             <button type="button" class="tn-btn sm" data-action="open-print-modal">Print</button>
           </div>
         </div>
@@ -1771,6 +1843,12 @@ export function renderTournamentHostingView(container, options = {}) {
         else S.draftAwards[idx][fld] = e.target.value;
         draw();
       }
+    } else if (e.target?.id === 'tn-player-sort') {
+      S.playerSort = e.target.value || 'sno';
+      draw();
+    } else if (e.target?.id === 'tn-standings-sort') {
+      S.standingsSort = e.target.value || 'rank';
+      draw();
     } else if (e.target?.id === 'tn-official-role-select') {
       S.selectedOfficialRole = e.target.value || 'Chief Arbiter (CA)';
       draw();
@@ -1797,7 +1875,13 @@ export function renderTournamentHostingView(container, options = {}) {
   }, sig);
 
   container.addEventListener('input', e => {
-    if (e.target?.id === 'tn-rating-search') {
+    if (e.target?.id === 'tn-player-search') {
+      S.playerSearch = e.target.value || '';
+      const pos = e.target.selectionStart;
+      draw();
+      const inp = document.getElementById('tn-player-search');
+      if (inp) { inp.focus(); if (typeof pos === 'number') inp.setSelectionRange(pos, pos); }
+    } else if (e.target?.id === 'tn-rating-search') {
       S.ratingQuery = e.target.value || '';
       const pos = e.target.selectionStart;
       draw();
@@ -1829,6 +1913,12 @@ export function renderTournamentHostingView(container, options = {}) {
         else if (fld === 'allowWithdrawnOverride') S.draftAwards[idx][fld] = Boolean(e.target.checked);
         else S.draftAwards[idx][fld] = e.target.value;
       }
+    } else if (e.target?.id === 'tn-player-sort') {
+      S.playerSort = e.target.value || 'sno';
+      draw();
+    } else if (e.target?.id === 'tn-standings-sort') {
+      S.standingsSort = e.target.value || 'rank';
+      draw();
     } else if (e.target?.id === 'tn-official-role-select') {
       S.selectedOfficialRole = e.target.value || 'Chief Arbiter (CA)';
       draw();
@@ -2235,6 +2325,11 @@ export function renderTournamentHostingView(container, options = {}) {
       case 'standings-round': S.standingsRound = Number(el.dataset.round) || 0; draw(); break;
       case 'round-cat': S.roundCatFilter = el.dataset.cat || 'ALL'; draw(); break;
       case 'cat-filter': S.catFilter = el.dataset.cat || 'ALL'; draw(); break;
+      case 'letter-filter': S.letterFilter = el.dataset.letter || 'ALL'; draw(); break;
+      case 'clear-player-search': S.playerSearch = ''; S.letterFilter = 'ALL'; draw(); break;
+      case 'pdf-prize-sheet':
+        exportPrizeSheetPdf({ ...t, awards: S.draftAwards, onePrizePerPlayer: S.draftOnePrize }, S.data.players, S.data.games);
+        break;
       case 'gender-filter': S.genderFilter = el.dataset.gender || 'ALL'; draw(); break;
       case 'awards-filter': S.awardsFilter = el.dataset.val || 'ALL'; draw(); break;
       case 'go-finish': S.tab = 'finish'; draw(); break;

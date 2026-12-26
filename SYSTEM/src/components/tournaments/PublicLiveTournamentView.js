@@ -37,6 +37,7 @@ export function renderPublicLiveTournamentView(container, options = {}) {
     prizeTab: 'ALL',
     roundCatFilter: 'ALL',
     search: '',
+    letterFilter: 'ALL',
     showDetails: false,
     showQr: false,
     viewingPlayerId: null,
@@ -134,9 +135,12 @@ export function renderPublicLiveTournamentView(container, options = {}) {
   }
 
   function matchSearch(p) {
+    if (S.letterFilter && S.letterFilter !== 'ALL') {
+      if (String(p?.name || '').trim().charAt(0).toUpperCase() !== S.letterFilter) return false;
+    }
     const q = String(S.search || '').trim().toLowerCase();
     if (!q) return true;
-    return `${p.name || ''} ${p.club || ''} ${p.fideId || ''} ${p.category || ''}`.toLowerCase().includes(q);
+    return `${p.name || ''} ${p.startNo || ''} ${p.club || ''} ${p.fideId || ''} ${p.category || ''}`.toLowerCase().includes(q);
   }
 
   function filterPlayersList(players) {
@@ -365,14 +369,16 @@ export function renderPublicLiveTournamentView(container, options = {}) {
     else if (S.view === 'officials') bodyHtml = officialsHtml(t);
     else if (S.view === 'pairings') {
       bodyHtml = rounds.length
-        ? boardsHtml(players, games, S.round || t.currentRound, false, { tournament: t, categoryFilter: S.catFilter })
+        ? boardsHtml(players, games, S.round || t.currentRound, false, { tournament: t, categoryFilter: S.catFilter, searchQuery: S.search, letterFilter: S.letterFilter })
         : '<div class="tn-empty">Pairings appear after Round 1 is published.</div>';
     } else {
-      bodyHtml = standingsHtml(searchFilteredPlayers, gamesUpTo, finished && (!S.round || S.round === t.currentRound), {
+      bodyHtml = standingsHtml(players, gamesUpTo, finished && (!S.round || S.round === t.currentRound), {
         tournament: t,
         categoryFilter: S.catFilter,
         genderFilter: S.genderFilter,
-        awardsFilter: S.awardsFilter
+        awardsFilter: S.awardsFilter,
+        searchQuery: S.search,
+        letterFilter: S.letterFilter
       });
     }
 
@@ -433,7 +439,8 @@ export function renderPublicLiveTournamentView(container, options = {}) {
                 <button type="button" class="tn-cr-link" data-action="export-xlsx">Export All to Excel (.xlsx)</button>,
                 <button type="button" class="tn-cr-link" data-action="export-xlsx-ranking">Ranking Excel</button>,
                 ${rounds.length ? `<button type="button" class="tn-cr-link" data-action="export-xlsx-round">Rd.${S.round || t.currentRound} Pairings Excel</button>,` : ''}
-                <button type="button" class="tn-cr-link" data-action="pdf-standings">Export to PDF</button>,
+                <button type="button" class="tn-cr-link" data-action="pdf-standings">Standings PDF</button>,
+                ${rounds.length ? `<button type="button" class="tn-cr-link" data-action="pdf-round">Rd.${S.round || t.currentRound} Pairings PDF</button>,` : ''}
                 <button type="button" class="tn-cr-link" data-action="pdf-prize-sheet">Prize Sheet PDF</button>,
                 <button type="button" class="tn-cr-link" data-action="open-qr">QR-Code</button>
               </td>
@@ -460,10 +467,20 @@ export function renderPublicLiveTournamentView(container, options = {}) {
       ${t.revisedAt ? `<div class="tn-revised-banner" role="status"><span>Pairings revised</span><span style="font-weight:500;">${esc(t.revisedNote || 'Latest round updated')}</span></div>` : ''}
       ${err()}
 
-      <div class="tn-cr-searchbar">
-        <label class="tn-st-desk" for="tn-pub-search">Search for player</label>
-        <input id="tn-pub-search" type="search" class="tn-input" style="max-width:300px;min-height:34px;" value="${esc(S.search)}" placeholder="Search player, club or FIDE ID..." />
-        ${S.search ? `<button type="button" class="tn-btn sm" data-action="clear-search">Clear</button>` : ''}
+      <div class="tn-cr-searchbar" style="flex-direction:column;align-items:stretch;gap:6px;">
+        <div class="tn-row" style="gap:8px;align-items:center;">
+          <label class="tn-st-desk" for="tn-pub-search">Search player</label>
+          <input id="tn-pub-search" type="search" class="tn-input" style="max-width:300px;min-height:34px;" value="${esc(S.search)}" placeholder="Search name, #, school or FIDE ID..." />
+          ${(S.search || S.letterFilter !== 'ALL') ? `<button type="button" class="tn-btn sm" data-action="clear-search">Clear</button>` : ''}
+        </div>
+        ${(() => {
+          const letters = [...new Set((players || []).map(p => String(p?.name || '').trim().charAt(0).toUpperCase()).filter(ch => /^[A-Z0-9]$/.test(ch)))].sort();
+          if (letters.length <= 1) return '';
+          return `<div class="tn-filter-bar" role="group" aria-label="Filter by first letter" style="margin:0;gap:3px;">
+            <button type="button" class="tn-filter-chip ${S.letterFilter === 'ALL' ? 'is-active' : ''}" data-action="letter-filter" data-letter="ALL" style="padding:2px 8px;min-height:26px;font-size:0.74rem;">All</button>
+            ${letters.map(ch => `<button type="button" class="tn-filter-chip ${S.letterFilter === ch ? 'is-active' : ''}" data-action="letter-filter" data-letter="${ch}" style="padding:2px 7px;min-height:26px;font-size:0.74rem;min-width:26px;">${ch}</button>`).join('')}
+          </div>`;
+        })()}
       </div>
 
       <div class="tn-card" style="padding:14px;">
@@ -541,7 +558,8 @@ export function renderPublicLiveTournamentView(container, options = {}) {
     }
     if (a === 'pick-rank-rd') { S.view = 'ranking'; S.round = Number(el.dataset.round); draw(); }
     if (a === 'toggle-details') { S.showDetails = !S.showDetails; draw(); }
-    if (a === 'clear-search') { S.search = ''; draw(); }
+    if (a === 'clear-search') { S.search = ''; S.letterFilter = 'ALL'; draw(); }
+    if (a === 'letter-filter') { S.letterFilter = el.dataset.letter || 'ALL'; draw(); }
     if (a === 'cat-filter') { S.catFilter = el.dataset.cat || 'ALL'; if (S.catFilter === 'ALL') S.genderFilter = 'ALL'; draw(); }
     if (a === 'prize-tab') { S.prizeTab = el.dataset.tab || 'ALL'; draw(); }
     if (a === 'gender-filter') { S.genderFilter = el.dataset.gender || 'ALL'; draw(); }

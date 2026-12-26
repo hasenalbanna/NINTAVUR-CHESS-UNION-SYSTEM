@@ -87,7 +87,7 @@ export function arbitersStripHtml(tournament) {
  * Board # and Starting Rank visible in ONE compact row even on mobile phones.
  */
 export function boardsHtml(players, games, round, editable, opts = {}) {
-  const { tournament = null, categoryFilter = 'ALL' } = opts;
+  const { tournament = null, categoryFilter = 'ALL', searchQuery = '', letterFilter = 'ALL' } = opts;
   const byId = new Map(players.map(p => [p.id, p]));
   const priorStandings = computeStandings(players, games.filter(g => g.round < round));
   const ptsBefore = new Map(priorStandings.map(r => [r.player.id, r.points]));
@@ -96,7 +96,24 @@ export function boardsHtml(players, games, round, editable, opts = {}) {
   if (categoryFilter && categoryFilter !== 'ALL') {
     list = list.filter(g => (g.category || byId.get(g.whiteId)?.category || 'Open') === categoryFilter);
   }
-  if (!list.length) return '<div class="tn-empty">No pairings for this round yet.</div>';
+  const qNorm = String(searchQuery || '').trim().toLowerCase();
+  const lNorm = String(letterFilter || 'ALL').trim().toUpperCase();
+  if (qNorm || (lNorm && lNorm !== 'ALL')) {
+    const matchP = (p) => {
+      if (!p) return false;
+      if (lNorm && lNorm !== 'ALL') {
+        const ch = String(p.name || '').trim().charAt(0).toUpperCase();
+        if (ch !== lNorm) return false;
+      }
+      if (qNorm) {
+        const hay = `${p.name || ''} ${p.startNo || ''} ${p.club || ''} ${p.fideId || ''} ${p.category || ''}`.toLowerCase();
+        if (!hay.includes(qNorm)) return false;
+      }
+      return true;
+    };
+    list = list.filter(g => matchP(byId.get(g.whiteId)) || matchP(g.blackId ? byId.get(g.blackId) : null) || (qNorm && String(g.board) === qNorm));
+  }
+  if (!list.length) return '<div class="tn-empty">No pairings match this filter.</div>';
 
   const fmtPts = (n) => {
     const v = Math.round((Number(n) || 0) * 100) / 100;
@@ -274,7 +291,7 @@ export function boardsHtml(players, games, round, editable, opts = {}) {
  * NCU Rating movement, and Gold/Silver/Bronze Award Highlights.
  */
 export function standingsHtml(players, games, finished, opts = {}) {
-  const { tournament = null, categoryFilter = 'ALL', awardsFilter = 'ALL', genderFilter = 'ALL' } = opts;
+  const { tournament = null, categoryFilter = 'ALL', awardsFilter = 'ALL', genderFilter = 'ALL', searchQuery = '', letterFilter = 'ALL', sortBy = 'rank' } = opts;
   const tbOpts = {
     includeBlackWins: Boolean(tournament?.tiebreakIncludeBW),
     c07Virtual: tournament?.c07Virtual !== false
@@ -305,6 +322,17 @@ export function standingsHtml(players, games, finished, opts = {}) {
       return aw.some(a => a.place === placeNum) || (categoryFilter === 'ALL' && !gNorm ? r.catRank === placeNum : false);
     });
   }
+  const lNorm = String(letterFilter || 'ALL').trim().toUpperCase();
+  if (lNorm && lNorm !== 'ALL') {
+    rows = rows.filter(r => String(r.player.name || '').trim().charAt(0).toUpperCase() === lNorm);
+  }
+  const qNorm = String(searchQuery || '').trim().toLowerCase();
+  if (qNorm) {
+    rows = rows.filter(r => `${r.player.name || ''} ${r.player.startNo || ''} ${r.player.club || ''} ${r.player.fideId || ''} ${r.player.category || ''}`.toLowerCase().includes(qNorm));
+  }
+  if (sortBy === 'name_asc') rows = [...rows].sort((a, b) => String(a.player.name || '').localeCompare(String(b.player.name || '')));
+  else if (sortBy === 'name_desc') rows = [...rows].sort((a, b) => String(b.player.name || '').localeCompare(String(a.player.name || '')));
+  else if (sortBy === 'sno') rows = [...rows].sort((a, b) => (Number(a.player.startNo) || 0) - (Number(b.player.startNo) || 0));
 
   if (!rows.length) {
     return '<div class="tn-empty">No players match this filter.</div>';
