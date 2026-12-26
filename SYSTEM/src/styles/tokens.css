@@ -404,7 +404,7 @@ button.ui-stat-pill:focus-visible {
   padding: 3px;
   background: var(--surface);
   border: none;
-  border-radius: var(--radius-pill);
+  border-radius: 8px;
   max-width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
@@ -420,7 +420,7 @@ button.ui-stat-pill:focus-visible {
   font-size: var(--text-caption);
   font-weight: 600;
   padding: 6px 12px;
-  border-radius: var(--radius-pill);
+  border-radius: 6px;
   cursor: pointer;
   white-space: nowrap;
   transition: background var(--transition), color var(--transition), transform var(--transition);

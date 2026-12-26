@@ -166,7 +166,7 @@
 .erp-top-header .header-search-bar {
   background: var(--input);
   border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
+  border-radius: 8px;
   color: var(--text-primary);
 }
 
@@ -179,7 +179,7 @@
 .erp-top-header .header-toggle-btn {
   background: var(--surface-raised);
   border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
+  border-radius: 8px;
   color: var(--text-primary);
 }
 
@@ -193,7 +193,7 @@
 }
 
 .ds-btn {
-  border-radius: var(--radius-pill);
+  border-radius: 8px;
   font-family: var(--font-sans);
   font-weight: 600;
   transition: background var(--transition), color var(--transition), border-color var(--transition), transform var(--transition);
@@ -258,7 +258,7 @@
   align-items: center;
   gap: 4px;
   padding: 4px;
-  border-radius: var(--radius-pill);
+  border-radius: 8px;
   background: var(--surface-raised);
   border: 1px solid var(--border);
   flex-wrap: wrap;
@@ -267,7 +267,7 @@
 .erp-viewport .ds-tab {
   min-height: 40px;
   padding: 0 16px;
-  border-radius: var(--radius-pill);
+  border-radius: 6px;
   border: none;
   background: transparent;
   color: var(--text-secondary);
@@ -306,7 +306,7 @@
 
 .erp-viewport .erp-btn {
   min-height: 40px;
-  border-radius: var(--radius-pill);
+  border-radius: 8px;
   font-family: var(--font-sans);
   font-size: 13.5px;
   font-weight: 600;

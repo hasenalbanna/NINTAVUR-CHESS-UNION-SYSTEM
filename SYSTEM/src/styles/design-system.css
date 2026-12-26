@@ -3633,7 +3633,7 @@ html:not([data-theme="dark"]) .kpi-card-creative:nth-child(4n + 4)::before {
   background: var(--surface) !important;
   border: 1px solid transparent !important;
   color: var(--text-primary) !important;
-  border-radius: var(--radius-pill) !important;
+  border-radius: 8px !important;
   transition: background-color 150ms ease, color 150ms ease, opacity 150ms ease;
 }
 
