@@ -8,7 +8,7 @@ import './tournament-hosting.css';
 import { publicApi } from './tournamentApi.js';
 import { esc, statusPill, tournamentMeta, boardsHtml, standingsHtml, arbitersStripHtml, fedFlagHtml } from './tournamentParts.js';
 import { exportStandingsPdf, exportRoundPairingsPdf, exportPrizeSheetPdf } from '../../utils/tournamentPdfExport.js';
-import { computeStandings, computePrizeAssignments, computeCrosstable, getAwardColorSpec, isFemalePlayer, normalizeGender, isForfeitResult, getConfiguredCategories, normalizeCategoryRanges, formatCategoryRangeLabel } from '../../utils/tournamentEngine.js';
+import { computeStandings, computePrizeAssignments, computeCrosstable, getAwardColorSpec, isFemalePlayer, normalizeGender, isForfeitResult, getConfiguredCategories, normalizeCategoryRanges, formatCategoryRangeLabel, groupOfficialsByAddedRole } from '../../utils/tournamentEngine.js';
 import { playerProfileModalHtml } from './TournamentPlayerProfileModal.js';
 
 const REFRESH_MS = 10000;
@@ -224,6 +224,41 @@ export function renderPublicLiveTournamentView(container, options = {}) {
       <p class="tn-meta" style="margin:8px 0 0;font-size:0.76rem;">Cell format: <b>Opp# + color (w/b) + score (1 / ½ / 0 / +F / -F)</b>, e.g. <code>5w1</code> = beat #5 with White.</p>`;
   }
 
+  function officialsHtml(t) {
+    const groups = groupOfficialsByAddedRole(t?.arbiters || []);
+    if (!groups.length) {
+      return t?.arbiter
+        ? `<div class="tn-arb-strip"><span class="tn-arb-chip"><strong>Chief Arbiter:</strong> ${esc(t.arbiter)}</span></div>`
+        : '<div class="tn-empty">No officials listed for this tournament yet.</div>';
+    }
+    return `<div style="display:flex;flex-direction:column;gap:14px;">
+      ${groups.map(grp => `
+        <div>
+          <h4 style="margin:0 0 8px;font-size:0.86rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-secondary);">${esc(grp.label)}</h4>
+          <div class="tn-tablewrap">
+            <table class="tn-table">
+              <thead><tr><th>Role</th><th>Name</th><th>Level</th><th>Contact</th><th>Assignment</th></tr></thead>
+              <tbody>
+                ${grp.roles.map(({ role, members }) => members.map(a => {
+                  const telHref = a.phone ? `tel:${String(a.phone).replace(/[^\d+]/g, '')}` : '';
+                  const range = a.boardFrom ? `Boards ${a.boardFrom}${a.boardTo && Number(a.boardTo) !== Number(a.boardFrom) ? `–${a.boardTo}` : ''}` : '';
+                  const assign = [a.category, range].filter(Boolean).join(' · ') || '—';
+                  return `<tr>
+                    <td><span class="tn-cat-chip">${esc(role)}</span></td>
+                    <td><strong>${esc(a.name)}</strong></td>
+                    <td>${a.title ? `<strong>${esc(a.title)}</strong>` : '—'}</td>
+                    <td>${a.phone ? `<a href="${esc(telHref)}" style="color:var(--info,#2563eb);font-weight:700;text-decoration:none;white-space:nowrap;">☎ ${esc(a.phone)}</a>` : '—'}</td>
+                    <td>${esc(assign)}</td>
+                  </tr>`;
+                }).join('')).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `).join('')}
+    </div>`;
+  }
+
   function prizesHtml(t, players, games) {
     const onePrize = t.onePrizePerPlayer !== undefined ? Boolean(t.onePrizePerPlayer) : true;
     const allStandings = computeStandings(players, games);
@@ -353,7 +388,8 @@ export function renderPublicLiveTournamentView(container, options = {}) {
       crosstable: `Final Ranking crosstable (${t.currentRound} rounds)`,
       pairings: `Pairings / Results — Round ${S.round}`,
       ranking: finished && (!S.round || S.round === t.currentRound) ? 'Final Ranking' : `Ranking list after Round ${S.round || t.currentRound}`,
-      prizes: 'Prize List & Ceremony Sheet'
+      prizes: 'Prize List & Ceremony Sheet',
+      officials: 'Arbiters, Organizing Officials & Appeals Committee'
     };
 
     let bodyHtml = '';
@@ -362,6 +398,7 @@ export function renderPublicLiveTournamentView(container, options = {}) {
     else if (S.view === 'stats') bodyHtml = statsHtml(t, players, games);
     else if (S.view === 'crosstable') bodyHtml = crosstableHtml(t, players, games);
     else if (S.view === 'prizes') bodyHtml = prizesHtml(t, players, games);
+    else if (S.view === 'officials') bodyHtml = officialsHtml(t);
     else if (S.view === 'pairings') {
       bodyHtml = rounds.length
         ? boardsHtml(players, games, S.round || t.currentRound, false, { tournament: t, categoryFilter: S.catFilter })
@@ -412,7 +449,8 @@ export function renderPublicLiveTournamentView(container, options = {}) {
                 <button type="button" class="${linkCls(S.view === 'alpha')}" data-action="set-view" data-view="alpha">Alphabetical list</button>,
                 <button type="button" class="${linkCls(S.view === 'stats')}" data-action="set-view" data-view="stats">Statistics</button>,
                 <button type="button" class="${linkCls(S.view === 'crosstable')}" data-action="set-view" data-view="crosstable">Ranking crosstable</button>,
-                <button type="button" class="${linkCls(S.view === 'prizes')}" data-action="set-view" data-view="prizes">Prize list</button>
+                <button type="button" class="${linkCls(S.view === 'prizes')}" data-action="set-view" data-view="prizes">Prize list</button>${(Array.isArray(t.arbiters) && t.arbiters.length > 0) ? `,
+                <button type="button" class="${linkCls(S.view === 'officials')}" data-action="set-view" data-view="officials">Officials &amp; Contacts</button>` : ''}
               </td>
             </tr>
             ${rounds.length ? `
@@ -452,6 +490,7 @@ export function renderPublicLiveTournamentView(container, options = {}) {
         </div>
       ` : ''}
 
+      ${(Array.isArray(t.arbiters) && t.arbiters.length > 0 && S.view !== 'officials') ? `<div class="tn-card" style="padding:10px 14px;">${arbitersStripHtml(t)}</div>` : ''}
       ${t.revisedAt ? `<div class="tn-revised-banner" role="status"><span>Pairings revised</span><span style="font-weight:500;">${esc(t.revisedNote || 'Latest round updated')}</span></div>` : ''}
       ${err()}
 
@@ -469,7 +508,7 @@ export function renderPublicLiveTournamentView(container, options = {}) {
             <button type="button" class="tn-filter-chip is-gold ${S.awardsFilter === 'TOP3' ? 'is-active' : ''}" data-action="awards-filter" data-val="TOP3">Top 1–3</button>
           </div>` : ''}
         </div>
-        ${S.view !== 'prizes' && S.view !== 'stats' && cats.length > 0 ? `
+        ${S.view !== 'prizes' && S.view !== 'stats' && S.view !== 'officials' && cats.length > 0 ? `
           <div class="tn-filter-bar" role="group" aria-label="Age category filter" style="margin-bottom:8px;">
             <button type="button" class="tn-filter-chip ${S.catFilter === 'ALL' && S.genderFilter === 'ALL' ? 'is-active' : ''}" data-action="cat-filter" data-cat="ALL">All (Open)</button>
             ${cats.map(c => {
@@ -480,7 +519,7 @@ export function renderPublicLiveTournamentView(container, options = {}) {
             <button type="button" class="tn-filter-chip is-women ${S.genderFilter === 'F' ? 'is-active' : ''}" data-action="gender-filter" data-gender="${S.genderFilter === 'F' ? 'ALL' : 'F'}">Women (W)</button>
           </div>
         ` : ''}
-        ${S.view !== 'prizes' && S.view !== 'stats' && S.catFilter !== 'ALL' ? (() => {
+        ${S.view !== 'prizes' && S.view !== 'stats' && S.view !== 'officials' && S.catFilter !== 'ALL' ? (() => {
           const rm = getCatRangeMeta(t, S.catFilter);
           const cnt = players.filter(p => (String(p.category || 'Open').trim() || 'Open') === S.catFilter).length;
           return `<div class="tn-notice ok" style="margin:0 0 10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">

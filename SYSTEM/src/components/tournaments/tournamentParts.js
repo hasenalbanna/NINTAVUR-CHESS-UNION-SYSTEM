@@ -1,4 +1,4 @@
-import { computeStandings, computeAwardWinners, getAwardColorSpec, isForfeitResult, isByeResult, getForfeitAbsentIds, getAllForfeitAbsentSet, isFemalePlayer, normalizeGender } from '../../utils/tournamentEngine.js';
+import { computeStandings, computeAwardWinners, getAwardColorSpec, isForfeitResult, isByeResult, getForfeitAbsentIds, getAllForfeitAbsentSet, isFemalePlayer, normalizeGender, groupOfficialsByAddedRole } from '../../utils/tournamentEngine.js';
 
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
@@ -55,16 +55,30 @@ export function findArbiterForBoard(tournament, boardNo, category) {
 }
 
 export function arbitersStripHtml(tournament) {
-  const list = Array.isArray(tournament?.arbiters) ? tournament.arbiters : [];
+  const list = Array.isArray(tournament?.arbiters) ? tournament.arbiters.filter(a => a && String(a.name || '').trim()) : [];
   if (!list.length && !tournament?.arbiter) return '';
-  const items = list.length
-    ? list.map(a => {
-        const range = a.boardFrom ? `Boards ${a.boardFrom}${a.boardTo && Number(a.boardTo) !== Number(a.boardFrom) ? `–${a.boardTo}` : ''}` : '';
-        const meta = [a.role, a.category || (tournament.tournamentMode === 'category' ? 'All Categories' : 'Open'), range].filter(Boolean).join(' · ');
-        return `<span class="tn-arb-chip"><strong>${esc(a.title ? `${a.title} ` : '')}${esc(a.name)}</strong>${meta ? ` <span>${esc(meta)}</span>` : ''}</span>`;
-      }).join('')
-    : `<span class="tn-arb-chip"><strong>Chief Arbiter:</strong> ${esc(tournament.arbiter)}</span>`;
-  return `<div class="tn-arb-strip">${items}</div>`;
+  if (!list.length) {
+    return `<div class="tn-arb-strip"><span class="tn-arb-chip"><strong>Chief Arbiter:</strong> ${esc(tournament.arbiter)}</span></div>`;
+  }
+  const groups = groupOfficialsByAddedRole(list);
+  return `<div style="display:flex;flex-direction:column;gap:8px;margin-bottom:10px;">
+    ${groups.map(grp => `
+      <div>
+        <div style="font-size:0.72rem;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-secondary);margin-bottom:4px;">${esc(grp.label)}</div>
+        <div class="tn-arb-strip" style="margin:0;">
+          ${grp.roles.map(({ role, members }) => members.map(a => {
+            const range = a.boardFrom ? `Bd ${a.boardFrom}${a.boardTo && Number(a.boardTo) !== Number(a.boardFrom) ? `–${a.boardTo}` : ''}` : '';
+            const extra = [a.category, range].filter(Boolean).join(' · ');
+            const telHref = a.phone ? `tel:${String(a.phone).replace(/[^\d+]/g, '')}` : '';
+            const phoneHtml = a.phone
+              ? ` <a href="${esc(telHref)}" style="color:var(--info,#2563eb);font-weight:700;text-decoration:none;white-space:nowrap;" title="Call ${esc(a.name)}">☎ ${esc(a.phone)}</a>`
+              : '';
+            return `<span class="tn-arb-chip"><span>${esc(role)}:</span> <strong>${esc(a.title ? `${a.title} ` : '')}${esc(a.name)}</strong>${extra ? ` <span>(${esc(extra)})</span>` : ''}${phoneHtml}</span>`;
+          }).join('')).join('')}
+        </div>
+      </div>
+    `).join('')}
+  </div>`;
 }
 
 /**

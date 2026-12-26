@@ -506,14 +506,16 @@ export async function handleTournamentRoutes(ctx) {
       );
       const arbsJson = JSON.stringify(
         Array.isArray(b.arbiters)
-          ? b.arbiters.slice(0, 40).map(a => ({
+          ? b.arbiters.slice(0, 60).map(a => ({
               name: clean(a?.name, 80),
+              phone: clean(a?.phone, 32),
               email: clean(a?.email, 120).toLowerCase(),
               memberId: clean(a?.memberId, 80),
               memberType: clean(a?.memberType, 32),
               photoUrl: sanitizePhotoUrl(a?.photoUrl),
               title: clean(a?.title, 20),
-              role: clean(a?.role, 40),
+              role: clean(a?.role, 48),
+              group: clean(a?.group, 32),
               category: clean(a?.category, 32),
               boardFrom: int(a?.boardFrom, 0) || '',
               boardTo: int(a?.boardTo, 0) || ''

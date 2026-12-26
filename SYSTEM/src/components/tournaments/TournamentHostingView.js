@@ -17,6 +17,10 @@ import {
   buildAwardsForCategories,
   UNDER_AGE_OPTIONS,
   DEFAULT_CATEGORY_RANGES,
+  OFFICIAL_ROLE_GROUPS,
+  ARBITER_TITLE_LEVELS,
+  getOfficialGroupForRole,
+  isArbiterRole,
   findDuplicateCandidates,
   findIntraTournamentDuplicates,
   canMergeTournamentPlayers,
@@ -82,6 +86,7 @@ export function renderTournamentHostingView(container, options = {}) {
     arbPickerOpen: false,
     arbRoleFilter: 'ALL',
     arbSearch: '',
+    selectedOfficialRole: 'Chief Arbiter (CA)',
     expandedAwardIds: [],
     draftOnePrize: true,
     editingPlayerId: null,
@@ -1121,30 +1126,61 @@ export function renderTournamentHostingView(container, options = {}) {
       const roleOk = S.arbRoleFilter === 'ALL' || mRoles.includes(S.arbRoleFilter);
       if (!roleOk) return false;
       if (!q) return true;
-      return `${m.name} ${m.email || ''} ${m.phone || ''} ${m.branchName || ''} ${m.memberType || ''}`.toLowerCase().includes(q);
+      return `${m.name} ${m.phone || ''} ${m.email || ''} ${m.branchName || ''} ${m.memberType || ''}`.toLowerCase().includes(q);
     }).slice(0, 40);
+
+    const allRoleDefs = OFFICIAL_ROLE_GROUPS.flatMap(g => g.roles.map(r => ({ ...r, group: g.group, groupLabel: g.label })));
+    const curRoleDef = allRoleDefs.find(r => r.role === S.selectedOfficialRole) || allRoleDefs[0];
+    const roleOptionsHtml = (selectedVal) => {
+      const sel = String(selectedVal || '').trim();
+      const known = allRoleDefs.some(r => r.role === sel);
+      return `${sel && !known ? `<option value="${esc(sel)}" selected>${esc(sel)}</option>` : ''}` +
+        OFFICIAL_ROLE_GROUPS.map(g =>
+          `<optgroup label="${esc(g.label)}">${g.roles.map(r =>
+            `<option value="${esc(r.role)}" ${r.role === sel ? 'selected' : ''}>${esc(r.role)}</option>`
+          ).join('')}</optgroup>`
+        ).join('');
+    };
+
+    const groupedRows = [];
+    for (const g of OFFICIAL_ROLE_GROUPS) {
+      const items = S.draftArbiters
+        .map((a, idx) => ({ a, idx }))
+        .filter(({ a }) => (a.group || getOfficialGroupForRole(a.role)) === g.group);
+      if (items.length) groupedRows.push({ group: g.group, label: g.label, items });
+    }
 
     return `
       <div class="tn-card">
         <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
           <div>
-            <h3 style="margin:0;">Arbiters &amp; Board Assignments</h3>
-            <p class="tn-meta" style="margin:2px 0 0;">Pick any Coach, Teacher, Senior Player, Player or Staff from the system — or add an external arbiter. Anyone with an <b>Email</b> can sign in at <b>/#/my-tournaments</b> to view their profile &amp; enter results for their assigned boards only.</p>
+            <h3 style="margin:0;">Arbiters, Organizing Officials &amp; Appeals Committee</h3>
+            <p class="tn-meta" style="margin:2px 0 0;">Select an official category below, then pick from existing Coaches, Teachers, Senior Players, Students or Staff — or create a new external official. <b>Only categories you add</b> will appear in the system and on the Public Live link (with their contact number).</p>
           </div>
-          <div class="tn-row">
+          <button type="button" class="tn-btn primary sm" data-action="save-arbiters" ${S.busy ? 'disabled' : ''}>Save Officials</button>
+        </div>
+
+        <div style="margin-bottom:14px;padding:12px;border-radius:10px;background:var(--surface-raised);border:1px solid var(--border);">
+          <div class="tn-row" style="gap:8px;align-items:flex-end;flex-wrap:wrap;">
+            <label class="tn-aw-field" style="min-width:220px;flex:1;">
+              <span>Select Official Role / Category to Add</span>
+              <select class="tn-input" id="tn-official-role-select" style="min-height:36px;">
+                ${roleOptionsHtml(S.selectedOfficialRole)}
+              </select>
+            </label>
             <button type="button" class="tn-btn sm" data-action="toggle-arb-picker">${S.arbPickerOpen ? 'Hide System Picker' : '+ Pick from System'}</button>
-            <button type="button" class="tn-btn sm" data-action="add-arbiter">+ New External</button>
-            <button type="button" class="tn-btn primary sm" data-action="save-arbiters" ${S.busy ? 'disabled' : ''}>Save Arbiters</button>
+            <button type="button" class="tn-btn sm" data-action="add-arbiter">+ Create New (${esc(S.selectedOfficialRole)})</button>
           </div>
+          ${curRoleDef ? `<div class="tn-meta" style="margin-top:6px;font-size:0.76rem;"><strong>${esc(curRoleDef.groupLabel)} · ${esc(curRoleDef.role)}:</strong> ${esc(curRoleDef.desc)}</div>` : ''}
         </div>
 
         ${S.arbPickerOpen ? `
-          <div style="margin-bottom:14px;padding:12px;border-radius:14px;background:var(--surface);border:1px solid var(--border);">
+          <div style="margin-bottom:14px;padding:12px;border-radius:10px;background:var(--surface);border:1px solid var(--border);">
             <div class="tn-row" style="justify-content:space-between;margin-bottom:8px;gap:8px;">
               <div class="tn-filter-bar" style="margin:0;">
                 ${roleChips.map(([k, lbl]) => `<button type="button" class="tn-filter-chip ${S.arbRoleFilter === k ? 'is-active' : ''}" data-action="arb-role-filter" data-role="${k}">${lbl}</button>`).join('')}
               </div>
-              <input type="search" id="tn-arb-search" class="tn-input" style="max-width:260px;min-height:34px;" value="${esc(S.arbSearch || '')}" placeholder="Search name, email, branch..." />
+              <input type="search" id="tn-arb-search" class="tn-input" style="max-width:260px;min-height:34px;" value="${esc(S.arbSearch || '')}" placeholder="Search name, phone, email, branch..." />
             </div>
             ${filteredMembers.length === 0 ? '<div class="tn-empty">No matching system members found.</div>' : `
               <div class="tn-arb-picker-list">
@@ -1152,9 +1188,9 @@ export function renderTournamentHostingView(container, options = {}) {
                   <div class="tn-arb-pick-item">
                     <div style="min-width:0;flex:1;">
                       <div style="font-weight:700;font-size:0.86rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(m.name)} <span class="tn-cat-chip">${esc(m.memberType || 'Member')}</span></div>
-                      <div class="tn-meta" style="font-size:0.74rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(m.branchName || 'NCU')}${m.email ? ` · ${esc(m.email)}` : ' · No email yet (add after selecting)'}</div>
+                      <div class="tn-meta" style="font-size:0.74rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(m.branchName || 'NCU')}${m.phone ? ` · ${esc(m.phone)}` : ' · No phone yet'}${m.email ? ` · ${esc(m.email)}` : ''}</div>
                     </div>
-                    <button type="button" class="tn-btn sm primary" data-action="pick-arbiter" data-mid="${esc(m.id)}">+ Assign</button>
+                    <button type="button" class="tn-btn sm primary" data-action="pick-arbiter" data-mid="${esc(m.id)}">+ Add as ${esc(S.selectedOfficialRole)}</button>
                   </div>
                 `).join('')}
               </div>
@@ -1162,49 +1198,65 @@ export function renderTournamentHostingView(container, options = {}) {
           </div>
         ` : ''}
 
-        ${S.draftArbiters.length === 0 ? '<div class="tn-empty">No arbiters assigned yet. Click <strong>+ Pick from System</strong> or <strong>+ New External</strong>.</div>' : `
-          <div style="display:flex;flex-direction:column;gap:8px;">
-            ${S.draftArbiters.map((a, i) => `
-              <div class="tn-aw-row">
-                <div class="tn-arb-line">
-                  <label class="tn-aw-field">
-                    <span>Name</span>
-                    <input type="text" class="tn-input" value="${esc(a.name || '')}" data-arb-field="name" data-arb-idx="${i}" placeholder="Arbiter Name" />
-                  </label>
-                  <label class="tn-aw-field">
-                    <span>Email (Login &amp; Profile)</span>
-                    <input type="email" class="tn-input" value="${esc(a.email || '')}" data-arb-field="email" data-arb-idx="${i}" placeholder="name@email.com" />
-                  </label>
-                  <label class="tn-aw-field">
-                    <span>Title</span>
-                    <select class="tn-input" data-arb-field="title" data-arb-idx="${i}">
-                      ${['', 'IA', 'FA', 'NA', 'Arbiter'].map(ti => `<option value="${ti}" ${a.title === ti ? 'selected' : ''}>${ti || 'None'}</option>`).join('')}
-                    </select>
-                  </label>
-                  <label class="tn-aw-field">
-                    <span>Role</span>
-                    <select class="tn-input" data-arb-field="role" data-arb-idx="${i}">
-                      ${['Chief Arbiter', 'Deputy Chief Arbiter', 'Sector Arbiter', 'Category Arbiter', 'Assistant Arbiter'].map(ro => `<option value="${ro}" ${a.role === ro ? 'selected' : ''}>${ro}</option>`).join('')}
-                    </select>
-                  </label>
-                  <label class="tn-aw-field">
-                    <span>Category</span>
-                    <select class="tn-input" data-arb-field="category" data-arb-idx="${i}">
-                      <option value="">All / Open</option>
-                      ${cats.map(c => `<option value="${esc(c)}" ${a.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
-                    </select>
-                  </label>
-                  <label class="tn-aw-field">
-                    <span>From Bd</span>
-                    <input type="number" min="1" class="tn-input" value="${esc(a.boardFrom || '')}" data-arb-field="boardFrom" data-arb-idx="${i}" placeholder="1" />
-                  </label>
-                  <label class="tn-aw-field">
-                    <span>To Bd</span>
-                    <input type="number" min="1" class="tn-input" value="${esc(a.boardTo || '')}" data-arb-field="boardTo" data-arb-idx="${i}" placeholder="10" />
-                  </label>
-                  <button type="button" class="tn-btn danger sm" data-action="del-arbiter" data-idx="${i}" title="Remove arbiter">×</button>
+        ${S.draftArbiters.length === 0 ? '<div class="tn-empty">No officials added yet. Choose a role above (e.g., Chief Arbiter, Tournament Director, Secretary, Appeals Committee) and click <strong>+ Pick from System</strong> or <strong>+ Create New</strong>. Unadded categories stay completely hidden.</div>' : `
+          <div style="display:flex;flex-direction:column;gap:14px;">
+            ${groupedRows.map(grp => `
+              <div>
+                <div style="font-size:0.8rem;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-secondary);margin-bottom:6px;">${esc(grp.label)} (${grp.items.length})</div>
+                <div style="display:flex;flex-direction:column;gap:8px;">
+                  ${grp.items.map(({ a, idx: i }) => {
+                    const showBoards = isArbiterRole(a.role);
+                    return `
+                      <div class="tn-aw-row">
+                        <div class="tn-arb-line">
+                          <label class="tn-aw-field">
+                            <span>Official Role</span>
+                            <select class="tn-input" data-arb-field="role" data-arb-idx="${i}">
+                              ${roleOptionsHtml(a.role || 'Chief Arbiter (CA)')}
+                            </select>
+                          </label>
+                          <label class="tn-aw-field">
+                            <span>Name</span>
+                            <input type="text" class="tn-input" value="${esc(a.name || '')}" data-arb-field="name" data-arb-idx="${i}" placeholder="Full Name" />
+                          </label>
+                          <label class="tn-aw-field">
+                            <span>Contact Number</span>
+                            <input type="tel" class="tn-input" value="${esc(a.phone || '')}" data-arb-field="phone" data-arb-idx="${i}" placeholder="07X XXX XXXX" />
+                          </label>
+                          <label class="tn-aw-field">
+                            <span>Arbiter Level</span>
+                            <select class="tn-input" data-arb-field="title" data-arb-idx="${i}">
+                              ${ARBITER_TITLE_LEVELS.map(ti => `<option value="${ti.key}" ${(a.title || '') === ti.key ? 'selected' : ''}>${esc(ti.label)}</option>`).join('')}
+                            </select>
+                          </label>
+                          <label class="tn-aw-field">
+                            <span>Email (Login &amp; Profile)</span>
+                            <input type="email" class="tn-input" value="${esc(a.email || '')}" data-arb-field="email" data-arb-idx="${i}" placeholder="name@email.com" />
+                          </label>
+                          ${showBoards ? `
+                            <label class="tn-aw-field">
+                              <span>Category</span>
+                              <select class="tn-input" data-arb-field="category" data-arb-idx="${i}">
+                                <option value="">All / Open</option>
+                                ${cats.map(c => `<option value="${esc(c)}" ${a.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+                              </select>
+                            </label>
+                            <label class="tn-aw-field">
+                              <span>From Bd</span>
+                              <input type="number" min="1" class="tn-input" value="${esc(a.boardFrom || '')}" data-arb-field="boardFrom" data-arb-idx="${i}" placeholder="1" />
+                            </label>
+                            <label class="tn-aw-field">
+                              <span>To Bd</span>
+                              <input type="number" min="1" class="tn-input" value="${esc(a.boardTo || '')}" data-arb-field="boardTo" data-arb-idx="${i}" placeholder="10" />
+                            </label>
+                          ` : ''}
+                          <button type="button" class="tn-btn danger sm" data-action="del-arbiter" data-idx="${i}" title="Remove official">×</button>
+                        </div>
+                        ${a.memberType ? `<div class="tn-meta" style="font-size:0.72rem;">Source: <strong>${esc(a.memberType)}</strong>${a.phone ? ` · Contact: <strong>${esc(a.phone)}</strong>` : ' · <em>Add contact number so players can reach this official</em>'}${a.email ? ` · Login: <strong>${esc(a.email)}</strong>` : ''}</div>` : ''}
+                      </div>
+                    `;
+                  }).join('')}
                 </div>
-                ${a.memberType ? `<div class="tn-meta" style="font-size:0.72rem;">Linked system member: <strong>${esc(a.memberType)}</strong>${a.email ? ` · Login enabled for <strong>${esc(a.email)}</strong>` : ' · <em>Add email so they can log in</em>'}</div>` : ''}
               </div>
             `).join('')}
           </div>
@@ -1419,7 +1471,7 @@ export function renderTournamentHostingView(container, options = {}) {
     const openGames = games.filter(g => !g.result).length;
     const subTabs = [
       ['details', 'Details'],
-      ['arbiters', 'Arbiters'],
+      ['arbiters', 'Arbiters & Officials'],
       ['publish', 'Publish & Backup'],
       ['audit', 'Audit Log']
     ];
@@ -1703,10 +1755,19 @@ export function renderTournamentHostingView(container, options = {}) {
         else S.draftAwards[idx][fld] = e.target.value;
         draw();
       }
+    } else if (e.target?.id === 'tn-official-role-select') {
+      S.selectedOfficialRole = e.target.value || 'Chief Arbiter (CA)';
+      draw();
     } else if (e.target?.dataset?.arbField) {
       const idx = Number(e.target.dataset.arbIdx);
       const fld = e.target.dataset.arbField;
-      if (S.draftArbiters[idx]) S.draftArbiters[idx][fld] = e.target.value;
+      if (S.draftArbiters[idx]) {
+        S.draftArbiters[idx][fld] = e.target.value;
+        if (fld === 'role') {
+          S.draftArbiters[idx].group = getOfficialGroupForRole(e.target.value);
+          draw();
+        }
+      }
     } else if (e.target?.dataset?.crField) {
       const idx = Number(e.target.dataset.crIdx);
       const fld = e.target.dataset.crField;
@@ -1752,10 +1813,19 @@ export function renderTournamentHostingView(container, options = {}) {
         else if (fld === 'allowWithdrawnOverride') S.draftAwards[idx][fld] = Boolean(e.target.checked);
         else S.draftAwards[idx][fld] = e.target.value;
       }
+    } else if (e.target?.id === 'tn-official-role-select') {
+      S.selectedOfficialRole = e.target.value || 'Chief Arbiter (CA)';
+      draw();
     } else if (e.target?.dataset?.arbField) {
       const idx = Number(e.target.dataset.arbIdx);
       const fld = e.target.dataset.arbField;
-      if (S.draftArbiters[idx]) S.draftArbiters[idx][fld] = e.target.value;
+      if (S.draftArbiters[idx]) {
+        S.draftArbiters[idx][fld] = e.target.value;
+        if (fld === 'role') {
+          S.draftArbiters[idx].group = getOfficialGroupForRole(e.target.value);
+          draw();
+        }
+      }
     } else if (e.target?.dataset?.crField) {
       const idx = Number(e.target.dataset.crIdx);
       const fld = e.target.dataset.crField;
@@ -2429,32 +2499,56 @@ export function renderTournamentHostingView(container, options = {}) {
       case 'pick-arbiter': {
         const mem = getStudents().find(m => String(m.id) === String(el.dataset.mid));
         if (mem) {
+          const role = S.selectedOfficialRole || 'Chief Arbiter (CA)';
           S.draftArbiters.push({
             name: mem.name,
+            phone: mem.phone || '',
             email: mem.email || '',
             memberId: mem.id,
             memberType: mem.memberType || 'Member',
             photoUrl: mem.photoUrl || '',
-            title: 'Arbiter',
-            role: 'Sector Arbiter',
+            title: isArbiterRole(role) ? 'NA' : '',
+            role,
+            group: getOfficialGroupForRole(role),
             category: '',
             boardFrom: '',
             boardTo: ''
           });
           S.arbPickerOpen = false;
-          say(`Added ${mem.name} (${mem.memberType || 'Member'}) as arbiter. Set boards & click Save Arbiters.`, 'ok');
+          say(`Added ${mem.name} (${mem.memberType || 'Member'}) as ${role}. Verify contact number & click Save Officials.`, 'ok');
           draw();
         }
         break;
       }
-      case 'add-arbiter':
-        S.draftArbiters.push({ name: '', email: '', memberId: '', memberType: 'External', photoUrl: '', title: 'FA', role: 'Sector Arbiter', category: '', boardFrom: '', boardTo: '' });
+      case 'add-arbiter': {
+        const role = S.selectedOfficialRole || 'Chief Arbiter (CA)';
+        S.draftArbiters.push({
+          name: '',
+          phone: '',
+          email: '',
+          memberId: '',
+          memberType: 'External',
+          photoUrl: '',
+          title: isArbiterRole(role) ? 'NA' : '',
+          role,
+          group: getOfficialGroupForRole(role),
+          category: '',
+          boardFrom: '',
+          boardTo: ''
+        });
         draw(); break;
+      }
       case 'del-arbiter':
         S.draftArbiters.splice(Number(el.dataset.idx), 1);
         draw(); break;
       case 'save-arbiters':
-        run(async () => { setData(await adminApi.save({ id: t.id, name: t.name, arbiters: S.draftArbiters.filter(a => a.name.trim()) })); say('Arbiters saved!', 'ok'); });
+        run(async () => {
+          const cleanList = S.draftArbiters
+            .filter(a => String(a.name || '').trim())
+            .map(a => ({ ...a, group: a.group || getOfficialGroupForRole(a.role) }));
+          setData(await adminApi.save({ id: t.id, name: t.name, arbiters: cleanList }));
+          say('Officials & Arbiters saved!', 'ok');
+        });
         break;
       case 'pdf-standings':
         exportStandingsPdf(t, S.data.players, S.data.games, { categoryFilter: S.catFilter, genderFilter: S.genderFilter });

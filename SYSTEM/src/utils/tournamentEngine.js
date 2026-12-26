@@ -78,6 +78,105 @@ export const AWARD_TYPES = [
   { key: 'certificate', label: 'Certificate' }
 ];
 
+/* ------------------------------------------------------------------ */
+/* Tournament Arbiters, Organizing Officials & Appeals Committee       */
+/* ------------------------------------------------------------------ */
+export const ARBITER_TITLE_LEVELS = [
+  { key: '', label: 'None' },
+  { key: 'NA', label: 'National Arbiter (NA)' },
+  { key: 'FA', label: 'FIDE Arbiter (FA)' },
+  { key: 'IA', label: 'International Arbiter (IA)' }
+];
+
+export const OFFICIAL_ROLE_GROUPS = [
+  {
+    group: 'Arbiters',
+    label: 'Arbiters (Referees)',
+    roles: [
+      { role: 'Chief Arbiter (CA)', desc: 'Head of all arbiters. Explains rules, approves pairings, settles disputes and signs final results.' },
+      { role: 'Deputy Chief Arbiter', desc: 'Assists the Chief Arbiter and takes over when needed.' },
+      { role: 'Sector Arbiter', desc: 'Looks after one section or age group.' },
+      { role: 'Match / Floor Arbiter', desc: 'Watches games, checks clocks, handles illegal moves and collects results.' },
+      { role: 'Pairing Arbiter', desc: 'Enters players and results and prepares each round\'s pairings.' },
+      { role: 'Fair Play Officer', desc: 'Prevents cheating, such as hidden phones or outside help.' }
+    ]
+  },
+  {
+    group: 'Organizing Officials',
+    label: 'Organizing Officials',
+    roles: [
+      { role: 'Chief Patron / Chief Guest', desc: 'Attends the opening or prize ceremony.' },
+      { role: 'Tournament Director', desc: 'Runs the whole event.' },
+      { role: 'Chief Organizer', desc: 'Handles the venue, food, equipment and publicity.' },
+      { role: 'Secretary', desc: 'Handles registrations, letters and certificates.' },
+      { role: 'Treasurer', desc: 'Handles entry fees, expenses and prize money.' },
+      { role: 'Volunteer', desc: 'Sets up boards, guides players and keeps the hall quiet.' }
+    ]
+  },
+  {
+    group: 'Appeals Committee',
+    label: 'Appeals Committee',
+    roles: [
+      { role: 'Appeals Committee (Main)', desc: 'Main member (usually 3). Reviews written appeals against arbiter decisions.' },
+      { role: 'Appeals Committee (Reserve)', desc: 'Reserve member (usually 2) for the Appeals Committee.' }
+    ]
+  }
+];
+
+export function getOfficialGroupForRole(role = '') {
+  const r = String(role || '').trim().toLowerCase();
+  for (const g of OFFICIAL_ROLE_GROUPS) {
+    if (g.roles.some(x => x.role.toLowerCase() === r)) return g.group;
+  }
+  if (/appeal/.test(r)) return 'Appeals Committee';
+  if (/patron|guest|director|organizer|organiser|secretary|treasurer|volunteer/.test(r)) return 'Organizing Officials';
+  return 'Arbiters';
+}
+
+export function isArbiterRole(role = '') {
+  return getOfficialGroupForRole(role) === 'Arbiters';
+}
+
+/**
+ * Groups added officials strictly by the roles/categories that actually have members.
+ * Empty/unadded roles (e.g. Treasurer if none added) are NEVER returned.
+ */
+export function groupOfficialsByAddedRole(officials = []) {
+  const list = (Array.isArray(officials) ? officials : []).filter(a => a && String(a.name || '').trim());
+  if (!list.length) return [];
+
+  const roleOrder = new Map();
+  let idx = 0;
+  for (const g of OFFICIAL_ROLE_GROUPS) {
+    for (const r of g.roles) roleOrder.set(r.role.toLowerCase(), idx++);
+  }
+
+  const byGroup = new Map();
+  for (const item of list) {
+    const role = String(item.role || 'Arbiter').trim();
+    const group = item.group && ['Arbiters', 'Organizing Officials', 'Appeals Committee'].includes(item.group)
+      ? item.group
+      : getOfficialGroupForRole(role);
+    if (!byGroup.has(group)) byGroup.set(group, new Map());
+    const roleMap = byGroup.get(group);
+    if (!roleMap.has(role)) roleMap.set(role, []);
+    roleMap.get(role).push(item);
+  }
+
+  const groupOrder = ['Arbiters', 'Organizing Officials', 'Appeals Committee'];
+  const out = [];
+  for (const gKey of groupOrder) {
+    const roleMap = byGroup.get(gKey);
+    if (!roleMap || roleMap.size === 0) continue;
+    const gDef = OFFICIAL_ROLE_GROUPS.find(x => x.group === gKey);
+    const roles = [...roleMap.entries()]
+      .sort(([ra], [rb]) => (roleOrder.get(ra.toLowerCase()) ?? 999) - (roleOrder.get(rb.toLowerCase()) ?? 999))
+      .map(([role, members]) => ({ role, members }));
+    out.push({ group: gKey, label: gDef ? gDef.label : gKey, roles });
+  }
+  return out;
+}
+
 export const DEFAULT_AGE_CATEGORIES = ['U-08', 'U-10', 'U-12', 'U-14', 'U-16', 'U-18', 'Open'];
 
 export const AWARD_COLORS = [
