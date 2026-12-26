@@ -7430,6 +7430,50 @@ class Store {
     return true;
   }
 
+  saveCertificateTemplate(tplData = {}) {
+    if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
+    if (!Array.isArray(this.settings.certificateTemplates)) this.settings.certificateTemplates = [];
+    const nowIso = new Date().toISOString();
+    const id = String(tplData.id || `ctpl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
+    const existingIdx = this.settings.certificateTemplates.findIndex(t => t && String(t.id) === id);
+    const next = {
+      id,
+      name: String(tplData.name || 'New Tournament Certificate').trim().slice(0, 120),
+      category: String(tplData.category || 'Tournament').trim().slice(0, 60),
+      tournamentId: String(tplData.tournamentId || '').trim(),
+      tournamentName: String(tplData.tournamentName || '').trim().slice(0, 160),
+      achievementTitle: String(tplData.achievementTitle || '').trim().slice(0, 160),
+      achievementDate: String(tplData.achievementDate || '').trim().slice(0, 32),
+      defaultVillage: String(tplData.defaultVillage || '').trim().slice(0, 80),
+      templateUrl: String(tplData.templateUrl || '').trim(),
+      holders: tplData.holders && typeof tplData.holders === 'object' ? tplData.holders : {},
+      imageOverlays: Array.isArray(tplData.imageOverlays) ? tplData.imageOverlays.slice(0, 8) : [],
+      createdAt: existingIdx >= 0 ? (this.settings.certificateTemplates[existingIdx].createdAt || nowIso) : nowIso,
+      updatedAt: nowIso
+    };
+    if (existingIdx >= 0) this.settings.certificateTemplates[existingIdx] = next;
+    else this.settings.certificateTemplates.unshift(next);
+    this._markOwnTimestamp?.(nowIso);
+    this.logAuditAction('SAVE_CERTIFICATE_TEMPLATE', `Saved certificate template '${next.name}' (${next.category})`, 'Certificate Studio');
+    this.persist(true, `Save Certificate Template: ${next.name}`, true);
+    this._pushCriticalD1Batch?.({ settings: { settings: this.settings } });
+    this.notify();
+    return next;
+  }
+
+  deleteCertificateTemplate(tplId) {
+    if (!this.settings || !Array.isArray(this.settings.certificateTemplates)) return false;
+    const prev = this.settings.certificateTemplates.length;
+    this.settings.certificateTemplates = this.settings.certificateTemplates.filter(t => t && String(t.id) !== String(tplId));
+    if (this.settings.certificateTemplates.length === prev) return false;
+    const nowIso = new Date().toISOString();
+    this._markOwnTimestamp?.(nowIso);
+    this.persist(true, `Delete Certificate Template`, true);
+    this._pushCriticalD1Batch?.({ settings: { settings: this.settings } });
+    this.notify();
+    return true;
+  }
+
   // --- NCU SENIOR PLAYERS & NCU TEACHERS (3-Way Connected with Coaches) ---
   saveEliteProfile(profileData = {}) {
     if (!this.settings) this.settings = { ...DEFAULT_SETTINGS };
