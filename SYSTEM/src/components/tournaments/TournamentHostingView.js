@@ -646,7 +646,7 @@ export function renderTournamentHostingView(container, options = {}) {
         <p class="tn-meta" style="margin:0 0 8px;">Matching <b>Player ID</b> rows update safely (missing rows stay untouched). Blank IDs create new players. Gender is never guessed from names.</p>
         <div class="tn-tablewrap">
           <table class="tn-table">
-            <thead><tr><th>Status</th><th>Name</th><th>DOB</th><th>G</th><th>Cat.</th><th>Contact / Email</th><th>FIDE ID</th><th>Match / Changes</th></tr></thead>
+            <thead><tr><th>Status</th><th>Name</th><th>DOB</th><th>G</th><th>Cat.</th><th>School / Club</th><th>FIDE ID</th><th>Match / Changes</th></tr></thead>
             <tbody>
               ${S.excelPreview.map((r, i) => `
                 <tr>
@@ -655,7 +655,7 @@ export function renderTournamentHostingView(container, options = {}) {
                   <td>${esc(r.birthDate || '—')}${r.dateAmbiguous ? ' <span class="tn-tie-badge" title="Ambiguous date — verify DD/MM vs MM/DD">?</span>' : ''}</td>
                   <td>${r.gender === 'female' ? 'F' : (r.gender === 'male' ? 'M' : '—')}</td>
                   <td><span class="tn-cat-chip">${esc(r.category || 'Open')}</span></td>
-                  <td>${esc([r.phone, r.email].filter(Boolean).join(' · ') || '—')}</td>
+                  <td>${esc(r.club || '—')}</td>
                   <td>${esc(r.fideId || '—')}</td>
                   <td>
                     ${r.isUpdate ? `<span class="tn-rt">${esc(r.changes.length ? r.changes.join(' · ') : 'No changes')}</span>` : (r.duplicateMatches?.length ? `
@@ -713,16 +713,18 @@ export function renderTournamentHostingView(container, options = {}) {
       const dupMatch = !p.studentId ? findDuplicateCandidates(p, members, 1)[0] : null;
       const nextRd = (Number(t.currentRound) || 0) + 1;
       const reqByeVal = t.requestedByes?.[String(nextRd)]?.[p.id] || '';
-      return `<tr class="${dupMatch ? 'tn-row-dup' : ''}">
+      const gCode = normalizeGender(p.gender);
+      return `<tr class="${dupMatch ? 'tn-row-dup' : ''}${gCode === 'F' ? ' tn-row-female' : ''}">
         <td class="num">${p.startNo || i + 1}</td>
         <td class="${p.withdrawn ? 'tn-out' : ''}">
-          ${fedFlagHtml(p.federation || t.federation || 'SRI')}<strong>${esc(p.name)}</strong>
+          ${fedFlagHtml(p.federation || t.federation || 'SRI')}<button type="button" class="tn-player-link" data-action="view-player" data-player-id="${esc(p.id)}" title="Open Player Profile (email & contact stored privately inside profile)"><strong>${esc(p.name)}</strong>${gCode === 'F' ? ' <span class="tn-w-badge">W</span>' : ''}</button>
           ${reqByeVal ? ` <span class="tn-cat-chip" title="Requested bye for Round ${nextRd}">Rd.${nextRd} ${reqByeVal === 'half-bye' ? '½-bye' : '0-bye'}</span>` : ''}
           ${dupMatch ? ` <button type="button" class="tn-cat-chip" style="background:#fef08a;color:#713f12;border-color:#eab308;cursor:pointer;" data-action="open-merge" data-pid="${esc(p.id)}">Match Found — Merge (${esc(dupMatch.member.name)})</button>` : ''}
-          <div class="tn-rt">${esc(roleTag)}${p.club ? ` · ${esc(p.club)}` : ''}${p.fideId ? ` · FIDE ${esc(p.fideId)}` : ''}</div>
+          <div class="tn-rt">${esc(p.club || roleTag)}${p.fideId ? ` · FIDE ${esc(p.fideId)}` : ''}</div>
         </td>
+        <td><span class="tn-rt">${esc(p.birthDate || '—')}</span></td>
+        <td>${gCode || '—'}</td>
         <td><span class="tn-cat-chip">${esc(p.category || 'Open')}</span></td>
-        <td><span class="tn-rt">${esc(p.birthDate || '—')}${p.phone ? ` · ${esc(p.phone)}` : ''}</span></td>
         <td class="num"><strong>${displayRating}</strong></td>
         <td class="num">
           <div class="tn-row" style="justify-content:flex-end;gap:4px;flex-wrap:nowrap;">
@@ -801,7 +803,7 @@ export function renderTournamentHostingView(container, options = {}) {
             ${!locked ? `<button class="tn-btn primary sm" data-action="save-players" ${S.busy || S.draft.length < 2 ? 'disabled' : ''}>Save Players to Cloud</button>` : ''}
           </div>
         </div>
-        ${rows ? `<div class="tn-tablewrap"><table class="tn-table"><thead><tr><th class="num">#</th><th>Player</th><th>Category</th><th>DOB / Contact</th><th class="num">NCU Rtg</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
+        ${rows ? `<div class="tn-tablewrap"><table class="tn-table"><thead><tr><th class="num">#</th><th>Player / School</th><th>DOB</th><th>G</th><th>Category</th><th class="num">NCU Rtg</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
           : '<div class="tn-empty">No players yet.</div>'}
       </div>`;
   }
