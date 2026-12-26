@@ -8,6 +8,7 @@ import './tournament-hosting.css';
 import { publicApi } from './tournamentApi.js';
 import { esc, statusPill, tournamentMeta, boardsHtml, standingsHtml, arbitersStripHtml, fedFlagHtml } from './tournamentParts.js';
 import { exportStandingsPdf, exportRoundPairingsPdf, exportPrizeSheetPdf } from '../../utils/tournamentPdfExport.js';
+import { exportFullTournamentExcel, exportRankingListExcel, exportRoundPairingsExcel } from '../../utils/tournamentExcelExport.js';
 import { computeStandings, computePrizeAssignments, computeCrosstable, getAwardColorSpec, isFemalePlayer, normalizeGender, isForfeitResult, getConfiguredCategories, normalizeCategoryRanges, formatCategoryRangeLabel, groupOfficialsByAddedRole } from '../../utils/tournamentEngine.js';
 import { playerProfileModalHtml } from './TournamentPlayerProfileModal.js';
 
@@ -314,44 +315,7 @@ export function renderPublicLiveTournamentView(container, options = {}) {
   async function exportExcel() {
     if (!S.data) return;
     const { tournament: t, players, games } = S.data;
-    const XLSX = await import('xlsx');
-    const wb = XLSX.utils.book_new();
-    const standings = computeStandings(players, games);
-    const { rows: ctRows, maxRound } = computeCrosstable(players, games, t.currentRound);
-
-    const startSheet = [...players].sort((a, b) => (a.startNo || 0) - (b.startNo || 0)).map(p => ({
-      No: p.startNo || '', Name: p.name, Gender: normalizeGender(p.gender) || '', Category: p.category || 'Open',
-      FideID: p.fideId || '', NCU_Rating: p.ratingBefore || 1200, Club: p.club || 'NCU'
-    }));
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(startSheet), 'Starting_Rank');
-
-    const rankSheet = standings.map(r => ({
-      Rank: r.rank, SNo: r.player.startNo || '', Name: r.player.name, Gender: normalizeGender(r.player.gender) || '',
-      Category: r.player.category || 'Open', Cat_Rank: r.catRank, Club: r.player.club || 'NCU',
-      Pts: r.points, DE: r.deApplicable ? r.directEncounter : '', BH_Cut1: r.buchholzCut1, BH: r.buchholz,
-      SB: r.sonneborn, Wins: r.wins, Black_Wins: r.blackWins || 0, Rp: r.perfRating ?? '',
-      Exact_Tie: r.exactTie ? 'TIE' : '', Rating: r.player.ratingAfter ?? r.player.ratingBefore
-    }));
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rankSheet), 'Standings');
-
-    const ctSheet = ctRows.map(r => {
-      const obj = { Rank: r.rank, SNo: r.player.startNo || '', Name: r.player.name, Rtg: r.player.ratingBefore || 1200 };
-      for (let i = 0; i < maxRound; i++) obj[`R${i + 1}`] = r.roundCells[i]?.text || '';
-      obj.Pts = r.points; obj.BH = r.buchholz; obj.SB = r.sonneborn;
-      return obj;
-    });
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ctSheet), 'Crosstable');
-
-    const byId = new Map(players.map(p => [p.id, p]));
-    const pairSheet = [...games].sort((a, b) => (a.round - b.round) || (a.board - b.board)).map(g => ({
-      Round: g.round, Board: g.board, Category: g.category || 'Open',
-      White: byId.get(g.whiteId)?.name || '', Result: g.result || 'Pending',
-      Black: g.blackId ? (byId.get(g.blackId)?.name || '') : 'BYE'
-    }));
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(pairSheet), 'Pairings');
-
-    const safe = String(t.name || 'NCU_Tournament').replace(/[^\w-]+/g, '_');
-    XLSX.writeFile(wb, `${safe}_Results.xlsx`);
+    await exportFullTournamentExcel(t, players, games, { categoryFilter: S.catFilter, genderFilter: S.genderFilter });
   }
 
   function qrModalHtml(t) {
@@ -466,7 +430,9 @@ export function renderPublicLiveTournamentView(container, options = {}) {
             <tr>
               <th>Excel &amp; Print</th>
               <td>
-                <button type="button" class="tn-cr-link" data-action="export-xlsx">Export to Excel (.xlsx)</button>,
+                <button type="button" class="tn-cr-link" data-action="export-xlsx">Export All to Excel (.xlsx)</button>,
+                <button type="button" class="tn-cr-link" data-action="export-xlsx-ranking">Ranking Excel</button>,
+                ${rounds.length ? `<button type="button" class="tn-cr-link" data-action="export-xlsx-round">Rd.${S.round || t.currentRound} Pairings Excel</button>,` : ''}
                 <button type="button" class="tn-cr-link" data-action="pdf-standings">Export to PDF</button>,
                 <button type="button" class="tn-cr-link" data-action="pdf-prize-sheet">Prize Sheet PDF</button>,
                 <button type="button" class="tn-cr-link" data-action="open-qr">QR-Code</button>
@@ -589,6 +555,8 @@ export function renderPublicLiveTournamentView(container, options = {}) {
       el.textContent = 'Copied!';
     }
     if (a === 'export-xlsx') exportExcel().catch(() => {});
+    if (a === 'export-xlsx-ranking' && S.data) exportRankingListExcel(S.data.tournament, S.data.players, S.data.games, { categoryFilter: S.catFilter, genderFilter: S.genderFilter, upToRound: S.round || 0 }).catch(() => {});
+    if (a === 'export-xlsx-round' && S.data) exportRoundPairingsExcel(S.data.tournament, S.data.players, S.data.games, S.round || S.data.tournament.currentRound, { categoryFilter: S.catFilter }).catch(() => {});
     if (a === 'pdf-prize-sheet' && S.data) exportPrizeSheetPdf(S.data.tournament, S.data.players, S.data.games);
     if (a === 'pdf-standings' && S.data) exportStandingsPdf(S.data.tournament, S.data.players, S.data.games, { categoryFilter: S.catFilter, genderFilter: S.genderFilter });
     if (a === 'pdf-round' && S.data) exportRoundPairingsPdf(S.data.tournament, S.data.players, S.data.games, S.round || S.data.tournament.currentRound, S.catFilter);

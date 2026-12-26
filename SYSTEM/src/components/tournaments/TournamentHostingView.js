@@ -44,6 +44,7 @@ import {
   EXCEL_FIELD_OPTIONS
 } from '../../utils/tournamentExcelImport.js';
 import { exportStandingsPdf, exportRoundPairingsPdf, exportPlayersRosterPdf, exportPrizeSheetPdf, exportResultSlipsPdf } from '../../utils/tournamentPdfExport.js';
+import { exportRankingListExcel, exportRoundPairingsExcel, exportFullTournamentExcel } from '../../utils/tournamentExcelExport.js';
 import { playerProfileModalHtml } from './TournamentPlayerProfileModal.js';
 
 /**
@@ -834,6 +835,7 @@ export function renderTournamentHostingView(container, options = {}) {
         <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
           <div class="tn-row">${tabs}</div>
           <div class="tn-row" style="gap:6px;">
+            <button type="button" class="tn-btn sm" data-action="excel-round" ${S.busy ? 'disabled' : ''} title="Export Round ${S.round} pairings as Excel (.xlsx)">Round ${S.round} Excel</button>
             ${canPairNext ? `<button type="button" class="tn-btn primary sm" data-action="make-round" ${S.busy ? 'disabled' : ''}>Create Round ${t.currentRound + 1}</button>` : ''}
             ${isLatestRound ? `<button type="button" class="tn-btn danger sm" data-action="undo-round" ${S.busy ? 'disabled' : ''} title="Delete Round ${S.round} (downloads backup first) so you can fix previous round results and re-pair">${roundResultsEntered > 0 ? `Delete Round ${S.round} (${roundResultsEntered} results)` : `Delete Round ${S.round}`}</button>` : ''}
           </div>
@@ -881,7 +883,10 @@ export function renderTournamentHostingView(container, options = {}) {
       <div class="tn-card">
         <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
           <h3 style="margin:0;">${esc(heading)}</h3>
-          ${activeRd ? `<button type="button" class="tn-btn sm" data-action="standings-round" data-round="0">Show Latest</button>` : ''}
+          <div class="tn-row" style="gap:6px;">
+            <button type="button" class="tn-btn sm" data-action="excel-ranking" title="Export Ranking List as Excel (.xlsx)">Ranking Excel (.xlsx)</button>
+            ${activeRd ? `<button type="button" class="tn-btn sm" data-action="standings-round" data-round="0">Show Latest</button>` : ''}
+          </div>
         </div>
         ${roundBtns}
         <div class="tn-filter-bar">
@@ -1557,6 +1562,10 @@ export function renderTournamentHostingView(container, options = {}) {
             ` : ''}
             <button type="button" class="tn-btn" style="justify-content:space-between;" data-action="print-choice" data-choice="roster"><span>Player List (with Contacts)</span><span class="tn-sm-ico">PDF</span></button>
             <button type="button" class="tn-btn" style="justify-content:space-between;" data-action="print-choice" data-choice="standings-contacts"><span>Standings with Phone &amp; Email</span><span class="tn-sm-ico">PDF</span></button>
+            <div style="border-top:1px solid var(--border);margin:4px 0;padding-top:8px;font-size:0.78rem;font-weight:700;color:var(--text-secondary);">Excel Spreadsheets (.xlsx)</div>
+            <button type="button" class="tn-btn" style="justify-content:space-between;" data-action="print-choice" data-choice="xlsx-ranking"><span>Ranking List (+ Age Category Sheets)</span><span class="tn-sm-ico">XLSX</span></button>
+            ${maxR > 0 ? `<button type="button" class="tn-btn" style="justify-content:space-between;" data-action="print-choice" data-choice="xlsx-pairings"><span>Selected Round Pairings (+ Not Paired)</span><span class="tn-sm-ico">XLSX</span></button>` : ''}
+            <button type="button" class="tn-btn primary" style="justify-content:space-between;" data-action="print-choice" data-choice="xlsx-full"><span>Complete Workbook (Ranking + Every Round Pairings)</span><span class="tn-sm-ico">XLSX</span></button>
           </div>
         </div>
       </div>
@@ -2440,8 +2449,17 @@ export function renderTournamentHostingView(container, options = {}) {
         if (ch === 'slips') exportResultSlipsPdf(t, S.data.players, S.data.games, pRnd, pCat);
         if (ch === 'roster') exportPlayersRosterPdf(t, S.draft);
         if (ch === 'standings-contacts') exportStandingsPdf(tForSt, S.data.players, stGames, { categoryFilter: pCat, genderFilter: pGen, includeContacts: true });
+        if (ch === 'xlsx-ranking') exportRankingListExcel(tWithAwards, S.data.players, S.data.games, { categoryFilter: pCat, genderFilter: pGen, upToRound: S.standingsRound || 0 });
+        if (ch === 'xlsx-pairings') exportRoundPairingsExcel(tWithAwards, S.data.players, S.data.games, pRnd, { categoryFilter: pCat });
+        if (ch === 'xlsx-full') exportFullTournamentExcel(tWithAwards, S.data.players, S.data.games, { categoryFilter: pCat, genderFilter: pGen });
         break;
       }
+      case 'excel-ranking':
+        exportRankingListExcel({ ...t, awards: S.draftAwards, onePrizePerPlayer: S.draftOnePrize }, S.data.players, S.data.games, { categoryFilter: S.catFilter, genderFilter: S.genderFilter, upToRound: S.standingsRound || 0 });
+        break;
+      case 'excel-round':
+        exportRoundPairingsExcel({ ...t, awards: S.draftAwards, onePrizePerPlayer: S.draftOnePrize }, S.data.players, S.data.games, S.round, { categoryFilter: S.roundCatFilter });
+        break;
       case 'toggle-award-more': {
         const key = String(el.dataset.key || '');
         if (S.expandedAwardIds.includes(key)) S.expandedAwardIds = S.expandedAwardIds.filter(x => x !== key);
