@@ -66,11 +66,21 @@ export function parseExcelDate(val, dateOrder = 'DMY') {
   if (val instanceof Date && !Number.isNaN(val.getTime())) {
     return { value: val.toISOString().slice(0, 10), ambiguous: false };
   }
-  if (typeof val === 'number' && val > 1000 && val < 80000) {
-    const dt = new Date(Math.round((val - 25569) * 86400 * 1000));
-    if (!Number.isNaN(dt.getTime())) return { value: dt.toISOString().slice(0, 10), ambiguous: false };
+  if (typeof val === 'number') {
+    if (Number.isInteger(val) && val >= 1920 && val <= 2030) {
+      return { value: String(val), ambiguous: false };
+    }
+    if (val > 2500 && val < 80000) {
+      const dt = new Date(Math.round((val - 25569) * 86400 * 1000));
+      if (!Number.isNaN(dt.getTime())) return { value: dt.toISOString().slice(0, 10), ambiguous: false };
+    }
+    // Plain small numbers (like row index 1, 2, 3...) are NOT valid dates
+    return { value: '', ambiguous: false };
   }
   const s = String(val).trim();
+  if (!s) return { value: '', ambiguous: false };
+  if (/^\d{1,3}$/.test(s)) return { value: '', ambiguous: false };
+  if (/^(19|20)\d{2}$/.test(s)) return { value: s, ambiguous: false };
   if (/^\d{4}-\d{2}-\d{2}/.test(s)) return { value: s.slice(0, 10), ambiguous: false };
   const m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
   if (m) {
@@ -90,9 +100,10 @@ export function parseExcelDate(val, dateOrder = 'DMY') {
 
 function guessFieldByHeader(header) {
   const hk = normHeader(header);
+  if (!hk || /^(no|sno|slno|srno|serial|serialno|num|number|rank|pos|index|row)$/.test(hk)) return '';
   if (/^(playerid|pid|tnid|^id$)$/.test(hk)) return 'playerId';
   if (/^name|fullname|playername|studentname|initials/.test(hk)) return 'name';
-  if (/dob|dateofbirth|birth|birthday|byear/.test(hk)) return 'birthDate';
+  if (/dob|dateofbirth|birth|birthday|byear|yob|yearofbirth/.test(hk)) return 'birthDate';
   if (/gender|^sex$|mf/.test(hk)) return 'gender';
   if (/contact|phone|mobile|whatsapp|^tel$|phoneno|mobileno|contactno/.test(hk)) return 'phone';
   if (/email|mail|gmail/.test(hk)) return 'email';
@@ -103,16 +114,26 @@ function guessFieldByHeader(header) {
   return '';
 }
 
+function looksLikeRowIndexColumn(samples = []) {
+  const vals = samples.map(v => String(v ?? '').trim()).filter(Boolean).slice(0, 10);
+  if (vals.length < 3) return false;
+  return vals.every((v, idx) => /^\d{1,3}$/.test(v) && Number(v) === idx + 1);
+}
+
 function guessFieldByValues(samples = []) {
   const nonEmpty = samples.map(v => String(v ?? '').trim()).filter(Boolean).slice(0, 15);
-  if (!nonEmpty.length) return '';
+  if (!nonEmpty.length || looksLikeRowIndexColumn(nonEmpty)) return '';
   const emailHits = nonEmpty.filter(v => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)).length;
   if (emailHits / nonEmpty.length >= 0.5) return 'email';
   const phoneHits = nonEmpty.filter(v => /^(\+?94|0)?7\d{8}$/.test(v.replace(/[\s\-()]/g, ''))).length;
   if (phoneHits / nonEmpty.length >= 0.5) return 'phone';
   const genderHits = nonEmpty.filter(v => Boolean(parseStrictGender(v))).length;
   if (genderHits / nonEmpty.length >= 0.7) return 'gender';
-  const dateHits = nonEmpty.filter(v => /^\d{4}-\d{2}-\d{2}/.test(v) || /^\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{4}$/.test(v)).length;
+  const dateHits = nonEmpty.filter(v =>
+    /^\d{4}-\d{2}-\d{2}/.test(v) ||
+    /^\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{4}$/.test(v) ||
+    /^(19[4-9]\d|20[0-2]\d)$/.test(v)
+  ).length;
   if (dateHits / nonEmpty.length >= 0.6) return 'birthDate';
   return '';
 }
@@ -123,14 +144,30 @@ export async function inspectTournamentPlayersFile(file) {
   const sheetName = wb.SheetNames[0];
   if (!sheetName) return { headers: [], rawRows: [], mapping: {}, ambiguousCount: 0, fileName: file.name };
   const ws = wb.Sheets[sheetName];
-  const rawRows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+
+  // Auto-detect header row (handles Excel sheets with a title banner on Row 1)
+  const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+  let headerRowIdx = 0;
+  let bestScore = -1;
+  for (let i = 0; i < Math.min(matrix.length, 10); i++) {
+    const row = Array.isArray(matrix[i]) ? matrix[i] : [];
+    const score = row.reduce((acc, cell) => acc + (guessFieldByHeader(cell) ? 1 : 0), 0);
+    if (score > bestScore) {
+      bestScore = score;
+      headerRowIdx = i;
+    }
+  }
+  const rawRows = XLSX.utils.sheet_to_json(ws, { defval: '', range: headerRowIdx });
   const headers = rawRows.length ? Object.keys(rawRows[0]) : [];
 
   const mapping = {};
   const used = new Set();
   for (const h of headers) {
     const g = guessFieldByHeader(h);
-    if (g && !used.has(g)) {
+    const samples = rawRows.map(r => r[h]);
+    if (g === 'birthDate' && looksLikeRowIndexColumn(samples)) {
+      mapping[h] = '';
+    } else if (g && !used.has(g)) {
       mapping[h] = g;
       used.add(g);
     } else {
