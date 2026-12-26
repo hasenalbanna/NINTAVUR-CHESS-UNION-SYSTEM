@@ -904,29 +904,164 @@ export function canMergeTournamentPlayers(games = [], keepId, dropId) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Strict Age Category DOB Ranges & "Needs Attention" validation       */
+/* Strict Age Category DOB / Birth-Year Ranges (Under 1 .. Under 22)   */
 /* ------------------------------------------------------------------ */
-export const DEFAULT_CATEGORY_RANGES = [
-  { name: 'U-09', from: '2017-01-01', to: '' },
-  { name: 'U-11', from: '2015-01-01', to: '2016-12-31' },
-  { name: 'U-13', from: '2013-01-01', to: '2014-12-31' },
-  { name: 'Open', from: '', to: '' }
+export const UNDER_AGE_OPTIONS = [
+  ...Array.from({ length: 22 }, (_, i) => `Under ${i + 1}`),
+  'Open'
 ];
 
-export function deriveCategoryFromRanges(birthDate, ranges = []) {
-  const dob = String(birthDate || '').trim().slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dob)) return '';
-  for (const r of (Array.isArray(ranges) ? ranges : [])) {
-    const nm = String(r?.name || '').trim();
-    if (!nm || /^open$/i.test(nm)) continue;
-    const from = String(r?.from || '').trim();
-    const to = String(r?.to || '').trim();
-    if (from && dob < from) continue;
-    if (to && dob > to) continue;
-    return nm;
+export const DEFAULT_CATEGORY_RANGES = [
+  { name: 'Under 9', fromYear: 2017, toYear: '', from: '2017-01-01', to: '' },
+  { name: 'Under 11', fromYear: 2015, toYear: 2016, from: '2015-01-01', to: '2016-12-31' },
+  { name: 'Under 13', fromYear: 2013, toYear: 2014, from: '2013-01-01', to: '2014-12-31' },
+  { name: 'Open', fromYear: '', toYear: '', from: '', to: '' }
+];
+
+export function extractBirthYear(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return null;
+  const m = s.match(/\b((?:19|20)\d{2})\b/);
+  return m ? Number(m[1]) : null;
+}
+
+export function normalizeCategoryRanges(ranges = []) {
+  if (!Array.isArray(ranges)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const r of ranges) {
+    const name = String(r?.name || '').trim().slice(0, 32);
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    let fromStr = String(r?.from || '').trim().slice(0, 10);
+    let toStr = String(r?.to || '').trim().slice(0, 10);
+    let fromYear = r?.fromYear !== undefined && r?.fromYear !== '' && r?.fromYear !== null
+      ? Number(r.fromYear)
+      : extractBirthYear(fromStr);
+    let toYear = r?.toYear !== undefined && r?.toYear !== '' && r?.toYear !== null
+      ? Number(r.toYear)
+      : extractBirthYear(toStr);
+
+    if (!Number.isFinite(fromYear) || fromYear < 1900 || fromYear > 2100) fromYear = null;
+    if (!Number.isFinite(toYear) || toYear < 1900 || toYear > 2100) toYear = null;
+    if (fromYear && toYear && fromYear > toYear) {
+      const tmp = fromYear; fromYear = toYear; toYear = tmp;
+      const tmpS = fromStr; fromStr = toStr; toStr = tmpS;
+    }
+
+    const from = /^\d{4}-\d{2}-\d{2}$/.test(fromStr) ? fromStr : (fromYear ? `${fromYear}-01-01` : '');
+    const to = /^\d{4}-\d{2}-\d{2}$/.test(toStr) ? toStr : (toYear ? `${toYear}-12-31` : '');
+    out.push({
+      name,
+      fromYear: fromYear || '',
+      toYear: toYear || '',
+      from,
+      to
+    });
   }
-  const openDef = (ranges || []).find(r => /^open$/i.test(String(r?.name || '').trim()));
+  return out;
+}
+
+export function formatCategoryRangeLabel(range) {
+  if (!range) return '';
+  const name = String(range.name || '').trim();
+  if (/^open$/i.test(name) && !range.fromYear && !range.toYear && !range.from && !range.to) {
+    return 'All ages (Open)';
+  }
+  const fy = range.fromYear || extractBirthYear(range.from);
+  const ty = range.toYear || extractBirthYear(range.to);
+  if (fy && ty) return fy === ty ? `Born ${fy}` : `Born ${fy} – ${ty}`;
+  if (fy && !ty) return `Born ${fy} or later`;
+  if (!fy && ty) return `Born ${ty} or earlier`;
+  return 'All ages';
+}
+
+export function deriveCategoryFromRanges(birthDate, ranges = []) {
+  const norm = normalizeCategoryRanges(ranges);
+  if (!norm.length) return '';
+  const raw = String(birthDate || '').trim();
+  const dob = /^\d{4}-\d{2}-\d{2}$/.test(raw.slice(0, 10)) ? raw.slice(0, 10) : '';
+  const birthYear = extractBirthYear(raw);
+  if (!dob && !birthYear) return '';
+
+  for (const r of norm) {
+    if (/^open$/i.test(r.name)) continue;
+    if (!r.from && !r.to && !r.fromYear && !r.toYear) continue;
+    if (dob && r.from && r.to) {
+      if (dob >= r.from && dob <= r.to) return r.name;
+      continue;
+    }
+    if (dob && r.from && !r.to) {
+      if (dob >= r.from) return r.name;
+      continue;
+    }
+    if (dob && !r.from && r.to) {
+      if (dob <= r.to) return r.name;
+      continue;
+    }
+    if (birthYear) {
+      const fy = Number(r.fromYear) || extractBirthYear(r.from);
+      const ty = Number(r.toYear) || extractBirthYear(r.to);
+      if (fy && birthYear < fy) continue;
+      if (ty && birthYear > ty) continue;
+      return r.name;
+    }
+  }
+  const openDef = norm.find(r => /^open$/i.test(r.name));
   return openDef ? openDef.name : '';
+}
+
+export function getConfiguredCategories(tournament = {}, players = []) {
+  const out = [];
+  const seen = new Set();
+  const add = (c) => {
+    const s = String(c || '').trim();
+    if (!s || seen.has(s.toLowerCase())) return;
+    seen.add(s.toLowerCase());
+    out.push(s);
+  };
+  const ranges = normalizeCategoryRanges(tournament?.categoryRanges || []);
+  for (const r of ranges) add(r.name);
+  for (const c of (Array.isArray(tournament?.categories) ? tournament.categories : [])) add(c);
+  for (const p of (Array.isArray(players) ? players : [])) add(p?.category);
+  return out.length ? out : ['Open'];
+}
+
+export function buildAwardsForCategories(categoryRanges = [], existingAwards = []) {
+  const ranges = normalizeCategoryRanges(categoryRanges);
+  const existing = Array.isArray(existingAwards) && existingAwards.length
+    ? existingAwards.map(a => ({ ...a }))
+    : DEFAULT_AWARDS.map(a => ({ ...a }));
+  let nextPriority = existing.reduce((m, a) => Math.max(m, Number(a?.priority) || 0), 0) + 1;
+  const hasCatPrize = (catName) => existing.some(a =>
+    String(a?.category || '').trim().toLowerCase() === String(catName || '').trim().toLowerCase() &&
+    (!a?.gender || a.gender === 'ALL') &&
+    !a?.manualPlayerId
+  );
+  const colors = ['gold', 'silver', 'bronze'];
+  const ordinals = ['1st', '2nd', '3rd'];
+  for (const r of ranges) {
+    if (/^open$/i.test(r.name)) continue;
+    if (hasCatPrize(r.name)) continue;
+    for (let p = 1; p <= 3; p++) {
+      existing.push({
+        id: `aw-${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${p}`,
+        place: p,
+        priority: nextPriority++,
+        label: `${ordinals[p - 1]} Place · ${r.name}`,
+        color: colors[p - 1],
+        scope: 'category',
+        category: r.name,
+        gender: 'ALL',
+        awardType: 'medal',
+        manualPlayerId: ''
+      });
+    }
+  }
+  return existing;
 }
 
 export function checkCategoryAttention(players = [], ranges = [], mode = 'open') {

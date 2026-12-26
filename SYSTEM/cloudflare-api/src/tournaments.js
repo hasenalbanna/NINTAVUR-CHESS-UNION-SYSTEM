@@ -8,7 +8,7 @@
 //   headers                      -> the Worker's existing security headers
 //   getAuthUser()                -> async, returns the signed-in user ({ id, role, ... }) or null
 
-import { computeRatingChanges, INITIAL_RATING, normalizeGender, getForfeitAbsentIds, canMergeTournamentPlayers } from '../../src/utils/tournamentEngine.js';
+import { computeRatingChanges, INITIAL_RATING, normalizeGender, getForfeitAbsentIds, canMergeTournamentPlayers, normalizeCategoryRanges, deriveCategoryFromRanges } from '../../src/utils/tournamentEngine.js';
 
 const WRITE_ROLES = new Set(['admin', 'manager', 'branch_admin']);
 const VALID_RESULTS = new Set(['', '1-0', '0-1', '1/2-1/2', '1F-0F', '0F-1F', '0F-0F']);
@@ -545,13 +545,14 @@ export async function handleTournamentRoutes(ctx) {
 
       if (existing) {
         const prevSettings = safeJsonObj(existing.settings_json, {});
+        const normRanges = Array.isArray(b.categoryRanges) ? normalizeCategoryRanges(b.categoryRanges.slice(0, 24)) : null;
         const nextSettings = {
           ...prevSettings,
           ...(b.pairingFormat !== undefined ? { pairingFormat: b.pairingFormat === 'round_robin' ? 'round_robin' : 'swiss' } : {}),
           ...(b.tiebreakIncludeBW !== undefined ? { tiebreakIncludeBW: Boolean(b.tiebreakIncludeBW) } : {}),
           ...(b.c07Virtual !== undefined ? { c07Virtual: Boolean(b.c07Virtual) } : {}),
           ...(b.tiePolicy !== undefined ? { tiePolicy: ['start_no', 'playoff', 'shared'].includes(b.tiePolicy) ? b.tiePolicy : 'start_no' } : {}),
-          ...(Array.isArray(b.categoryRanges) ? { categoryRanges: b.categoryRanges.slice(0, 24).map(cr => ({ name: clean(cr?.name, 32), from: clean(cr?.from, 10), to: clean(cr?.to, 10) })).filter(cr => cr.name) } : {}),
+          ...(normRanges ? { categoryRanges: normRanges } : {}),
           ...(b.requestedByes && typeof b.requestedByes === 'object' ? { requestedByes: b.requestedByes } : {})
         };
         await env.DB.prepare(
@@ -573,7 +574,24 @@ export async function handleTournamentRoutes(ctx) {
           try { await env.DB.prepare('UPDATE tn_tournaments SET one_prize_per_player=? WHERE id=?').bind(onePrize, id).run(); } catch {}
         }
         try { await env.DB.prepare('UPDATE tn_tournaments SET settings_json=? WHERE id=?').bind(JSON.stringify(nextSettings), id).run(); } catch {}
-        await logTournamentAudit(env, { tournamentId: id, user, action: 'UPDATE_TOURNAMENT', oldValue: existing.name, newValue: b.awards ? `awards:${Array.isArray(b.awards) ? b.awards.length : 0}` : name });
+
+        // Re-categorize existing players with DOB whenever age category ranges are updated (works anytime, even after tournament starts/finishes)
+        if (normRanges && normRanges.length > 0 && b.syncPlayerCategories !== false) {
+          try {
+            const { results: pRows } = await env.DB.prepare('SELECT id, birth_date, category FROM tn_players WHERE tournament_id = ?').bind(id).all();
+            const updates = [];
+            for (const pr of (pRows || [])) {
+              if (!pr.birth_date) continue;
+              const derived = deriveCategoryFromRanges(pr.birth_date, normRanges) || 'Open';
+              if (derived && derived !== pr.category) {
+                updates.push(env.DB.prepare('UPDATE tn_players SET category = ? WHERE id = ? AND tournament_id = ?').bind(derived, pr.id, id));
+              }
+            }
+            if (updates.length > 0) await env.DB.batch(updates);
+          } catch {}
+        }
+
+        await logTournamentAudit(env, { tournamentId: id, user, action: 'UPDATE_TOURNAMENT', oldValue: existing.name, newValue: b.awards ? `awards:${Array.isArray(b.awards) ? b.awards.length : 0}` : (normRanges ? `categories:${normRanges.map(r => r.name).join(',')}` : name) });
         if (Array.isArray(b.awards)) {
           const overrides = b.awards.filter(a => a?.allowWithdrawnOverride && clean(a?.overrideReason, 200));
           for (const ov of overrides) {
@@ -587,6 +605,15 @@ export async function handleTournamentRoutes(ctx) {
           }
         }
       } else {
+        const initRanges = Array.isArray(b.categoryRanges) ? normalizeCategoryRanges(b.categoryRanges.slice(0, 24)) : [];
+        const initSettings = {
+          pairingFormat: b.pairingFormat === 'round_robin' ? 'round_robin' : 'swiss',
+          tiebreakIncludeBW: Boolean(b.tiebreakIncludeBW),
+          c07Virtual: b.c07Virtual !== false,
+          tiePolicy: ['start_no', 'playoff', 'shared'].includes(b.tiePolicy) ? b.tiePolicy : 'start_no',
+          categoryRanges: initRanges,
+          requestedByes: b.requestedByes && typeof b.requestedByes === 'object' ? b.requestedByes : {}
+        };
         await env.DB.prepare(
           "INSERT INTO tn_tournaments (id, name, venue, city, federation, start_date, end_date, rounds_total, current_round, time_control, arbiter, fide_rated, status, tournament_mode, categories_json, arbiters_json, awards_json, is_public, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,0,?,?,?, 'draft', ?,?,?,?,?, ?, ?, ?)"
         ).bind(
@@ -598,6 +625,7 @@ export async function handleTournamentRoutes(ctx) {
         if (b.onePrizePerPlayer !== undefined) {
           try { await env.DB.prepare('UPDATE tn_tournaments SET one_prize_per_player=? WHERE id=?').bind(onePrize, id).run(); } catch {}
         }
+        try { await env.DB.prepare('UPDATE tn_tournaments SET settings_json=? WHERE id=?').bind(JSON.stringify(initSettings), id).run(); } catch {}
       }
       return json(await loadTournament(env, id), 200, headers);
     }

@@ -10,6 +10,13 @@ import {
   computeAwardWinners,
   computePrizeAssignments,
   deriveAgeCategory,
+  deriveCategoryFromRanges,
+  normalizeCategoryRanges,
+  formatCategoryRangeLabel,
+  getConfiguredCategories,
+  buildAwardsForCategories,
+  UNDER_AGE_OPTIONS,
+  DEFAULT_CATEGORY_RANGES,
   findDuplicateCandidates,
   findIntraTournamentDuplicates,
   canMergeTournamentPlayers,
@@ -93,6 +100,7 @@ export function renderTournamentHostingView(container, options = {}) {
     excelDateOrder: 'DMY',
     excelPreview: null,
     draftCats: [...DEFAULT_AGE_CATEGORIES],
+    draftCategoryRanges: DEFAULT_CATEGORY_RANGES.map(r => ({ ...r })),
     draftArbiters: [],
     draftAwards: [],
     draft: [],
@@ -113,13 +121,11 @@ export function renderTournamentHostingView(container, options = {}) {
     return m ? Number(m[1]) : new Date().getFullYear();
   };
 
-  const getTourCategories = (t) => {
-    const list = Array.isArray(t?.categories) && t.categories.length ? t.categories : DEFAULT_AGE_CATEGORIES;
-    if (t?.tournamentMode !== 'category') {
-      const fromPlayers = [...new Set((S.data?.players || []).map(p => p.category || 'Open').filter(Boolean))];
-      return fromPlayers.length ? fromPlayers : ['Open'];
-    }
-    return [...new Set([...list, ...(S.data?.players || []).map(p => p.category).filter(Boolean)])];
+  const getTourCategories = (t) => getConfiguredCategories(t, S.data?.players || []);
+
+  const getCategoryRangeMeta = (t, catName) => {
+    const ranges = normalizeCategoryRanges(t?.categoryRanges || []);
+    return ranges.find(r => r.name.toLowerCase() === String(catName || '').trim().toLowerCase()) || null;
   };
 
   const getTourAwards = (t) => (Array.isArray(t?.awards) && t.awards.length ? t.awards : DEFAULT_AWARDS);
@@ -128,6 +134,14 @@ export function renderTournamentHostingView(container, options = {}) {
     const t = S.data?.tournament;
     if (!t) return;
     S.draftCats = Array.isArray(t.categories) && t.categories.length ? [...t.categories] : [...DEFAULT_AGE_CATEGORIES];
+    const existingRanges = normalizeCategoryRanges(t.categoryRanges || []);
+    if (existingRanges.length) {
+      S.draftCategoryRanges = existingRanges.map(r => ({ ...r }));
+    } else if (Array.isArray(t.categories) && t.categories.length) {
+      S.draftCategoryRanges = t.categories.map(c => ({ name: c, fromYear: '', toYear: '', from: '', to: '' }));
+    } else {
+      S.draftCategoryRanges = DEFAULT_CATEGORY_RANGES.map(r => ({ ...r }));
+    }
     S.draftArbiters = Array.isArray(t.arbiters) ? t.arbiters.map(a => ({ ...a })) : [];
     S.draftAwards = Array.isArray(t.awards) && t.awards.length ? t.awards.map(a => ({ ...a })) : DEFAULT_AWARDS.map(a => ({ ...a }));
     S.draftOnePrize = t.onePrizePerPlayer !== undefined ? Boolean(t.onePrizePerPlayer) : true;
@@ -448,10 +462,52 @@ export function renderTournamentHostingView(container, options = {}) {
         <label class="tn-field">Time Control<input class="tn-input" name="timeControl" value="${esc(v.timeControl)}" placeholder="15 min + 5 sec"></label>
         <label class="tn-field">Chief Arbiter<input class="tn-input" name="arbiter" value="${esc(v.arbiter)}" placeholder="Name, Title"></label>
       </div>
-      <div style="margin-top:12px;">
-        <label class="tn-field">Age Categories (comma-separated, used for pairing &amp; standings columns)
-          <input class="tn-input" name="categoriesText" value="${esc(cats.join(', '))}" placeholder="U-08, U-10, U-12, U-14, U-16, U-18, Open">
-        </label>
+      <div style="margin-top:14px;padding:12px;border-radius:10px;background:var(--surface-raised);border:1px solid var(--border);">
+        <div class="tn-row" style="justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <div>
+            <strong style="font-size:0.88rem;">Age Categories &amp; Birth Year Rules <span style="color:var(--danger,#dc2626);">*</span></strong>
+            <div class="tn-meta" style="margin:2px 0 0;font-size:0.76rem;">Select categories from <b>Under 1</b> to <b>Under 22</b> (or <b>Open</b>) and set birth years (e.g., <code>2011</code> – <code>2020</code>). Shown as buttons in Standings &amp; tabs in Prizes. Editable anytime, even after the tournament finishes.</div>
+          </div>
+          <button type="button" class="tn-btn sm" data-action="add-cat-range">+ Add Age Category</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:7px;">
+          ${(S.draftCategoryRanges || []).map((cr, idx) => {
+            const curName = String(cr.name || '').trim();
+            const hasCurInOpts = UNDER_AGE_OPTIONS.some(o => o.toLowerCase() === curName.toLowerCase());
+            const optsHtml = [
+              ...(curName && !hasCurInOpts ? [`<option value="${esc(curName)}" selected>${esc(curName)}</option>`] : []),
+              ...UNDER_AGE_OPTIONS.map(o => `<option value="${esc(o)}" ${o.toLowerCase() === curName.toLowerCase() ? 'selected' : ''}>${esc(o)}</option>`)
+            ].join('');
+            const isOpenRow = /^open$/i.test(curName);
+            const fy = cr.fromYear || (cr.from ? String(cr.from).slice(0, 4) : '');
+            const ty = cr.toYear || (cr.to ? String(cr.to).slice(0, 4) : '');
+            const badge = formatCategoryRangeLabel({ name: curName, fromYear: fy, toYear: ty });
+            return `
+              <div class="tn-row" style="gap:8px;align-items:center;flex-wrap:wrap;padding:7px 9px;border-radius:8px;background:var(--surface);border:1px solid var(--border);">
+                <label class="tn-aw-field" style="min-width:130px;flex:1;">
+                  <span>Category</span>
+                  <select class="tn-input" data-cr-field="name" data-cr-idx="${idx}" style="min-height:34px;">${optsHtml}</select>
+                </label>
+                <label class="tn-aw-field" style="width:110px;">
+                  <span>From Year</span>
+                  <input type="number" min="1940" max="2035" class="tn-input" data-cr-field="fromYear" data-cr-idx="${idx}" value="${esc(fy)}" placeholder="${isOpenRow ? 'Any' : 'e.g. 2011'}" style="min-height:34px;" />
+                </label>
+                <label class="tn-aw-field" style="width:110px;">
+                  <span>To Year</span>
+                  <input type="number" min="1940" max="2035" class="tn-input" data-cr-field="toYear" data-cr-idx="${idx}" value="${esc(ty)}" placeholder="${isOpenRow ? 'Any' : 'e.g. 2020'}" style="min-height:34px;" />
+                </label>
+                <span class="tn-cat-chip" style="margin-top:14px;">${esc(badge || 'All ages')}</span>
+                <button type="button" class="tn-btn danger sm" data-action="del-cat-range" data-idx="${idx}" title="Remove category" style="margin-top:14px;" ${(S.draftCategoryRanges || []).length <= 1 ? 'disabled' : ''}>×</button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+        <div class="tn-row" style="margin-top:10px;gap:14px;">
+          <label class="tn-check" style="font-size:0.8rem;">
+            <input type="checkbox" name="autoCategoryPrizes" ${!t ? 'checked' : ''}>
+            Auto-add Top 1–3 medal prizes for each age category (Open champions skipped via One Prize Rule)
+          </label>
+        </div>
       </div>
       <div class="tn-row" style="margin-top:12px;gap:16px;">
         <label class="tn-check"><input type="checkbox" name="isPublic" ${v.isPublic !== false ? 'checked' : ''}> Show on Public Live Link (<code>#/live</code>)</label>
@@ -797,6 +853,20 @@ export function renderTournamentHostingView(container, options = {}) {
         <button type="button" class="tn-filter-chip ${!activeRd ? 'is-active' : ''}" data-action="standings-round" data-round="0">${t.status === 'finished' ? 'Final (All)' : 'Latest (All)'}</button>
       </div>
     ` : '';
+    const activeCatMeta = S.catFilter !== 'ALL' ? getCategoryRangeMeta(t, S.catFilter) : null;
+    const catCount = S.catFilter !== 'ALL'
+      ? players.filter(p => (String(p.category || 'Open').trim() || 'Open') === S.catFilter).length
+      : players.length;
+    const catBanner = S.catFilter !== 'ALL' ? `
+      <div class="tn-notice ok" style="margin:8px 0 10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+        <div>
+          <strong>${esc(S.catFilter)}</strong>
+          ${activeCatMeta ? ` · <span>${esc(formatCategoryRangeLabel(activeCatMeta))}</span>` : ''}
+          · <span>${catCount} player${catCount === 1 ? '' : 's'}</span>
+        </div>
+        <button type="button" class="tn-btn sm" data-action="cat-filter" data-cat="ALL">Show All Categories</button>
+      </div>
+    ` : '';
     return `
       <div class="tn-card">
         <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
@@ -806,8 +876,13 @@ export function renderTournamentHostingView(container, options = {}) {
         ${roundBtns}
         <div class="tn-filter-bar">
           <button type="button" class="tn-filter-chip ${S.catFilter === 'ALL' ? 'is-active' : ''}" data-action="cat-filter" data-cat="ALL">All Categories</button>
-          ${cats.map(c => `<button type="button" class="tn-filter-chip ${S.catFilter === c ? 'is-active' : ''}" data-action="cat-filter" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}
+          ${cats.map(c => {
+            const rm = getCategoryRangeMeta(t, c);
+            const yrTip = rm ? formatCategoryRangeLabel(rm) : '';
+            return `<button type="button" class="tn-filter-chip ${S.catFilter === c ? 'is-active' : ''}" data-action="cat-filter" data-cat="${esc(c)}" title="${esc(yrTip)}">${esc(c)}</button>`;
+          }).join('')}
         </div>
+        ${catBanner}
         <div class="tn-filter-bar">
           <button type="button" class="tn-filter-chip ${S.genderFilter === 'ALL' ? 'is-active' : ''}" data-action="gender-filter" data-gender="ALL">All</button>
           <button type="button" class="tn-filter-chip is-women ${S.genderFilter === 'F' ? 'is-active' : ''}" data-action="gender-filter" data-gender="F">Women (W)</button>
@@ -855,18 +930,41 @@ export function renderTournamentHostingView(container, options = {}) {
       ? 'Open'
       : (S.prizeEditTab === 'WOMEN' ? 'Best Female' : (S.prizeEditTab === 'SPECIAL' ? 'Special Prize' : S.prizeEditTab));
 
+    const filteredAssignments = assignments.filter(a => {
+      if (S.prizeEditTab === 'ALL') return true;
+      if (S.prizeEditTab === 'OVERALL') return !a.manual && (a.scope === 'overall' || String(a.category || '').toLowerCase() === 'overall');
+      if (S.prizeEditTab === 'WOMEN') return normalizeGender(a.gender) === 'F';
+      if (S.prizeEditTab === 'SPECIAL') return Boolean(a.manual);
+      return String(a.category || '').trim().toLowerCase() === String(S.prizeEditTab || '').trim().toLowerCase();
+    });
+
+    const activePrizeCatMeta = !['ALL', 'OVERALL', 'WOMEN', 'SPECIAL'].includes(S.prizeEditTab)
+      ? getCategoryRangeMeta(t, S.prizeEditTab)
+      : null;
+
     return `
       <div class="tn-card">
         <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
           <div>
             <h3 style="margin:0;">Prize List (${winnersCount} winners${notAwardedCount ? ` · ${notAwardedCount} not awarded` : ''})</h3>
-            <p class="tn-meta" style="margin:2px 0 0;">Rule: <b>${S.draftOnePrize ? 'One main prize per player (ON)' : 'Multiple prizes allowed (OFF)'}</b>. Category Rank in standings stays unchanged.</p>
+            <p class="tn-meta" style="margin:2px 0 0;">Rule: <b>${S.draftOnePrize ? 'One main prize per player (ON — Open winners skipped from Age Category medals)' : 'Multiple prizes allowed (OFF)'}</b>. Category Rank in standings stays unchanged.</p>
           </div>
           <div class="tn-row">
             <button type="button" class="tn-btn ${S.showPrizeEditor ? 'primary' : ''} sm" data-action="toggle-prize-editor">${S.showPrizeEditor ? 'Done Editing' : 'Edit Prize Rules'}</button>
             <button type="button" class="tn-btn sm" data-action="open-print-modal">Print</button>
           </div>
         </div>
+
+        <div class="tn-aw-tabs" role="tablist" aria-label="Prize category tabs" style="margin-bottom:10px;">
+          ${prizeTabs.map(pt => `<button type="button" role="tab" aria-selected="${S.prizeEditTab === pt.key}" class="tn-filter-chip ${pt.key === 'WOMEN' ? 'is-women' : ''} ${S.prizeEditTab === pt.key ? 'is-active' : ''}" data-action="prize-tab" data-tab="${esc(pt.key)}">${esc(pt.label)}</button>`).join('')}
+        </div>
+
+        ${activePrizeCatMeta ? `
+          <div class="tn-notice ok" style="margin:0 0 10px;">
+            <strong>${esc(activePrizeCatMeta.name)}</strong> · ${esc(formatCategoryRangeLabel(activePrizeCatMeta))}
+            ${S.draftOnePrize ? ' · Players who won an Open championship/trophy are skipped here so medals go to the next eligible players.' : ''}
+          </div>
+        ` : ''}
 
         ${S.showPrizeEditor ? `
           <div style="margin-bottom:14px;padding:12px;border-radius:14px;background:var(--surface);border:1px solid var(--border);">
@@ -879,10 +977,6 @@ export function renderTournamentHostingView(container, options = {}) {
                 <button type="button" class="tn-btn sm" data-action="add-award">+ Add Prize</button>
                 <button type="button" class="tn-btn primary sm" data-action="save-awards" ${S.busy ? 'disabled' : ''}>Save Prizes</button>
               </div>
-            </div>
-
-            <div class="tn-aw-tabs" role="tablist" aria-label="Prize category tabs">
-              ${prizeTabs.map(pt => `<button type="button" role="tab" aria-selected="${S.prizeEditTab === pt.key}" class="tn-filter-chip ${pt.key === 'WOMEN' ? 'is-women' : ''} ${S.prizeEditTab === pt.key ? 'is-active' : ''}" data-action="prize-tab" data-tab="${esc(pt.key)}">${esc(pt.label)}</button>`).join('')}
             </div>
 
             ${filteredDraft.length === 0 ? `<div class="tn-empty">No prizes in <strong>${esc(addTargetLabel)}</strong> yet. Click <strong>+ Top 1–3 (${esc(addTargetLabel)})</strong> or <strong>+ Add Prize</strong>.</div>` : `
@@ -988,7 +1082,7 @@ export function renderTournamentHostingView(container, options = {}) {
               </tr>
             </thead>
             <tbody>
-              ${assignments.map(a => {
+              ${filteredAssignments.length === 0 ? `<tr><td colspan="7" style="text-align:center;color:var(--text-secondary);padding:16px;">No prizes configured for <strong>${esc(addTargetLabel)}</strong> yet. Click <strong>Edit Prize Rules</strong> → <strong>+ Top 1–3 (${esc(addTargetLabel)})</strong> to add them.</td></tr>` : filteredAssignments.map(a => {
                 const sp = a.spec || getAwardColorSpec(a.color);
                 const rowCls = a.status === 'awarded' ? 'tn-award-row' : '';
                 const rowSty = a.status === 'awarded' ? `background:${sp.bg};color:${sp.fg};` : '';
@@ -1613,6 +1707,15 @@ export function renderTournamentHostingView(container, options = {}) {
       const idx = Number(e.target.dataset.arbIdx);
       const fld = e.target.dataset.arbField;
       if (S.draftArbiters[idx]) S.draftArbiters[idx][fld] = e.target.value;
+    } else if (e.target?.dataset?.crField) {
+      const idx = Number(e.target.dataset.crIdx);
+      const fld = e.target.dataset.crField;
+      if (S.draftCategoryRanges[idx]) {
+        S.draftCategoryRanges[idx][fld] = e.target.value;
+        if (fld === 'fromYear') S.draftCategoryRanges[idx].from = e.target.value ? `${e.target.value}-01-01` : '';
+        if (fld === 'toYear') S.draftCategoryRanges[idx].to = e.target.value ? `${e.target.value}-12-31` : '';
+        draw();
+      }
     }
   }, sig);
 
@@ -1653,6 +1756,14 @@ export function renderTournamentHostingView(container, options = {}) {
       const idx = Number(e.target.dataset.arbIdx);
       const fld = e.target.dataset.arbField;
       if (S.draftArbiters[idx]) S.draftArbiters[idx][fld] = e.target.value;
+    } else if (e.target?.dataset?.crField) {
+      const idx = Number(e.target.dataset.crIdx);
+      const fld = e.target.dataset.crField;
+      if (S.draftCategoryRanges[idx]) {
+        S.draftCategoryRanges[idx][fld] = e.target.value;
+        if (fld === 'fromYear') S.draftCategoryRanges[idx].from = e.target.value ? `${e.target.value}-01-01` : '';
+        if (fld === 'toYear') S.draftCategoryRanges[idx].to = e.target.value ? `${e.target.value}-12-31` : '';
+      }
     }
   }, sig);
 
@@ -1666,14 +1777,22 @@ export function renderTournamentHostingView(container, options = {}) {
     const d = formData(form);
 
     if (kind === 'details') {
+      const normRanges = normalizeCategoryRanges(S.draftCategoryRanges || []);
+      if (!normRanges.length) {
+        say('Please configure at least one Age Category (Under 1 to Under 22 or Open) before saving.', 'error');
+        draw();
+        return;
+      }
       await run(async () => {
-        const categories = String(d.categoriesText || '')
-          .split(',')
-          .map(s => s.trim())
-          .filter(Boolean);
+        const categories = normRanges.map(r => r.name);
+        const autoPrizes = Boolean(form.elements.autoCategoryPrizes?.checked);
+        const existingAwards = S.screen === 'detail' ? S.draftAwards : DEFAULT_AWARDS;
         const payload = {
           ...d,
-          categories: categories.length ? categories : DEFAULT_AGE_CATEGORIES,
+          categories,
+          categoryRanges: normRanges,
+          syncPlayerCategories: true,
+          ...(autoPrizes ? { awards: buildAwardsForCategories(normRanges, existingAwards), onePrizePerPlayer: true } : {}),
           tournamentMode: d.tournamentMode === 'category' ? 'category' : 'open',
           pairingFormat: d.pairingFormat === 'round_robin' ? 'round_robin' : 'swiss',
           federation: String(d.federation || 'SRI').toUpperCase(),
@@ -1686,12 +1805,13 @@ export function renderTournamentHostingView(container, options = {}) {
         };
         const saved = await adminApi.save(payload);
         S.editing = false;
-        if (S.screen === 'detail') { setData(saved); say('Tournament settings saved.', 'ok'); }
+        if (S.screen === 'detail') { setData(saved); say('Tournament settings & age categories saved (players re-categorized automatically).', 'ok'); }
         else { await open(saved.tournament.id); }
       });
     } else if (kind === 'outsider') {
       const t = S.data?.tournament;
-      const autoCat = d.category || (t?.tournamentMode === 'category' ? deriveAgeCategory(d.birthDate, getTourYear(t), getTourCategories(t)) : 'Open');
+      const fromRanges = t?.categoryRanges?.length ? deriveCategoryFromRanges(d.birthDate, t.categoryRanges) : '';
+      const autoCat = d.category || fromRanges || (t?.tournamentMode === 'category' ? deriveAgeCategory(d.birthDate, getTourYear(t), getTourCategories(t)) : 'Open');
       S.draft.push({
         id: `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         name: d.name.trim(),
@@ -1994,8 +2114,24 @@ export function renderTournamentHostingView(container, options = {}) {
         draw();
         break;
       }
-      case 'new': S.editing = true; draw(); break;
+      case 'new':
+        S.draftCategoryRanges = DEFAULT_CATEGORY_RANGES.map(r => ({ ...r }));
+        S.editing = true; draw(); break;
       case 'cancel-new': S.editing = false; draw(); break;
+      case 'add-cat-range': {
+        const used = new Set((S.draftCategoryRanges || []).map(r => String(r.name || '').toLowerCase()));
+        const nextOpt = UNDER_AGE_OPTIONS.find(o => !used.has(o.toLowerCase())) || 'Under 15';
+        S.draftCategoryRanges.push({ name: nextOpt, fromYear: '', toYear: '', from: '', to: '' });
+        draw(); break;
+      }
+      case 'del-cat-range': {
+        const idx = Number(el.dataset.idx);
+        if ((S.draftCategoryRanges || []).length > 1 && idx >= 0) {
+          S.draftCategoryRanges.splice(idx, 1);
+          draw();
+        }
+        break;
+      }
       case 'open': open(el.dataset.id); break;
       case 'back': S.screen = 'list'; S.data = null; clearUiState(); say(null); loadList(); break;
       case 'tab': S.tab = el.dataset.tab; say(null); draw(); break;
@@ -2024,7 +2160,8 @@ export function renderTournamentHostingView(container, options = {}) {
         const id = document.getElementById('tn-student')?.value;
         const s = getStudents().find(x => x.id === id);
         if (!s) break;
-        const autoCat = t?.tournamentMode === 'category' ? deriveAgeCategory(s.dob, getTourYear(t), getTourCategories(t)) : 'Open';
+        const fromRanges = t?.categoryRanges?.length ? deriveCategoryFromRanges(s.dob, t.categoryRanges) : '';
+        const autoCat = fromRanges || (t?.tournamentMode === 'category' ? deriveAgeCategory(s.dob, getTourYear(t), getTourCategories(t)) : 'Open');
         S.draft.push({
           id: `tmp-${Date.now()}`,
           name: s.name,

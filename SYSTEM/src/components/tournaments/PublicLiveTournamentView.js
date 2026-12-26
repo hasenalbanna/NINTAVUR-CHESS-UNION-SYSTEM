@@ -8,7 +8,7 @@ import './tournament-hosting.css';
 import { publicApi } from './tournamentApi.js';
 import { esc, statusPill, tournamentMeta, boardsHtml, standingsHtml, arbitersStripHtml, fedFlagHtml } from './tournamentParts.js';
 import { exportStandingsPdf, exportRoundPairingsPdf, exportPrizeSheetPdf } from '../../utils/tournamentPdfExport.js';
-import { computeStandings, computePrizeAssignments, computeCrosstable, getAwardColorSpec, isFemalePlayer, normalizeGender, isForfeitResult } from '../../utils/tournamentEngine.js';
+import { computeStandings, computePrizeAssignments, computeCrosstable, getAwardColorSpec, isFemalePlayer, normalizeGender, isForfeitResult, getConfiguredCategories, normalizeCategoryRanges, formatCategoryRangeLabel } from '../../utils/tournamentEngine.js';
 import { playerProfileModalHtml } from './TournamentPlayerProfileModal.js';
 
 const REFRESH_MS = 10000;
@@ -33,6 +33,7 @@ export function renderPublicLiveTournamentView(container, options = {}) {
     catFilter: 'ALL',
     genderFilter: 'ALL',
     awardsFilter: 'ALL',
+    prizeTab: 'ALL',
     roundCatFilter: 'ALL',
     search: '',
     showDetails: false,
@@ -51,14 +52,17 @@ export function renderPublicLiveTournamentView(container, options = {}) {
   const clock = d => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
   function getCats(t, players) {
-    const cList = Array.isArray(t?.categories) ? t.categories : [];
-    const fromP = (players || []).map(p => p.category || 'Open').filter(Boolean);
-    return [...new Set([...cList, ...fromP])];
+    return getConfiguredCategories(t, players);
+  }
+
+  function getCatRangeMeta(t, catName) {
+    const ranges = normalizeCategoryRanges(t?.categoryRanges || []);
+    return ranges.find(r => r.name.toLowerCase() === String(catName || '').trim().toLowerCase()) || null;
   }
 
   function computeSig() {
     if (S.id) {
-      return `d|${S.id}|${S.view}|${S.round}|${S.catFilter}|${S.genderFilter}|${S.awardsFilter}|${S.roundCatFilter}|${S.search}|${S.showDetails}|${S.showQr}|${S.loading}|${S.error}|${S.data?.tournament?.updatedAt || ''}|${S.data?.tournament?.publishedAt || ''}|${S.data?.tournament?.revisedAt || ''}|${(S.data?.games || []).map(g => `${g.id}:${g.result}`).join(',')}|${(S.data?.players || []).map(p => `${p.id}:${p.ratingBefore}:${p.ratingAfter}:${p.gender}:${p.withdrawn}`).join(',')}`;
+      return `d|${S.id}|${S.view}|${S.round}|${S.catFilter}|${S.genderFilter}|${S.awardsFilter}|${S.prizeTab}|${S.roundCatFilter}|${S.search}|${S.showDetails}|${S.showQr}|${S.loading}|${S.error}|${S.data?.tournament?.updatedAt || ''}|${S.data?.tournament?.publishedAt || ''}|${S.data?.tournament?.revisedAt || ''}|${(S.data?.games || []).map(g => `${g.id}:${g.result}`).join(',')}|${(S.data?.players || []).map(p => `${p.id}:${p.category}:${p.ratingBefore}:${p.ratingAfter}:${p.gender}:${p.withdrawn}`).join(',')}`;
     }
     if (S.tab === 'ratings') {
       return `r|${S.loading}|${S.error}|${(S.ratings || []).map(r => `${r.name}:${r.rating}:${r.games}`).join(',')}`;
@@ -225,22 +229,51 @@ export function renderPublicLiveTournamentView(container, options = {}) {
     const allStandings = computeStandings(players, games);
     const { assignments } = computePrizeAssignments(allStandings, t.awards, t.tournamentMode, { onePrizePerPlayer: onePrize });
     const awardTypeLabel = { trophy: 'Trophy', medal: 'Medal', cash: 'Cash', certificate: 'Cert' };
-    return `<div class="tn-tablewrap"><table class="tn-table tn-standings-table">
-      <thead><tr><th class="num">Ord</th><th>Prize</th><th>Category</th><th>Award</th><th>Winner</th><th class="num">Open Rk</th><th class="num">Pts</th></tr></thead>
-      <tbody>${assignments.map(a => {
-        const sp = a.spec || getAwardColorSpec(a.color);
-        const rowCls = a.status === 'awarded' ? 'tn-award-row' : '';
-        const rowSty = a.status === 'awarded' ? `background:${sp.bg};color:${sp.fg};` : '';
-        return `<tr class="${rowCls}" style="${rowSty}">
-          <td class="num">${a.priority}</td>
-          <td><strong>${esc(a.label)}</strong></td>
-          <td><span class="tn-cat-chip">${esc(a.category || 'Overall')}</span></td>
-          <td>${esc(awardTypeLabel[a.awardType] || 'Trophy')}</td>
-          <td>${a.winner ? `<button type="button" class="tn-player-link" data-action="view-player" data-player-id="${esc(a.winner.player.id)}"><strong>${esc(a.winner.player.name)}</strong>${isFemalePlayer(a.winner.player) ? ' <span class="tn-w-badge">W</span>' : ''}</button>` : '<span class="tn-aw-not-awarded">Not awarded</span>'}</td>
-          <td class="num">${a.winner ? a.winner.rank : '—'}</td>
-          <td class="num">${a.winner ? a.winner.points : '—'}</td>
-        </tr>`;
-      }).join('')}</tbody></table></div>`;
+    const cats = getCats(t, players);
+    const prizeTabs = [
+      { key: 'ALL', label: `All Prizes (${assignments.length})` },
+      { key: 'OVERALL', label: 'Open / Overall' },
+      ...cats.filter(c => !/^open$/i.test(c)).map(c => ({ key: c, label: c })),
+      { key: 'WOMEN', label: 'Women (W)' },
+      { key: 'SPECIAL', label: 'Special' }
+    ];
+    const filtered = assignments.filter(a => {
+      if (S.prizeTab === 'ALL') return true;
+      if (S.prizeTab === 'OVERALL') return !a.manual && (a.scope === 'overall' || String(a.category || '').toLowerCase() === 'overall');
+      if (S.prizeTab === 'WOMEN') return normalizeGender(a.gender) === 'F';
+      if (S.prizeTab === 'SPECIAL') return Boolean(a.manual);
+      return String(a.category || '').trim().toLowerCase() === String(S.prizeTab || '').trim().toLowerCase();
+    });
+    const activeMeta = !['ALL', 'OVERALL', 'WOMEN', 'SPECIAL'].includes(S.prizeTab) ? getCatRangeMeta(t, S.prizeTab) : null;
+    const activeCount = activeMeta
+      ? players.filter(p => (String(p.category || 'Open').trim() || 'Open').toLowerCase() === activeMeta.name.toLowerCase()).length
+      : 0;
+    return `
+      <div class="tn-filter-bar" role="tablist" aria-label="Prize category tabs" style="margin-bottom:10px;">
+        ${prizeTabs.map(pt => `<button type="button" role="tab" aria-selected="${S.prizeTab === pt.key}" class="tn-filter-chip ${pt.key === 'WOMEN' ? 'is-women' : ''} ${S.prizeTab === pt.key ? 'is-active' : ''}" data-action="prize-tab" data-tab="${esc(pt.key)}">${esc(pt.label)}</button>`).join('')}
+      </div>
+      ${activeMeta ? `
+        <div class="tn-notice ok" style="margin:0 0 10px;">
+          <strong>${esc(activeMeta.name)}</strong> · ${esc(formatCategoryRangeLabel(activeMeta))} · ${activeCount} player${activeCount === 1 ? '' : 's'}
+          ${onePrize ? ' · Open championship winners are skipped so category medals go to the next eligible players.' : ''}
+        </div>
+      ` : (onePrize ? `<p class="tn-meta" style="margin:0 0 10px;font-size:0.78rem;">Rule: <strong>One main prize per player</strong> — Open champions are skipped for age-category medals so medals pass to the next eligible players.</p>` : '')}
+      <div class="tn-tablewrap"><table class="tn-table tn-standings-table">
+        <thead><tr><th class="num">Ord</th><th>Prize</th><th>Category</th><th>Award</th><th>Winner</th><th class="num">Open Rk</th><th class="num">Pts</th></tr></thead>
+        <tbody>${filtered.length === 0 ? `<tr><td colspan="7" style="text-align:center;padding:16px;color:var(--text-secondary);">No prizes listed for this category yet.</td></tr>` : filtered.map(a => {
+          const sp = a.spec || getAwardColorSpec(a.color);
+          const rowCls = a.status === 'awarded' ? 'tn-award-row' : '';
+          const rowSty = a.status === 'awarded' ? `background:${sp.bg};color:${sp.fg};` : '';
+          return `<tr class="${rowCls}" style="${rowSty}">
+            <td class="num">${a.priority}</td>
+            <td><strong>${esc(a.label)}</strong></td>
+            <td><span class="tn-cat-chip">${esc(a.category || 'Overall')}</span></td>
+            <td>${esc(awardTypeLabel[a.awardType] || 'Trophy')}</td>
+            <td>${a.winner ? `<button type="button" class="tn-player-link" data-action="view-player" data-player-id="${esc(a.winner.player.id)}"><strong>${esc(a.winner.player.name)}</strong>${isFemalePlayer(a.winner.player) ? ' <span class="tn-w-badge">W</span>' : ''}</button>` : '<span class="tn-aw-not-awarded">Not awarded</span>'}</td>
+            <td class="num">${a.winner ? a.winner.rank : '—'}</td>
+            <td class="num">${a.winner ? a.winner.points : '—'}</td>
+          </tr>`;
+        }).join('')}</tbody></table></div>`;
   }
 
   async function exportExcel() {
@@ -436,6 +469,29 @@ export function renderPublicLiveTournamentView(container, options = {}) {
             <button type="button" class="tn-filter-chip is-gold ${S.awardsFilter === 'TOP3' ? 'is-active' : ''}" data-action="awards-filter" data-val="TOP3">Top 1–3</button>
           </div>` : ''}
         </div>
+        ${S.view !== 'prizes' && S.view !== 'stats' && cats.length > 0 ? `
+          <div class="tn-filter-bar" role="group" aria-label="Age category filter" style="margin-bottom:8px;">
+            <button type="button" class="tn-filter-chip ${S.catFilter === 'ALL' && S.genderFilter === 'ALL' ? 'is-active' : ''}" data-action="cat-filter" data-cat="ALL">All (Open)</button>
+            ${cats.map(c => {
+              const rm = getCatRangeMeta(t, c);
+              const tip = rm ? formatCategoryRangeLabel(rm) : '';
+              return `<button type="button" class="tn-filter-chip ${S.catFilter === c ? 'is-active' : ''}" data-action="cat-filter" data-cat="${esc(c)}" title="${esc(tip)}">${esc(c)}</button>`;
+            }).join('')}
+            <button type="button" class="tn-filter-chip is-women ${S.genderFilter === 'F' ? 'is-active' : ''}" data-action="gender-filter" data-gender="${S.genderFilter === 'F' ? 'ALL' : 'F'}">Women (W)</button>
+          </div>
+        ` : ''}
+        ${S.view !== 'prizes' && S.view !== 'stats' && S.catFilter !== 'ALL' ? (() => {
+          const rm = getCatRangeMeta(t, S.catFilter);
+          const cnt = players.filter(p => (String(p.category || 'Open').trim() || 'Open') === S.catFilter).length;
+          return `<div class="tn-notice ok" style="margin:0 0 10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+            <div>
+              <strong>${esc(S.catFilter)}</strong>
+              ${rm ? ` · <span>Eligibility: <strong>${esc(formatCategoryRangeLabel(rm))}</strong></span>` : ''}
+              · <span>${cnt} player${cnt === 1 ? '' : 's'}</span>
+            </div>
+            <button type="button" class="tn-btn sm" data-action="cat-filter" data-cat="ALL">Show All</button>
+          </div>`;
+        })() : ''}
         ${bodyHtml}
       </div>
 
@@ -466,7 +522,7 @@ export function renderPublicLiveTournamentView(container, options = {}) {
     if (a === 'view-player') { S.viewingPlayerId = el.dataset.playerId || null; draw(); return; }
     if (a === 'close-player-modal') { S.viewingPlayerId = null; draw(); return; }
     if (a === 'close-player-modal-bg') { if (e.target === el) { S.viewingPlayerId = null; draw(); } return; }
-    if (a === 'open') { S.id = el.dataset.id; S.data = null; S.round = 0; S.view = 'ranking'; S.catFilter = 'ALL'; S.genderFilter = 'ALL'; S.awardsFilter = 'ALL'; S.search = ''; S.showDetails = false; S.loading = true; history.replaceState(null, '', `#/live?t=${S.id}`); draw(); refresh(true); }
+    if (a === 'open') { S.id = el.dataset.id; S.data = null; S.round = 0; S.view = 'ranking'; S.catFilter = 'ALL'; S.genderFilter = 'ALL'; S.awardsFilter = 'ALL'; S.prizeTab = 'ALL'; S.search = ''; S.showDetails = false; S.loading = true; history.replaceState(null, '', `#/live?t=${S.id}`); draw(); refresh(true); }
     if (a === 'back') { S.id = ''; S.data = null; S.tab = 'events'; S.loading = true; history.replaceState(null, '', '#/live'); draw(); refresh(true); }
     if (a === 'tab') { S.tab = el.dataset.tab; if (!S.id) { S.loading = true; refresh(true); } draw(); }
     if (a === 'set-view') { S.view = el.dataset.view; draw(); }
@@ -482,6 +538,7 @@ export function renderPublicLiveTournamentView(container, options = {}) {
     if (a === 'toggle-details') { S.showDetails = !S.showDetails; draw(); }
     if (a === 'clear-search') { S.search = ''; draw(); }
     if (a === 'cat-filter') { S.catFilter = el.dataset.cat || 'ALL'; if (S.catFilter === 'ALL') S.genderFilter = 'ALL'; draw(); }
+    if (a === 'prize-tab') { S.prizeTab = el.dataset.tab || 'ALL'; draw(); }
     if (a === 'gender-filter') { S.genderFilter = el.dataset.gender || 'ALL'; draw(); }
     if (a === 'awards-filter') { S.awardsFilter = el.dataset.val || 'ALL'; draw(); }
     if (a === 'open-qr') { S.showQr = true; draw(); }
