@@ -315,6 +315,160 @@ export function exportRoundPairingsPdf(tournament, players, games, round, catego
   finalizePages(doc, `${safeName}_Round_${round}_Pairings.pdf`);
 }
 
+/**
+ * Clean A4 Portrait black-and-white Arbiter Result Marking Sheet.
+ * Columns match official floor-arbiter sheet:
+ *   Board | White_No | White_Name | White_Pts (blank) | Black_Pts (blank) | Black_Name | Black_No
+ * Designed for writing Win (1), Loss (0), Draw (½), or Forfeit (1F / 0F) cleanly by hand.
+ */
+export function exportArbiterMarkingSheetPdf(tournament, players, games, round, categoryFilter = 'ALL') {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const byId = new Map((players || []).map(p => [p.id, p]));
+  let list = (games || [])
+    .filter(g => Number(g.round) === Number(round))
+    .sort((a, b) => (Number(a.board) || 0) - (Number(b.board) || 0));
+  if (categoryFilter && categoryFilter !== 'ALL') {
+    list = list.filter(g => (g.category || byId.get(g.whiteId)?.category || 'Open') === categoryFilter);
+  }
+
+  const marginX = 10;
+  const pageW = 210;
+  const pageH = 297;
+  const cols = [
+    { label: 'Board', w: 13, align: 'right' },
+    { label: 'White_No', w: 16, align: 'right' },
+    { label: 'White_Name', w: 57, align: 'left' },
+    { label: 'White_Pts', w: 16, align: 'center' },
+    { label: 'Black_Pts', w: 16, align: 'center' },
+    { label: 'Black_Name', w: 57, align: 'left' },
+    { label: 'Black_No', w: 15, align: 'right' }
+  ];
+  const tableW = cols.reduce((s, c) => s + c.w, 0); // 190mm
+  const rowH = 6.6;
+  const headerH = 7.4;
+
+  const drawTopTitle = () => {
+    doc.setFont(FONT, 'bold');
+    doc.setFontSize(12);
+    doc.setTextColor(0, 0, 0);
+    doc.text(safeText(tournament?.name || 'Nintavur Chess Union Tournament', 70), marginX, 13);
+
+    doc.setFont(FONT, 'bold');
+    doc.setFontSize(9.5);
+    const sub = `Round ${round} — Arbiter Result Marking Sheet${categoryFilter !== 'ALL' ? ` (${categoryFilter})` : ''}`;
+    doc.text(safeText(sub, 85), marginX, 18.5);
+
+    doc.setFont(FONT, 'normal');
+    doc.setFontSize(7.6);
+    doc.setTextColor(55, 55, 55);
+    const meta = [
+      tournament?.startDate ? `Date: ${tournament.startDate}` : '',
+      tournament?.venue ? `Venue: ${tournament.venue}` : '',
+      tournament?.arbiter ? `Chief Arbiter: ${tournament.arbiter}` : '',
+      'Mark: 1 = Win · 0 = Loss · ½ = Draw · 1F / 0F = Forfeit'
+    ].filter(Boolean).join('   |   ');
+    doc.text(safeText(meta, 125), marginX, 23);
+    return 26;
+  };
+
+  const drawGridHeader = (y) => {
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.3);
+    doc.setFillColor(242, 242, 242);
+    doc.rect(marginX, y, tableW, headerH, 'FD');
+    doc.setFont(FONT, 'bold');
+    doc.setFontSize(8.2);
+    doc.setTextColor(0, 0, 0);
+    let x = marginX;
+    for (const c of cols) {
+      doc.rect(x, y, c.w, headerH, 'S');
+      const tx = c.align === 'center' ? x + c.w / 2 : (c.align === 'right' ? x + c.w - 1.5 : x + 1.5);
+      doc.text(c.label, tx, y + 5, { align: c.align });
+      x += c.w;
+    }
+    return y + headerH;
+  };
+
+  let y = drawTopTitle();
+  y = drawGridHeader(y);
+
+  doc.setFont(FONT, 'normal');
+  doc.setFontSize(8.4);
+  doc.setDrawColor(0, 0, 0);
+  doc.setLineWidth(0.22);
+
+  for (const g of list) {
+    if (y + rowH > pageH - 22) {
+      doc.addPage();
+      y = drawTopTitle();
+      y = drawGridHeader(y);
+      doc.setFont(FONT, 'normal');
+      doc.setFontSize(8.4);
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineWidth(0.22);
+    }
+    const w = byId.get(g.whiteId);
+    const b = g.blackId ? byId.get(g.blackId) : null;
+    const isBye = !g.blackId || g.result === 'bye';
+    const vals = [
+      String(g.board ?? ''),
+      String(w?.startNo ?? ''),
+      safeText(w?.name || '', 34),
+      isBye ? '1' : '',
+      isBye ? '-' : '',
+      isBye ? 'BYE' : safeText(b?.name || '', 34),
+      isBye ? '' : String(b?.startNo ?? '')
+    ];
+    let x = marginX;
+    doc.setTextColor(0, 0, 0);
+    for (let i = 0; i < cols.length; i++) {
+      const c = cols[i];
+      doc.rect(x, y, c.w, rowH, 'S');
+      const tx = c.align === 'center' ? x + c.w / 2 : (c.align === 'right' ? x + c.w - 1.5 : x + 1.5);
+      if (vals[i]) doc.text(vals[i], tx, y + 4.6, { align: c.align });
+      x += c.w;
+    }
+    y += rowH;
+  }
+
+  // Compact Not Paired note if any players were not paired in this round
+  const pairedIds = new Set();
+  for (const g of (games || []).filter(x => Number(x.round) === Number(round))) {
+    if (g.whiteId) pairedIds.add(g.whiteId);
+    if (g.blackId) pairedIds.add(g.blackId);
+  }
+  const notPaired = (players || [])
+    .filter(p => !pairedIds.has(p.id) && (categoryFilter === 'ALL' || !categoryFilter || (p.category || 'Open') === categoryFilter))
+    .sort((a, b) => (a.startNo || 0) - (b.startNo || 0));
+  if (notPaired.length) {
+    if (y + 12 > pageH - 22) { doc.addPage(); y = 18; }
+    y += 5;
+    doc.setFont(FONT, 'bold');
+    doc.setFontSize(7.8);
+    doc.setTextColor(0, 0, 0);
+    const npNames = notPaired.map(p => `#${p.startNo || ''} ${p.name}`).join(', ');
+    const lines = doc.splitTextToSize(`Not Paired (${notPaired.length}): ${safeText(npNames, 400)}`, tableW);
+    doc.text(lines, marginX, y);
+    y += lines.length * 3.6;
+  }
+
+  // Arbiter signature line
+  if (y + 16 > pageH - 12) { doc.addPage(); y = 24; }
+  y += 10;
+  doc.setDrawColor(0, 0, 0);
+  doc.setLineWidth(0.25);
+  doc.line(marginX, y, marginX + 68, y);
+  doc.line(pageW - marginX - 68, y, pageW - marginX, y);
+  doc.setFont(FONT, 'normal');
+  doc.setFontSize(7.8);
+  doc.setTextColor(40, 40, 40);
+  doc.text('Sector / Match Arbiter Signature', marginX, y + 4);
+  doc.text('Chief Arbiter Signature & Time', pageW - marginX - 68, y + 4);
+
+  const safeName = String(tournament?.name || 'NCU_Tournament').replace(/[^\w-]+/g, '_');
+  finalizePages(doc, `${safeName}_Round_${round}_Arbiter_Marking_Sheet.pdf`);
+}
+
 export function exportPlayersRosterPdf(tournament, players) {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   const subtitle = `Official Player List (${players.length})`;

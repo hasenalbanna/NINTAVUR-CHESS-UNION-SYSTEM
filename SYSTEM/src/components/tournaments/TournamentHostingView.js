@@ -43,7 +43,7 @@ import {
   downloadTournamentPlayerTemplate,
   EXCEL_FIELD_OPTIONS
 } from '../../utils/tournamentExcelImport.js';
-import { exportStandingsPdf, exportRoundPairingsPdf, exportPlayersRosterPdf, exportPrizeSheetPdf, exportResultSlipsPdf } from '../../utils/tournamentPdfExport.js';
+import { exportStandingsPdf, exportRoundPairingsPdf, exportArbiterMarkingSheetPdf, exportPlayersRosterPdf, exportPrizeSheetPdf, exportResultSlipsPdf } from '../../utils/tournamentPdfExport.js';
 import { exportRankingListExcel, exportRoundPairingsExcel, exportFullTournamentExcel } from '../../utils/tournamentExcelExport.js';
 import { playerProfileModalHtml } from './TournamentPlayerProfileModal.js';
 
@@ -835,6 +835,7 @@ export function renderTournamentHostingView(container, options = {}) {
         <div class="tn-row" style="justify-content:space-between;margin-bottom:10px;">
           <div class="tn-row">${tabs}</div>
           <div class="tn-row" style="gap:6px;">
+            <button type="button" class="tn-btn sm" data-action="pdf-arbiter-sheet" ${S.busy ? 'disabled' : ''} title="Print blank black-and-white Arbiter Result Marking Sheet PDF for Round ${S.round}">Arbiter Sheet PDF</button>
             <button type="button" class="tn-btn sm" data-action="excel-round" ${S.busy ? 'disabled' : ''} title="Export Round ${S.round} pairings as Excel (.xlsx)">Round ${S.round} Excel</button>
             ${canPairNext ? `<button type="button" class="tn-btn primary sm" data-action="make-round" ${S.busy ? 'disabled' : ''}>Create Round ${t.currentRound + 1}</button>` : ''}
             ${isLatestRound ? `<button type="button" class="tn-btn danger sm" data-action="undo-round" ${S.busy ? 'disabled' : ''} title="Delete Round ${S.round} (downloads backup first) so you can fix previous round results and re-pair">${roundResultsEntered > 0 ? `Delete Round ${S.round} (${roundResultsEntered} results)` : `Delete Round ${S.round}`}</button>` : ''}
@@ -1557,6 +1558,7 @@ export function renderTournamentHostingView(container, options = {}) {
             <button type="button" class="tn-btn" style="justify-content:space-between;" data-action="print-choice" data-choice="prize-sheet"><span>Ceremony Prize Sheet (A4 Portrait)</span><span class="tn-sm-ico">PDF</span></button>
             <button type="button" class="tn-btn" style="justify-content:space-between;" data-action="print-choice" data-choice="winners-standings"><span>Winners Standings (Highlighted)</span><span class="tn-sm-ico">PDF</span></button>
             ${maxR > 0 ? `
+              <button type="button" class="tn-btn" style="justify-content:space-between;" data-action="print-choice" data-choice="arbiter-sheet"><span>Arbiter Marking Sheet (Blank W/B Result Boxes)</span><span class="tn-sm-ico">PDF</span></button>
               <button type="button" class="tn-btn" style="justify-content:space-between;" data-action="print-choice" data-choice="pairings"><span>Round Pairings Sheet (A4 Landscape)</span><span class="tn-sm-ico">PDF</span></button>
               <button type="button" class="tn-btn" style="justify-content:space-between;" data-action="print-choice" data-choice="slips"><span>Board Result Slips (8 per page, Signed)</span><span class="tn-sm-ico">PDF</span></button>
             ` : ''}
@@ -2445,6 +2447,7 @@ export function renderTournamentHostingView(container, options = {}) {
         if (ch === 'standings') exportStandingsPdf(tForSt, S.data.players, stGames, { categoryFilter: pCat, genderFilter: pGen });
         if (ch === 'prize-sheet') exportPrizeSheetPdf(tWithAwards, S.data.players, S.data.games);
         if (ch === 'winners-standings') exportStandingsPdf(tForSt, S.data.players, stGames, { categoryFilter: pCat, genderFilter: pGen, awardsOnly: true });
+        if (ch === 'arbiter-sheet') exportArbiterMarkingSheetPdf(t, S.data.players, S.data.games, pRnd, pCat);
         if (ch === 'pairings') exportRoundPairingsPdf(t, S.data.players, S.data.games, pRnd, pCat);
         if (ch === 'slips') exportResultSlipsPdf(t, S.data.players, S.data.games, pRnd, pCat);
         if (ch === 'roster') exportPlayersRosterPdf(t, S.draft);
@@ -2456,6 +2459,9 @@ export function renderTournamentHostingView(container, options = {}) {
       }
       case 'excel-ranking':
         exportRankingListExcel({ ...t, awards: S.draftAwards, onePrizePerPlayer: S.draftOnePrize }, S.data.players, S.data.games, { categoryFilter: S.catFilter, genderFilter: S.genderFilter, upToRound: S.standingsRound || 0 });
+        break;
+      case 'pdf-arbiter-sheet':
+        exportArbiterMarkingSheetPdf(t, S.data.players, S.data.games, S.round, S.roundCatFilter);
         break;
       case 'excel-round':
         exportRoundPairingsExcel({ ...t, awards: S.draftAwards, onePrizePerPlayer: S.draftOnePrize }, S.data.players, S.data.games, S.round, { categoryFilter: S.roundCatFilter });
