@@ -947,6 +947,8 @@ export function renderTournamentHostingView(container, options = {}) {
           <div class="tn-row" style="gap:6px;">
             <button type="button" class="tn-btn sm" data-action="pdf-standings" title="Export Standings as A4 PDF">Standings PDF</button>
             <button type="button" class="tn-btn sm" data-action="excel-ranking" title="Export Ranking List as Excel (.xlsx)">Ranking Excel (.xlsx)</button>
+            <button type="button" class="tn-btn primary sm" data-action="pdf-standings-dob" title="Admin-only: Export Standings with Date of Birth (DOB), all tiebreaks, and Prizes as PDF">DOB + Prizes PDF</button>
+            <button type="button" class="tn-btn primary sm" data-action="excel-ranking-dob" title="Admin-only: Export Standings with Date of Birth (DOB), all tiebreaks, and Prizes as Excel (.xlsx)">DOB + Prizes Excel</button>
             ${activeRd ? `<button type="button" class="tn-btn sm" data-action="standings-round" data-round="0">Show Latest</button>` : ''}
           </div>
         </div>
@@ -2554,6 +2556,15 @@ export function renderTournamentHostingView(container, options = {}) {
       }
       case 'excel-ranking':
         exportRankingListExcel({ ...t, awards: S.draftAwards, onePrizePerPlayer: S.draftOnePrize }, S.data.players, S.data.games, { categoryFilter: S.catFilter, genderFilter: S.genderFilter, upToRound: S.standingsRound || 0 });
+        break;
+      case 'pdf-standings-dob': {
+        const stGames = S.standingsRound > 0 ? S.data.games.filter(g => (Number(g.round) || 0) <= S.standingsRound) : S.data.games;
+        const tForSt = { ...t, awards: S.draftAwards, onePrizePerPlayer: S.draftOnePrize, ...(S.standingsRound > 0 ? { currentRound: S.standingsRound } : {}) };
+        exportStandingsPdf(tForSt, S.data.players, stGames, { categoryFilter: S.catFilter, genderFilter: S.genderFilter, includeDob: true });
+        break;
+      }
+      case 'excel-ranking-dob':
+        exportRankingListExcel({ ...t, awards: S.draftAwards, onePrizePerPlayer: S.draftOnePrize }, S.data.players, S.data.games, { categoryFilter: S.catFilter, genderFilter: S.genderFilter, upToRound: S.standingsRound || 0, includeDob: true });
         break;
       case 'pdf-arbiter-sheet':
         exportArbiterMarkingSheetPdf(t, S.data.players, S.data.games, S.round, S.roundCatFilter);

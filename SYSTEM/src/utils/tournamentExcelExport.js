@@ -23,7 +23,7 @@ function safeFileBase(name) {
   return String(name || 'NCU_Tournament').replace(/[^\w-]+/g, '_');
 }
 
-function buildRankingRows(standings, awardsMap, { categoryFilter = 'ALL', genderFilter = 'ALL' } = {}) {
+function buildRankingRows(standings, awardsMap, { categoryFilter = 'ALL', genderFilter = 'ALL', includeDob = false } = {}) {
   const gNorm = normalizeGender(genderFilter);
   const filtered = standings.filter(r => {
     if (categoryFilter && categoryFilter !== 'ALL' && (String(r.player.category || 'Open').trim() || 'Open') !== categoryFilter) return false;
@@ -37,6 +37,7 @@ function buildRankingRows(standings, awardsMap, { categoryFilter = 'ALL', gender
       Open_Rk: r.rank,
       SNo: r.player.startNo || '',
       Name: r.player.name,
+      ...(includeDob ? { DOB: r.player.birthDate || '' } : {}),
       Gender: normalizeGender(r.player.gender) || '',
       Category: r.player.category || 'Open',
       Cat_Rank: r.catRank,
@@ -131,7 +132,7 @@ function buildRoundPairingRows(players, games, roundNo, { categoryFilter = 'ALL'
 
 export async function exportRankingListExcel(tournament, players, games, opts = {}) {
   const XLSX = await import('xlsx');
-  const { categoryFilter = 'ALL', genderFilter = 'ALL', upToRound = 0 } = opts;
+  const { categoryFilter = 'ALL', genderFilter = 'ALL', upToRound = 0, includeDob = false } = opts;
   const activeGames = upToRound > 0 ? (games || []).filter(g => (Number(g.round) || 0) <= upToRound) : (games || []);
   const tbOpts = {
     includeBlackWins: Boolean(tournament?.tiebreakIncludeBW),
@@ -142,7 +143,7 @@ export async function exportRankingListExcel(tournament, players, games, opts = 
   const { awardsMap } = computePrizeAssignments(standings, tournament?.awards, tournament?.tournamentMode, { onePrizePerPlayer: onePrize });
 
   const wb = XLSX.utils.book_new();
-  const mainRows = buildRankingRows(standings, awardsMap, { categoryFilter, genderFilter });
+  const mainRows = buildRankingRows(standings, awardsMap, { categoryFilter, genderFilter, includeDob });
   const mainName = upToRound > 0 ? `Ranking_After_Rd${upToRound}` : 'Ranking_List';
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(mainRows), safeSheetName(mainName));
 
@@ -152,7 +153,7 @@ export async function exportRankingListExcel(tournament, players, games, opts = 
     const usedNames = new Set([safeSheetName(mainName)]);
     for (const cat of cats) {
       if (/^open$/i.test(cat)) continue;
-      const catRows = buildRankingRows(standings, awardsMap, { categoryFilter: cat });
+      const catRows = buildRankingRows(standings, awardsMap, { categoryFilter: cat, includeDob });
       if (!catRows.length) continue;
       const sn = safeSheetName(cat);
       if (usedNames.has(sn)) continue;
@@ -161,7 +162,8 @@ export async function exportRankingListExcel(tournament, players, games, opts = 
     }
   }
 
-  const suffix = upToRound > 0 ? `_Ranking_Rd${upToRound}` : '_Ranking_List';
+  const dobTag = includeDob ? '_DOB_Prizes' : '';
+  const suffix = upToRound > 0 ? `_Ranking${dobTag}_Rd${upToRound}` : `_Ranking${dobTag}`;
   XLSX.writeFile(wb, `${safeFileBase(tournament?.name)}${suffix}.xlsx`);
 }
 

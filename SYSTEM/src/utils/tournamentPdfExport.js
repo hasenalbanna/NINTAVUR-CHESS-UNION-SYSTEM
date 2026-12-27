@@ -161,7 +161,7 @@ function finalizePages(doc, filename) {
 }
 
 export function exportStandingsPdf(tournament, players, games, opts = {}) {
-  const { categoryFilter = 'ALL', awardsOnly = false, includeContacts = false, genderFilter = 'ALL' } = opts;
+  const { categoryFilter = 'ALL', awardsOnly = false, includeContacts = false, includeDob = false, genderFilter = 'ALL' } = opts;
   const landscape = true;
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   const standings = computeStandings(players, games);
@@ -204,6 +204,7 @@ export function exportStandingsPdf(tournament, players, games, opts = {}) {
     { label: 'Rk', w: 6, align: 'right', bold: true, get: (r) => r.rank },
     { label: 'SNo', w: 6, align: 'right', get: r => r.player.startNo || '' },
     { label: 'Player Name', w: 34, bold: true, maxLen: 32, get: r => `${r.player.name}${isFemalePlayer(r.player) ? ' [W]' : ''}${r.exactTie ? ' [TIE]' : ''}` },
+    ...(includeDob ? [{ label: 'DOB', w: 17, align: 'center', get: r => r.player.birthDate || '-' }] : []),
     { label: 'G', w: 5, align: 'center', get: r => normalizeGender(r.player.gender) || '-' },
     { label: 'Cat.', w: 12, align: 'center', get: r => `${r.player.category || 'Open'}#${r.catRank}` },
     { label: 'Club / Branch', w: 23, maxLen: 22, get: r => r.player.club || 'NCU' },
@@ -249,7 +250,11 @@ export function exportStandingsPdf(tournament, players, games, opts = {}) {
 
   addSignatures(doc, y, tournament);
   const safeName = String(tournament.name || 'NCU_Tournament').replace(/[^\w-]+/g, '_');
-  const tag = awardsOnly ? 'Awards' : (categoryFilter !== 'ALL' ? `Standings_${categoryFilter}` : 'Standings');
+  const tag = awardsOnly
+    ? 'Awards'
+    : (includeDob
+        ? (categoryFilter !== 'ALL' ? `Standings_DOB_Prizes_${categoryFilter}` : 'Standings_DOB_Prizes')
+        : (categoryFilter !== 'ALL' ? `Standings_${categoryFilter}` : 'Standings'));
   finalizePages(doc, `${safeName}_${tag}.pdf`);
 }
 
