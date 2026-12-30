@@ -143,16 +143,40 @@ async function loadTournament(env, id, publicOnly = false) {
   };
 }
 
-async function resolveStudentRating(env, studentId, email = '') {
-  const key = studentId || (email ? `email:${String(email).trim().toLowerCase()}` : '');
-  if (key) {
+const normNameKey = (raw) => String(raw || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
+const normFideKey = (raw) => String(raw || '').replace(/[^\d]/g, '').slice(0, 12);
+
+const ratingKeyForPlayer = (p) => {
+  const sid = clean(p?.studentId ?? p?.student_id, 80);
+  if (sid) return sid;
+  const fid = normFideKey(p?.fideId ?? p?.fide_id);
+  if (fid) return `fide:${fid}`;
+  const em = clean(p?.email, 120).toLowerCase();
+  if (em) return `email:${em}`;
+  const nk = normNameKey(p?.name);
+  if (nk) return `name:${nk}`;
+  return '';
+};
+
+async function resolveStudentRating(env, studentId, email = '', fideId = '', name = '') {
+  const keys = [];
+  const sid = clean(studentId, 80);
+  const fid = normFideKey(fideId);
+  const em = clean(email, 120).toLowerCase();
+  const nk = normNameKey(name);
+  if (sid) keys.push(sid);
+  if (fid) keys.push(`fide:${fid}`);
+  if (em) keys.push(`email:${em}`);
+  if (nk) keys.push(`name:${nk}`);
+
+  for (const key of keys) {
     const saved = await env.DB.prepare('SELECT rating, games FROM tn_ratings WHERE student_id = ?').bind(key).first();
-    if (saved) return { rating: saved.rating, games: saved.games };
+    if (saved) return { rating: int(saved.rating, INITIAL_RATING) || INITIAL_RATING, games: int(saved.games, 0), matchedKey: key };
   }
-  if (!studentId) return { rating: INITIAL_RATING, games: 0 };
+  if (!sid) return { rating: INITIAL_RATING, games: 0, matchedKey: '' };
   const rec = await env.DB
     .prepare("SELECT collection, data FROM records WHERE collection IN ('customers', 'coaches') AND id = ? AND deleted = 0")
-    .bind(studentId).first();
+    .bind(sid).first();
   let rating = INITIAL_RATING;
   if (rec) {
     try {
@@ -160,7 +184,7 @@ async function resolveStudentRating(env, studentId, email = '') {
       rating = int(rec.collection === 'coaches' ? (d.ncuRating ?? d.rating) : d.rating, INITIAL_RATING) || INITIAL_RATING;
     } catch { /* keep 1200 */ }
   }
-  return { rating, games: 0 };
+  return { rating, games: 0, matchedKey: sid };
 }
 
 /* ====================================================================== */
@@ -989,7 +1013,7 @@ export async function handleTournamentRoutes(ctx) {
         );
         for (const c of changes) {
           const p = fullBackup.players.find(x => x.id === c.id);
-          const ratingKey = p?.studentId || (p?.email ? `email:${String(p.email).trim().toLowerCase()}` : '');
+          const ratingKey = ratingKeyForPlayer(p);
           if (!ratingKey || (!c.change && !c.gamesAdded)) continue;
           delStmts.push(env.DB.prepare(
             'UPDATE tn_ratings SET rating = MAX(100, rating - ?), games = MAX(0, games - ?), updated_at = ? WHERE student_id = ?'
@@ -1086,17 +1110,23 @@ export async function handleTournamentRoutes(ctx) {
       const studentId = clean(p.studentId, 80);
       if (studentId && seenStudents.has(studentId)) return json({ error: `${name} is added twice.` }, 400, headers);
       if (studentId) seenStudents.add(studentId);
-      let rating = int(p.ratingBefore ?? p.rating, INITIAL_RATING) || INITIAL_RATING;
-      let games = int(p.gamesBefore, 0);
+      const fideIdClean = normFideKey(p.fideId);
       const emailClean = clean(p.email, 120).toLowerCase();
-      if (studentId || emailClean) ({ rating, games } = await resolveStudentRating(env, studentId, emailClean));
+      const resolved = await resolveStudentRating(env, studentId, emailClean, fideIdClean, name);
+      let rating = resolved.rating;
+      let games = resolved.games;
+      // Preserve explicit admin manual rating if no saved tn_ratings entry matched yet
+      if (!resolved.matchedKey && int(p.ratingBefore ?? p.rating, INITIAL_RATING) !== INITIAL_RATING) {
+        rating = int(p.ratingBefore ?? p.rating, INITIAL_RATING) || INITIAL_RATING;
+        games = int(p.gamesBefore, 0);
+      }
       rows.push({
         id: clean(p.id && !String(p.id).startsWith('tmp-') ? p.id : '', 60) || uid(),
         name, studentId, rating, games,
         club: clean(p.club, 80), gender: clean(p.gender, 10), birthDate: clean(p.birthDate, 10),
         category: clean(p.category, 32) || 'Open',
         phone: clean(p.phone, 40), email: clean(p.email, 120),
-        fideId: clean(p.fideId, 12), fideRating: Math.max(0, int(p.fideRating)), fideTitle: clean(p.fideTitle, 3)
+        fideId: fideIdClean, fideRating: Math.max(0, int(p.fideRating)), fideTitle: clean(p.fideTitle, 3)
       });
     }
     rows.sort((a, b) => (b.rating - a.rating) || a.name.localeCompare(b.name));
@@ -1221,7 +1251,7 @@ export async function handleTournamentRoutes(ctx) {
       return json({ error: `Cannot merge: "${dupRow.name}" in this tournament is already linked to this NCU member. Remove or merge the duplicate first.` }, 409, headers);
     }
 
-    const { rating, games } = await resolveStudentRating(env, targetMemberId);
+    const { rating, games } = await resolveStudentRating(env, targetMemberId, existingP.email || '', existingP.fide_id || '', existingP.name || '');
     const nextName = b.useMemberName && b.memberName ? clean(b.memberName, 80) : existingP.name;
     const nextClub = clean(b.club, 80) || existingP.club;
     const nextFideId = clean(b.fideId, 12) || existingP.fide_id;
@@ -1233,7 +1263,7 @@ export async function handleTournamentRoutes(ctx) {
     const ts = nowIso();
 
     const updateRating = t.current_round === 0;
-    await env.DB.batch([
+    const mergeStmts = [
       env.DB.prepare(
         'UPDATE tn_players SET student_id=?, name=?, club=?, gender=?, birth_date=?, phone=?, email=?, fide_id=?, fide_rating=?, rating_before=?, games_before=? WHERE id=? AND tournament_id=?'
       ).bind(
@@ -1243,7 +1273,36 @@ export async function handleTournamentRoutes(ctx) {
         sub, tid
       ),
       env.DB.prepare('UPDATE tn_tournaments SET updated_at = ? WHERE id = ?').bind(ts, tid)
-    ]);
+    ];
+
+    // If this tournament is already finished, immediately promote this player's earned rating to the linked NCU member!
+    if (t.status === 'finished' && existingP.rating_after != null) {
+      const oldKey = ratingKeyForPlayer(existingP);
+      const earnedRating = int(existingP.rating_after, INITIAL_RATING);
+      const { results: pGames } = await env.DB.prepare(
+        "SELECT COUNT(*) AS c FROM tn_games WHERE tournament_id = ? AND (white_id = ? OR black_id = ?) AND result NOT IN ('', 'bye', 'half-bye', 'zero-bye', '1F-0F', '0F-1F', '0F-0F')"
+      ).bind(tid, sub, sub).first().then(r => ({ results: r?.c || 0 }));
+      const totalGames = int(existingP.games_before, 0) + int(pGames, 0);
+      mergeStmts.push(env.DB.prepare(
+        'INSERT INTO tn_ratings (student_id, name, rating, games, updated_at) VALUES (?,?,?,?,?) ' +
+        'ON CONFLICT(student_id) DO UPDATE SET name=excluded.name, rating=excluded.rating, games=MAX(tn_ratings.games, excluded.games), updated_at=excluded.updated_at'
+      ).bind(targetMemberId, nextName, earnedRating, totalGames, ts));
+      if (oldKey && oldKey !== targetMemberId) {
+        mergeStmts.push(env.DB.prepare('DELETE FROM tn_ratings WHERE student_id = ?').bind(oldKey));
+      }
+      const memberRec = await env.DB.prepare("SELECT collection, data FROM records WHERE collection IN ('customers', 'coaches') AND id = ? AND deleted = 0").bind(targetMemberId).first();
+      if (memberRec) {
+        try {
+          const md = JSON.parse(memberRec.data);
+          const updatedMember = memberRec.collection === 'coaches'
+            ? { ...md, ncuRating: earnedRating, updatedAt: ts }
+            : { ...md, rating: earnedRating, updatedAt: ts };
+          mergeStmts.push(env.DB.prepare('UPDATE records SET data = ?, updated_at = ? WHERE collection = ? AND id = ?')
+            .bind(JSON.stringify(updatedMember), ts, memberRec.collection, targetMemberId));
+        } catch (_) {}
+      }
+    }
+    await env.DB.batch(mergeStmts);
     return json(await loadTournament(env, tid), 200, headers);
   }
 
@@ -1371,7 +1430,7 @@ export async function handleTournamentRoutes(ctx) {
     return json(await loadTournament(env, tid), 200, headers);
   }
 
-  /* ---- finish: lock results and update NCU ratings ---- */
+  /* ---- finish: lock results and update NCU ratings for EVERY player ---- */
   if (part === 'finish' && method === 'POST') {
     if (t.status === 'finished') return json({ error: 'Already finished.' }, 409, headers);
     if (t.current_round < 1) return json({ error: 'No rounds have been played.' }, 409, headers);
@@ -1384,10 +1443,11 @@ export async function handleTournamentRoutes(ctx) {
     );
     const ts = nowIso();
     const stmts = [];
+    const ratingUpdates = [];
     for (const c of changes) {
       stmts.push(env.DB.prepare('UPDATE tn_players SET rating_after = ?, rating_change = ? WHERE id = ?').bind(c.after, c.change, c.id));
       const p = data.players.find(x => x.id === c.id);
-      const ratingKey = p.studentId || (p.email ? `email:${String(p.email).trim().toLowerCase()}` : '');
+      const ratingKey = ratingKeyForPlayer(p);
       if (ratingKey) {
         stmts.push(env.DB.prepare(
           'INSERT INTO tn_ratings (student_id, name, rating, games, updated_at) VALUES (?,?,?,?,?) ' +
@@ -1395,6 +1455,7 @@ export async function handleTournamentRoutes(ctx) {
         ).bind(ratingKey, p.name, c.after, (p.gamesBefore || 0) + c.gamesAdded, ts, c.gamesAdded));
       }
       if (p.studentId) {
+        ratingUpdates.push({ studentId: p.studentId, name: p.name, rating: c.after, previousRating: c.before, delta: c.change, games: (p.gamesBefore || 0) + c.gamesAdded, updatedAt: ts });
         const memberRec = await env.DB.prepare("SELECT collection, data FROM records WHERE collection IN ('customers', 'coaches') AND id = ? AND deleted = 0").bind(p.studentId).first();
         if (memberRec) {
           try {
@@ -1412,9 +1473,56 @@ export async function handleTournamentRoutes(ctx) {
     // Re-check status immediately before committing to guarantee ratings are applied only once
     const fresh = await env.DB.prepare('SELECT status FROM tn_tournaments WHERE id = ?').bind(tid).first();
     if (!fresh || fresh.status === 'finished') return json({ error: 'Already finished.' }, 409, headers);
-    await env.DB.batch(stmts);
-    await logTournamentAudit(env, { tournamentId: tid, user, action: 'FINISH_TOURNAMENT', oldValue: t.status, newValue: `finished (${changes.length} players rated)` });
-    return json(await loadTournament(env, tid), 200, headers);
+    for (let i = 0; i < stmts.length; i += 100) {
+      await env.DB.batch(stmts.slice(i, i + 100));
+    }
+    await logTournamentAudit(env, { tournamentId: tid, user, action: 'FINISH_TOURNAMENT', oldValue: t.status, newValue: `finished (${changes.length} players rated, ${ratingUpdates.length} profiles updated)` });
+    const out = await loadTournament(env, tid);
+    return json({ ...out, ratingUpdates }, 200, headers);
+  }
+
+  /* ---- idempotent rating sync for a finished tournament (repairs tn_ratings & linked profiles safely) ---- */
+  if (part === 'sync-ratings' && method === 'POST') {
+    if (t.status !== 'finished') return json({ error: 'Finish this tournament first.' }, 409, headers);
+    const data = await loadTournament(env, tid);
+    const changes = computeRatingChanges(
+      data.players.map(p => ({ id: p.id, ratingBefore: p.ratingBefore, gamesBefore: p.gamesBefore || 0 })),
+      data.games
+    );
+    const ts = nowIso();
+    const stmts = [];
+    const ratingUpdates = [];
+    for (const c of changes) {
+      const p = data.players.find(x => x.id === c.id);
+      const earned = p.ratingAfter != null ? int(p.ratingAfter, c.after) : c.after;
+      const ratingKey = ratingKeyForPlayer(p);
+      if (ratingKey) {
+        stmts.push(env.DB.prepare(
+          'INSERT INTO tn_ratings (student_id, name, rating, games, updated_at) VALUES (?,?,?,?,?) ' +
+          'ON CONFLICT(student_id) DO UPDATE SET name=excluded.name, rating=excluded.rating, games=MAX(tn_ratings.games, excluded.games), updated_at=excluded.updated_at'
+        ).bind(ratingKey, p.name, earned, (p.gamesBefore || 0) + c.gamesAdded, ts));
+      }
+      if (p.studentId) {
+        ratingUpdates.push({ studentId: p.studentId, name: p.name, rating: earned, previousRating: c.before, delta: earned - c.before, games: (p.gamesBefore || 0) + c.gamesAdded, updatedAt: ts });
+        const memberRec = await env.DB.prepare("SELECT collection, data FROM records WHERE collection IN ('customers', 'coaches') AND id = ? AND deleted = 0").bind(p.studentId).first();
+        if (memberRec) {
+          try {
+            const md = JSON.parse(memberRec.data);
+            const updatedMember = memberRec.collection === 'coaches'
+              ? { ...md, ncuRating: earned, updatedAt: ts }
+              : { ...md, rating: earned, updatedAt: ts };
+            stmts.push(env.DB.prepare('UPDATE records SET data = ?, updated_at = ? WHERE collection = ? AND id = ?')
+              .bind(JSON.stringify(updatedMember), ts, memberRec.collection, p.studentId));
+          } catch (_) {}
+        }
+      }
+    }
+    for (let i = 0; i < stmts.length; i += 100) {
+      await env.DB.batch(stmts.slice(i, i + 100));
+    }
+    await logTournamentAudit(env, { tournamentId: tid, user, action: 'SYNC_RATINGS', oldValue: '', newValue: `Synced ${changes.length} players (${ratingUpdates.length} profiles)` });
+    const out = await loadTournament(env, tid);
+    return json({ ...out, ratingUpdates }, 200, headers);
   }
 
   return null;

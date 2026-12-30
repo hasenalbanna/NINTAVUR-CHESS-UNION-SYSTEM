@@ -1303,7 +1303,10 @@ function renderActiveView() {
                 changed = true;
               }
             }
-            if (changed) store.notify?.();
+            if (changed) {
+              store.persist?.(true, 'Tournament NCU Rating Update', false);
+              store.notify?.();
+            }
           }
         }
       }));

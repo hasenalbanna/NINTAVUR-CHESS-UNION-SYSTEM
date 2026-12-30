@@ -1397,7 +1397,7 @@ export function renderTournamentHostingView(container, options = {}) {
 
       <div class="tn-card">
         <h3>Finish &amp; Update NCU Ratings</h3>
-        ${finished ? '<div class="tn-notice ok">Finished! Results are locked and NCU ratings were updated for linked Students &amp; Coaches.</div>'
+        ${finished ? `<div class="tn-notice ok" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;"><span>Finished! Results are locked and NCU ratings were calculated for all players.</span><button type="button" class="tn-btn sm" data-action="sync-ratings" ${S.busy ? 'disabled' : ''}>Re-Sync Ratings to Profiles</button></div>`
           : `<p class="tn-meta" style="margin-top:0">${openGames > 0 ? `${openGames} game${openGames > 1 ? 's' : ''} still need a result.` : 'All games have results. Finishing locks the results and updates NCU ratings.'}</p>
           <button type="button" class="tn-btn primary" data-action="finish" ${S.busy || openGames > 0 || t.currentRound < 1 ? 'disabled' : ''}>Finish Tournament</button>`}
       </div>
@@ -2363,7 +2363,14 @@ export function renderTournamentHostingView(container, options = {}) {
       }
       case 'remove-player': S.draft.splice(Number(el.dataset.index), 1); draw(); break;
       case 'save-players':
-        run(async () => { setData(await adminApi.savePlayers(t.id, S.draft)); say('Players saved to Cloud D1!', 'ok'); });
+        run(async () => {
+          const saved = await adminApi.savePlayers(t.id, S.draft);
+          setData(saved);
+          const carried = (saved?.players || []).filter(p => (Number(p.gamesBefore) || 0) > 0 || Number(p.ratingBefore) !== 1200).length;
+          say(carried > 0
+            ? `Players saved! ${carried} returning player(s) carried over their previous NCU rating.`
+            : 'Players saved to Cloud D1!', 'ok');
+        });
         break;
       case 'withdraw': {
         const p = S.data.players.find(x => x.id === el.dataset.id);
@@ -2725,10 +2732,29 @@ export function renderTournamentHostingView(container, options = {}) {
         const warnLines = [...h.blockers, ...h.warnings].map(x => `• ${x.title}`).join('\n');
         const msg = warnLines
           ? `Admin Review Alerts detected:\n${warnLines}\n\nFinish this tournament anyway? Results will be locked and NCU ratings updated.`
-          : 'Finish this tournament? Results are locked and NCU ratings are updated.';
+          : 'Finish this tournament? Results are locked and NCU ratings are updated for every player.';
         if (confirm(msg)) {
-          run(async () => { setData(await adminApi.finish(t.id)); S.tab = 'standings'; say('Tournament finished! NCU ratings updated.', 'ok'); });
+          run(async () => {
+            const res = await adminApi.finish(t.id);
+            setData(res);
+            if (onRatingUpdated && Array.isArray(res?.ratingUpdates)) {
+              res.ratingUpdates.forEach(u => onRatingUpdated(u));
+            }
+            S.tab = 'standings';
+            say(`Tournament finished! NCU ratings updated (${(res?.players || []).length} players saved to rating list, ${(res?.ratingUpdates || []).length} student/coach profiles updated).`, 'ok');
+          });
         }
+        break;
+      }
+      case 'sync-ratings': {
+        run(async () => {
+          const res = await adminApi.syncRatings(t.id);
+          setData(res);
+          if (onRatingUpdated && Array.isArray(res?.ratingUpdates)) {
+            res.ratingUpdates.forEach(u => onRatingUpdated(u));
+          }
+          say(`Synced all ${(res?.players || []).length} player ratings to NCU Rating List and ${(res?.ratingUpdates || []).length} linked profile(s)!`, 'ok');
+        });
         break;
       }
       case 'trf': {

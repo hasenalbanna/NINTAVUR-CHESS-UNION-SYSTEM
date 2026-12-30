@@ -72,6 +72,7 @@ export const adminApi = {
   setResult: (id, gameId, result, opts = {}) =>
     call(`/api/tournaments/${id}/games/${gameId}`, { method: 'POST', body: { result, revisedNote: opts.revisedNote || '' } }),
   finish: id => call(`/api/tournaments/${id}/finish`, { method: 'POST' }),
+  syncRatings: id => call(`/api/tournaments/${id}/sync-ratings`, { method: 'POST' }),
   backup: id => call(`/api/tournaments/${id}/backup`),
   restore: payload => call('/api/tournaments/restore', { method: 'POST', body: payload }),
   cloudBackups: () => call('/api/tournaments/cloud-backups'),
