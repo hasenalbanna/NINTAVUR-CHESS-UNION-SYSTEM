@@ -7731,11 +7731,13 @@ class Store {
           const enrObj = stuObj && branchObj ? getStudentBranchEnrollment(stuObj, branchObj) : null;
           const stuRate = isFree
             ? 0
-            : (enrObj && Number(enrObj.dailyFee) > 0
-                ? Math.max(0, Number(enrObj.dailyFee) || 0)
-                : (stuObj && (!branchObj || !stuObj.branchId || String(stuObj.branchId) === String(branchObj.id)) && Number(stuObj.dailyFee) > 0
-                    ? Math.max(0, Number(stuObj.dailyFee) || 0)
-                    : resolvedDayFeeRate));
+            : (sessionInput.forceDayFeeRate
+                ? resolvedDayFeeRate
+                : (enrObj && Number(enrObj.dailyFee) > 0
+                    ? Math.max(0, Number(enrObj.dailyFee) || 0)
+                    : (stuObj && (!branchObj || !stuObj.branchId || String(stuObj.branchId) === String(branchObj.id)) && Number(stuObj.dailyFee) > 0
+                        ? Math.max(0, Number(stuObj.dailyFee) || 0)
+                        : resolvedDayFeeRate)));
           if (!dailyPaymentStatus[sid]) {
             dailyPaymentStatus[sid] = {
               status: isFree ? 'Free' : 'Due',
@@ -7743,7 +7745,7 @@ class Store {
             };
           } else if (isFree) {
             dailyPaymentStatus[sid] = { ...dailyPaymentStatus[sid], status: 'Free', amount: 0 };
-          } else if (sessionInput.forceDayFeeRate && dailyPaymentStatus[sid].status !== 'Paid') {
+          } else if (sessionInput.forceDayFeeRate && (sessionInput.forceDayFeeIncludePaid || dailyPaymentStatus[sid].status !== 'Paid')) {
             dailyPaymentStatus[sid] = { ...dailyPaymentStatus[sid], amount: stuRate };
           }
         }

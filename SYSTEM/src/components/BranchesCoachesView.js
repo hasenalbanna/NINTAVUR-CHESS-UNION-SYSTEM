@@ -262,7 +262,7 @@ function getStudentDailyPaymentSummary(stu, branch, sessions, monthYm) {
     const savedEntry = s.dailyPaymentStatus?.[stu.id];
     const amt = isFree
       ? 0
-      : (savedEntry && Number(savedEntry.amount) > 0
+      : (savedEntry && savedEntry.amount !== undefined && savedEntry.amount !== null && savedEntry.amount !== ''
           ? Math.max(0, Number(savedEntry.amount) || 0)
           : getStudentDailyRateForBranch(stu, branch, s.dayFeeRate));
     const status = isFree ? 'Free' : (savedEntry?.status === 'Paid' ? 'Paid' : 'Due');
@@ -423,7 +423,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           acc.present += 1;
           const isFree = isStudentFreeForBranch(stu, activeBranch);
           const savedEntry = existingSession?.dailyPaymentStatus?.[stu.id];
-          const amt = isFree ? 0 : (Number(savedEntry?.amount) > 0 ? Math.max(0, Number(savedEntry.amount) || 0) : getStudentDailyRateForBranch(stu, activeBranch, activeSessionDayRate));
+          const amt = isFree ? 0 : (savedEntry && savedEntry.amount !== undefined && savedEntry.amount !== null && savedEntry.amount !== '' ? Math.max(0, Number(savedEntry.amount) || 0) : getStudentDailyRateForBranch(stu, activeBranch, activeSessionDayRate));
           const pStatus = isFree ? 'Free' : (savedEntry?.status === 'Paid' ? 'Paid' : 'Due');
           acc.expected += amt;
           if (pStatus === 'Paid') acc.collected += amt;
@@ -5186,6 +5186,16 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     container.querySelector('#att-day-fee-apply-btn')?.addEventListener('click', () => {
       if (!activeBranch) return;
       const newRate = Math.max(0, Number(container.querySelector('#att-day-fee-input')?.value) || 0);
+      const paidPresentCount = branchStudents.filter(s => {
+        const st = attMap[s.id] || '';
+        if (st !== 'Present' && st !== 'Late') return false;
+        if (isStudentFreeForBranch(s, activeBranch)) return false;
+        const entry = existingSession?.dailyPaymentStatus?.[s.id];
+        return entry?.status === 'Paid' && Number(entry.amount) !== newRate;
+      }).length;
+      const includePaid = paidPresentCount > 0
+        ? confirm(`Apply Rs. ${newRate.toLocaleString()}/day to ALL present students today, including ${paidPresentCount} already marked Paid?\n\nOK = Update Paid + Unpaid rows to Rs. ${newRate.toLocaleString()}\nCancel = Update only Unpaid (Due) rows`)
+        : true;
       store.saveAttendanceSession({
         date: selectedDate,
         branchId: activeBranch.id,
@@ -5197,9 +5207,15 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         topic: container.querySelector('#att-topic-input')?.value || activeSchedule?.groupName || 'Chess Training Session',
         records: attMap,
         dayFeeRate: newRate,
-        forceDayFeeRate: true
+        forceDayFeeRate: true,
+        forceDayFeeIncludePaid: includePaid
       });
-      showToast(`Updated day payment rate for ${selectedDate} to Rs. ${newRate.toLocaleString()}/day (unpaid rows recalculated).`, 'success');
+      showToast(
+        paidPresentCount > 0 && includePaid
+          ? `Updated day payment rate for ${selectedDate} to Rs. ${newRate.toLocaleString()}/day (Paid & Due rows updated).`
+          : `Updated day payment rate for ${selectedDate} to Rs. ${newRate.toLocaleString()}/day (unpaid rows recalculated).`,
+        'success'
+      );
       renderBranchesCoachesView(container);
     });
 
