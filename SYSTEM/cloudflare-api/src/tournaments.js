@@ -886,31 +886,99 @@ export async function handleTournamentRoutes(ctx) {
     const ts = nowIso();
     const tidNew = mode === 'overwrite' ? clean(b.targetId, 60) : uid();
     const pIdMap = new Map();
-    const playersToInsert = bPlayers.map((p, idx) => {
+    const resolveRatings = Boolean(b.resolveRatings);
+    const playersToInsert = [];
+    for (let idx = 0; idx < bPlayers.length; idx++) {
+      const p = bPlayers[idx];
       const oldId = String(p.id || `old-${idx}`);
       const nextPid = mode === 'overwrite' ? oldId : uid();
       pIdMap.set(oldId, nextPid);
-      return {
+      const cleanName = clean(p.name, 80) || 'Player';
+      const sid = clean(p.studentId, 80);
+      const fid = normFideKey(p.fideId);
+      const em = clean(p.email, 120);
+      let rBefore = int(p.ratingBefore ?? p.rating, INITIAL_RATING) || INITIAL_RATING;
+      let gBefore = int(p.gamesBefore, 0);
+      if (resolveRatings) {
+        const res = await resolveStudentRating(env, sid, em, fid, cleanName);
+        rBefore = res.rating;
+        gBefore = res.games;
+      }
+      playersToInsert.push({
         id: nextPid,
         startNo: int(p.startNo, idx + 1) || idx + 1,
-        name: clean(p.name, 80) || 'Player',
-        studentId: clean(p.studentId, 80),
+        name: cleanName,
+        studentId: sid,
         club: clean(p.club, 80),
         gender: clean(p.gender, 10),
         birthDate: clean(p.birthDate, 10),
         category: clean(p.category, 32) || 'Open',
         phone: clean(p.phone, 40),
-        email: clean(p.email, 120),
-        fideId: clean(p.fideId, 12),
+        email: em,
+        fideId: fid,
         fideRating: Math.max(0, int(p.fideRating, 0)),
         fideTitle: clean(p.fideTitle, 3),
-        ratingBefore: int(p.ratingBefore ?? p.rating, INITIAL_RATING) || INITIAL_RATING,
-        gamesBefore: int(p.gamesBefore, 0),
+        ratingBefore: rBefore,
+        gamesBefore: gBefore,
         ratingAfter: p.ratingAfter === null || p.ratingAfter === undefined ? null : int(p.ratingAfter, INITIAL_RATING),
         ratingChange: p.ratingChange === null || p.ratingChange === undefined ? null : int(p.ratingChange, 0),
         withdrawn: p.withdrawn ? 1 : 0
-      };
-    });
+      });
+    }
+
+    const mappedGames = [];
+    for (const g of bGames) {
+      const wId = pIdMap.get(String(g.whiteId || ''));
+      if (!wId) continue;
+      const bId = g.blackId ? (pIdMap.get(String(g.blackId)) || '') : '';
+      mappedGames.push({
+        id: mode === 'overwrite' ? (clean(g.id, 60) || uid()) : uid(),
+        round: Math.max(1, int(g.round, 1)),
+        board: Math.max(1, int(g.board, 1)),
+        category: clean(g.category, 32),
+        whiteId: wId,
+        blackId: bId,
+        result: clean(g.result, 12)
+      });
+    }
+
+    const tStatus = ['draft', 'live', 'finished'].includes(bt.status) ? bt.status : 'draft';
+    const shouldCalcRatings = Boolean(b.calculateRatings) && tStatus === 'finished' && mappedGames.length > 0;
+    const ratingUpdates = [];
+    const postStmts = [];
+    if (shouldCalcRatings) {
+      const changes = computeRatingChanges(
+        playersToInsert.map(p => ({ id: p.id, ratingBefore: p.ratingBefore, gamesBefore: p.gamesBefore })),
+        mappedGames
+      );
+      for (const c of changes) {
+        const p = playersToInsert.find(x => x.id === c.id);
+        if (!p) continue;
+        p.ratingAfter = c.after;
+        p.ratingChange = c.change;
+        const ratingKey = ratingKeyForPlayer(p);
+        if (ratingKey) {
+          postStmts.push(env.DB.prepare(
+            'INSERT INTO tn_ratings (student_id, name, rating, games, updated_at) VALUES (?,?,?,?,?) ' +
+            'ON CONFLICT(student_id) DO UPDATE SET name=excluded.name, rating=excluded.rating, games=tn_ratings.games + ?, updated_at=excluded.updated_at'
+          ).bind(ratingKey, p.name, c.after, p.gamesBefore + c.gamesAdded, ts, c.gamesAdded));
+        }
+        if (p.studentId) {
+          ratingUpdates.push({ studentId: p.studentId, name: p.name, rating: c.after, previousRating: c.before, delta: c.change, games: p.gamesBefore + c.gamesAdded, updatedAt: ts });
+          const memberRec = await env.DB.prepare("SELECT collection, data FROM records WHERE collection IN ('customers', 'coaches') AND id = ? AND deleted = 0").bind(p.studentId).first();
+          if (memberRec) {
+            try {
+              const md = JSON.parse(memberRec.data);
+              const updatedMember = memberRec.collection === 'coaches'
+                ? { ...md, ncuRating: c.after, updatedAt: ts }
+                : { ...md, rating: c.after, updatedAt: ts };
+              postStmts.push(env.DB.prepare('UPDATE records SET data = ?, updated_at = ? WHERE collection = ? AND id = ?')
+                .bind(JSON.stringify(updatedMember), ts, memberRec.collection, p.studentId));
+            } catch (_) {}
+          }
+        }
+      }
+    }
 
     const stmts = [];
     if (mode === 'overwrite') {
@@ -928,7 +996,7 @@ export async function handleTournamentRoutes(ctx) {
       Math.min(15, Math.max(1, int(bt.roundsTotal, 5))),
       Math.max(0, int(bt.currentRound, 0)),
       clean(bt.timeControl, 60), clean(bt.arbiter, 100), bt.fideRated ? 1 : 0,
-      ['draft', 'live', 'finished'].includes(bt.status) ? bt.status : 'draft',
+      tStatus,
       bt.tournamentMode === 'category' ? 'category' : 'open',
       JSON.stringify(Array.isArray(bt.categories) ? bt.categories : []),
       JSON.stringify(Array.isArray(bt.arbiters) ? bt.arbiters : []),
@@ -941,22 +1009,23 @@ export async function handleTournamentRoutes(ctx) {
         'INSERT INTO tn_players (id, tournament_id, start_no, name, student_id, club, gender, birth_date, category, phone, email, fide_id, fide_rating, fide_title, rating_before, games_before, rating_after, rating_change, withdrawn) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
       ).bind(p.id, tidNew, p.startNo, p.name, p.studentId, p.club, p.gender, p.birthDate, p.category, p.phone, p.email, p.fideId, p.fideRating, p.fideTitle, p.ratingBefore, p.gamesBefore, p.ratingAfter, p.ratingChange, p.withdrawn));
     }
-    for (const g of bGames) {
-      const wId = pIdMap.get(String(g.whiteId || ''));
-      if (!wId) continue;
-      const bId = g.blackId ? (pIdMap.get(String(g.blackId)) || '') : '';
+    for (const g of mappedGames) {
       stmts.push(env.DB.prepare(
         'INSERT INTO tn_games (id, tournament_id, round, board, category, white_id, black_id, result, updated_at) VALUES (?,?,?,?,?,?,?,?,?)'
-      ).bind(mode === 'overwrite' ? (clean(g.id, 60) || uid()) : uid(), tidNew, Math.max(1, int(g.round, 1)), Math.max(1, int(g.board, 1)), clean(g.category, 32), wId, bId, clean(g.result, 12), ts));
+      ).bind(g.id, tidNew, g.round, g.board, g.category, g.whiteId, g.blackId, g.result, ts));
     }
+    stmts.push(...postStmts);
     // D1 batch limit safety: execute in chunks of 100
     for (let i = 0; i < stmts.length; i += 100) {
       await env.DB.batch(stmts.slice(i, i + 100));
     }
-    return json({ ok: true, restored: await loadTournament(env, tidNew) }, 200, headers);
+    if (shouldCalcRatings) {
+      await logTournamentAudit(env, { tournamentId: tidNew, user, action: 'IMPORT_CHESS_RESULTS', oldValue: '', newValue: `${clean(bt.name, 80)} (${playersToInsert.length} players, ${mappedGames.length} games rated)` });
+    }
+    return json({ ok: true, restored: await loadTournament(env, tidNew), ratingUpdates }, 200, headers);
   }
 
-  const m = path.match(/^\/api\/tournaments\/([\w-]+)(?:\/(players|rounds|games|finish|backup|publish|unpublish)(?:\/([\w-]+))?(?:\/(withdraw|edit|merge))?)?$/);
+  const m = path.match(/^\/api\/tournaments\/([\w-]+)(?:\/(players|rounds|games|finish|sync-ratings|audit-logs|backup|publish|unpublish)(?:\/([\w-]+))?(?:\/(withdraw|edit|merge|merge-local))?)?$/);
   if (!m) return null;
   const [, tid, part, sub, action] = m;
 

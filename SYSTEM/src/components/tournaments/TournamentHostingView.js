@@ -45,6 +45,7 @@ import {
 } from '../../utils/tournamentExcelImport.js';
 import { exportStandingsPdf, exportRoundPairingsPdf, exportArbiterMarkingSheetPdf, exportPlayersRosterPdf, exportPrizeSheetPdf, exportResultSlipsPdf } from '../../utils/tournamentPdfExport.js';
 import { exportRankingListExcel, exportRoundPairingsExcel, exportFullTournamentExcel } from '../../utils/tournamentExcelExport.js';
+import { parseChessResultsFile } from '../../utils/tournamentChessResultsImport.js';
 import { playerProfileModalHtml } from './TournamentPlayerProfileModal.js';
 
 /**
@@ -109,6 +110,7 @@ export function renderTournamentHostingView(container, options = {}) {
     excelInspection: null,
     excelDateOrder: 'DMY',
     excelPreview: null,
+    crImport: null, // parsed Chess-Results / TRF16 import preview
     draftCats: [...DEFAULT_AGE_CATEGORIES],
     draftCategoryRanges: DEFAULT_CATEGORY_RANGES.map(r => ({ ...r })),
     draftArbiters: [],
@@ -434,8 +436,12 @@ export function renderTournamentHostingView(container, options = {}) {
         <div class="tn-row">
           <a class="tn-btn" href="#/live">Public Live Page</a>
           <button type="button" class="tn-btn" data-action="export-archive" ${S.busy ? 'disabled' : ''} title="Download ALL tournaments in 1 JSON archive">Archive Backup (.json)</button>
+          <label class="tn-btn" style="cursor:pointer;" title="Import a tournament directly from Chess-Results.com Excel (.xlsx/.xls/.csv) or FIDE TRF16 (.trf/.txt)">
+            Import Chess-Results (.xlsx / .trf)
+            <input type="file" accept=".xlsx,.xls,.csv,.trf,.txt" id="tn-cr-import-file" style="display:none;" />
+          </label>
           <label class="tn-btn" style="cursor:pointer;">
-            Upload Tournament (.json)
+            Upload Backup (.json)
             <input type="file" accept=".json,application/json" id="tn-restore-list-file" style="display:none;" />
           </label>
           <button class="tn-btn primary" data-action="new">New tournament</button>
@@ -453,7 +459,82 @@ export function renderTournamentHostingView(container, options = {}) {
           : cards ? `<div class="tn-list">${cards}</div>`
           : '<div class="tn-empty">No tournaments yet. Choose New tournament or Upload Tournament (.json).</div>'}
       `}
-      ${deleteModalHtml()}`;
+      ${deleteModalHtml()}${crImportModalHtml()}`;
+  }
+
+  function crImportModalHtml() {
+    if (!S.crImport) return '';
+    const imp = S.crImport;
+    const t = imp.tournament || {};
+    const linkedCount = (imp.players || []).filter(p => p.selectedMemberId).length;
+    const matchedPlayers = (imp.players || []).filter(p => (p.candidateMatches || []).length > 0);
+    return `
+      <div class="tn-modal-backdrop" data-action="close-cr-import-bg">
+        <div class="tn-modal" style="max-width:780px;max-height:88vh;overflow-y:auto;" role="dialog" aria-modal="true" aria-label="Import Chess-Results Tournament">
+          <div class="tn-row" style="justify-content:space-between;align-items:center;">
+            <div>
+              <h3 style="margin:0;">Import Chess-Results / Swiss-Manager Tournament</h3>
+              <p class="tn-meta" style="margin:2px 0 0;">Detected: <strong>${esc(imp.format)}</strong> · <b>${imp.players.length}</b> players · <b>${t.currentRound || 0}</b> rounds · <b>${imp.games.length}</b> games</p>
+            </div>
+            <button type="button" class="tn-btn sm" data-action="close-cr-import">Cancel</button>
+          </div>
+          <div class="tn-grid">
+            <label class="tn-field">Tournament Name<input class="tn-input" id="tn-cr-name" value="${esc(t.name || '')}" /></label>
+            <label class="tn-field">City / Venue<input class="tn-input" id="tn-cr-city" value="${esc(t.city || '')}" /></label>
+            <label class="tn-field">Start Date<input class="tn-input" type="date" id="tn-cr-date" value="${esc(t.startDate || '')}" /></label>
+            <label class="tn-field">Chief Arbiter<input class="tn-input" id="tn-cr-arbiter" value="${esc(t.arbiter || '')}" /></label>
+            <label class="tn-field">Time Control<input class="tn-input" id="tn-cr-tc" value="${esc(t.timeControl || '')}" placeholder="15 min + 5 sec" /></label>
+            <label class="tn-field">Import Status
+              <select class="tn-input" id="tn-cr-status">
+                <option value="finished" ${t.status === 'finished' ? 'selected' : ''}>Finished (Calculate &amp; Save NCU Ratings)</option>
+                <option value="live" ${t.status === 'live' ? 'selected' : ''}>Live (Continue Entering Results)</option>
+                <option value="draft" ${t.status === 'draft' ? 'selected' : ''}>Draft (Roster Only / Pair Round 1)</option>
+              </select>
+            </label>
+          </div>
+          <label class="tn-check" style="font-size:0.84rem;font-weight:700;">
+            <input type="checkbox" id="tn-cr-calc-ratings" ${imp.games.length > 0 ? 'checked' : ''} />
+            Match returning NCU ratings (by ID / FIDE / Name) &amp; calculate new ratings automatically on import
+          </label>
+          ${matchedPlayers.length > 0 ? `
+            <div style="border:1px solid var(--border);border-radius:10px;padding:10px;background:var(--surface-raised);">
+              <div style="font-size:0.82rem;font-weight:700;margin-bottom:6px;">Matched Existing NCU Members (${linkedCount} selected to link)</div>
+              <div style="max-height:200px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;">
+                ${matchedPlayers.map((p) => {
+                  const pIdx = imp.players.indexOf(p);
+                  return `<div class="tn-row" style="justify-content:space-between;gap:8px;font-size:0.82rem;">
+                    <span style="font-weight:700;">#${p.startNo} ${esc(p.name)}${p.fideId ? ` <span class="tn-rt">FIDE ${esc(p.fideId)}</span>` : ''}</span>
+                    <select class="tn-input" style="max-width:300px;min-height:30px;font-size:0.78rem;" data-cr-match-idx="${pIdx}">
+                      <option value="">Keep as Guest / Tournament-Only</option>
+                      ${p.candidateMatches.map(dm => `<option value="${esc(dm.member.id)}" ${p.selectedMemberId === dm.member.id ? 'selected' : ''}>Link → ${esc(dm.member.name)} (${esc(dm.reasons.join(', '))})</option>`).join('')}
+                    </select>
+                  </div>`;
+                }).join('')}
+              </div>
+            </div>
+          ` : ''}
+          <div class="tn-tablewrap" style="max-height:220px;overflow-y:auto;">
+            <table class="tn-table">
+              <thead><tr><th class="num">#</th><th>Player</th><th>Club / School</th><th>Cat</th><th>FIDE ID</th><th class="num">FIDE Rtg</th></tr></thead>
+              <tbody>
+                ${imp.players.slice(0, 60).map(p => `<tr>
+                  <td class="num">${p.startNo}</td>
+                  <td><strong>${esc(p.name)}</strong>${p.selectedMemberId ? ' <span class="tn-cat-chip">Linked</span>' : ''}</td>
+                  <td>${esc(p.club || '—')}</td>
+                  <td>${esc(p.category || 'Open')}</td>
+                  <td>${esc(p.fideId || '—')}</td>
+                  <td class="num">${p.fideRating || '—'}</td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+          <div class="tn-row" style="justify-content:flex-end;gap:8px;">
+            <button type="button" class="tn-btn" data-action="close-cr-import">Cancel</button>
+            <button type="button" class="tn-btn primary" data-action="confirm-cr-import" ${S.busy ? 'disabled' : ''}>Import Tournament (${imp.players.length} players · ${imp.games.length} games)</button>
+          </div>
+        </div>
+      </div>
+    `;
   }
 
   function detailsForm(t) {
@@ -1821,6 +1902,35 @@ export function renderTournamentHostingView(container, options = {}) {
     } else if (e.target?.dataset?.excelMatch !== undefined) {
       const idx = Number(e.target.dataset.excelMatch);
       if (S.excelPreview?.[idx]) S.excelPreview[idx].selectedMatchId = e.target.value || '';
+    } else if (e.target?.id === 'tn-cr-import-file') {
+      const f = e.target.files?.[0]; e.target.value = '';
+      if (!f) return;
+      try {
+        S.busy = true; draw();
+        S.crImport = await parseChessResultsFile(f, getStudents());
+        S.crImport.calcRatings = S.crImport.games.length > 0;
+        say(`Loaded "${f.name}" (${S.crImport.format}). Review details and click Import Tournament.`, 'ok');
+      } catch (err) {
+        say(err.message || 'Could not parse this Chess-Results file.', 'error');
+      }
+      S.busy = false; draw();
+    } else if (e.target?.dataset?.crMatchIdx !== undefined) {
+      const idx = Number(e.target.dataset.crMatchIdx);
+      if (S.crImport?.players?.[idx]) S.crImport.players[idx].selectedMemberId = e.target.value || '';
+    } else if (e.target?.id === 'tn-cr-name' && S.crImport) {
+      S.crImport.tournament.name = e.target.value;
+    } else if (e.target?.id === 'tn-cr-city' && S.crImport) {
+      S.crImport.tournament.city = e.target.value;
+    } else if (e.target?.id === 'tn-cr-date' && S.crImport) {
+      S.crImport.tournament.startDate = e.target.value;
+    } else if (e.target?.id === 'tn-cr-arbiter' && S.crImport) {
+      S.crImport.tournament.arbiter = e.target.value;
+    } else if (e.target?.id === 'tn-cr-tc' && S.crImport) {
+      S.crImport.tournament.timeControl = e.target.value;
+    } else if (e.target?.id === 'tn-cr-status' && S.crImport) {
+      S.crImport.tournament.status = e.target.value;
+    } else if (e.target?.id === 'tn-cr-calc-ratings' && S.crImport) {
+      S.crImport.calcRatings = Boolean(e.target.checked);
     } else if (e.target?.id === 'tn-restore-list-file') {
       const f = e.target.files?.[0]; e.target.value = '';
       await handleRestoreFile(f, 'new');
@@ -2290,6 +2400,49 @@ export function renderTournamentHostingView(container, options = {}) {
         });
         say(`Added ${names.length} players! Edit details or Merge duplicates anytime, then click "Save Players to Cloud".`, 'ok');
         draw();
+        break;
+      }
+      case 'close-cr-import':
+        S.crImport = null; draw(); break;
+      case 'close-cr-import-bg':
+        if (e.target === el) { S.crImport = null; draw(); }
+        break;
+      case 'confirm-cr-import': {
+        if (!S.crImport) break;
+        const imp = S.crImport;
+        const name = (container.querySelector('#tn-cr-name')?.value || imp.tournament.name || 'Imported Tournament').trim();
+        const city = (container.querySelector('#tn-cr-city')?.value || imp.tournament.city || '').trim();
+        const startDate = (container.querySelector('#tn-cr-date')?.value || imp.tournament.startDate || '').trim();
+        const arbiter = (container.querySelector('#tn-cr-arbiter')?.value || imp.tournament.arbiter || '').trim();
+        const timeControl = (container.querySelector('#tn-cr-tc')?.value || imp.tournament.timeControl || '').trim();
+        const status = container.querySelector('#tn-cr-status')?.value || imp.tournament.status || 'finished';
+        const calcRatings = Boolean(container.querySelector('#tn-cr-calc-ratings')?.checked ?? imp.calcRatings);
+        run(async () => {
+          const payload = {
+            mode: 'new',
+            appendCopyLabel: false,
+            resolveRatings: calcRatings,
+            calculateRatings: calcRatings && status === 'finished',
+            tournament: { ...imp.tournament, name, city, startDate, endDate: imp.tournament.endDate || startDate, arbiter, timeControl, status },
+            players: imp.players.map(p => ({
+              id: p.id, startNo: p.startNo, name: p.name, studentId: p.selectedMemberId || '',
+              club: p.club, gender: p.gender, birthDate: p.birthDate, category: p.category || 'Open',
+              phone: p.phone || '', email: p.email || '', fideId: p.fideId || '', fideRating: p.fideRating || 0, fideTitle: p.fideTitle || ''
+            })),
+            games: imp.games
+          };
+          const res = await adminApi.restore(payload);
+          if (onRatingUpdated && Array.isArray(res?.ratingUpdates)) {
+            res.ratingUpdates.forEach(u => onRatingUpdated(u));
+          }
+          S.crImport = null;
+          if (res?.restored?.tournament?.id) {
+            await open(res.restored.tournament.id);
+            say(`Imported "${name}" (${res.restored.players.length} players, ${res.restored.games.length} games${res.ratingUpdates?.length ? `, ${res.ratingUpdates.length} profiles rated` : ''})!`, 'ok');
+          } else {
+            await loadList();
+          }
+        });
         break;
       }
       case 'new':
