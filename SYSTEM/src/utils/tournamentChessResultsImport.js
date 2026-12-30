@@ -218,9 +218,9 @@ export function parseTrf16Tournament(text, fileName = 'tournament.trf') {
 /* ------------------------------------------------------------------ */
 function extractRoundColNum(header) {
   const s = String(header || '').trim();
-  let m = s.match(/^(\d{1,2})\s*\.?\s*(?:rd|rnd|round)\.?$/i);
+  let m = s.match(/^(\d{1,2})\s*\.?\s*(?:rd|rnd|round|t|turno|turni)\.?$/i);
   if (m) return Number(m[1]);
-  m = s.match(/^(?:rd|rnd|round|r)\.?\s*(\d{1,2})$/i);
+  m = s.match(/^(?:rd|rnd|round|r|turno|t)\.?\s*(\d{1,2})$/i);
   if (m) return Number(m[1]);
   return 0;
 }
@@ -408,25 +408,25 @@ export async function parseChessResultsFile(file, existingMembers = []) {
       const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
       const { idx: hIdx } = findHeaderRow(matrix, cell => {
         const hk = normHeader(cell);
-        return /^(name|player|rk|rank|sno|no|fideid|rtg|pts|1rd|rd1|r1)$/.test(hk) || extractRoundColNum(cell) > 0;
+        return /^(name|nome|player|giocatore|rk|rank|pos|sno|no|n|fideid|rtg|elo|pts|pti|1rd|rd1|r1|1t)$/.test(hk) || extractRoundColNum(cell) > 0;
       });
       const headers = (matrix[hIdx] || []).map(c => String(c ?? '').trim());
       const topMeta = extractMetaFromTopRows(matrix, hIdx, cleanStr(name.replace(/\.[^.]+$/, '').replace(/_+/g, ' '), 120));
       const colOf = (re) => headers.findIndex(h => re.test(normHeader(h)));
 
-      const cName = colOf(/^(name|fullname|playername|player)$/);
+      const cName = colOf(/^(name|nome|fullname|playername|player|giocatore|cognomeenome)$/);
       if (cName < 0) {
-        throw new Error('Could not find a "Name" column in this file. Make sure it is a Chess-Results Excel export or TRF16 file.');
+        throw new Error('Could not find a "Name" / "Nome" column in this file. Make sure it is a Chess-Results Excel export or TRF16 file.');
       }
-      const cSno = colOf(/^(sno|startno|startingno|stno)$/);
-      const cNo = colOf(/^(no|rk|rank)$/);
-      const cClub = colOf(/^(clubcity|club|school|schoolclub|branch|team|city)$/);
-      const cFideId = colOf(/^(fideid|fidid|fide)$/);
-      const cRtg = colOf(/^(rtg|rating|fiderating|elo)$/);
-      const cSex = colOf(/^(sex|gender|g)$/);
-      const cFed = colOf(/^(fed|federation|country)$/);
-      const cCat = colOf(/^(category|cat|typ|type|agegroup|division)$/);
-      const cDob = colOf(/^(dob|birth|dateofbirth|byear|yob)$/);
+      const cSno = colOf(/^(sno|startno|startingno|stno|nl|numlist)$/);
+      const cNo = colOf(/^(no|n|rk|rank|pos)$/);
+      const cClub = colOf(/^(clubcity|club|circolo|clubcitta|school|schoolclub|branch|team|squadra|city|citta)$/);
+      const cFideId = colOf(/^(fideid|fidid|idfide|fide)$/);
+      const cRtg = colOf(/^(rtg|rating|fiderating|elo|elofide)$/);
+      const cSex = colOf(/^(sex|sesso|gender|g|s)$/);
+      const cFed = colOf(/^(fed|fede|federation|federazione|country|naz)$/);
+      const cCat = colOf(/^(category|cat|typ|type|gr|gruppo|agegroup|division)$/);
+      const cDob = colOf(/^(dob|birth|dateofbirth|nascita|datadinascita|byear|yob|anno)$/);
 
       const roundCols = headers
         .map((h, i) => ({ idx: i, round: extractRoundColNum(h) }))
@@ -521,4 +521,166 @@ export async function parseChessResultsFile(file, existingMembers = []) {
   });
 
   return parsed;
+}
+
+/**
+ * Supports selecting ONE file (Cross-Table / Multi-sheet Excel / TRF16) OR
+ * MULTIPLE individual round Excel exports at once (e.g., Round 1..8 + Starting Rank).
+ */
+export async function parseMultipleChessResultsFiles(fileList, existingMembers = []) {
+  const files = Array.from(fileList || []).filter(Boolean);
+  if (!files.length) throw new Error('No file selected.');
+  if (files.length === 1) return parseChessResultsFile(files[0], existingMembers);
+
+  const XLSX = await import('xlsx');
+  const normN = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const playersByName = new Map();
+  const players = [];
+  const usedSnos = new Set();
+  const gamesMap = new Map();
+  let maxRound = 0;
+  let titleName = '';
+
+  const pickUniqueSno = (hint) => {
+    const h = Number(hint) || 0;
+    if (h > 0 && !usedSnos.has(h)) {
+      usedSnos.add(h);
+      return h;
+    }
+    let next = players.length + 1;
+    while (usedSnos.has(next)) next++;
+    usedSnos.add(next);
+    return next;
+  };
+
+  const ensurePlayer = (nm, snoHint = 0, meta = {}) => {
+    const cleanN = cleanStr(nm, 80);
+    if (!cleanN || /^bye$/i.test(cleanN) || /^-+\s*not paired/i.test(cleanN)) return null;
+    const key = normN(cleanN);
+    if (playersByName.has(key)) {
+      const ex = playersByName.get(key);
+      if (!ex.club && meta.club) ex.club = cleanStr(meta.club, 80);
+      if (!ex.fideId && meta.fideId) ex.fideId = String(meta.fideId).replace(/[^\d]/g, '').slice(0, 12);
+      if (!ex.gender && meta.gender) ex.gender = normalizeGender(meta.gender) === 'F' ? 'female' : (normalizeGender(meta.gender) === 'M' ? 'male' : '');
+      if (!ex.fideRating && Number(meta.fideRating) > 0) ex.fideRating = Math.round(Number(meta.fideRating));
+      if ((!ex.category || ex.category === 'Open') && meta.category) ex.category = cleanStr(meta.category, 32);
+      return ex;
+    }
+    const gNorm = normalizeGender(meta.gender);
+    const p = {
+      id: `imp-p-${players.length + 1}`,
+      startNo: pickUniqueSno(snoHint),
+      name: cleanN,
+      studentId: '',
+      club: cleanStr(meta.club, 80),
+      gender: gNorm === 'F' ? 'female' : (gNorm === 'M' ? 'male' : ''),
+      birthDate: parseDateIso(meta.birthDate),
+      category: cleanStr(meta.category, 32) || 'Open',
+      phone: '', email: '',
+      fideId: String(meta.fideId || '').replace(/[^\d]/g, '').slice(0, 12),
+      fideRating: Math.max(0, Number(meta.fideRating) || 0),
+      fideTitle: '',
+      ratingBefore: INITIAL_RATING,
+      gamesBefore: 0,
+      withdrawn: false
+    };
+    players.push(p);
+    playersByName.set(key, p);
+    return p;
+  };
+
+  for (const file of files) {
+    const ext = String(file.name || '').toLowerCase().split('.').pop();
+    if (ext === 'trf' || ext === 'txt') return parseChessResultsFile(file, existingMembers);
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: 'array', cellDates: true });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    if (!ws) continue;
+    const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+    if (!matrix.length) continue;
+
+    // Detect if this file is a Round Pairings/Results table (White/Bianco & Black/Nero columns)
+    const pairHead = findHeaderRow(matrix, cell => /^(white|bianco|whitename|black|nero|blackname|result|ris|risultato|bo|board|scacchiera)$/.test(normHeader(cell)));
+    if (pairHead.score >= 2) {
+      const headers = (matrix[pairHead.idx] || []).map(c => String(c ?? '').trim());
+      const topMeta = extractMetaFromTopRows(matrix, pairHead.idx, '');
+      if (!titleName && topMeta.name) titleName = topMeta.name;
+      const fileRdMatch = String(file.name || '').match(/(?:round|rd|turno|r)[_\s.-]*(\d{1,2})/i);
+      const topRdText = matrix.slice(0, pairHead.idx + 1).flat().join(' ');
+      const topRdMatch = topRdText.match(/(?:round|turno|rd\.?)\s*(\d{1,2})/i);
+      const rdNum = Number(topRdMatch?.[1] || fileRdMatch?.[1] || 0);
+      const colOf = (re) => headers.findIndex(h => re.test(normHeader(h)));
+      const cBo = colOf(/^(bo|board|scacchiera)$/);
+      const cW = colOf(/^(white|whitename|bianco|playerwhite)$/);
+      const cB = colOf(/^(black|blackname|nero|playerblack)$/);
+      const cRes = colOf(/^(result|res|ris|risultato|score)$/);
+      const cWNo = colOf(/^(whiteno|sno|no|n)$/);
+      const cBNo = colOf(/^(blackno)$/);
+      if (cW >= 0 && rdNum > 0) {
+        maxRound = Math.max(maxRound, rdNum);
+        for (let r = pairHead.idx + 1; r < matrix.length; r++) {
+          const row = matrix[r] || [];
+          const wName = cleanStr(row[cW], 80);
+          if (!wName || /^(annotation|chess-results|generated)/i.test(wName)) continue;
+          const bName = cB >= 0 ? cleanStr(row[cB], 80) : '';
+          const w = ensurePlayer(wName, cWNo >= 0 ? row[cWNo] : 0);
+          if (!w) continue;
+          const isBye = !bName || /^bye$/i.test(bName);
+          const b = isBye ? null : ensurePlayer(bName, cBNo >= 0 ? row[cBNo] : 0);
+          const res = normalizePairResult(cRes >= 0 ? row[cRes] : '') || (isBye ? 'bye' : '');
+          mergeGameRecord(gamesMap, rdNum, w.startNo, b ? b.startNo : null, res, cBo >= 0 ? Number(row[cBo]) || 0 : 0);
+        }
+        continue;
+      }
+    }
+
+    // Otherwise try parsing as Crosstable / Starting Rank / Standings file
+    try {
+      const one = await parseChessResultsFile(file, existingMembers);
+      if (!titleName && one.tournament?.name) titleName = one.tournament.name;
+      for (const p of one.players) {
+        ensurePlayer(p.name, p.startNo, p);
+      }
+      if (one.games.length) {
+        const byId = new Map(one.players.map(p => [p.id, p]));
+        for (const g of one.games) {
+          const wp = byId.get(g.whiteId);
+          const bp = g.blackId ? byId.get(g.blackId) : null;
+          if (!wp) continue;
+          const wLocal = ensurePlayer(wp.name, wp.startNo, wp);
+          const bLocal = bp ? ensurePlayer(bp.name, bp.startNo, bp) : null;
+          maxRound = Math.max(maxRound, g.round);
+          mergeGameRecord(gamesMap, g.round, wLocal.startNo, bLocal ? bLocal.startNo : null, g.result, g.board, g.category);
+        }
+      }
+    } catch {}
+  }
+
+  if (!players.length) throw new Error('No valid Chess-Results player or round rows found across the selected files.');
+  const playersBySno = new Map(players.map(p => [p.startNo, p]));
+  const games = finalizeGames(gamesMap, playersBySno);
+  const usedMids = new Set();
+  const matched = players.map(p => {
+    const matches = findDuplicateCandidates(p, existingMembers, 3).filter(m => !usedMids.has(m.member.id));
+    const best = matches[0];
+    const autoPick = best && (best.score >= 95 || best.reasons.includes('FIDE ID') || best.reasons.includes('Exact Name')) ? best.member.id : '';
+    if (autoPick) usedMids.add(autoPick);
+    return { ...p, candidateMatches: matches, selectedMemberId: autoPick };
+  });
+
+  return {
+    format: `Combined Import (${files.length} files · ${maxRound} rounds)`,
+    tournament: {
+      name: titleName || 'Imported Chess-Results Tournament',
+      venue: '', city: '', federation: 'SRI', startDate: '', endDate: '',
+      roundsTotal: Math.max(maxRound, 1), currentRound: maxRound, timeControl: '', arbiter: '',
+      fideRated: false,
+      status: maxRound > 0 && games.every(g => g.result) ? 'finished' : (maxRound > 0 ? 'live' : 'draft'),
+      tournamentMode: 'open',
+      categories: [...new Set(players.map(p => p.category || 'Open'))],
+      isPublic: true
+    },
+    players: matched,
+    games
+  };
 }

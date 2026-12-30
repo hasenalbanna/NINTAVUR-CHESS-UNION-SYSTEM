@@ -136,9 +136,37 @@ async function loadTournament(env, id, publicOnly = false) {
   if (!t || (publicOnly && (t.is_public === 0 || t.is_public === false))) return null;
   const players = await env.DB.prepare('SELECT * FROM tn_players WHERE tournament_id = ? ORDER BY start_no').bind(id).all();
   const games = await env.DB.prepare('SELECT * FROM tn_games WHERE tournament_id = ? ORDER BY round, board').bind(id).all();
+  const pRows = players.results || [];
+  // Pull existing profile pictures from linked NCU Student/Coach records whenever tn_players.photo_url is empty
+  const needPhotoSids = [...new Set(pRows.filter(r => r.student_id && !sanitizePhotoUrl(r.photo_url)).map(r => String(r.student_id)))];
+  const photoMap = new Map();
+  if (needPhotoSids.length > 0) {
+    try {
+      for (let i = 0; i < needPhotoSids.length; i += 80) {
+        const chunk = needPhotoSids.slice(i, i + 80);
+        const ph = chunk.map(() => '?').join(',');
+        const { results: recs } = await env.DB.prepare(
+          `SELECT id, data FROM records WHERE collection IN ('customers', 'coaches') AND deleted = 0 AND id IN (${ph})`
+        ).bind(...chunk).all();
+        for (const rec of recs || []) {
+          try {
+            const d = JSON.parse(rec.data);
+            const url = sanitizePhotoUrl(d.photoUrl || d.photoURL || d.avatar || '');
+            if (url) photoMap.set(String(rec.id), url);
+          } catch {}
+        }
+      }
+    } catch {}
+  }
   return {
     tournament: toTournament(t),
-    players: (players.results || []).map(r => toPlayer(r, publicOnly)),
+    players: pRows.map(r => {
+      const p = toPlayer(r, publicOnly);
+      if (!p.photoUrl && r.student_id && photoMap.has(String(r.student_id))) {
+        p.photoUrl = photoMap.get(String(r.student_id));
+      }
+      return p;
+    }),
     games: (games.results || []).map(toGame)
   };
 }

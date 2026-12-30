@@ -45,7 +45,7 @@ import {
 } from '../../utils/tournamentExcelImport.js';
 import { exportStandingsPdf, exportRoundPairingsPdf, exportArbiterMarkingSheetPdf, exportPlayersRosterPdf, exportPrizeSheetPdf, exportResultSlipsPdf } from '../../utils/tournamentPdfExport.js';
 import { exportRankingListExcel, exportRoundPairingsExcel, exportFullTournamentExcel } from '../../utils/tournamentExcelExport.js';
-import { parseChessResultsFile } from '../../utils/tournamentChessResultsImport.js';
+import { parseMultipleChessResultsFiles } from '../../utils/tournamentChessResultsImport.js';
 import { playerProfileModalHtml } from './TournamentPlayerProfileModal.js';
 
 /**
@@ -436,9 +436,9 @@ export function renderTournamentHostingView(container, options = {}) {
         <div class="tn-row">
           <a class="tn-btn" href="#/live">Public Live Page</a>
           <button type="button" class="tn-btn" data-action="export-archive" ${S.busy ? 'disabled' : ''} title="Download ALL tournaments in 1 JSON archive">Archive Backup (.json)</button>
-          <label class="tn-btn" style="cursor:pointer;" title="Import a tournament directly from Chess-Results.com Excel (.xlsx/.xls/.csv) or FIDE TRF16 (.trf/.txt)">
+          <label class="tn-btn" style="cursor:pointer;" title="Import 1 Cross-Table/TRF16 file OR select multiple Round Excel files at once from Chess-Results.com">
             Import Chess-Results (.xlsx / .trf)
-            <input type="file" accept=".xlsx,.xls,.csv,.trf,.txt" id="tn-cr-import-file" style="display:none;" />
+            <input type="file" multiple accept=".xlsx,.xls,.csv,.trf,.txt" id="tn-cr-import-file" style="display:none;" />
           </label>
           <label class="tn-btn" style="cursor:pointer;">
             Upload Backup (.json)
@@ -1777,6 +1777,31 @@ export function renderTournamentHostingView(container, options = {}) {
       ['standings', '1:0', 'Standings'],
       ['awards', 'PRZ', 'Prizes']
     ];
+    const getPhotoForPlayer = (tp) => {
+      if (!tp) return '';
+      const pick = (m) => m?.photoUrl || m?.photoURL || m?.avatar || '';
+      const list = getStudents() || [];
+      if (tp.studentId) {
+        const byId = list.find(m => String(m.id) === String(tp.studentId));
+        if (pick(byId)) return pick(byId);
+      }
+      const fid = String(tp.fideId || '').replace(/[^\d]/g, '');
+      if (fid) {
+        const byFid = list.find(m => String(m.fideId || '').replace(/[^\d]/g, '') === fid);
+        if (pick(byFid)) return pick(byFid);
+      }
+      const em = String(tp.email || '').trim().toLowerCase();
+      if (em) {
+        const byEm = list.find(m => String(m.email || '').trim().toLowerCase() === em);
+        if (pick(byEm)) return pick(byEm);
+      }
+      const nk = String(tp.name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      if (nk) {
+        const byNm = list.find(m => String(m.name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() === nk);
+        if (pick(byNm)) return pick(byNm);
+      }
+      return '';
+    };
     return `
       <div class="tn-sm-shell">
         <div class="tn-sm-titlebar">
@@ -1802,7 +1827,7 @@ export function renderTournamentHostingView(container, options = {}) {
           <button type="button" class="tn-sm-btn tn-sm-settings" data-action="tab" data-tab="settings" aria-current="${activeTab === 'settings'}" title="Details, Arbiters, Backup, Publish & Finish"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Settings</span></button>
         </div>
       </div>
-      ${notice()}${nextStep()}${healthStripHtml()}${body}${printModalHtml()}${mergeModalHtml()}${deleteModalHtml()}${playerProfileModalHtml(S.viewingPlayerId, S.data.players, S.data.games, t, { clickableOpponents: true, showPrivateContact: true })}`;
+      ${notice()}${nextStep()}${healthStripHtml()}${body}${printModalHtml()}${mergeModalHtml()}${deleteModalHtml()}${playerProfileModalHtml(S.viewingPlayerId, S.data.players, S.data.games, t, { clickableOpponents: true, showPrivateContact: true, getPhotoForPlayer })}`;
   }
 
   function draw() {
@@ -1903,13 +1928,13 @@ export function renderTournamentHostingView(container, options = {}) {
       const idx = Number(e.target.dataset.excelMatch);
       if (S.excelPreview?.[idx]) S.excelPreview[idx].selectedMatchId = e.target.value || '';
     } else if (e.target?.id === 'tn-cr-import-file') {
-      const f = e.target.files?.[0]; e.target.value = '';
-      if (!f) return;
+      const files = Array.from(e.target.files || []); e.target.value = '';
+      if (!files.length) return;
       try {
         S.busy = true; draw();
-        S.crImport = await parseChessResultsFile(f, getStudents());
+        S.crImport = await parseMultipleChessResultsFiles(files, getStudents());
         S.crImport.calcRatings = S.crImport.games.length > 0;
-        say(`Loaded "${f.name}" (${S.crImport.format}). Review details and click Import Tournament.`, 'ok');
+        say(`Loaded ${files.length === 1 ? `"${files[0].name}"` : `${files.length} files`} (${S.crImport.format}). Review details and click Import Tournament.`, 'ok');
       } catch (err) {
         say(err.message || 'Could not parse this Chess-Results file.', 'error');
       }

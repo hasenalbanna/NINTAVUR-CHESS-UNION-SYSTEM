@@ -9,8 +9,8 @@ function initials(name = '') {
   return String(name || 'P').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || 'P';
 }
 
-export function playerAvatarHtml(player, size = 'md') {
-  const url = String(player?.photoUrl || '').trim();
+export function playerAvatarHtml(player, size = 'md', fallbackUrl = '') {
+  const url = String(player?.photoUrl || fallbackUrl || '').trim();
   if (url) {
     return `<img class="tn-avatar tn-avatar--${size}" src="${esc(url)}" alt="${esc(player?.name || 'Player')}" loading="lazy" />`;
   }
@@ -56,9 +56,11 @@ export function renderPlayerCardBodyHtml(card, opts = {}) {
       }).join('')
     : '<tr><td colspan="8" style="text-align:center;padding:18px;color:var(--text-secondary);">No games played yet.</td></tr>';
 
+  const resolvedPhoto = p.photoUrl || (typeof opts.getPhotoForPlayer === 'function' ? opts.getPhotoForPlayer(p) : '') || '';
+  const showCatRank = p.category && !/^open$/i.test(String(p.category).trim());
   return `
     <div class="tn-cr-hero">
-      ${playerAvatarHtml(p, 'lg')}
+      ${playerAvatarHtml(p, 'lg', resolvedPhoto)}
       <div class="tn-cr-hero-info">
         <div class="tn-row" style="gap:6px;align-items:center;">
           ${p.fideTitle ? `<span class="tn-cr-title-badge">${esc(p.fideTitle)}</span>` : ''}
@@ -83,7 +85,7 @@ export function renderPlayerCardBodyHtml(card, opts = {}) {
 
     <div class="tn-cr-kpis">
       <div class="tn-cr-kpi"><span>Open Rank</span><strong>#${card.rank}</strong></div>
-      <div class="tn-cr-kpi"><span>${esc(p.category || 'Cat')} Rank</span><strong>#${card.catRank}</strong></div>
+      ${showCatRank ? `<div class="tn-cr-kpi"><span>${esc(p.category)} Rank</span><strong>#${card.catRank}</strong></div>` : `<div class="tn-cr-kpi"><span>Start No.</span><strong>#${p.startNo || card.rank}</strong></div>`}
       <div class="tn-cr-kpi"><span>Points</span><strong>${card.points} / ${card.playedCount}</strong></div>
       <div class="tn-cr-kpi"><span>Score %</span><strong>${card.scorePct}%</strong></div>
       <div class="tn-cr-kpi"><span>W / D / L (Blk W)</span><strong>${card.wins}/${card.draws}/${card.losses} (${card.blackWins || 0})</strong></div>
