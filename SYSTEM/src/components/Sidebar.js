@@ -479,6 +479,14 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
               icon: 'users',
               tooltip: 'View your student profile, ratings, fee receipts & class timetable'
             },
+            {
+              id: 'ncu_achievements',
+              label: 'NCU Achievement',
+              icon: 'book-open',
+              badgeText: 'CERT',
+              badgeType: 'warning',
+              tooltip: 'Permanent E-Certificate Diary — download all awarded certificates in high quality'
+            },
             palaceNavItem,
             historyNavItem,
             coachesNavItem,
@@ -504,6 +512,14 @@ export function renderSidebar(container, activeTab, onTabChange, store, isCollap
                 label: 'NCU Funds',
                 icon: 'heart',
                 tooltip: 'NCU Donation Vault — contribute before 10th of next month'
+              },
+              {
+                id: 'tournament_hosting',
+                label: 'NCU Tournaments',
+                icon: 'trophy',
+                badgeText: 'MGR',
+                badgeType: 'pos',
+                tooltip: 'Manage tournaments assigned to you (add players, pairings, results)'
               },
               palaceNavItem,
               historyNavItem,

@@ -186,10 +186,10 @@ export function getAllowedPages(user) {
     return [...ALL_PAGE_IDS];
   }
   if (isStudentRole(user)) {
-    return ['student_portal', 'palace_3d', 'ncu_history', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];
+    return ['student_portal', 'ncu_achievements', 'palace_3d', 'ncu_history', 'ncu_coaches', 'ncu_shopping', 'feedback_chat', 'tournament_hosting'];
   }
   if (isCoachRole(user)) {
-    return ['coach_portal', 'ncu_funds', 'palace_3d', 'ncu_history', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];
+    return ['coach_portal', 'ncu_funds', 'palace_3d', 'ncu_history', 'tournament_hosting', 'ncu_coaches', 'ncu_shopping', 'feedback_chat'];
   }
   if (isGuestRole(user)) {
     return ['public_explore', 'ncu_coaches', 'ncu_history', 'ncu_shopping'];

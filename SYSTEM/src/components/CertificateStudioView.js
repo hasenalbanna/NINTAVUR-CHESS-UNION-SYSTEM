@@ -177,7 +177,7 @@ function loadImg(src) {
   });
 }
 
-async function renderCertificateToCanvas(baseImg, { values, holders, imageOverlays = [], maxWidth = 1400 }) {
+async function renderCertificateToCanvas(baseImg, { values, holders, imageOverlays = [], maxWidth = 2400 }) {
   const scale = baseImg.naturalWidth > maxWidth ? (maxWidth / baseImg.naturalWidth) : 1;
   const w = Math.round(baseImg.naturalWidth * scale);
   const h = Math.round(baseImg.naturalHeight * scale);
@@ -1113,53 +1113,61 @@ export function renderCertificateStudioView(container, store) {
       a.remove();
     };
 
-    // Preview PNG
+    // Preview PNG (Full High Quality)
     container.querySelector('#cs-download-one')?.addEventListener('click', async () => {
       const base = await loadImg(templateUrl);
       if (!base) return showToast('Template image not loaded yet.', 'error');
-      const canvas = await renderCertificateToCanvas(base, { values: currentValues, holders, imageOverlays });
+      const canvas = await renderCertificateToCanvas(base, { values: currentValues, holders, imageOverlays, maxWidth: 2400 });
       const safeName = String(currentRec.name || 'Certificate').replace(/[^a-z0-9_-]+/gi, '_');
       triggerDownload(canvas.toDataURL('image/png'), `NCU_Certificate_${safeName}.png`);
-      showToast(`Downloaded certificate for ${currentRec.name}!`, 'success');
+      showToast(`Downloaded high-quality certificate (${canvas.width}×${canvas.height}px) for ${currentRec.name}!`, 'success');
     });
 
-    // Batch Download All
+    // Batch Download All (Full High Quality)
     container.querySelector('#cs-download-all')?.addEventListener('click', async () => {
       if (!queue.length) return;
       const base = await loadImg(templateUrl);
       if (!base) return showToast('Template image not loaded yet.', 'error');
-      showToast(`Generating ${queue.length} certificates...`, 'info');
+      showToast(`Generating ${queue.length} high-quality certificates...`, 'info');
       for (let i = 0; i < queue.length; i++) {
         const rec = queue[i];
-        const canvas = await renderCertificateToCanvas(base, { values: buildValuesFor(rec), holders, imageOverlays });
+        const canvas = await renderCertificateToCanvas(base, { values: buildValuesFor(rec), holders, imageOverlays, maxWidth: 2400 });
         const safeName = String(rec.name || `Player_${i + 1}`).replace(/[^a-z0-9_-]+/gi, '_');
         triggerDownload(canvas.toDataURL('image/png'), `NCU_Certificate_${safeName}.png`);
         await new Promise(res => setTimeout(res, 180));
       }
-      showToast(`Generated & downloaded all ${queue.length} certificates!`, 'success');
+      showToast(`Generated & downloaded all ${queue.length} high-quality certificates!`, 'success');
     });
 
-    // Award to Linked Student Profiles in D1
+    // Award to Linked Student Profiles in D1 (Permanent High-Quality NCU Achievement Vault)
     container.querySelector('#cs-award-students')?.addEventListener('click', async () => {
       const stuQueue = queue.filter(q => q.student);
       if (!stuQueue.length) return showToast('Select at least one linked NCU Student first.', 'warning');
-      if (!confirm(`Award "${templateName}" certificate to ${stuQueue.length} student profile(s)?`)) return;
+      if (!confirm(`Award "${templateName}" high-quality permanent certificate to ${stuQueue.length} student profile(s) in NCU Achievement?`)) return;
       const base = await loadImg(templateUrl);
       if (!base) return;
       const issuedBy = store.currentUser?.name || 'Nintavur Chess Union Admin';
       const nowIso = new Date().toISOString();
       let awarded = 0;
+      let lastW = 0;
+      let lastH = 0;
       for (const rec of stuQueue) {
-        const canvas = await renderCertificateToCanvas(base, { values: buildValuesFor(rec), holders, imageOverlays, maxWidth: 1100 });
-        const certDataUrl = canvas.toDataURL('image/jpeg', 0.84);
+        const canvas = await renderCertificateToCanvas(base, { values: buildValuesFor(rec), holders, imageOverlays, maxWidth: 2000 });
+        lastW = canvas.width;
+        lastH = canvas.height;
+        const certDataUrl = canvas.toDataURL('image/jpeg', 0.94);
         const existingStu = (store.customers || []).find(c => String(c.id) === String(rec.student.id));
         if (!existingStu) continue;
         const prevAch = Array.isArray(existingStu.achievements) ? existingStu.achievements : [];
         const newAch = {
           id: `ach-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           title: rec.rank || achievementTitle || templateName,
+          eventName: templateName || achievementTitle || 'Nintavur Chess Union',
           date: achievementDate || nowIso.slice(0, 10),
           issuedBy,
+          permanent: true,
+          qualityWidth: canvas.width,
+          qualityHeight: canvas.height,
           certificateDataUrl: certDataUrl,
           issuedAt: nowIso
         };
@@ -1168,7 +1176,7 @@ export function renderCertificateStudioView(container, store) {
           awarded++;
         }
       }
-      showToast(`Awarded certificates to ${awarded} student profile(s)!`, 'success');
+      showToast(`Awarded ${awarded} permanent high-quality certificate(s) (${lastW}×${lastH}px) to NCU Achievement!`, 'success');
       render();
     });
   };

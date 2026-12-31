@@ -11,6 +11,31 @@
 import { computeRatingChanges, INITIAL_RATING, normalizeGender, getForfeitAbsentIds, canMergeTournamentPlayers, normalizeCategoryRanges, deriveCategoryFromRanges } from '../../src/utils/tournamentEngine.js';
 
 const WRITE_ROLES = new Set(['admin', 'manager', 'branch_admin']);
+const TOURNAMENT_SUPER_ADMIN_EMAIL = 'hasenalbanna123@gmail.com';
+const isTournamentSuperAdmin = (u) => Boolean(u && u.role === 'admin' && String(u.email || '').toLowerCase().trim() === TOURNAMENT_SUPER_ADMIN_EMAIL);
+const sanitizeManagersList = (arr) => Array.isArray(arr)
+  ? arr.slice(0, 40).map(m => ({
+      memberId: clean(m?.memberId, 80),
+      memberType: clean(m?.memberType, 32),
+      name: clean(m?.name, 80),
+      email: clean(m?.email, 120).toLowerCase(),
+      phone: clean(m?.phone, 32),
+      photoUrl: sanitizePhotoUrl(m?.photoUrl)
+    })).filter(m => m.name && (m.email || m.memberId))
+  : [];
+const isUserTournamentManager = (tRow, u) => {
+  if (!tRow || !u) return false;
+  const s = safeJsonObj(tRow.settings_json, {});
+  const mgrs = Array.isArray(s.managers) ? s.managers : [];
+  if (!mgrs.length) return false;
+  const uEmail = String(u.email || '').toLowerCase().trim();
+  const uIds = new Set([u.id, u.coachId, u.studentId].filter(Boolean).map(String));
+  return mgrs.some(m => {
+    const me = String(m?.email || '').toLowerCase().trim();
+    const mid = String(m?.memberId || '').trim();
+    return (uEmail && me && me === uEmail) || (mid && uIds.has(mid));
+  });
+};
 const VALID_RESULTS = new Set(['', '1-0', '0-1', '1/2-1/2', '1F-0F', '0F-1F', '0F-0F']);
 const VALID_BYE_RESULTS = new Set(['bye', 'half-bye', 'zero-bye']);
 const uid = () => crypto.randomUUID();
@@ -81,6 +106,13 @@ const toTournament = r => {
     tiePolicy: ['start_no', 'playoff', 'shared'].includes(s.tiePolicy) ? s.tiePolicy : 'start_no',
     categoryRanges: Array.isArray(s.categoryRanges) ? s.categoryRanges : [],
     requestedByes: s.requestedByes && typeof s.requestedByes === 'object' ? s.requestedByes : {},
+    coverUrl: sanitizePhotoUrl(s.coverUrl),
+    startTime: clean(s.startTime, 20),
+    createdBy: r.created_by || '',
+    createdByName: clean(s.createdByName, 80),
+    createdByEmail: clean(s.createdByEmail, 120).toLowerCase(),
+    createdAt: r.created_at || '',
+    managers: Array.isArray(s.managers) ? s.managers : [],
     categories: safeJsonArray(r.categories_json, []),
     arbiters: safeJsonArray(r.arbiters_json, []),
     awards: safeJsonArray(r.awards_json, []),
@@ -447,8 +479,12 @@ export async function handleTournamentRoutes(ctx) {
     return json({ ok: true, photoUrl: cleanPhoto, updatedRows: res.meta?.changes || 0 }, 200, headers);
   }
 
-  if (!WRITE_ROLES.has(user.role)) {
-    return json({ error: 'Only admins, managers and branch admins can manage tournaments.' }, 403, headers);
+  const isWriteRole = WRITE_ROLES.has(user.role);
+  const isSuperAdm = isTournamentSuperAdmin(user);
+  const isListGet = path === '/api/tournaments' && method === 'GET';
+  const isTournamentItemRoute = /^\/api\/tournaments\/[\w-]+/.test(path) && !path.startsWith('/api/tournaments/cloud-backups') && !path.startsWith('/api/tournaments/archive') && !path.startsWith('/api/tournaments/restore');
+  if (!isWriteRole && !isListGet && !isTournamentItemRoute && !(path === '/api/tournaments' && method === 'POST')) {
+    return json({ error: 'Only admins, branch admins, and assigned tournament managers can manage tournaments.' }, 403, headers);
   }
 
   /* ---- Cloud Backups (auto-saved on Delete) ---- */
@@ -540,7 +576,38 @@ export async function handleTournamentRoutes(ctx) {
         'SELECT t.*, (SELECT COUNT(*) FROM tn_players p WHERE p.tournament_id = t.id) AS player_count ' +
         'FROM tn_tournaments t ORDER BY t.created_at DESC LIMIT 100'
       ).all();
-      return json({ tournaments: (results || []).map(r => ({ ...toTournament(r), playerCount: r.player_count })) }, 200, headers);
+      const rows = isWriteRole ? (results || []) : (results || []).filter(r => isUserTournamentManager(r, user));
+      // Best-effort creator name lookup from users table when createdByName wasn't stored yet
+      const missingCreatorIds = [...new Set(rows.filter(r => r.created_by && !safeJsonObj(r.settings_json, {}).createdByName).map(r => String(r.created_by)))];
+      const creatorMap = new Map();
+      if (missingCreatorIds.length > 0) {
+        try {
+          for (let i = 0; i < missingCreatorIds.length; i += 60) {
+            const chunk = missingCreatorIds.slice(i, i + 60);
+            const ph = chunk.map(() => '?').join(',');
+            const { results: uRows } = await env.DB.prepare(`SELECT id, name, email FROM users WHERE id IN (${ph})`).bind(...chunk).all();
+            for (const ur of uRows || []) creatorMap.set(String(ur.id), { name: ur.name || '', email: ur.email || '' });
+          }
+        } catch {}
+      }
+      return json({
+        canCreate: isWriteRole,
+        isSuperAdmin: isSuperAdm,
+        tournaments: rows.map(r => {
+          const mapped = toTournament(r);
+          if (!mapped.createdByName && r.created_by && creatorMap.has(String(r.created_by))) {
+            const c = creatorMap.get(String(r.created_by));
+            mapped.createdByName = c.name || c.email || '';
+            mapped.createdByEmail = c.email || '';
+          }
+          return {
+            ...mapped,
+            playerCount: r.player_count,
+            canDelete: isSuperAdm,
+            canManage: true
+          };
+        })
+      }, 200, headers);
     }
     if (method === 'POST') {
       const b = await readBody(request);
@@ -549,6 +616,12 @@ export async function handleTournamentRoutes(ctx) {
       const rounds = Math.min(15, Math.max(1, int(b.roundsTotal, 5)));
       const id = b.id ? clean(b.id, 60) : uid();
       const existing = b.id ? await env.DB.prepare('SELECT * FROM tn_tournaments WHERE id = ?').bind(id).first() : null;
+      if (!existing && !isWriteRole) {
+        return json({ error: 'Only admins and branch admins can create new tournaments.' }, 403, headers);
+      }
+      if (existing && !isWriteRole && !isUserTournamentManager(existing, user)) {
+        return json({ error: 'You are not assigned as a manager for this tournament.' }, 403, headers);
+      }
       const ts = nowIso();
       const tMode = b.tournamentMode !== undefined ? (b.tournamentMode === 'category' ? 'category' : 'open') : (existing?.tournament_mode || 'open');
       const catsJson = JSON.stringify(
@@ -607,7 +680,10 @@ export async function handleTournamentRoutes(ctx) {
           ...(b.c07Virtual !== undefined ? { c07Virtual: Boolean(b.c07Virtual) } : {}),
           ...(b.tiePolicy !== undefined ? { tiePolicy: ['start_no', 'playoff', 'shared'].includes(b.tiePolicy) ? b.tiePolicy : 'start_no' } : {}),
           ...(normRanges ? { categoryRanges: normRanges } : {}),
-          ...(b.requestedByes && typeof b.requestedByes === 'object' ? { requestedByes: b.requestedByes } : {})
+          ...(b.requestedByes && typeof b.requestedByes === 'object' ? { requestedByes: b.requestedByes } : {}),
+          ...(b.coverUrl !== undefined ? { coverUrl: sanitizePhotoUrl(b.coverUrl) } : {}),
+          ...(b.startTime !== undefined ? { startTime: clean(b.startTime, 20) } : {}),
+          ...(isWriteRole && b.managers !== undefined ? { managers: sanitizeManagersList(b.managers) } : {})
         };
         await env.DB.prepare(
           'UPDATE tn_tournaments SET name=?, venue=?, city=?, federation=?, start_date=?, end_date=?, rounds_total=?, time_control=?, arbiter=?, fide_rated=?, tournament_mode=?, categories_json=?, arbiters_json=?, awards_json=?, is_public=?, updated_at=? WHERE id=?'
@@ -666,7 +742,12 @@ export async function handleTournamentRoutes(ctx) {
           c07Virtual: b.c07Virtual !== false,
           tiePolicy: ['start_no', 'playoff', 'shared'].includes(b.tiePolicy) ? b.tiePolicy : 'start_no',
           categoryRanges: initRanges,
-          requestedByes: b.requestedByes && typeof b.requestedByes === 'object' ? b.requestedByes : {}
+          requestedByes: b.requestedByes && typeof b.requestedByes === 'object' ? b.requestedByes : {},
+          coverUrl: sanitizePhotoUrl(b.coverUrl),
+          startTime: clean(b.startTime, 20),
+          createdByName: clean(user.name || user.email || '', 80),
+          createdByEmail: clean(user.email || '', 120).toLowerCase(),
+          managers: sanitizeManagersList(b.managers)
         };
         await env.DB.prepare(
           "INSERT INTO tn_tournaments (id, name, venue, city, federation, start_date, end_date, rounds_total, current_round, time_control, arbiter, fide_rated, status, tournament_mode, categories_json, arbiters_json, awards_json, is_public, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,0,?,?,?, 'draft', ?,?,?,?,?, ?, ?, ?)"
@@ -1059,13 +1140,16 @@ export async function handleTournamentRoutes(ctx) {
 
   const t = await env.DB.prepare('SELECT * FROM tn_tournaments WHERE id = ?').bind(tid).first();
   if (!t) return json({ error: 'Tournament not found.' }, 404, headers);
+  if (!isWriteRole && !isUserTournamentManager(t, user)) {
+    return json({ error: 'You do not have manager access to this tournament.' }, 403, headers);
+  }
 
   /* ---- one tournament ---- */
   if (!part) {
     if (method === 'GET') return json(await loadTournament(env, tid), 200, headers);
     if (method === 'DELETE') {
-      if (t.status === 'finished' && user.role !== 'admin') {
-        return json({ error: 'Only an admin can delete a finished tournament.' }, 403, headers);
+      if (!isSuperAdm) {
+        return json({ error: `Only Super Admin (${TOURNAMENT_SUPER_ADMIN_EMAIL}) can delete tournaments.` }, 403, headers);
       }
       // 1. Always take a full Cloud D1 backup snapshot BEFORE deleting anything!
       const fullBackup = await loadTournament(env, tid, false);

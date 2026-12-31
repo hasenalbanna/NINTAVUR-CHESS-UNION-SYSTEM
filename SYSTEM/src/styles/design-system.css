@@ -1405,11 +1405,17 @@ html[data-theme="dark"] .cal-day-cell span[style*="var(--ds-accent)"] {
     flex-wrap: nowrap !important;
     flex-shrink: 0 !important;
   }
-  .erp-top-header.is-portal-restricted #sidebar-hamburger-btn {
+  .erp-top-header.is-portal-restricted:not(.is-branch-admin) #sidebar-hamburger-btn {
     display: none !important;
   }
-  .erp-top-header.is-portal-restricted .pk-hdr-mobile-emblem {
+  .erp-top-header.is-portal-restricted.is-branch-admin #sidebar-hamburger-btn {
     display: inline-flex !important;
+  }
+  .erp-top-header.is-portal-restricted:not(.is-branch-admin) .pk-hdr-mobile-emblem {
+    display: inline-flex !important;
+  }
+  .erp-top-header.is-portal-restricted.is-branch-admin .pk-hdr-mobile-emblem {
+    display: none !important;
   }
   .pk-hdr-portal-title,
   .pk-hdr-role-pill,
@@ -3465,8 +3471,11 @@ html:not([data-theme="dark"]) .kpi-card-creative:nth-child(4n + 4)::before {
   #top-header-container .erp-top-header #header-user-avatar-btn:active {
     transform: scale(0.94) !important;
   }
-  #top-header-container .erp-top-header.is-portal-restricted #sidebar-hamburger-btn {
+  #top-header-container .erp-top-header.is-portal-restricted:not(.is-branch-admin) #sidebar-hamburger-btn {
     display: none !important;
+  }
+  #top-header-container .erp-top-header.is-portal-restricted.is-branch-admin #sidebar-hamburger-btn {
+    display: inline-flex !important;
   }
   html[data-theme="dark"] #top-header-container .erp-top-header #sidebar-hamburger-btn,
   html[data-theme="dark"] #top-header-container .erp-top-header #header-alerts-btn,
@@ -3478,32 +3487,32 @@ html:not([data-theme="dark"]) .kpi-card-creative:nth-child(4n + 4)::before {
   /* Floating Pill Mobile Bottom Nav (4 items, active tab = filled accent pill) */
   #mobile-bottom-nav.mobile-bottom-nav {
     bottom: 14px !important;
-    left: 14px !important;
-    right: 14px !important;
-    max-width: 380px !important;
+    left: 10px !important;
+    right: 10px !important;
+    max-width: 430px !important;
     margin: 0 auto !important;
     height: 58px !important;
     border-radius: 999px !important;
-    padding: 6px 8px !important;
+    padding: 6px 6px !important;
     background: rgba(255, 255, 255, 0.96) !important;
     backdrop-filter: blur(20px) saturate(150%) !important;
     -webkit-backdrop-filter: blur(20px) saturate(150%) !important;
     border: none !important;
     box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(15, 23, 42, 0.06) !important;
     justify-content: space-between !important;
-    gap: 4px !important;
+    gap: 2px !important;
   }
 
   #mobile-bottom-nav .mobile-nav-item {
-    min-width: 46px !important;
+    min-width: 38px !important;
     min-height: 44px !important;
     height: 44px !important;
     flex: 1 1 auto !important;
     flex-direction: row !important;
     align-items: center !important;
     justify-content: center !important;
-    padding: 0 10px !important;
-    gap: 6px !important;
+    padding: 0 7px !important;
+    gap: 5px !important;
     border-radius: 999px !important;
     font-size: 12px !important;
     font-weight: 700 !important;

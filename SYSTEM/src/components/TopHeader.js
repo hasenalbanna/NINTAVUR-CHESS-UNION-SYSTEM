@@ -149,7 +149,7 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
   const canUndoRedo = !isPortalRestricted && !previewMode && !isViewer;
 
   container.innerHTML = `
-    <header class="erp-top-header ${isPortalRestricted ? 'is-portal-restricted' : ''}" style="height: 56px; padding: 0 1.25rem;">
+    <header class="erp-top-header ${isPortalRestricted ? 'is-portal-restricted' : ''} ${isBranchAdmin ? 'is-branch-admin' : ''}" style="height: 56px; padding: 0 1.25rem;">
       <div class="header-left-group" style="display: flex; align-items: center; gap: 0.75rem;">
         <button id="sidebar-hamburger-btn" class="header-toggle-btn" title="Toggle Navigation Sidebar" aria-label="Toggle navigation sidebar" style="width: 36px; height: 36px; padding: 0;">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">

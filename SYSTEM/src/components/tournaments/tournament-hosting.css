@@ -71,11 +71,95 @@ html[data-theme="dark"] .tn-standings-table tbody tr.tn-award-row td { border-bo
 html[data-theme="dark"] .tn-standings-table tbody tr.tn-award-row .tn-up { color: #14532d !important; }
 html[data-theme="dark"] .tn-standings-table tbody tr.tn-award-row .tn-down { color: #991b1b !important; }
 
-.tn-list { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.tn-list { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); }
 .tn-item { text-align: left; width: 100%; display: flex; flex-direction: column; gap: 7px; padding: 14px 16px; border: 1px solid var(--border, #d0d2d7); border-radius: 10px; background: var(--surface-raised, #f2f3f5); color: inherit; font: inherit; cursor: pointer; }
 .tn-item:hover { border-color: var(--text-primary, #0e0e10); }
 .tn-item strong { font-size: 1.02rem; }
 .tn-meta { color: var(--text-secondary, #4f515a); font-size: 0.84rem; }
+
+/* Premium Tournament Cover Cards (Image Top, Details Bottom, Gold Border ONLY when Finished) */
+.tn-tcard {
+  display: flex; flex-direction: column; overflow: hidden;
+  border-radius: 14px;
+  border: 1.5px solid var(--border, #d0d2d7);
+  background: var(--surface-raised, #f8f9fb);
+  color: var(--text-primary, #0e0e10);
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+}
+html[data-theme="dark"] .tn-tcard {
+  background: var(--surface, #16181f);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.32);
+}
+.tn-tcard:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+}
+html[data-theme="dark"] .tn-tcard:hover {
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.5);
+}
+.tn-tcard.is-finished {
+  border: 2px solid #d4af37 !important;
+  box-shadow: 0 6px 22px rgba(212, 175, 55, 0.18);
+}
+html[data-theme="dark"] .tn-tcard.is-finished {
+  border: 2px solid #e6c25b !important;
+  box-shadow: 0 8px 26px rgba(230, 194, 91, 0.2);
+}
+.tn-tcard-cover {
+  position: relative; width: 100%; height: 156px; overflow: hidden;
+  background: linear-gradient(135deg, #101828 0%, #1d2939 55%, #0f172a 100%);
+  border-bottom: 1px solid var(--border, #d0d2d7);
+}
+.tn-tcard.is-finished .tn-tcard-cover {
+  border-bottom-color: rgba(212, 175, 55, 0.35);
+}
+.tn-tcard-cover img {
+  width: 100%; height: 100%; object-fit: cover; display: block;
+}
+.tn-tcard-badges {
+  position: absolute; top: 10px; left: 10px; right: 10px;
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+}
+.tn-tcard-pub {
+  padding: 2px 8px; border-radius: 999px; font-size: 0.7rem; font-weight: 700;
+  background: rgba(15, 23, 42, 0.72); color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.22); backdrop-filter: blur(6px);
+}
+.tn-tcard-body {
+  padding: 14px 16px 15px; display: flex; flex-direction: column; gap: 9px; flex: 1;
+}
+.tn-tcard-title {
+  margin: 0; font-size: 1.04rem; font-weight: 800; line-height: 1.28;
+  color: var(--text-primary, #0e0e10);
+}
+.tn-tcard-specs {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px;
+  font-size: 0.79rem; color: var(--text-secondary, #4f515a);
+}
+.tn-tcard-spec {
+  display: flex; align-items: center; gap: 5px; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.tn-tcard-creator {
+  padding: 8px 10px; border-radius: 9px;
+  background: var(--surface, #e6e7ea);
+  border: 1px solid var(--border, #d0d2d7);
+  font-size: 0.74rem; line-height: 1.4;
+  color: var(--text-secondary, #4f515a);
+}
+html[data-theme="dark"] .tn-tcard-creator {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+.tn-tcard-creator strong { color: var(--text-primary, #0e0e10); }
+.tn-tcard-foot {
+  margin-top: auto; padding-top: 9px;
+  border-top: 1px solid var(--border, #d0d2d7);
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
 .tn-empty { padding: 22px; text-align: center; color: var(--text-secondary, #4f515a); border: 1px dashed var(--border, #d0d2d7); border-radius: 8px; font-size: 0.9rem; }
 
 /* Standard Data Tables (Standings, Players, Ratings) */

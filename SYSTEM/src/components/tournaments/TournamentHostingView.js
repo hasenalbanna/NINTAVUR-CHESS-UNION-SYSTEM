@@ -63,9 +63,17 @@ export function renderTournamentHostingView(container, options = {}) {
 
   const getStudents = options.getStudents || (() => []);
   const canAdjustRatings = Boolean(options.isAdmin);
+  const currentUserObj = options.currentUser || null;
+  const TOURNAMENT_SUPER_ADMIN_EMAIL = 'hasenalbanna123@gmail.com';
+  const defaultIsSuperAdmin = options.isSuperAdmin !== undefined
+    ? Boolean(options.isSuperAdmin)
+    : Boolean(currentUserObj?.role === 'admin' && String(currentUserObj?.email || '').toLowerCase().trim() === TOURNAMENT_SUPER_ADMIN_EMAIL);
+  const defaultCanCreate = options.canCreate !== undefined ? Boolean(options.canCreate) : true;
   const onRatingUpdated = typeof options.onRatingUpdated === 'function' ? options.onRatingUpdated : null;
 
   const S = {
+    isSuperAdmin: defaultIsSuperAdmin,
+    canCreate: defaultCanCreate,
     screen: 'list',
     homeTab: 'events',
     list: [],
@@ -115,6 +123,10 @@ export function renderTournamentHostingView(container, options = {}) {
     draftCategoryRanges: DEFAULT_CATEGORY_RANGES.map(r => ({ ...r })),
     draftArbiters: [],
     draftAwards: [],
+    draftCoverUrl: '',
+    draftManagers: [],
+    mgrSearch: '',
+    mgrRoleFilter: 'ALL',
     draft: [],
     notice: null,
     busy: false,
@@ -157,6 +169,54 @@ export function renderTournamentHostingView(container, options = {}) {
     S.draftArbiters = Array.isArray(t.arbiters) ? t.arbiters.map(a => ({ ...a })) : [];
     S.draftAwards = Array.isArray(t.awards) && t.awards.length ? t.awards.map(a => ({ ...a })) : DEFAULT_AWARDS.map(a => ({ ...a }));
     S.draftOnePrize = t.onePrizePerPlayer !== undefined ? Boolean(t.onePrizePerPlayer) : true;
+    S.draftCoverUrl = String(t.coverUrl || '');
+    S.draftManagers = Array.isArray(t.managers) ? t.managers.map(m => ({ ...m })) : [];
+  }
+
+  function defaultTournamentBannerSvg(t) {
+    const isFin = t?.status === 'finished';
+    const bgA = isFin ? '#1b160c' : '#0f172a';
+    const bgB = isFin ? '#3a2c10' : '#1e293b';
+    const accent = isFin ? '#e6c25b' : '#60a5fa';
+    const label = String(t?.tournamentMode === 'category' ? 'AGE CATEGORY' : 'OPEN SWISS').replace(/[^A-Z0-9 ]/gi, '');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 310"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${bgA}"/><stop offset="100%" stop-color="${bgB}"/></linearGradient></defs><rect width="640" height="310" fill="url(#g)"/><g opacity="0.09" fill="${accent}">${Array.from({ length: 8 }, (_, r) => Array.from({ length: 10 }, (_, c) => (r + c) % 2 === 0 ? `<rect x="${c * 64}" y="${r * 40}" width="64" height="40"/>` : '').join('')).join('')}</g><circle cx="525" cy="155" r="95" fill="${accent}" opacity="0.12"/><text x="525" y="182" text-anchor="middle" font-size="112" fill="${accent}" opacity="0.88" font-family="serif">♞</text><text x="34" y="252" font-size="14" font-weight="700" letter-spacing="3" fill="${accent}" font-family="system-ui,sans-serif">${label}</text><text x="34" y="280" font-size="22" font-weight="800" fill="#ffffff" opacity="0.92" font-family="system-ui,sans-serif">NINTAVUR CHESS UNION</text></svg>`;
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  }
+
+  function formatCreatedAtLabel(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso).slice(0, 16);
+    try {
+      return d.toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true });
+    } catch {
+      return String(iso).slice(0, 16).replace('T', ' ');
+    }
+  }
+
+  async function compressCoverFile(file) {
+    const dataUrl = await new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result || ''));
+      fr.onerror = () => reject(new Error('Could not read image file.'));
+      fr.readAsDataURL(file);
+    });
+    const img = await new Promise((resolve, reject) => {
+      const im = new Image();
+      im.onload = () => resolve(im);
+      im.onerror = () => reject(new Error('Invalid image file.'));
+      im.src = dataUrl;
+    });
+    const maxW = 960;
+    const scale = img.naturalWidth > maxW ? (maxW / img.naturalWidth) : 1;
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    let out = c.toDataURL('image/jpeg', 0.78);
+    if (out.length > 240000) out = c.toDataURL('image/jpeg', 0.6);
+    if (out.length > 255000) throw new Error('Cover image is still too large. Please pick a smaller image.');
+    return out;
   }
 
   async function run(fn) {
@@ -167,7 +227,12 @@ export function renderTournamentHostingView(container, options = {}) {
 
   async function loadList() {
     S.loading = true; draw();
-    try { S.list = (await adminApi.list()).tournaments || []; } catch (e) { say(e.message); }
+    try {
+      const res = await adminApi.list();
+      S.list = res.tournaments || [];
+      if (typeof res.isSuperAdmin === 'boolean') S.isSuperAdmin = res.isSuperAdmin;
+      if (typeof res.canCreate === 'boolean') S.canCreate = res.canCreate;
+    } catch (e) { say(e.message); }
     S.loading = false; draw();
   }
 
@@ -415,18 +480,47 @@ export function renderTournamentHostingView(container, options = {}) {
   }
 
   function listView() {
-    const cards = S.list.map(t => `
-      <div class="tn-item" style="cursor:pointer;" data-action="open" data-id="${t.id}">
-        <div class="tn-row" style="justify-content:space-between;width:100%;">
-          <strong>${esc(t.name)}</strong>
-          ${statusPill(t)}
+    const cards = S.list.map(t => {
+      const isFin = t.status === 'finished';
+      const coverSrc = t.coverUrl || defaultTournamentBannerSvg(t);
+      const creatorName = t.createdByName || t.createdByEmail || t.createdBy || 'NCU Admin';
+      const creatorSub = t.createdByEmail && t.createdByEmail !== creatorName ? ` (${t.createdByEmail})` : '';
+      const createdLbl = formatCreatedAtLabel(t.createdAt || t.updatedAt);
+      const mgrCount = Array.isArray(t.managers) ? t.managers.length : 0;
+      const canDel = Boolean(S.isSuperAdmin);
+      return `
+      <article class="tn-tcard ${isFin ? 'is-finished' : ''}" data-action="open" data-id="${esc(t.id)}">
+        <div class="tn-tcard-cover">
+          <img src="${esc(coverSrc)}" alt="${esc(t.name)}" loading="lazy" />
+          <div class="tn-tcard-badges">
+            ${statusPill(t)}
+            <span class="tn-tcard-pub">${t.publishedAt ? 'Published' : 'Private'}</span>
+          </div>
         </div>
-        <span class="tn-meta">${tournamentMeta(t) || 'No dates yet'}</span>
-        <div class="tn-row" style="justify-content:space-between;width:100%;margin-top:4px;">
-          <span class="tn-meta">${t.playerCount} players · round ${t.currentRound} of ${t.roundsTotal}${t.publishedAt ? ' · Published' : ' · Private'}</span>
-          <button type="button" class="tn-btn danger sm" data-action="open-delete" data-id="${esc(t.id)}" data-name="${esc(t.name)}" data-status="${esc(t.status)}" data-players="${Number(t.playerCount) || 0}" title="Backup & Delete tournament">Delete</button>
+        <div class="tn-tcard-body">
+          <h3 class="tn-tcard-title">${esc(t.name)}</h3>
+          <div class="tn-tcard-specs">
+            <span class="tn-tcard-spec" title="Start date & time">📅 ${esc(t.startDate || 'Date TBA')}${t.startTime ? ` · ${esc(t.startTime)}` : ''}</span>
+            <span class="tn-tcard-spec" title="Venue / City">📍 ${esc([t.venue, t.city].filter(Boolean).join(', ') || 'NCU')}</span>
+            <span class="tn-tcard-spec" title="Time control">⏱ ${esc(t.timeControl || 'Standard')}</span>
+            <span class="tn-tcard-spec" title="Format & Players">👥 ${Number(t.playerCount) || 0} players · R${t.currentRound}/${t.roundsTotal}</span>
+            <span class="tn-tcard-spec" title="Tournament mode">♟ ${t.tournamentMode === 'category' ? 'Age Categories' : 'Open'} · ${t.pairingFormat === 'round_robin' ? 'Round Robin' : 'Swiss'}</span>
+            ${mgrCount > 0 ? `<span class="tn-tcard-spec" title="Assigned managers">🔑 ${mgrCount} manager${mgrCount > 1 ? 's' : ''}</span>` : `<span class="tn-tcard-spec">${esc(t.arbiter ? `⚖ ${t.arbiter}` : 'NCU Event')}</span>`}
+          </div>
+          <div class="tn-tcard-creator">
+            <div>Created by: <strong>${esc(creatorName)}</strong>${esc(creatorSub)}</div>
+            <div>Created on: <strong>${esc(createdLbl)}</strong></div>
+          </div>
+          <div class="tn-tcard-foot">
+            <span class="tn-btn primary sm" style="pointer-events:none;">${isFin ? 'View / Manage' : 'Manage'} →</span>
+            ${canDel
+              ? `<button type="button" class="tn-btn danger sm" data-action="open-delete" data-id="${esc(t.id)}" data-name="${esc(t.name)}" data-status="${esc(t.status)}" data-players="${Number(t.playerCount) || 0}" title="Backup & Delete tournament (Super Admin only)">Delete</button>`
+              : `<span class="tn-meta" style="font-size:0.72rem;" title="Only Super Admin (hasenalbanna123@gmail.com) can delete">🔒 Delete locked</span>`
+            }
+          </div>
         </div>
-      </div>`).join('');
+      </article>`;
+    }).join('');
     return `
       <div class="tn-head">
         <div>
@@ -435,29 +529,31 @@ export function renderTournamentHostingView(container, options = {}) {
         </div>
         <div class="tn-row">
           <a class="tn-btn" href="#/live">Public Live Page</a>
-          <button type="button" class="tn-btn" data-action="export-archive" ${S.busy ? 'disabled' : ''} title="Download ALL tournaments in 1 JSON archive">Archive Backup (.json)</button>
-          <label class="tn-btn" style="cursor:pointer;" title="Import 1 Cross-Table/TRF16 file OR select multiple Round Excel files at once from Chess-Results.com">
-            Import Chess-Results (.xlsx / .trf)
-            <input type="file" multiple accept=".xlsx,.xls,.csv,.trf,.txt" id="tn-cr-import-file" style="display:none;" />
-          </label>
-          <label class="tn-btn" style="cursor:pointer;">
-            Upload Backup (.json)
-            <input type="file" accept=".json,application/json" id="tn-restore-list-file" style="display:none;" />
-          </label>
-          <button class="tn-btn primary" data-action="new">New tournament</button>
+          ${S.canCreate ? `
+            <button type="button" class="tn-btn" data-action="export-archive" ${S.busy ? 'disabled' : ''} title="Download ALL tournaments in 1 JSON archive">Archive Backup (.json)</button>
+            <label class="tn-btn" style="cursor:pointer;" title="Import 1 Cross-Table/TRF16 file OR select multiple Round Excel files at once from Chess-Results.com">
+              Import Chess-Results (.xlsx / .trf)
+              <input type="file" multiple accept=".xlsx,.xls,.csv,.trf,.txt" id="tn-cr-import-file" style="display:none;" />
+            </label>
+            <label class="tn-btn" style="cursor:pointer;">
+              Upload Backup (.json)
+              <input type="file" accept=".json,application/json" id="tn-restore-list-file" style="display:none;" />
+            </label>
+            <button class="tn-btn primary" data-action="new">New tournament</button>
+          ` : `<span class="tn-pill">Manager Access (No Delete)</span>`}
         </div>
       </div>
       <div class="tn-steps" role="tablist">
         <button type="button" data-action="home-tab" data-tab="events" aria-current="${S.homeTab === 'events'}">Tournaments (${S.list.length})</button>
-        <button type="button" data-action="home-tab" data-tab="ratings" aria-current="${S.homeTab === 'ratings'}">NCU Player Ratings (${mergedRatingsList().length})</button>
-        <button type="button" data-action="home-tab" data-tab="backups" aria-current="${S.homeTab === 'backups'}">Cloud Backups (${S.cloudBackups.length})</button>
+        ${S.canCreate ? `<button type="button" data-action="home-tab" data-tab="ratings" aria-current="${S.homeTab === 'ratings'}">NCU Player Ratings (${mergedRatingsList().length})</button>` : ''}
+        ${S.canCreate ? `<button type="button" data-action="home-tab" data-tab="backups" aria-current="${S.homeTab === 'backups'}">Cloud Backups (${S.cloudBackups.length})</button>` : ''}
       </div>
       ${notice()}
-      ${S.homeTab === 'ratings' ? ratingsView() : S.homeTab === 'backups' ? cloudBackupsView() : `
-        ${S.editing ? detailsForm(null) : ''}
+      ${S.homeTab === 'ratings' && S.canCreate ? ratingsView() : S.homeTab === 'backups' && S.canCreate ? cloudBackupsView() : `
+        ${S.editing && S.canCreate ? detailsForm(null) : ''}
         ${S.loading ? '<div class="tn-empty">Loading...</div>'
           : cards ? `<div class="tn-list">${cards}</div>`
-          : '<div class="tn-empty">No tournaments yet. Choose New tournament or Upload Tournament (.json).</div>'}
+          : `<div class="tn-empty">${S.canCreate ? 'No tournaments yet. Choose New tournament or Upload Backup (.json).' : 'No tournaments are assigned to you as manager yet.'}</div>`}
       `}
       ${deleteModalHtml()}${crImportModalHtml()}`;
   }
@@ -574,10 +670,24 @@ export function renderTournamentHostingView(container, options = {}) {
         <label class="tn-field">Venue / Hall<input class="tn-input" name="venue" value="${esc(v.venue)}" placeholder="NCU Main Hall"></label>
         <label class="tn-field">City<input class="tn-input" name="city" value="${esc(v.city)}" placeholder="Nintavur"></label>
         <label class="tn-field">Start Date<input class="tn-input" type="date" name="startDate" value="${esc(v.startDate)}"></label>
+        <label class="tn-field">Start Time<input class="tn-input" type="time" name="startTime" value="${esc(v.startTime || '')}"></label>
         <label class="tn-field">End Date<input class="tn-input" type="date" name="endDate" value="${esc(v.endDate)}"></label>
         <label class="tn-field">Rounds<input class="tn-input" type="number" min="1" max="15" name="roundsTotal" value="${v.roundsTotal}"></label>
         <label class="tn-field">Time Control<input class="tn-input" name="timeControl" value="${esc(v.timeControl)}" placeholder="15 min + 5 sec"></label>
         <label class="tn-field">Chief Arbiter<input class="tn-input" name="arbiter" value="${esc(v.arbiter)}" placeholder="Name, Title"></label>
+      </div>
+      <div style="margin-top:12px;padding:11px 12px;border-radius:10px;background:var(--surface-raised);border:1px solid var(--border);display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+        <div style="width:150px;height:76px;border-radius:8px;overflow:hidden;border:1px solid var(--border);background:#0f172a;flex-shrink:0;">
+          <img src="${esc(S.draftCoverUrl || defaultTournamentBannerSvg(v))}" alt="Tournament Cover" style="width:100%;height:100%;object-fit:cover;display:block;" />
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;min-width:180px;flex:1;">
+          <strong style="font-size:0.86rem;">Tournament Card Cover Image</strong>
+          <span class="tn-meta" style="font-size:0.75rem;">Shown at the top of the tournament card on the Events page.</span>
+          <div class="tn-row" style="gap:8px;">
+            <label class="tn-btn sm" style="cursor:pointer;">Upload Cover Image<input type="file" accept="image/*" id="tn-cover-upload" style="display:none;" /></label>
+            ${S.draftCoverUrl ? `<button type="button" class="tn-btn danger sm" data-action="clear-cover">Remove Cover</button>` : ''}
+          </div>
+        </div>
       </div>
       <div style="margin-top:14px;padding:12px;border-radius:10px;background:var(--surface-raised);border:1px solid var(--border);">
         <div class="tn-row" style="justify-content:space-between;align-items:center;margin-bottom:8px;">
@@ -1484,9 +1594,12 @@ export function renderTournamentHostingView(container, options = {}) {
       </div>
 
       <div class="tn-card">
-        <h3>Delete Tournament (Automatic Cloud + Desktop Backup)</h3>
-        <p class="tn-meta" style="margin-top:0;">Deleting removes all matches and player rows for this tournament (and rolls back rating changes if finished). A full backup is automatically saved to <strong>both Cloud D1 and your Desktop</strong> first.</p>
-        <button type="button" class="tn-btn danger" data-action="open-delete" data-id="${esc(t.id)}" data-name="${esc(t.name)}" data-status="${esc(t.status)}" data-players="${Number(S.draft.length) || 0}">Backup &amp; Delete Tournament</button>
+        <h3>Delete Tournament (Super Admin Only · Automatic Backup)</h3>
+        ${S.isSuperAdmin
+          ? `<p class="tn-meta" style="margin-top:0;">Deleting removes all matches and player rows for this tournament (and rolls back rating changes if finished). A full backup is automatically saved to <strong>both Cloud D1 and your Desktop</strong> first.</p>
+             <button type="button" class="tn-btn danger" data-action="open-delete" data-id="${esc(t.id)}" data-name="${esc(t.name)}" data-status="${esc(t.status)}" data-players="${Number(S.draft.length) || 0}">Backup &amp; Delete Tournament</button>`
+          : `<p class="tn-meta" style="margin:0;">🔒 Only Super Admin (<strong>${TOURNAMENT_SUPER_ADMIN_EMAIL}</strong>) can delete tournaments. Branch Admins and Tournament Managers can create/manage everything else safely.</p>`
+        }
       </div>`;
   }
 
@@ -1632,18 +1745,93 @@ export function renderTournamentHostingView(container, options = {}) {
     </div>`;
   }
 
+  function managersTab() {
+    const t = S.data?.tournament;
+    const allMembers = getStudents() || [];
+    const q = String(S.mgrSearch || '').toLowerCase().trim();
+    const roleF = S.mgrRoleFilter || 'ALL';
+    const pickedKeys = new Set((S.draftManagers || []).map(m => String(m.memberId || m.email || '').toLowerCase()));
+    const candidates = allMembers.filter(m => {
+      if (!m || !m.name) return false;
+      const mt = String(m.memberType || '').toLowerCase();
+      const roles = Array.isArray(m.roles) ? m.roles.map(r => String(r).toLowerCase()) : [];
+      if (roleF === 'coach' && !mt.includes('coach') && !roles.includes('coach')) return false;
+      if (roleF === 'senior' && !mt.includes('senior') && !roles.includes('senior_player')) return false;
+      if (roleF === 'teacher' && !mt.includes('teacher') && !roles.includes('teacher')) return false;
+      if (roleF === 'student' && !mt.includes('student') && !roles.includes('student')) return false;
+      if (!q) return true;
+      return `${m.name} ${m.email || ''} ${m.memberType || ''} ${m.branchName || ''}`.toLowerCase().includes(q);
+    }).slice(0, 40);
+
+    return `<div class="tn-card">
+      <div class="tn-row" style="justify-content:space-between;align-items:flex-start;margin-bottom:10px;">
+        <div>
+          <h3 style="margin:0;">Tournament Managers (Full Manage Access · Cannot Delete)</h3>
+          <p class="tn-meta" style="margin:4px 0 0;">Add existing <strong>Coaches, Senior Players, Teachers, or Students</strong> to manage this tournament (add players, pair rounds, enter results, publish). <strong>Nobody except Super Admin (${TOURNAMENT_SUPER_ADMIN_EMAIL}) can delete tournaments.</strong></p>
+        </div>
+        ${S.canCreate ? `<button type="button" class="tn-btn primary sm" data-action="save-managers" ${S.busy ? 'disabled' : ''}>Save Managers</button>` : ''}
+      </div>
+
+      ${(S.draftManagers || []).length === 0
+        ? `<div class="tn-empty" style="margin-bottom:12px;">No extra managers assigned yet. Add a Coach, Senior Player, or Teacher below.</div>`
+        : `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;margin-bottom:14px;">
+            ${S.draftManagers.map((m, idx) => `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;border-radius:10px;background:var(--surface-raised);border:1px solid var(--border);">
+                <div style="min-width:0;">
+                  <div style="font-weight:700;font-size:0.86rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(m.name)}</div>
+                  <div class="tn-meta" style="font-size:0.74rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(m.memberType || 'Manager')}${m.email ? ` · ${esc(m.email)}` : ''}</div>
+                </div>
+                ${S.canCreate ? `<button type="button" class="tn-btn danger sm" data-action="rm-manager" data-idx="${idx}">Remove</button>` : ''}
+              </div>
+            `).join('')}
+          </div>`
+      }
+
+      ${S.canCreate ? `
+        <div style="padding:12px;border-radius:10px;background:var(--surface-raised);border:1px solid var(--border);display:flex;flex-direction:column;gap:10px;">
+          <div class="tn-row" style="gap:6px;flex-wrap:wrap;">
+            ${[['ALL', 'All Members'], ['coach', 'Coaches'], ['senior', 'Senior Players'], ['teacher', 'Teachers'], ['student', 'Students']].map(([k, l]) =>
+              `<button type="button" class="tn-filter-chip ${roleF === k ? 'is-active' : ''}" data-action="mgr-role-filter" data-role="${k}">${l}</button>`
+            ).join('')}
+            <input type="search" id="tn-mgr-search" class="tn-input" value="${esc(S.mgrSearch || '')}" placeholder="Search coach, senior player, teacher by name or email..." style="flex:1;min-width:210px;min-height:34px;" />
+          </div>
+          <div style="max-height:260px;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:6px;">
+            ${candidates.map(m => {
+              const already = pickedKeys.has(String(m.id || '').toLowerCase()) || (m.email && pickedKeys.has(String(m.email).toLowerCase()));
+              return `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;border-radius:8px;background:var(--input,#fff);border:1px solid var(--border);">
+                  <div style="min-width:0;">
+                    <div style="font-weight:700;font-size:0.82rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(m.name)}</div>
+                    <div class="tn-meta" style="font-size:0.71rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(m.memberType || 'Member')}${m.email ? ` · ${esc(m.email)}` : ' · No email'}</div>
+                  </div>
+                  <button type="button" class="tn-btn sm ${already ? '' : 'primary'}" data-action="add-manager-member" data-mid="${esc(m.id)}" ${already ? 'disabled' : ''}>${already ? 'Added' : '+ Add'}</button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+          <div class="tn-row" style="gap:6px;padding-top:8px;border-top:1px solid var(--border);">
+            <input type="text" id="tn-mgr-manual-name" class="tn-input" placeholder="Manual manager name" style="flex:1;min-width:150px;min-height:34px;" />
+            <input type="email" id="tn-mgr-manual-email" class="tn-input" placeholder="Gmail / login email *" style="flex:1.2;min-width:190px;min-height:34px;" />
+            <button type="button" class="tn-btn sm" data-action="add-manager-manual">+ Add by Email</button>
+          </div>
+        </div>
+      ` : ''}
+    </div>`;
+  }
+
   function settingsTab() {
     const { tournament: t, players, games } = S.data;
     const openGames = games.filter(g => !g.result).length;
     const subTabs = [
       ['details', 'Details'],
       ['arbiters', 'Arbiters & Officials'],
+      ['managers', `Managers (${(S.draftManagers || []).length})`],
       ['publish', 'Publish & Backup'],
       ['audit', 'Audit Log']
     ];
     const subBody = S.settingsSubTab === 'arbiters'
       ? arbitersTab()
-      : (S.settingsSubTab === 'publish' ? finishTab() : (S.settingsSubTab === 'audit' ? auditLogTab() : detailsForm(t)));
+      : (S.settingsSubTab === 'managers' ? managersTab() : (S.settingsSubTab === 'publish' ? finishTab() : (S.settingsSubTab === 'audit' ? auditLogTab() : detailsForm(t))));
     return `
       <div class="tn-card" style="padding:12px 14px;">
         <div class="tn-row" style="justify-content:space-between;margin-bottom:8px;">
@@ -1655,12 +1843,12 @@ export function renderTournamentHostingView(container, options = {}) {
           ${t.publishedAt ? `<button type="button" class="tn-btn danger sm" data-action="unpublish-results" ${S.busy ? 'disabled' : ''}>Hide from Public</button>` : ''}
           <button type="button" class="tn-btn sm" data-action="copy-link">Copy Public Link</button>
           <button type="button" class="tn-btn sm" data-action="download-backup">Backup (.json)</button>
-          <button type="button" class="tn-btn sm" data-action="export-archive" ${S.busy ? 'disabled' : ''}>Archive All (.json)</button>
+          ${S.canCreate ? `<button type="button" class="tn-btn sm" data-action="export-archive" ${S.busy ? 'disabled' : ''}>Archive All (.json)</button>` : ''}
           <button type="button" class="tn-btn sm" data-action="export-edit-excel" ${players.length ? '' : 'disabled'}>Export Excel (Edit)</button>
           <button type="button" class="tn-btn sm" data-action="trf" ${games.length ? '' : 'disabled'}>TRF16 (FIDE)</button>
           <button type="button" class="tn-btn sm" data-action="open-print-modal">Print / PDF</button>
           ${t.status !== 'finished' && t.currentRound > 0 && openGames === 0 ? `<button type="button" class="tn-btn primary sm" data-action="finish" ${S.busy ? 'disabled' : ''}>Finish &amp; Rate</button>` : ''}
-          <button type="button" class="tn-btn danger sm" data-action="open-delete" data-id="${esc(t.id)}" data-name="${esc(t.name)}" data-status="${esc(t.status)}" data-players="${Number(players.length) || 0}">Backup &amp; Delete</button>
+          ${S.isSuperAdmin ? `<button type="button" class="tn-btn danger sm" data-action="open-delete" data-id="${esc(t.id)}" data-name="${esc(t.name)}" data-status="${esc(t.status)}" data-players="${Number(players.length) || 0}">Backup &amp; Delete</button>` : ''}
         </div>
       </div>
       <div class="tn-aw-tabs" style="margin-bottom:12px;border-bottom:1px solid var(--border);padding-bottom:10px;">
@@ -1999,6 +2187,14 @@ export function renderTournamentHostingView(container, options = {}) {
           draw();
         }
       }
+    } else if (e.target?.id === 'tn-cover-upload' && e.target.files?.[0]) {
+      try {
+        S.draftCoverUrl = await compressCoverFile(e.target.files[0]);
+        say('Cover image ready! Click Save Tournament / Save Details to apply.', 'ok');
+      } catch (err) {
+        say(err.message || 'Could not process cover image.');
+      }
+      draw();
     } else if (e.target?.dataset?.crField) {
       const idx = Number(e.target.dataset.crIdx);
       const fld = e.target.dataset.crField;
@@ -2029,6 +2225,12 @@ export function renderTournamentHostingView(container, options = {}) {
       const pos = e.target.selectionStart;
       draw();
       const inp = document.getElementById('tn-arb-search');
+      if (inp) { inp.focus(); if (typeof pos === 'number') inp.setSelectionRange(pos, pos); }
+    } else if (e.target?.id === 'tn-mgr-search') {
+      S.mgrSearch = e.target.value || '';
+      const pos = e.target.selectionStart;
+      draw();
+      const inp = document.getElementById('tn-mgr-search');
       if (inp) { inp.focus(); if (typeof pos === 'number') inp.setSelectionRange(pos, pos); }
     } else if (e.target?.id === 'tn-merge-search') {
       S.mergeSearch = e.target.value || '';
@@ -2114,6 +2316,8 @@ export function renderTournamentHostingView(container, options = {}) {
           tiebreakIncludeBW: Boolean(form.elements.tiebreakIncludeBW?.checked),
           fideRated: Boolean(form.elements.fideRated?.checked),
           isPublic: Boolean(form.elements.isPublic?.checked),
+          coverUrl: S.draftCoverUrl || '',
+          startTime: String(d.startTime || '').trim(),
           id: S.data?.tournament?.id
         };
         const saved = await adminApi.save(payload);
@@ -2471,8 +2675,51 @@ export function renderTournamentHostingView(container, options = {}) {
         break;
       }
       case 'new':
+        if (!S.canCreate) { say('Only admins and branch admins can create new tournaments.'); draw(); break; }
+        S.draftCoverUrl = '';
+        S.draftManagers = [];
         S.draftCategoryRanges = DEFAULT_CATEGORY_RANGES.map(r => ({ ...r }));
         S.editing = true; draw(); break;
+      case 'clear-cover':
+        S.draftCoverUrl = ''; draw(); break;
+      case 'mgr-role-filter':
+        S.mgrRoleFilter = el.dataset.role || 'ALL'; draw(); break;
+      case 'add-manager-member': {
+        const mid = el.dataset.mid;
+        const m = (getStudents() || []).find(x => String(x.id) === String(mid));
+        if (!m) break;
+        if (!S.draftManagers.some(x => String(x.memberId) === String(m.id) || (m.email && x.email && x.email.toLowerCase() === m.email.toLowerCase()))) {
+          S.draftManagers.push({
+            memberId: String(m.id),
+            memberType: String(m.memberType || 'Member'),
+            name: String(m.name || ''),
+            email: String(m.email || '').toLowerCase().trim(),
+            phone: String(m.phone || ''),
+            photoUrl: String(m.photoUrl || '')
+          });
+        }
+        draw(); break;
+      }
+      case 'add-manager-manual': {
+        const nm = document.getElementById('tn-mgr-manual-name')?.value?.trim() || '';
+        const em = document.getElementById('tn-mgr-manual-email')?.value?.trim().toLowerCase() || '';
+        if (!em || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) {
+          say('Please enter a valid login email address for the manager.'); draw(); break;
+        }
+        if (!S.draftManagers.some(x => x.email && x.email.toLowerCase() === em)) {
+          S.draftManagers.push({ memberId: '', memberType: 'Manager', name: nm || em.split('@')[0], email: em, phone: '', photoUrl: '' });
+        }
+        draw(); break;
+      }
+      case 'rm-manager':
+        S.draftManagers.splice(Number(el.dataset.idx), 1); draw(); break;
+      case 'save-managers':
+        if (!t) break;
+        await run(async () => {
+          setData(await adminApi.save({ id: t.id, name: t.name, managers: S.draftManagers }));
+          say('Tournament managers saved! Assigned users can now manage this tournament (except Delete).', 'ok');
+        });
+        break;
       case 'cancel-new': S.editing = false; draw(); break;
       case 'add-cat-range': {
         const used = new Set((S.draftCategoryRanges || []).map(r => String(r.name || '').toLowerCase()));
@@ -2944,6 +3191,10 @@ export function renderTournamentHostingView(container, options = {}) {
       }
       case 'open-delete':
         e.stopPropagation();
+        if (!S.isSuperAdmin) {
+          say(`Only Super Admin (${TOURNAMENT_SUPER_ADMIN_EMAIL}) can delete tournaments.`, 'error');
+          draw(); break;
+        }
         S.deleteTarget = {
           id: el.dataset.id,
           name: el.dataset.name || 'Tournament',
@@ -2958,6 +3209,7 @@ export function renderTournamentHostingView(container, options = {}) {
         if (e.target === el) { S.deleteTarget = null; S.deleteAgree = false; draw(); }
         break;
       case 'confirm-delete': {
+        if (!S.isSuperAdmin) { say(`Only Super Admin (${TOURNAMENT_SUPER_ADMIN_EMAIL}) can delete tournaments.`, 'error'); draw(); break; }
         const dt = S.deleteTarget;
         if (!dt || !S.deleteAgree) break;
         await run(async () => {

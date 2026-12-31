@@ -144,6 +144,7 @@ const VIEW_LOADERS = {
   tickets_studio: () => import('./components/GoldenTicketsStudioView.js'),
   notifications: () => import('./components/NotificationsAdminView.js'),
   student_portal: () => import('./components/StudentPortalView.js'),
+  ncu_achievements: () => import('./components/StudentAchievementsView.js'),
   coach_portal: () => import('./components/CoachPortalView.js'),
   ncu_coaches: () => import('./components/NcuCoachesView.js'),
   ncu_shopping: () => import('./components/NcuShoppingView.js'),
@@ -259,6 +260,7 @@ const VALID_TABS = [
   'tickets_studio',
   'notifications',
   'student_portal',
+  'ncu_achievements',
   'coach_portal',
   'ncu_coaches',
   'ncu_shopping',
@@ -297,6 +299,7 @@ const PAGE_LABELS = {
   tickets_studio: 'Golden Tickets & Shop Offers Studio',
   notifications: 'Set Notification',
   student_portal: 'Student Portal & Profile',
+  ncu_achievements: 'NCU Achievement',
   coach_portal: 'Coach Portal & Classes',
   ncu_coaches: 'Available Coaches',
   ncu_shopping: 'NCU Shopping Store',
@@ -845,6 +848,7 @@ function renderMobileBottomNav() {
     : isStu
     ? [
         { id: 'student_portal', label: 'Profile', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>' },
+        { id: 'ncu_achievements', label: 'Achievement', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M9 7h7"/><path d="M9 11h5"/></svg>' },
         palaceTab,
         coachesTab,
         shopTab,
@@ -1118,6 +1122,10 @@ function renderActiveView() {
       runViewMod('student_portal', m => m.renderStudentPortalView(viewportContainer, store));
       break;
 
+    case 'ncu_achievements':
+      runViewMod('ncu_achievements', m => m.renderStudentAchievementsView(viewportContainer, store));
+      break;
+
     case 'coach_portal':
       runViewMod('coach_portal', m => m.renderCoachPortalView(viewportContainer, store, switchTab));
       break;
@@ -1192,8 +1200,15 @@ function renderActiveView() {
       break;
 
     case 'tournament_hosting': {
+      const realRole = String(store.currentUser?.role || '').toLowerCase().trim();
+      const realEmail = String(store.currentUser?.email || '').toLowerCase().trim();
+      const isTourSuperAdmin = Boolean(realRole === 'admin' && realEmail === 'hasenalbanna123@gmail.com');
+      const canCreateTour = Boolean(['admin', 'manager', 'branch_admin'].includes(realRole) && !store.isViewer?.());
       runViewMod('tournament_hosting', m => m.renderTournamentHostingView(viewportContainer, {
         isAdmin: Boolean(store.isAdmin?.() && !store.isBranchAdmin?.()),
+        isSuperAdmin: isTourSuperAdmin,
+        canCreate: canCreateTour,
+        currentUser: store.currentUser || null,
         getStudents: () => {
           const brMap = new Map((store.branches || []).map(b => [String(b?.id || ''), String(b?.name || '')]));
           const byId = new Map();
