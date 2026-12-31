@@ -11,7 +11,10 @@ import {
   renderCoachLuxuryCardHtml,
   renderCoachProfileViewHtml,
   renderBranchCoachesAttendanceTabHtml,
-  buildCoachAttendanceWhatsAppMessage
+  buildCoachAttendanceWhatsAppMessage,
+  openCoachAttendanceRequestWhatsApp,
+  COACH_ATTENDANCE_SUPER_ADMIN_EMAIL,
+  COACH_ATTENDANCE_REQUEST_WA_DISPLAY
 } from './CoachProfileSection.js';
 import { getStudentFeeMonthEntries, getStudentMonthlyAttendanceData, formatYmLabel, studentBelongsToBranch, getStudentBranchIds, getStudentBranchEnrollment, isStudentFreeForBranch } from '../utils/academyMetrics.js';
 import { openMergeStudentsModal } from './MergeStudentsModal.js';
@@ -337,6 +340,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
   const classSchedules = Array.isArray(store.classSchedules) ? store.classSchedules : [];
 
   const isBranchAdminUser = Boolean(store.isBranchAdmin?.());
+  const canMarkCoachAttendance = Boolean(store.canMarkCoachAttendance?.());
   const realUserRole = String(store.currentUser?.role || '').toLowerCase().trim();
   const isSuperAdminUser = Boolean(
     !store.isViewer?.() &&
@@ -1587,6 +1591,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           }
           return renderBranchCoachesAttendanceTabHtml(getCoachesForBranch(coaches, activeBranch), activeBranch, selectedDate, coachLogs, classSchedules, selectedBranchCoachScheduleMap, {
             canOpenProfile: !isBranchAdminUser,
+            canMarkCoachAttendance,
             lockedCoachIds: lockedIds,
             lockedCoachEmails: lockedEmails,
             exportMonthYm
@@ -2737,7 +2742,7 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
           ` : ''}
 
           ${profileCoach
-            ? renderCoachProfileViewHtml(profileCoach, branches, students, coachLogs, selectedDate, classSchedules, selectedCoachProfileScheduleId, { canEditCoaches: !isBranchAdminUser, canViewAs: !isBranchAdminUser, attendanceSessions: sessions, ncuFundDonations: store.ncuFundDonations || [] })
+            ? renderCoachProfileViewHtml(profileCoach, branches, students, coachLogs, selectedDate, classSchedules, selectedCoachProfileScheduleId, { canEditCoaches: !isBranchAdminUser, canViewAs: !isBranchAdminUser, canMarkCoachAttendance, attendanceSessions: sessions, ncuFundDonations: store.ncuFundDonations || [] })
             : `
               <!-- Luxury Portrait Coaches Directory Grid -->
               <div class="ncu-coa-grid">
@@ -3479,6 +3484,34 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         renderBranchesCoachesView(container);
       });
     });
+    container.querySelectorAll('.br-coa-req-wa-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const c = coaches.find(x => String(x.id) === String(btn.dataset.coachId));
+        if (!c) return;
+        const globalSchedSel = container.querySelector('#br-coa-global-sched-sel');
+        const globalOpt = globalSchedSel?.selectedOptions?.[0];
+        const globalDateInp = container.querySelector('#br-coa-global-date-inp');
+        const rawSchedId = globalSchedSel?.value || '';
+        const dateVal = (rawSchedId && rawSchedId !== '__custom_date__' && globalOpt?.dataset?.date)
+          ? globalOpt.dataset.date
+          : (globalDateInp?.value || btn.dataset.date || selectedDate);
+        const timeFrom = container.querySelector('#br-coa-global-from')?.value || globalOpt?.dataset?.from || '';
+        const timeTo = container.querySelector('#br-coa-global-to')?.value || globalOpt?.dataset?.to || '';
+        const teaches = container.querySelector('#br-coa-global-teach')?.value?.trim() || globalOpt?.dataset?.teaches || c.specialization || '';
+        openCoachAttendanceRequestWhatsApp(c, {
+          activeBranch,
+          date: dateVal,
+          timeFrom,
+          timeTo,
+          teaches,
+          statusHint: btn.dataset.status || '',
+          requestedBy: store.currentUser?.name || store.currentUser?.email || 'Branch Admin'
+        });
+        showToast(`WhatsApp attendance request opened for ${COACH_ATTENDANCE_REQUEST_WA_DISPLAY} with system link.`, 'success');
+      });
+    });
+
     container.querySelectorAll('.br-coa-wa-btn').forEach(btn => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -3534,6 +3567,10 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     });
     container.querySelectorAll('.br-coa-act-btn').forEach(btn => {
       btn.addEventListener('click', async () => {
+        if (!canMarkCoachAttendance) {
+          showToast(`Only Super Admin (${COACH_ATTENDANCE_SUPER_ADMIN_EMAIL}) can mark coach attendance. Tap Request Attendance to message ${COACH_ATTENDANCE_REQUEST_WA_DISPLAY}.`, 'warning');
+          return;
+        }
         const row = btn.closest('.br-coa-att-row');
         const coachId = btn.dataset.coachId;
         const cObj = coaches.find(x => x.id === coachId);
@@ -3590,6 +3627,10 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     });
     container.querySelectorAll('.br-coa-penalty-btn').forEach(btn => {
       btn.addEventListener('click', () => {
+        if (!canMarkCoachAttendance) {
+          showToast(`Only Super Admin (${COACH_ATTENDANCE_SUPER_ADMIN_EMAIL}) can edit coach attendance penalties.`, 'warning');
+          return;
+        }
         const coachId = btn.dataset.coachId || '';
         const logId = btn.dataset.logId || '';
         const cObj = coaches.find(x => x && String(x.id) === String(coachId));
@@ -6343,7 +6384,32 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
         });
       });
     });
+    container.querySelector('#coa-prof-req-wa-btn')?.addEventListener('click', () => {
+      const c = coaches.find(x => x.id === selectedCoachProfileId);
+      if (!c) return;
+      const schedSel = container.querySelector('#coa-att-schedule');
+      const selOpt = schedSel?.selectedOptions?.[0];
+      const dateVal = selOpt?.dataset?.date || container.querySelector('#coa-att-date')?.value || selectedDate;
+      const timeFrom = container.querySelector('#coa-att-from')?.value || selOpt?.dataset?.from || '';
+      const timeTo = container.querySelector('#coa-att-to')?.value || selOpt?.dataset?.to || '';
+      const teaches = container.querySelector('#coa-att-teaches')?.value?.trim() || selOpt?.dataset?.teaches || c.specialization || '';
+      const branchIdVal = container.querySelector('#coa-att-branch')?.value || c.branchId || '';
+      const brObj = branches.find(b => String(b.id) === String(branchIdVal)) || null;
+      openCoachAttendanceRequestWhatsApp(c, {
+        activeBranch: brObj,
+        date: dateVal,
+        timeFrom,
+        timeTo,
+        teaches,
+        statusHint: selOpt?.dataset?.status || '',
+        requestedBy: store.currentUser?.name || store.currentUser?.email || 'Branch Admin'
+      });
+      showToast(`WhatsApp attendance request opened for ${COACH_ATTENDANCE_REQUEST_WA_DISPLAY} with system link.`, 'success');
+    });
     container.querySelector('#coa-att-save-btn')?.addEventListener('click', async () => {
+      if (!canMarkCoachAttendance) {
+        return showToast(`Only Super Admin (${COACH_ATTENDANCE_SUPER_ADMIN_EMAIL}) can mark coach attendance.`, 'warning');
+      }
       const c = coaches.find(x => x.id === selectedCoachProfileId);
       if (!c) return;
       const schedSel = container.querySelector('#coa-att-schedule');
@@ -6396,6 +6462,9 @@ export function renderBranchesCoachesView(container, tabOptions = {}) {
     });
     container.querySelectorAll('.coa-att-del-btn').forEach(btn => {
       btn.addEventListener('click', () => {
+        if (!canMarkCoachAttendance) {
+          return showToast(`Only Super Admin (${COACH_ATTENDANCE_SUPER_ADMIN_EMAIL}) can delete coach attendance logs.`, 'warning');
+        }
         if (confirm('Delete this coach attendance log?')) {
           store.deleteCoachAttendance(btn.dataset.logId);
           showToast('Attendance log deleted.', 'info');

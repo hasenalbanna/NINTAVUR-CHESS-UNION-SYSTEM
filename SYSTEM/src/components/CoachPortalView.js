@@ -12,6 +12,7 @@ import { openCoachPublicProfileModal, openCoachPortfolioEditorModal } from './Co
 import { analyzeAndRankCoaches, coachMatchesRecord, renderStarRatingHtml } from '../utils/coachAnalyzer.js';
 import { renderInternationalFlagsBadgeHtml, renderChessCreatorBadgeHtml } from '../utils/internationalFlags.js';
 import { computeCoachWalletLedger, getCoachDailyRateForBranch, getCoachLogClassLinkStatus, resolveCoachLogEarning } from '../utils/coachPayrollEngine.js';
+import { openCoachAttendanceRequestWhatsApp, COACH_ATTENDANCE_REQUEST_WA_DISPLAY } from './CoachProfileSection.js';
 import { openChangePasswordModal } from './ChangePasswordModal.js';
 import { openStudentSkillsModal } from './StudentSkillAnalytics.js';
 import {
@@ -1046,6 +1047,9 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
                     <option value="ALL" ${selectedCoachMonthFilter === 'ALL' ? 'selected' : ''}>All Months (${branchClassDays.length})</option>
                     ${availableMonths.map(ym => `<option value="${escapeHtml(ym)}" ${selectedCoachMonthFilter === ym ? 'selected' : ''}>${escapeHtml(formatYmLabel(ym))}</option>`).join('')}
                   </select>
+                  <button type="button" id="cp-req-att-wa-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="height:32px;background:#25D366;border-color:#1ebe5d;color:#ffffff;font-weight:700;" title="Request Super Admin to mark your attendance on WhatsApp (${COACH_ATTENDANCE_REQUEST_WA_DISPLAY})">
+                    ${Icon('message-circle', { size: 13 })}<span>Request Attendance</span>
+                  </button>
                 </div>
               </div>
               ${filteredClassDays.length === 0 ? `
@@ -1094,7 +1098,16 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
                             <td class="ds-num" style="color:#059669;font-weight:700;">${escapeHtml(cls.timeFrom || '—')}</td>
                             <td class="ds-num" style="color:#d97706;font-weight:700;">${escapeHtml(cls.timeTo || '—')}</td>
                             <td class="ds-num ncu-hide-sm" style="font-weight:700;">${cls.hours > 0 ? `${cls.hours}h` : '—'}</td>
-                            <td>${badgeHtml}</td>
+                            <td>
+                              ${badgeHtml}
+                              ${cls.status === 'Not Marked' ? `
+                                <div style="margin-top:4px;">
+                                  <button type="button" class="cp-row-req-wa-btn" data-date="${escapeHtml(cls.date || '')}" data-branch="${escapeHtml(cls.branchName || branchLabel)}" data-from="${escapeHtml(cls.timeFrom || '')}" data-to="${escapeHtml(cls.timeTo || '')}" data-title="${escapeHtml(cls.title || '')}" style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;border:1px solid #1ebe5d;background:#25D366;color:#ffffff;font-size:10.5px;font-weight:700;cursor:pointer;white-space:nowrap;">
+                                    ${Icon('message-circle', { size: 11 })}<span>Request WA</span>
+                                  </button>
+                                </div>
+                              ` : ''}
+                            </td>
                             <td style="text-align:right;white-space:nowrap;">${earnedHtml}</td>
                           </tr>
                         `;
@@ -1398,6 +1411,26 @@ export function renderCoachPortalView(container, store, switchTab = null, opts =
         </div>
       `;
 
+      tabsSlot.querySelector('#cp-req-att-wa-btn')?.addEventListener('click', () => {
+        openCoachAttendanceRequestWhatsApp(coach, {
+          branchName: branchLabel,
+          date: new Date().toISOString().slice(0, 10),
+          requestedBy: coach?.name || store.currentUser?.name || 'Coach'
+        });
+      });
+      tabsSlot.querySelectorAll('.cp-row-req-wa-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          openCoachAttendanceRequestWhatsApp(coach, {
+            branchName: btn.dataset.branch || branchLabel,
+            date: btn.dataset.date || new Date().toISOString().slice(0, 10),
+            timeFrom: btn.dataset.from || '',
+            timeTo: btn.dataset.to || '',
+            teaches: btn.dataset.title || '',
+            statusHint: 'Not Marked',
+            requestedBy: coach?.name || store.currentUser?.name || 'Coach'
+          });
+        });
+      });
       tabsSlot.querySelectorAll('.cp-skill-pillar-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           activeCoachPortalTab = 'students';

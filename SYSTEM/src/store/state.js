@@ -7948,7 +7948,15 @@ class Store {
     });
   }
 
+  canMarkCoachAttendance() {
+    if (this.isViewer?.() || this.isStudent?.() || this.isCoach?.() || this.isBranchAdmin?.()) return false;
+    const email = String(this.currentUser?.email || '').toLowerCase().trim();
+    const role = String(this.currentUser?.role || '').toLowerCase().trim();
+    return role === 'admin' && email === 'hasenalbanna123@gmail.com';
+  }
+
   saveCoachAttendance(entry = {}) {
+    if (!this.canMarkCoachAttendance()) return null;
     if (!Array.isArray(this.coachAttendanceLogs)) this.coachAttendanceLogs = [];
     const nowIso = new Date().toISOString();
     const coachObj = (this.coaches || []).find(c => c.id === entry.coachId) || {};
@@ -8045,7 +8053,7 @@ class Store {
 
   setCoachAttendancePenalty(logId, { penaltyAmountLkr = 0, penaltyReason = '' } = {}) {
     if (!Array.isArray(this.coachAttendanceLogs) || !logId) return null;
-    if (this.isViewer?.() || this.isStudent?.() || this.isCoach?.()) return null;
+    if (!this.canMarkCoachAttendance()) return null;
     const idx = this.coachAttendanceLogs.findIndex(x => x && String(x.id) === String(logId));
     if (idx < 0) return null;
     const log = this.coachAttendanceLogs[idx];
@@ -8095,11 +8103,7 @@ class Store {
 
   deleteCoachAttendance(logId) {
     if (!Array.isArray(this.coachAttendanceLogs)) return false;
-    if (this.isBranchAdmin?.()) {
-      const targetLog = this.coachAttendanceLogs.find(x => x && x.id === logId);
-      const targetCoach = targetLog ? (this.coaches || []).find(c => c.id === targetLog.coachId) : null;
-      if (targetLog && this._isTargetCoachABranchAdmin(targetLog.coachId, targetCoach)) return false;
-    }
+    if (!this.canMarkCoachAttendance()) return false;
     const prev = this.coachAttendanceLogs.length;
     this.coachAttendanceLogs = this.coachAttendanceLogs.filter(x => x && x.id !== logId);
     if (this.coachAttendanceLogs.length === prev) return false;

@@ -513,6 +513,58 @@ export function renderCoachLuxuryCardHtml(c, branches, students, coachLogs = [],
   `;
 }
 
+export const COACH_ATTENDANCE_SUPER_ADMIN_EMAIL = 'hasenalbanna123@gmail.com';
+export const COACH_ATTENDANCE_REQUEST_WA_DISPLAY = '0761123832';
+export const COACH_ATTENDANCE_REQUEST_WA_INTL = '94761123832';
+export const NCU_SYSTEM_PRODUCTION_URL = 'https://nintavur-chess-union.nintavurchessunion.workers.dev';
+
+export function getNcuSystemLink() {
+  try {
+    if (typeof window !== 'undefined' && window.location?.origin && /^https?:\/\//i.test(window.location.origin) && !/localhost|127\.0\.0\.1/i.test(window.location.origin)) {
+      return `${window.location.origin}/`;
+    }
+  } catch (_) {}
+  return `${NCU_SYSTEM_PRODUCTION_URL}/`;
+}
+
+export function buildCoachAttendanceRequestWhatsAppMessage(coach, options = {}) {
+  const c = coach || {};
+  const branchName = String(options.branchName || options.activeBranch?.name || c.branchName || 'Nintavur Chess Union HQ').trim();
+  const dateStr = String(options.date || options.activeDate || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  const timeFrom = String(options.timeFrom || '').trim();
+  const timeTo = String(options.timeTo || '').trim();
+  const teaches = String(options.teaches || '').trim();
+  const requestedBy = String(options.requestedBy || '').trim();
+  const statusHint = String(options.statusHint || '').trim();
+  const systemLink = String(options.systemLink || getNcuSystemLink()).trim();
+  const lines = [
+    `*NINTAVUR CHESS UNION*`,
+    `_Coach Attendance Marking Request_`,
+    ``,
+    `Assalamu Alaikum Super Admin,`,
+    `Please mark coach attendance for:`,
+    ``,
+    `• Coach: *${c.name || 'Coach'}*${c.post ? ` (${c.post})` : ''}`,
+    `• Branch: *${branchName}*`,
+    `• Date: *${dateStr}*`
+  ];
+  if (timeFrom || timeTo) lines.push(`• Time: *${timeFrom || '—'}${timeTo ? ` – ${timeTo}` : ''}*`);
+  if (teaches) lines.push(`• Topic / Class: ${teaches}`);
+  if (statusHint && statusHint !== 'Not Marked') lines.push(`• Current Status: ${statusHint}`);
+  if (requestedBy) lines.push(`• Requested By: ${requestedBy}`);
+  lines.push(``);
+  lines.push(`*Open NCU System to Mark Attendance:*`);
+  lines.push(systemLink);
+  return lines.join('\n');
+}
+
+export function openCoachAttendanceRequestWhatsApp(coach, options = {}) {
+  const msg = buildCoachAttendanceRequestWhatsAppMessage(coach, options);
+  const url = `https://api.whatsapp.com/send?phone=${COACH_ATTENDANCE_REQUEST_WA_INTL}&text=${encodeURIComponent(msg)}`;
+  window.open(url, '_blank', 'noopener,noreferrer');
+  return url;
+}
+
 export function buildCoachAttendanceWhatsAppMessage(coach, coachLogs = [], classSchedules = [], branches = [], options = {}) {
   const c = coach || {};
   const activeDate = options.activeDate ? String(options.activeDate).slice(0, 10) : '';
@@ -646,6 +698,7 @@ export function buildCoachAttendanceWhatsAppMessage(coach, coachLogs = [], class
 export function renderCoachProfileViewHtml(coach, branches, students, coachLogs = [], selectedDate = '', classSchedules = [], selectedScheduleId = '', options = {}) {
   const canEditCoaches = options.canEditCoaches !== false;
   const canViewAs = options.canViewAs !== false;
+  const canMarkCoachAttendance = options.canMarkCoachAttendance === true;
   const assignedBranch = branches.find(b => b.id === coach.branchId);
   const branchLabel = assignedBranch?.name || coach.branchName || 'Nintavur Chess Union HQ';
   const floorNum = Number(coach.towerFloor) >= 1 && Number(coach.towerFloor) <= 5 ? Number(coach.towerFloor) : 2;
@@ -860,9 +913,15 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
               </select>
             </div>
           </div>
-          <button type="button" id="coa-att-save-btn" class="ds-btn ds-btn-primary" style="font-weight:600;padding:0 20px;height:40px;">
-            ${Icon('check', { size: 15 })}<span>${activeOpt.isMarked ? 'Update Coach Attendance' : 'Save Coach Attendance'}</span>
-          </button>
+          ${canMarkCoachAttendance ? `
+            <button type="button" id="coa-att-save-btn" class="ds-btn ds-btn-primary" style="font-weight:600;padding:0 20px;height:40px;">
+              ${Icon('check', { size: 15 })}<span>${activeOpt.isMarked ? 'Update Coach Attendance' : 'Save Coach Attendance'}</span>
+            </button>
+          ` : `
+            <button type="button" id="coa-prof-req-wa-btn" class="ds-btn ds-btn-primary" style="font-weight:700;padding:0 18px;height:40px;background:#25D366;border-color:#1ebe5d;color:#ffffff;">
+              ${Icon('message-circle', { size: 15 })}<span>Request Attendance (${COACH_ATTENDANCE_REQUEST_WA_DISPLAY})</span>
+            </button>
+          `}
         </div>
         `}
       </div>
@@ -956,7 +1015,9 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
                       <td>${escapeHtml(log.branchName || 'HQ')}</td>
                       <td><span class="ds-badge ${log.status === 'Absent' ? 'danger' : (log.status === 'Half Day' || log.status === 'Late') ? 'warning' : log.status === 'Present (Unpaid)' ? 'neutral' : 'success'}" ${log.status === 'Present (Unpaid)' ? `style="background:rgba(109,40,217,0.14);color:#6d28d9;border:1px solid rgba(109,40,217,0.35);"` : ''}>${escapeHtml(log.status === 'Present (Unpaid)' ? 'Present · Unpaid' : (log.status || 'Present'))}</span></td>
                       <td style="text-align:right;">
-                        <button type="button" class="ds-btn ds-btn-ghost ds-btn-sm coa-att-del-btn" data-log-id="${escapeHtml(log.id)}" style="color:var(--ds-danger);padding:4px 8px;" title="Delete log">${Icon('trash', { size: 13 })}</button>
+                        ${canMarkCoachAttendance ? `
+                          <button type="button" class="ds-btn ds-btn-ghost ds-btn-sm coa-att-del-btn" data-log-id="${escapeHtml(log.id)}" style="color:var(--ds-danger);padding:4px 8px;" title="Delete log">${Icon('trash', { size: 13 })}</button>
+                        ` : `<span class="ds-caption" style="font-size:10.5px;">Locked</span>`}
                       </td>
                     </tr>
                   `;
@@ -972,6 +1033,7 @@ export function renderCoachProfileViewHtml(coach, branches, students, coachLogs 
 
 export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, selectedDate, coachLogs = [], classSchedules = [], selectedScheduleByCoach = {}, options = {}) {
   const canOpenProfile = options.canOpenProfile !== false;
+  const canMarkCoachAttendance = options.canMarkCoachAttendance === true;
   const exportMonthYm = /^\d{4}-\d{2}$/.test(String(options.exportMonthYm || '')) ? options.exportMonthYm : new Date().toISOString().slice(0, 7);
   const lockedCoachIds = new Set((Array.isArray(options.lockedCoachIds) ? options.lockedCoachIds : []).map(String).filter(Boolean));
   const lockedCoachEmails = new Set((Array.isArray(options.lockedCoachEmails) ? options.lockedCoachEmails : []).map(e => String(e || '').toLowerCase().trim()).filter(Boolean));
@@ -1029,7 +1091,12 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
         <div style="min-width:0;">
           <h3 class="ds-section-title" style="margin:0;font-size:15px;">Coach Attendance — ${escapeHtml(activeBranch?.name || 'Academy')}</h3>
-          <div class="ds-caption" style="margin-top:2px;">Tap <b>P</b> (Present), <b>H</b> (Half Day · 50% Salary), <b>U</b> (Present · Unpaid Rs. 0), or <b>A</b> (Absent) for each coach.</div>
+          <div class="ds-caption" style="margin-top:2px;">
+            ${canMarkCoachAttendance
+              ? 'Tap <b>P</b> (Present), <b>H</b> (Half Day · 50% Salary), <b>U</b> (Present · Unpaid Rs. 0), or <b>A</b> (Absent) for each coach.'
+              : `Read-only for Branch Admin. Only Super Admin (<b>${COACH_ATTENDANCE_SUPER_ADMIN_EMAIL}</b>) can mark coach attendance — request on WhatsApp (<b>${COACH_ATTENDANCE_REQUEST_WA_DISPLAY}</b>).`
+            }
+          </div>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
           <span class="ds-badge success" style="font-size:10.5px;">${presentCoaCount} Present</span>
@@ -1037,11 +1104,22 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
           ${unpaidCoaCount > 0 ? `<span class="ds-badge neutral" style="font-size:10.5px;background:rgba(109,40,217,0.14);color:#6d28d9;border:1px solid rgba(109,40,217,0.35);">${unpaidCoaCount} Unpaid</span>` : ''}
           <span class="ds-badge danger" style="font-size:10.5px;">${absentCoaCount} Absent</span>
           ${unmarkedCoaCount > 0 ? `<span class="ds-badge neutral" style="font-size:10.5px;">${unmarkedCoaCount} Pending</span>` : ''}
-          <button type="button" id="br-add-assign-coach-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="height:28px;font-size:11.5px;font-weight:700;padding:0 10px;">
-            ${Icon('user-plus', { size: 13 })}<span>Add / Assign Coach</span>
-          </button>
+          ${canMarkCoachAttendance ? `
+            <button type="button" id="br-add-assign-coach-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="height:28px;font-size:11.5px;font-weight:700;padding:0 10px;">
+              ${Icon('user-plus', { size: 13 })}<span>Add / Assign Coach</span>
+            </button>
+          ` : `
+            <span style="display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:8px;font-size:10.5px;font-weight:700;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.38);color:#d97706;">
+              ${Icon('lock', { size: 11 })}<span>Super Admin Only</span>
+            </span>
+          `}
         </div>
       </div>
+      ${!canMarkCoachAttendance ? `
+        <div style="padding:10px 12px;border-radius:10px;background:rgba(37,211,102,0.08);border:1px solid rgba(37,211,102,0.32);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--ds-text);">
+          <span><strong>Branch Admin Access:</strong> You can mark <b>Student Attendance</b> in the Students tab. Coach attendance is marked exclusively by Super Admin (<b>${COACH_ATTENDANCE_SUPER_ADMIN_EMAIL}</b>). Tap <b>Request Attendance</b> on a coach card to send a WhatsApp request to <b>${COACH_ATTENDANCE_REQUEST_WA_DISPLAY}</b> with the system link.</span>
+        </div>
+      ` : ''}
 
       <!-- Branch Monthly Coaches Attendance Export Bar -->
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 12px;border-radius:10px;background:var(--ds-surface-2);border:1px solid var(--ds-border);">
@@ -1134,7 +1212,11 @@ export function renderBranchCoachesAttendanceTabHtml(coaches, activeBranch, sele
                     ${isPres ? 'Present' : isHalf ? 'Half Day (÷2)' : isUnpaid ? 'Unpaid · Rs. 0' : isAbs ? 'Absent' : 'Not Marked'}
                   </span>
                   <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
-                    ${isLockedBranchAdmin ? `
+                    ${!canMarkCoachAttendance ? `
+                      <button type="button" class="br-coa-req-wa-btn" data-coach-id="${escapeHtml(c.id)}" data-status="${escapeHtml(status)}" data-date="${escapeHtml(activeDate)}" title="Request attendance on WhatsApp (${COACH_ATTENDANCE_REQUEST_WA_DISPLAY}) with system link" style="display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 11px;border-radius:9999px;font-size:11px;font-weight:800;cursor:pointer;border:1px solid #1ebe5d;background:#25D366;color:#ffffff;white-space:nowrap;box-shadow:0 3px 8px rgba(37,211,102,0.28);">
+                        ${Icon('message-circle', { size: 13 })}<span>Request Attendance</span>
+                      </button>
+                    ` : isLockedBranchAdmin ? `
                       <span title="Only a Super Admin can mark a Branch Admin's attendance" style="display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:8px;font-size:10.5px;font-weight:700;background:rgba(100,116,139,0.12);border:1px solid var(--ds-border);color:var(--ds-text-muted);white-space:nowrap;">
                         ${Icon('lock', { size: 11 })}<span>Super Admin Only</span>
                       </span>

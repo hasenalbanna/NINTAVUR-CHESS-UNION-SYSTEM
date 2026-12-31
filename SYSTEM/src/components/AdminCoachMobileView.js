@@ -10,6 +10,7 @@ import { analyzeAndRankCoaches, renderStarRatingHtml } from '../utils/coachAnaly
 import { renderInternationalFlagsBadgeHtml, renderChessCreatorBadgeHtml } from '../utils/internationalFlags.js';
 import { computeCoachWalletLedger, getCoachDailyRateForBranch } from '../utils/coachPayrollEngine.js';
 import { openCoachPublicProfileModal, openCoachPortfolioEditorModal } from './CoachPublicProfileModal.js';
+import { openCoachAttendanceRequestWhatsApp, COACH_ATTENDANCE_REQUEST_WA_DISPLAY, COACH_ATTENDANCE_SUPER_ADMIN_EMAIL } from './CoachProfileSection.js';
 
 let selectedCoachAttBranchId = '';
 let selectedStuAttBranchId = '';
@@ -47,6 +48,7 @@ export function renderAdminCoachMobileView(container, store) {
   if (!container || !store) return;
 
   const isSuper = Boolean(!store.isBranchAdmin?.() && (store.isSuperAdmin?.() || store.currentUser?.role === 'admin'));
+  const canMarkCoachAttendance = Boolean(store.canMarkCoachAttendance?.());
   if (!isSuper) {
     container.innerHTML = `<div class="ds-page">${renderEmptyState({ icon: 'lock', title: 'Super Admin Only', description: 'This view is reserved for the Super Admin account.' })}</div>`;
     return;
@@ -196,20 +198,29 @@ export function renderAdminCoachMobileView(container, store) {
             <input id="acm-att-teaches" type="text" class="ds-input" value="${escapeHtml(selectedTeaches || coach.specialization || 'Chess Coaching & Tactics')}" placeholder="e.g., Endgame Theory & Rapid Practice" />
           </div>
 
-          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;">
-            <button type="button" id="acm-mark-present-btn" class="ds-btn ds-btn-primary" style="min-height:46px;background:var(--success,#137a48);color:#ffffff;">
-              ${Icon('check-circle', { size: 15 })}<span>Present</span>
-            </button>
-            <button type="button" id="acm-mark-half-btn" class="ds-btn ds-btn-secondary" style="min-height:46px;background:rgba(245,158,11,0.16);border-color:#f59e0b;color:#d97706;font-weight:700;" title="Half Day divides daily rate by 2">
-              ${Icon('clock', { size: 15 })}<span>Half Day (÷2)</span>
-            </button>
-            <button type="button" id="acm-mark-unpaid-btn" class="ds-btn ds-btn-secondary" style="min-height:46px;background:rgba(109,40,217,0.12);border-color:#7c3aed;color:#6d28d9;font-weight:700;" title="Present without salary (Rs. 0)">
-              ${Icon('check', { size: 15 })}<span>Unpaid (Rs. 0)</span>
-            </button>
-            <button type="button" id="acm-mark-absent-btn" class="ds-btn ds-btn-secondary" style="min-height:46px;color:var(--danger,#c02b22);">
-              ${Icon('x', { size: 15 })}<span>Absent</span>
-            </button>
-          </div>
+          ${canMarkCoachAttendance ? `
+            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;">
+              <button type="button" id="acm-mark-present-btn" class="ds-btn ds-btn-primary" style="min-height:46px;background:var(--success,#137a48);color:#ffffff;">
+                ${Icon('check-circle', { size: 15 })}<span>Present</span>
+              </button>
+              <button type="button" id="acm-mark-half-btn" class="ds-btn ds-btn-secondary" style="min-height:46px;background:rgba(245,158,11,0.16);border-color:#f59e0b;color:#d97706;font-weight:700;" title="Half Day divides daily rate by 2">
+                ${Icon('clock', { size: 15 })}<span>Half Day (÷2)</span>
+              </button>
+              <button type="button" id="acm-mark-unpaid-btn" class="ds-btn ds-btn-secondary" style="min-height:46px;background:rgba(109,40,217,0.12);border-color:#7c3aed;color:#6d28d9;font-weight:700;" title="Present without salary (Rs. 0)">
+                ${Icon('check', { size: 15 })}<span>Unpaid (Rs. 0)</span>
+              </button>
+              <button type="button" id="acm-mark-absent-btn" class="ds-btn ds-btn-secondary" style="min-height:46px;color:var(--danger,#c02b22);">
+                ${Icon('x', { size: 15 })}<span>Absent</span>
+              </button>
+            </div>
+          ` : `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px;border-radius:12px;background:rgba(37,211,102,0.08);border:1px solid rgba(37,211,102,0.32);">
+              <div class="ds-caption">Only Super Admin (<b>${COACH_ATTENDANCE_SUPER_ADMIN_EMAIL}</b>) can mark coach attendance.</div>
+              <button type="button" id="acm-req-att-wa-btn" class="ds-btn ds-btn-primary ds-btn-sm" style="background:#25D366;border-color:#1ebe5d;color:#ffffff;font-weight:700;">
+                ${Icon('message-circle', { size: 14 })}<span>Request Attendance (${COACH_ATTENDANCE_REQUEST_WA_DISPLAY})</span>
+              </button>
+            </div>
+          `}
 
           ${myRecentLogs.length > 0 ? `
             <div style="display:flex;gap:8px;overflow-x:auto;padding-top:4px;">
@@ -316,6 +327,10 @@ export function renderAdminCoachMobileView(container, store) {
   });
 
   const markSelfCoach = async (status) => {
+    if (!canMarkCoachAttendance) {
+      showToast(`Only Super Admin (${COACH_ATTENDANCE_SUPER_ADMIN_EMAIL}) can mark coach attendance.`, 'warning');
+      return;
+    }
     if (!coach || !activeCoachBr) return;
     selectedAttDate = container.querySelector('#acm-att-date')?.value || selectedAttDate;
     selectedTimeFrom = container.querySelector('#acm-att-from')?.value || selectedTimeFrom;
@@ -344,6 +359,17 @@ export function renderAdminCoachMobileView(container, store) {
   container.querySelector('#acm-mark-half-btn')?.addEventListener('click', () => markSelfCoach('Half Day'));
   container.querySelector('#acm-mark-unpaid-btn')?.addEventListener('click', () => markSelfCoach('Present (Unpaid)'));
   container.querySelector('#acm-mark-absent-btn')?.addEventListener('click', () => markSelfCoach('Absent'));
+  container.querySelector('#acm-req-att-wa-btn')?.addEventListener('click', () => {
+    if (!coach) return;
+    openCoachAttendanceRequestWhatsApp(coach, {
+      activeBranch: activeCoachBr,
+      date: container.querySelector('#acm-att-date')?.value || selectedAttDate,
+      timeFrom: container.querySelector('#acm-att-from')?.value || selectedTimeFrom,
+      timeTo: container.querySelector('#acm-att-to')?.value || selectedTimeTo,
+      teaches: container.querySelector('#acm-att-teaches')?.value?.trim() || selectedTeaches || coach.specialization || '',
+      requestedBy: store.currentUser?.name || store.currentUser?.email || coach.name
+    });
+  });
 
   container.querySelectorAll('.acm-stu-mark-btn').forEach(btn => {
     btn.addEventListener('click', () => {

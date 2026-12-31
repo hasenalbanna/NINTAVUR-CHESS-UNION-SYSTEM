@@ -7,6 +7,7 @@
 
 import { handlePublicTournamentRoutes, handleTournamentRoutes } from './tournaments.js';
 
+const COACH_ATTENDANCE_SUPER_ADMIN_EMAIL = 'hasenalbanna123@gmail.com';
 const ALLOWED_COLLECTIONS = new Set([
   'products',
   'customers',
@@ -2406,8 +2407,9 @@ export default {
             }
           }
         }
+        const isCoachAttSuperAdmin = authUser.role === 'admin' && String(authUser.email || '').toLowerCase().trim() === COACH_ATTENDANCE_SUPER_ADMIN_EMAIL;
         const branchAdminAllowedCols = new Set([
-          'customers', 'attendanceSessions', 'coachAttendanceLogs', 'classSchedules',
+          'customers', 'attendanceSessions', 'classSchedules',
           'orders', 'payments', 'quotations', 'tournaments', 'feedbackMessages',
           'profileChangeRequests', 'auditLogs', 'branches', 'coaches'
         ]);
@@ -2438,6 +2440,10 @@ export default {
           const col = String(item.collection);
           if (!ALLOWED_COLLECTIONS.has(col)) continue;
           if (col === 'expenses' && authUser.role !== 'admin') continue;
+          if (col === 'coachAttendanceLogs' && !isCoachAttSuperAdmin) {
+            await logSecurityEvent(env, { eventType: 'coach_attendance_blocked', ip, country, path, email: authUser.email, detail: `upsert:${String(item.id)}` });
+            continue;
+          }
           if (isBranchScopedWriter) {
             if (!branchAdminAllowedCols.has(col)) continue;
             if (col === 'branches' && !writerBranchSet.has(String(item.id))) continue;
@@ -2538,6 +2544,10 @@ export default {
           }
           if (!ALLOWED_COLLECTIONS.has(col)) continue;
           if (col === 'expenses' && authUser.role !== 'admin') continue;
+          if (col === 'coachAttendanceLogs' && !isCoachAttSuperAdmin) {
+            await logSecurityEvent(env, { eventType: 'coach_attendance_blocked', ip, country, path, email: authUser.email, detail: `delete:${String(del.id)}` });
+            continue;
+          }
           stmts.push(
             env.DB.prepare('UPDATE records SET deleted = 1, updated_at = ? WHERE collection = ? AND id = ?')
               .bind(now, col, String(del.id))
