@@ -196,6 +196,18 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
           </button>
         ` : ''}
         ${isStudent ? `
+          <a id="header-student-tournaments-btn" href="#/live" class="ncu-hdr-trn-purple-btn" title="Open Live Tournaments &amp; My Tournaments" aria-label="Tournaments">
+            <span class="ncu-kq-stage" aria-hidden="true">
+              <svg class="ncu-kq-king" width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M11 2h2v2h2v2h-2v2.2c2.8.5 5 2.7 5 5.3 0 1.6-.7 3-1.9 4H7.9C6.7 16.5 6 15.1 6 13.5c0-2.6 2.2-4.8 5-5.3V6H9V4h2V2Zm-4 17h10v2H7v-2Z"/>
+              </svg>
+              <svg class="ncu-kq-queen" width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+                <circle cx="5" cy="7" r="1.8"/><circle cx="12" cy="5" r="1.8"/><circle cx="19" cy="7" r="1.8"/>
+                <path d="M4.5 9.2 7.5 14l4.5-6.2L16.5 14l3-4.8-1.4 8.3H5.9L4.5 9.2ZM6 19h12v2H6v-2Z"/>
+              </svg>
+            </span>
+            <span class="ncu-hdr-trn-label">Tournaments</span>
+          </a>
           <span class="pk-hdr-role-pill" style="padding:3px 9px;border-radius:99px;background:rgba(37,99,235,0.16);border:1px solid rgba(37,99,235,0.4);color:#2563eb;font-size:10.5px;font-weight:800;letter-spacing:0.04em;white-space:nowrap;">STUDENT PORTAL</span>
         ` : isCoachPortal ? `
           <span class="pk-hdr-role-pill" style="padding:3px 9px;border-radius:99px;background:rgba(217,119,6,0.16);border:1px solid rgba(217,119,6,0.4);color:#d97706;font-size:10.5px;font-weight:800;letter-spacing:0.04em;white-space:nowrap;">COACH PORTAL</span>
@@ -392,6 +404,12 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
           if (isMemberAlerts) {
             const { todayIso, actor, upcomingClasses, adminReplies, adminNotices, goldenTickets, photoReminder, totalCount } = computeMemberNotifications(store, isStudent);
             return `
+              ${isStudent ? `
+                <button id="header-mobile-chat-btn" type="button" class="ncu-hdr-mobile-chat-btn" title="Feedback &amp; Admin Chat" aria-label="Chat">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                  ${adminReplies.length > 0 ? `<span class="ncu-hdr-chat-badge">${adminReplies.length}</span>` : ''}
+                </button>
+              ` : ''}
               <div id="header-alerts-wrap" style="position: relative;">
                 <button id="header-alerts-btn"
                   type="button"
@@ -802,6 +820,14 @@ export function renderTopHeader(container, onToggleSidebar, onSearch, store, onR
   const hamburgerBtn = container.querySelector('#sidebar-hamburger-btn');
   if (hamburgerBtn && onToggleSidebar) {
     hamburgerBtn.onclick = () => onToggleSidebar();
+  }
+
+  const mobileChatBtn = container.querySelector('#header-mobile-chat-btn');
+  if (mobileChatBtn) {
+    mobileChatBtn.onclick = () => {
+      if (typeof window.switchTab === 'function') window.switchTab('feedback_chat');
+      else window.location.hash = '#/feedback_chat';
+    };
   }
 
   const homeBtn = container.querySelector('#header-home-btn');

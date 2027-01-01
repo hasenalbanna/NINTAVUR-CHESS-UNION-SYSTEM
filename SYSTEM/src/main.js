@@ -210,7 +210,17 @@ function getLiveTournamentParamFromHash() {
   const m = h.match(/^#\/?live(?:\?(.*))?$/i);
   if (!m) return null;
   const params = new URLSearchParams(m[1] || '');
-  return { isLive: true, tournamentId: params.get('t') || '' };
+  return {
+    isLive: true,
+    tournamentId: params.get('t') || '',
+    tab: params.get('tab') || '',
+    view: params.get('view') || '',
+    round: Number(params.get('rd') || 0) || 0,
+    playerId: params.get('player') || '',
+    catFilter: params.get('cat') || '',
+    genderFilter: params.get('gender') || '',
+    prizeTab: params.get('prize') || ''
+  };
 }
 
 function isMyTournamentsHash() {
@@ -851,8 +861,7 @@ function renderMobileBottomNav() {
         { id: 'ncu_achievements', label: 'Achievement', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M9 7h7"/><path d="M9 11h5"/></svg>' },
         palaceTab,
         coachesTab,
-        shopTab,
-        chatTab
+        shopTab
       ]
     : isCoa
       ? [
@@ -1507,7 +1516,18 @@ function renderShell(forceFullRebuild = false) {
       if (host) {
         getViewMod('public_live').then((m) => {
           if (!host.isConnected) return;
-          _liveTournamentTeardown = m?.renderPublicLiveTournamentView?.(host, { tournamentId: liveParam.tournamentId }) || null;
+          _liveTournamentTeardown = m?.renderPublicLiveTournamentView?.(host, {
+            tournamentId: liveParam.tournamentId,
+            tab: liveParam.tab,
+            view: liveParam.view,
+            round: liveParam.round,
+            playerId: liveParam.playerId,
+            catFilter: liveParam.catFilter,
+            genderFilter: liveParam.genderFilter,
+            prizeTab: liveParam.prizeTab,
+            hasSession: Boolean(store.currentUser),
+            isStudent: Boolean(store.isStudent?.())
+          }) || null;
         });
       }
     };

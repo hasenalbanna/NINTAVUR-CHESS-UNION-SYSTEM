@@ -11,8 +11,31 @@ import { exportStandingsPdf, exportRoundPairingsPdf, exportPrizeSheetPdf } from 
 import { exportFullTournamentExcel, exportRankingListExcel, exportRoundPairingsExcel } from '../../utils/tournamentExcelExport.js';
 import { computeStandings, computePrizeAssignments, computeCrosstable, getAwardColorSpec, isFemalePlayer, normalizeGender, isForfeitResult, getConfiguredCategories, normalizeCategoryRanges, formatCategoryRangeLabel, groupOfficialsByAddedRole } from '../../utils/tournamentEngine.js';
 import { playerProfileModalHtml } from './TournamentPlayerProfileModal.js';
+import { renderMyTournamentProfileView } from './MyTournamentProfileView.js';
 
 const REFRESH_MS = 10000;
+
+function pubDefaultBanner(t) {
+  const isFin = t?.status === 'finished';
+  const bgA = isFin ? '#1b160c' : '#0f172a';
+  const bgB = isFin ? '#3a2c10' : '#1e293b';
+  const accent = isFin ? '#e6c25b' : '#a855f7';
+  const label = String(t?.tournamentMode === 'category' ? 'AGE CATEGORY' : 'OPEN SWISS').replace(/[^A-Z0-9 ]/gi, '');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 310"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${bgA}"/><stop offset="100%" stop-color="${bgB}"/></linearGradient></defs><rect width="640" height="310" fill="url(#g)"/><g opacity="0.1" fill="${accent}">${Array.from({ length: 8 }, (_, r) => Array.from({ length: 10 }, (_, c) => (r + c) % 2 === 0 ? `<rect x="${c * 64}" y="${r * 40}" width="64" height="40"/>` : '').join('')).join('')}</g><circle cx="525" cy="155" r="95" fill="${accent}" opacity="0.13"/><text x="525" y="182" text-anchor="middle" font-size="112" fill="${accent}" opacity="0.9" font-family="serif">♞</text><text x="34" y="252" font-size="14" font-weight="700" letter-spacing="3" fill="${accent}" font-family="system-ui,sans-serif">${label}</text><text x="34" y="280" font-size="22" font-weight="800" fill="#ffffff" opacity="0.92" font-family="system-ui,sans-serif">NINTAVUR CHESS UNION</text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+const pubIco = (name) => {
+  const paths = {
+    cal: '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+    pin: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
+    clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+    users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    crown: '<path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"/>',
+    scale: '<path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>'
+  };
+  return `<span class="tn-tcard-ico" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${paths[name] || paths.crown}</svg></span>`;
+};
 
 function fmtUpdateStamp(iso) {
   if (!iso) return '';
@@ -23,28 +46,59 @@ function fmtUpdateStamp(iso) {
 }
 
 export function renderPublicLiveTournamentView(container, options = {}) {
+  const initTab = ['ratings', 'mine'].includes(options.tab) ? options.tab : 'events';
+  const initView = ['starting', 'alpha', 'stats', 'crosstable', 'pairings', 'ranking', 'prizes', 'officials'].includes(options.view) ? options.view : 'ranking';
+  const cachedList = publicApi.readListCache?.();
+  const cachedDetail = options.tournamentId ? publicApi.readGetCache?.(options.tournamentId) : null;
+  const cachedRatings = publicApi.readRatingsCache?.();
+
   const S = {
     id: options.tournamentId || '',
-    list: [],
-    ratings: [],
-    data: null,
-    tab: 'events',           // list screen: 'events' | 'ratings'
-    view: 'ranking',         // detail screen: 'starting' | 'alpha' | 'stats' | 'crosstable' | 'pairings' | 'ranking' | 'prizes'
-    round: 0,                // used by pairings & ranking after round
-    catFilter: 'ALL',
-    genderFilter: 'ALL',
+    list: Array.isArray(cachedList?.tournaments) ? cachedList.tournaments : [],
+    ratings: Array.isArray(cachedRatings?.ratings) ? cachedRatings.ratings : [],
+    data: cachedDetail || null,
+    tab: initTab,            // list screen: 'events' | 'mine' | 'ratings'
+    view: initView,          // detail screen: 'starting' | 'alpha' | 'stats' | 'crosstable' | 'pairings' | 'ranking' | 'prizes' | 'officials'
+    round: Number(options.round || 0) || (cachedDetail?.tournament?.currentRound || 0),
+    catFilter: options.catFilter || 'ALL',
+    genderFilter: options.genderFilter || 'ALL',
     awardsFilter: 'ALL',
-    prizeTab: 'ALL',
+    prizeTab: options.prizeTab || 'ALL',
     roundCatFilter: 'ALL',
     search: '',
     letterFilter: 'ALL',
     showDetails: false,
     showQr: false,
-    viewingPlayerId: null,
+    viewingPlayerId: options.playerId || null,
     error: '',
     updated: null,
-    loading: true
+    loading: options.tournamentId ? !cachedDetail : (initTab === 'ratings' ? !cachedRatings : !cachedList)
   };
+  let myProfileTeardown = null;
+
+  function buildDeepUrl() {
+    const p = new URLSearchParams();
+    if (S.id) {
+      p.set('t', S.id);
+      if (S.view && S.view !== 'ranking') p.set('view', S.view);
+      if (S.round > 0 && (S.view === 'pairings' || S.view === 'ranking')) p.set('rd', String(S.round));
+      if (S.catFilter && S.catFilter !== 'ALL') p.set('cat', S.catFilter);
+      if (S.genderFilter && S.genderFilter !== 'ALL') p.set('gender', S.genderFilter);
+      if (S.view === 'prizes' && S.prizeTab && S.prizeTab !== 'ALL') p.set('prize', S.prizeTab);
+      if (S.viewingPlayerId) p.set('player', S.viewingPlayerId);
+      return `#/live?${p.toString()}`;
+    }
+    if (S.tab === 'mine') return '#/live?tab=mine';
+    if (S.tab === 'ratings') return '#/live?tab=ratings';
+    return '#/live';
+  }
+
+  function syncUrl() {
+    try {
+      const next = buildDeepUrl();
+      if (window.location.hash !== next) history.replaceState(null, '', next);
+    } catch {}
+  }
   let timer = null;
   let stopped = false;
   let inFlight = false;
@@ -64,8 +118,9 @@ export function renderPublicLiveTournamentView(container, options = {}) {
 
   function computeSig() {
     if (S.id) {
-      return `d|${S.id}|${S.view}|${S.round}|${S.catFilter}|${S.genderFilter}|${S.awardsFilter}|${S.prizeTab}|${S.roundCatFilter}|${S.search}|${S.showDetails}|${S.showQr}|${S.loading}|${S.error}|${S.data?.tournament?.updatedAt || ''}|${S.data?.tournament?.publishedAt || ''}|${S.data?.tournament?.revisedAt || ''}|${(S.data?.games || []).map(g => `${g.id}:${g.result}`).join(',')}|${(S.data?.players || []).map(p => `${p.id}:${p.category}:${p.ratingBefore}:${p.ratingAfter}:${p.gender}:${p.withdrawn}`).join(',')}`;
+      return `d|${S.id}|${S.view}|${S.round}|${S.catFilter}|${S.genderFilter}|${S.awardsFilter}|${S.prizeTab}|${S.roundCatFilter}|${S.search}|${S.showDetails}|${S.showQr}|${S.viewingPlayerId || ''}|${S.loading}|${S.error}|${S.data?.tournament?.updatedAt || ''}|${S.data?.tournament?.publishedAt || ''}|${S.data?.tournament?.revisedAt || ''}|${(S.data?.games || []).map(g => `${g.id}:${g.result}`).join(',')}|${(S.data?.players || []).map(p => `${p.id}:${p.category}:${p.ratingBefore}:${p.ratingAfter}:${p.gender}:${p.withdrawn}`).join(',')}`;
     }
+    if (S.tab === 'mine') return `m|${S.tab}`;
     if (S.tab === 'ratings') {
       return `r|${S.loading}|${S.error}|${(S.ratings || []).map(r => `${r.name}:${r.rating}:${r.games}`).join(',')}`;
     }
@@ -74,6 +129,7 @@ export function renderPublicLiveTournamentView(container, options = {}) {
 
   async function refresh(force = false) {
     if (stopped || inFlight) return;
+    if (!S.id && S.tab === 'mine') { S.loading = false; return; }
     if (!force && Date.now() - lastFetchAt < 2500) return;
     inFlight = true;
     lastFetchAt = Date.now();
@@ -83,7 +139,7 @@ export function renderPublicLiveTournamentView(container, options = {}) {
         const prevLatest = S.data?.tournament.currentRound || 0;
         S.data = data;
         const latest = data.tournament.currentRound;
-        if (!S.round || S.round === prevLatest) S.round = latest;
+        if (!S.round || (!options.round && S.round === prevLatest)) S.round = latest;
         if (latest === 0 && S.view === 'ranking') S.view = 'starting';
       } else if (S.tab === 'ratings') {
         S.ratings = (await publicApi.ratings()).ratings || [];
@@ -118,19 +174,48 @@ export function renderPublicLiveTournamentView(container, options = {}) {
   };
 
   function listView() {
-    const tabs = `<div class="tn-steps"><button data-action="tab" data-tab="events" aria-current="${S.tab !== 'ratings'}">Tournaments</button>
-      <button data-action="tab" data-tab="ratings" aria-current="${S.tab === 'ratings'}">NCU rating list</button></div>`;
+    const tabs = `<div class="tn-steps">
+      <button data-action="tab" data-tab="events" aria-current="${S.tab === 'events'}">Live Tournaments</button>
+      <button data-action="tab" data-tab="mine" aria-current="${S.tab === 'mine'}">My Tournaments</button>
+      <button data-action="tab" data-tab="ratings" aria-current="${S.tab === 'ratings'}">NCU Rating List</button>
+    </div>`;
+    if (S.tab === 'mine') {
+      return `${head('My Tournaments', 'All tournaments you played in or registered for, with your NCU rating progress & opponent history.')}${tabs}<div id="tn-inline-mine-host"></div>`;
+    }
     if (S.tab === 'ratings') {
       const rows = (S.ratings || []).map((r, i) => `<tr><td class="num">${i + 1}</td><td><strong>${esc(r.name)}</strong></td><td class="num"><strong>${r.rating}</strong></td><td class="num">${r.games}</td></tr>`).join('');
       return `${head('NCU Rating List', 'Official club ratings earned in tournaments hosted by Nintavur Chess Union (1200 start, FIDE K=40 / K=20).')}${tabs}${err()}
         ${rows ? `<div class="tn-card"><div class="tn-tablewrap"><table class="tn-table"><thead><tr><th class="num">#</th><th>Player</th><th class="num">Rating</th><th class="num">Games</th></tr></thead><tbody>${rows}</tbody></table></div></div>`
           : (S.loading ? '<div class="tn-empty">Loading...</div>' : '<div class="tn-empty">No ratings yet. They appear after the first tournament finishes.</div>')}`;
     }
-    const cards = S.list.map(t => `<button class="tn-item" data-action="open" data-id="${t.id}">
-      <div class="tn-row" style="justify-content:space-between;width:100%;"><strong>${esc(t.name)}</strong>${statusPill(t)}</div>
-      <span class="tn-meta">${tournamentMeta(t)}</span>
-      <span class="tn-meta">${t.playerCount} players · round ${t.currentRound} of ${t.roundsTotal}</span></button>`).join('');
-    return `${head('NCU Tournaments', 'Published live pairings, starting ranks, crosstables, standings & prize winners.')}${tabs}${err()}
+    const cards = S.list.map(t => {
+      const isFin = t.status === 'finished';
+      const coverSrc = t.coverUrl || pubDefaultBanner(t);
+      return `<article class="tn-tcard ${isFin ? 'is-finished' : ''}" data-action="open" data-id="${esc(t.id)}">
+        <div class="tn-tcard-cover">
+          <img src="${esc(coverSrc)}" alt="${esc(t.name)}" loading="lazy" />
+          <div class="tn-tcard-badges">
+            ${statusPill(t)}
+            <span class="tn-tcard-pub">${isFin ? 'Final Results' : 'Live'}</span>
+          </div>
+        </div>
+        <div class="tn-tcard-body">
+          <h3 class="tn-tcard-title">${esc(t.name)}</h3>
+          <div class="tn-tcard-specs">
+            <span class="tn-tcard-spec">${pubIco('cal')}<span>${esc(t.startDate || 'Date TBA')}${t.startTime ? ` · ${esc(t.startTime)}` : ''}</span></span>
+            <span class="tn-tcard-spec">${pubIco('pin')}<span>${esc([t.venue, t.city].filter(Boolean).join(', ') || 'NCU')}</span></span>
+            <span class="tn-tcard-spec">${pubIco('clock')}<span>${esc(t.timeControl || 'Standard')}</span></span>
+            <span class="tn-tcard-spec">${pubIco('users')}<span>${Number(t.playerCount) || 0} players · R${t.currentRound}/${t.roundsTotal}</span></span>
+            <span class="tn-tcard-spec">${pubIco('crown')}<span>${t.tournamentMode === 'category' ? 'Age Categories' : 'Open'} · ${t.pairingFormat === 'round_robin' ? 'Round Robin' : 'Swiss'}</span></span>
+            ${t.arbiter ? `<span class="tn-tcard-spec">${pubIco('scale')}<span>${esc(t.arbiter)}</span></span>` : ''}
+          </div>
+          <div class="tn-tcard-foot">
+            <span class="tn-btn primary sm" style="pointer-events:none;">${isFin ? 'View Results' : 'Open Live'} →</span>
+          </div>
+        </div>
+      </article>`;
+    }).join('');
+    return `${head('NCU Tournaments', 'Published live pairings, starting ranks, crosstables, standings, player profiles & prize winners.')}${tabs}${err()}
       ${cards ? `<div class="tn-list">${cards}</div>` : (S.loading ? '<div class="tn-empty">Loading...</div>' : '<div class="tn-empty">No published tournaments yet. Check back once the admin publishes results.</div>')}`;
   }
 
@@ -389,7 +474,9 @@ export function renderPublicLiveTournamentView(container, options = {}) {
         <button class="tn-btn sm" data-action="back">← All Tournaments</button>
         <div class="tn-row" style="gap:6px;">
           ${statusPill(t)}
-          <a href="#/my-tournaments" class="tn-btn sm" style="text-decoration:none;">My Player Profile</a>
+          <button type="button" class="tn-btn sm" data-action="copy-deep-link" title="Copy exact link to this page/round/prize list">Copy Link</button>
+          <button type="button" class="tn-btn sm" data-action="open-qr">QR</button>
+          <a href="#/live?tab=mine" class="tn-btn sm" style="text-decoration:none;">My Tournaments</a>
         </div>
       </div>
 
@@ -522,9 +609,14 @@ export function renderPublicLiveTournamentView(container, options = {}) {
   }
 
   function draw() {
+    if (myProfileTeardown) { try { myProfileTeardown(); } catch {} myProfileTeardown = null; }
     lastSig = computeSig();
     const modal = S.id && S.data ? playerProfileModalHtml(S.viewingPlayerId, S.data.players, S.data.games, S.data.tournament, { clickableOpponents: true, showPrivateContact: false }) : '';
     container.innerHTML = `<div class="tn-page">${S.id ? detailView() : listView()}${modal}</div>`;
+    if (!S.id && S.tab === 'mine') {
+      const mHost = container.querySelector('#tn-inline-mine-host');
+      if (mHost) myProfileTeardown = renderMyTournamentProfileView(mHost, {}) || null;
+    }
   }
 
   function onInput(e) {
@@ -541,29 +633,69 @@ export function renderPublicLiveTournamentView(container, options = {}) {
     const el = e.target.closest('[data-action]');
     if (!el) return;
     const a = el.dataset.action;
-    if (a === 'view-player') { S.viewingPlayerId = el.dataset.playerId || null; draw(); return; }
-    if (a === 'close-player-modal') { S.viewingPlayerId = null; draw(); return; }
-    if (a === 'close-player-modal-bg') { if (e.target === el) { S.viewingPlayerId = null; draw(); } return; }
-    if (a === 'open') { S.id = el.dataset.id; S.data = null; S.round = 0; S.view = 'ranking'; S.catFilter = 'ALL'; S.genderFilter = 'ALL'; S.awardsFilter = 'ALL'; S.prizeTab = 'ALL'; S.search = ''; S.showDetails = false; S.loading = true; history.replaceState(null, '', `#/live?t=${S.id}`); draw(); refresh(true); }
-    if (a === 'back') { S.id = ''; S.data = null; S.tab = 'events'; S.loading = true; history.replaceState(null, '', '#/live'); draw(); refresh(true); }
-    if (a === 'tab') { S.tab = el.dataset.tab; if (!S.id) { S.loading = true; refresh(true); } draw(); }
-    if (a === 'set-view') { S.view = el.dataset.view; draw(); }
-    if (a === 'pick-pair-rd') { S.view = 'pairings'; S.round = Number(el.dataset.round); draw(); }
+    if (a === 'view-player') { S.viewingPlayerId = el.dataset.playerId || null; syncUrl(); draw(); return; }
+    if (a === 'close-player-modal') { S.viewingPlayerId = null; syncUrl(); draw(); return; }
+    if (a === 'close-player-modal-bg') { if (e.target === el) { S.viewingPlayerId = null; syncUrl(); draw(); } return; }
+    if (a === 'copy-deep-link') {
+      const fullUrl = `${window.location.origin}${window.location.pathname}${buildDeepUrl()}`;
+      navigator.clipboard?.writeText(fullUrl).catch(() => {});
+      const prev = el.textContent;
+      el.textContent = 'Copied!';
+      setTimeout(() => { if (el.isConnected) el.textContent = prev; }, 1600);
+      return;
+    }
+    if (a === 'open') {
+      S.id = el.dataset.id;
+      const c = publicApi.readGetCache?.(S.id);
+      S.data = c || null;
+      S.round = c?.tournament?.currentRound || 0;
+      S.view = (c && c.tournament?.currentRound === 0) ? 'starting' : 'ranking';
+      S.catFilter = 'ALL'; S.genderFilter = 'ALL'; S.awardsFilter = 'ALL'; S.prizeTab = 'ALL'; S.search = ''; S.showDetails = false; S.viewingPlayerId = null;
+      S.loading = !c;
+      syncUrl(); draw(); refresh(true);
+      return;
+    }
+    if (a === 'back') {
+      S.id = ''; S.data = null; S.tab = 'events'; S.viewingPlayerId = null;
+      const cl = publicApi.readListCache?.();
+      S.loading = !cl;
+      if (cl?.tournaments) S.list = cl.tournaments;
+      syncUrl(); draw(); refresh(true);
+      return;
+    }
+    if (a === 'tab') {
+      S.tab = el.dataset.tab;
+      if (S.tab === 'ratings') {
+        const cr = publicApi.readRatingsCache?.();
+        if (cr?.ratings) S.ratings = cr.ratings;
+        S.loading = !cr;
+      } else if (S.tab === 'events') {
+        const cl = publicApi.readListCache?.();
+        if (cl?.tournaments) S.list = cl.tournaments;
+        S.loading = !cl;
+      }
+      syncUrl();
+      if (!S.id && S.tab !== 'mine') refresh(true);
+      draw();
+      return;
+    }
+    if (a === 'set-view') { S.view = el.dataset.view; syncUrl(); draw(); return; }
+    if (a === 'pick-pair-rd') { S.view = 'pairings'; S.round = Number(el.dataset.round); syncUrl(); draw(); return; }
     if (a === 'jump-not-paired') {
       S.view = 'pairings';
       S.round = S.round || S.data?.tournament?.currentRound || 1;
-      draw();
+      syncUrl(); draw();
       setTimeout(() => document.getElementById('tn-not-paired')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
       return;
     }
-    if (a === 'pick-rank-rd') { S.view = 'ranking'; S.round = Number(el.dataset.round); draw(); }
-    if (a === 'toggle-details') { S.showDetails = !S.showDetails; draw(); }
-    if (a === 'clear-search') { S.search = ''; S.letterFilter = 'ALL'; draw(); }
-    if (a === 'letter-filter') { S.letterFilter = el.dataset.letter || 'ALL'; draw(); }
-    if (a === 'cat-filter') { S.catFilter = el.dataset.cat || 'ALL'; if (S.catFilter === 'ALL') S.genderFilter = 'ALL'; draw(); }
-    if (a === 'prize-tab') { S.prizeTab = el.dataset.tab || 'ALL'; draw(); }
-    if (a === 'gender-filter') { S.genderFilter = el.dataset.gender || 'ALL'; draw(); }
-    if (a === 'awards-filter') { S.awardsFilter = el.dataset.val || 'ALL'; draw(); }
+    if (a === 'pick-rank-rd') { S.view = 'ranking'; S.round = Number(el.dataset.round); syncUrl(); draw(); return; }
+    if (a === 'toggle-details') { S.showDetails = !S.showDetails; draw(); return; }
+    if (a === 'clear-search') { S.search = ''; S.letterFilter = 'ALL'; draw(); return; }
+    if (a === 'letter-filter') { S.letterFilter = el.dataset.letter || 'ALL'; draw(); return; }
+    if (a === 'cat-filter') { S.catFilter = el.dataset.cat || 'ALL'; if (S.catFilter === 'ALL') S.genderFilter = 'ALL'; syncUrl(); draw(); return; }
+    if (a === 'prize-tab') { S.prizeTab = el.dataset.tab || 'ALL'; syncUrl(); draw(); return; }
+    if (a === 'gender-filter') { S.genderFilter = el.dataset.gender || 'ALL'; syncUrl(); draw(); return; }
+    if (a === 'awards-filter') { S.awardsFilter = el.dataset.val || 'ALL'; draw(); return; }
     if (a === 'open-qr') { S.showQr = true; draw(); }
     if (a === 'close-qr') { S.showQr = false; draw(); }
     if (a === 'close-qr-bg') { if (e.target === el) { S.showQr = false; draw(); } return; }
@@ -596,6 +728,7 @@ export function renderPublicLiveTournamentView(container, options = {}) {
 
   return function cleanup() {
     stopped = true; clearInterval(timer);
+    if (myProfileTeardown) { try { myProfileTeardown(); } catch {} myProfileTeardown = null; }
     container.removeEventListener('click', onClick);
     container.removeEventListener('input', onInput);
     document.removeEventListener('visibilitychange', onVisibilityChange);

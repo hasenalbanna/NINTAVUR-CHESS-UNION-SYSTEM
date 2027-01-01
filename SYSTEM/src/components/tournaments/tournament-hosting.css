@@ -71,27 +71,49 @@ html[data-theme="dark"] .tn-standings-table tbody tr.tn-award-row td { border-bo
 html[data-theme="dark"] .tn-standings-table tbody tr.tn-award-row .tn-up { color: #14532d !important; }
 html[data-theme="dark"] .tn-standings-table tbody tr.tn-award-row .tn-down { color: #991b1b !important; }
 
-.tn-list { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); }
+.tn-list { display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 980px) { .tn-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }
+@media (max-width: 600px) { .tn-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .tn-tcard-cover { height: 76px !important; } .tn-tcard-body { padding: 8px 9px !important; gap: 5px !important; } .tn-tcard-title { font-size: 0.74rem !important; line-height: 1.2 !important; } .tn-tcard-specs { grid-template-columns: 1fr !important; font-size: 0.65rem !important; gap: 3px !important; } .tn-tcard-creator { display: none !important; } .tn-tcard-badges { top: 5px !important; left: 5px !important; right: 5px !important; } .tn-tcard-pub { display: none !important; } .tn-tcard-foot { padding-top: 5px !important; } .tn-tcard-foot .tn-btn.sm { min-height: 24px !important; padding: 0 6px !important; font-size: 0.64rem !important; } }
 .tn-item { text-align: left; width: 100%; display: flex; flex-direction: column; gap: 7px; padding: 14px 16px; border: 1px solid var(--border, #d0d2d7); border-radius: 10px; background: var(--surface-raised, #f2f3f5); color: inherit; font: inherit; cursor: pointer; }
 .tn-item:hover { border-color: var(--text-primary, #0e0e10); }
 .tn-item strong { font-size: 1.02rem; }
 .tn-meta { color: var(--text-secondary, #4f515a); font-size: 0.84rem; }
 
-/* Premium Tournament Cover Cards (Image Top, Details Bottom, Gold Border ONLY when Finished) */
+/* Premium Frosted-Glass Tournament Cover Cards (Image Top, Details Bottom, Gold Border ONLY when Finished) */
 .tn-tcard {
   display: flex; flex-direction: column; overflow: hidden;
   border-radius: 14px;
-  border: 1.5px solid var(--border, #d0d2d7);
-  background: var(--surface-raised, #f8f9fb);
+  border: 1.5px solid rgba(148, 163, 184, 0.35);
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
   color: var(--text-primary, #0e0e10);
   cursor: pointer;
   transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+  min-width: 0;
 }
 html[data-theme="dark"] .tn-tcard {
-  background: var(--surface, #16181f);
-  border-color: rgba(255, 255, 255, 0.12);
-  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.32);
+  background: rgba(22, 24, 34, 0.78);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.36);
+}
+.tn-tcard-ico {
+  width: 18px; height: 18px; border-radius: 5px;
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  background: rgba(124, 58, 237, 0.1); border: 1px solid rgba(124, 58, 237, 0.22);
+  color: #7c3aed;
+}
+html[data-theme="dark"] .tn-tcard-ico {
+  background: rgba(167, 139, 250, 0.14); border-color: rgba(167, 139, 250, 0.3);
+  color: #c4b5fd;
+}
+.tn-tcard.is-finished .tn-tcard-ico {
+  background: rgba(212, 175, 55, 0.14); border-color: rgba(212, 175, 55, 0.36);
+  color: #b8860b;
+}
+html[data-theme="dark"] .tn-tcard.is-finished .tn-tcard-ico {
+  color: #e6c25b;
 }
 .tn-tcard:hover {
   transform: translateY(-2px);

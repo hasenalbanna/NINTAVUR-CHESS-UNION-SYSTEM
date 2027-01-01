@@ -255,7 +255,7 @@ async function resolveStudentRating(env, studentId, email = '', fideId = '', nam
 export async function handlePublicTournamentRoutes(ctx) {
   const { env, path, method, json, headers } = ctx;
   if (method !== 'GET') return null;
-  const cacheHeaders = { ...headers, 'Cache-Control': 'public, max-age=5' };   // 5 s edge cache keeps D1 usage low
+  const cacheHeaders = { ...headers, 'Cache-Control': 'public, max-age=15, stale-while-revalidate=60' };   // edge cache for instant loads & low D1 usage
 
   if (path === '/api/public/tournaments') {
     const { results } = await env.DB.prepare(

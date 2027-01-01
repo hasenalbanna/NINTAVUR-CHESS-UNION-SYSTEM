@@ -226,13 +226,23 @@ export function renderTournamentHostingView(container, options = {}) {
   }
 
   async function loadList() {
-    S.loading = true; draw();
+    const cached = adminApi.readListCache?.();
+    if (cached?.tournaments) {
+      S.list = cached.tournaments;
+      if (typeof cached.isSuperAdmin === 'boolean') S.isSuperAdmin = cached.isSuperAdmin;
+      if (typeof cached.canCreate === 'boolean') S.canCreate = cached.canCreate;
+      S.loading = false;
+      draw();
+    } else {
+      S.loading = true;
+      draw();
+    }
     try {
       const res = await adminApi.list();
       S.list = res.tournaments || [];
       if (typeof res.isSuperAdmin === 'boolean') S.isSuperAdmin = res.isSuperAdmin;
       if (typeof res.canCreate === 'boolean') S.canCreate = res.canCreate;
-    } catch (e) { say(e.message); }
+    } catch (e) { if (!cached?.tournaments) say(e.message); }
     S.loading = false; draw();
   }
 
@@ -479,6 +489,20 @@ export function renderTournamentHostingView(container, options = {}) {
     </div>`;
   }
 
+  const cardIcon = (name) => {
+    const paths = {
+      cal: '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+      pin: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
+      clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+      users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+      crown: '<path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"/>',
+      key: '<path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/>',
+      scale: '<path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>',
+      lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'
+    };
+    return `<span class="tn-tcard-ico" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${paths[name] || paths.crown}</svg></span>`;
+  };
+
   function listView() {
     const cards = S.list.map(t => {
       const isFin = t.status === 'finished';
@@ -500,12 +524,12 @@ export function renderTournamentHostingView(container, options = {}) {
         <div class="tn-tcard-body">
           <h3 class="tn-tcard-title">${esc(t.name)}</h3>
           <div class="tn-tcard-specs">
-            <span class="tn-tcard-spec" title="Start date & time">📅 ${esc(t.startDate || 'Date TBA')}${t.startTime ? ` · ${esc(t.startTime)}` : ''}</span>
-            <span class="tn-tcard-spec" title="Venue / City">📍 ${esc([t.venue, t.city].filter(Boolean).join(', ') || 'NCU')}</span>
-            <span class="tn-tcard-spec" title="Time control">⏱ ${esc(t.timeControl || 'Standard')}</span>
-            <span class="tn-tcard-spec" title="Format & Players">👥 ${Number(t.playerCount) || 0} players · R${t.currentRound}/${t.roundsTotal}</span>
-            <span class="tn-tcard-spec" title="Tournament mode">♟ ${t.tournamentMode === 'category' ? 'Age Categories' : 'Open'} · ${t.pairingFormat === 'round_robin' ? 'Round Robin' : 'Swiss'}</span>
-            ${mgrCount > 0 ? `<span class="tn-tcard-spec" title="Assigned managers">🔑 ${mgrCount} manager${mgrCount > 1 ? 's' : ''}</span>` : `<span class="tn-tcard-spec">${esc(t.arbiter ? `⚖ ${t.arbiter}` : 'NCU Event')}</span>`}
+            <span class="tn-tcard-spec" title="Start date & time">${cardIcon('cal')}<span>${esc(t.startDate || 'Date TBA')}${t.startTime ? ` · ${esc(t.startTime)}` : ''}</span></span>
+            <span class="tn-tcard-spec" title="Venue / City">${cardIcon('pin')}<span>${esc([t.venue, t.city].filter(Boolean).join(', ') || 'NCU')}</span></span>
+            <span class="tn-tcard-spec" title="Time control">${cardIcon('clock')}<span>${esc(t.timeControl || 'Standard')}</span></span>
+            <span class="tn-tcard-spec" title="Format & Players">${cardIcon('users')}<span>${Number(t.playerCount) || 0} players · R${t.currentRound}/${t.roundsTotal}</span></span>
+            <span class="tn-tcard-spec" title="Tournament mode">${cardIcon('crown')}<span>${t.tournamentMode === 'category' ? 'Age Categories' : 'Open'} · ${t.pairingFormat === 'round_robin' ? 'Round Robin' : 'Swiss'}</span></span>
+            ${mgrCount > 0 ? `<span class="tn-tcard-spec" title="Assigned managers">${cardIcon('key')}<span>${mgrCount} manager${mgrCount > 1 ? 's' : ''}</span></span>` : `<span class="tn-tcard-spec">${cardIcon('scale')}<span>${esc(t.arbiter || 'NCU Event')}</span></span>`}
           </div>
           <div class="tn-tcard-creator">
             <div>Created by: <strong>${esc(creatorName)}</strong>${esc(creatorSub)}</div>
@@ -515,7 +539,7 @@ export function renderTournamentHostingView(container, options = {}) {
             <span class="tn-btn primary sm" style="pointer-events:none;">${isFin ? 'View / Manage' : 'Manage'} →</span>
             ${canDel
               ? `<button type="button" class="tn-btn danger sm" data-action="open-delete" data-id="${esc(t.id)}" data-name="${esc(t.name)}" data-status="${esc(t.status)}" data-players="${Number(t.playerCount) || 0}" title="Backup & Delete tournament (Super Admin only)">Delete</button>`
-              : `<span class="tn-meta" style="font-size:0.72rem;" title="Only Super Admin (hasenalbanna123@gmail.com) can delete">🔒 Delete locked</span>`
+              : `<span class="tn-meta" style="display:inline-flex;align-items:center;gap:4px;font-size:0.72rem;" title="Only Super Admin (hasenalbanna123@gmail.com) can delete">${cardIcon('lock')}<span>Locked</span></span>`
             }
           </div>
         </div>

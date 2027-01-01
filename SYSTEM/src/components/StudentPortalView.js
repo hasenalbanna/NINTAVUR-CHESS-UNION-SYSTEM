@@ -447,6 +447,27 @@ export function renderStudentPortalView(container, store, opts = {}) {
               </div>
             </section>
 
+            <!-- Quick Tournaments Hub Card (Live + My Tournaments) -->
+            <section class="pp-card" style="border:1.5px solid rgba(147,51,234,0.42);background:linear-gradient(135deg,rgba(124,58,237,0.08),rgba(147,51,234,0.03));">
+              <div class="pp-card-head" style="margin-bottom:8px;">
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <span class="ui-stat-pill-icon" style="background:rgba(124,58,237,0.16);color:#7c3aed;">${Icon('trophy', { size: 15 })}</span>
+                  <div>
+                    <h3 class="pp-card-title">Tournaments &amp; My Results</h3>
+                    <div class="ui-caption">View published events, round pairings, prizes &amp; your personal history</div>
+                  </div>
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <a href="#/live" class="ui-btn ui-btn--primary" style="flex:1;min-height:36px;text-decoration:none;justify-content:center;background:linear-gradient(135deg,#7c3aed,#9333ea);border-color:rgba(216,180,254,0.7);color:#fff;">
+                  ${Icon('trophy', { size: 13 })}<span>Live Tournaments</span>
+                </a>
+                <a href="#/live?tab=mine" class="ui-btn ui-btn--secondary" style="flex:1;min-height:36px;text-decoration:none;justify-content:center;">
+                  ${Icon('user', { size: 13 })}<span>My Tournaments</span>
+                </a>
+              </div>
+            </section>
+
             <!-- Achievements & Certificates Showcase -->
             <section id="sp-certs-section" class="pp-card">
               <div class="pp-card-head">

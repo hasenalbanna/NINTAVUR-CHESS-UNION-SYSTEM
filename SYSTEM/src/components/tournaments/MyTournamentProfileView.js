@@ -34,23 +34,25 @@ function resizeImageToDataUrl(file, maxDim = 320, quality = 0.82) {
 }
 
 export function renderMyTournamentProfileView(container, options = {}) {
+  const cachedProfile = profileApi.readCache?.();
   const S = {
-    loading: true,
+    loading: !cachedProfile,
     busy: false,
     error: '',
     notice: '',
-    profile: null,
+    profile: cachedProfile || null,
     selectedIdx: 0
   };
   let stopped = false;
 
   async function load() {
-    S.loading = true; S.error = ''; draw();
+    if (!S.profile) { S.loading = true; }
+    S.error = ''; draw();
     try {
       S.profile = await profileApi.get();
       if (S.selectedIdx >= (S.profile.entries?.length || 0)) S.selectedIdx = 0;
     } catch (e) {
-      S.error = e.message || 'Could not load your tournament profile.';
+      if (!S.profile) S.error = e.message || 'Could not load your tournament profile.';
     }
     S.loading = false;
     if (!stopped) draw();
